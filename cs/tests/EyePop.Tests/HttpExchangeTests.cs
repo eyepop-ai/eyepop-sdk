@@ -51,7 +51,7 @@ public class HttpExchangeTests
 
         await exchange.ExchangeAsync(default);
 
-        Assert.Equal($"?account_uuid={account}", stub.Seen!.RequestUri!.Query);
+        Assert.Equal($"?account_uuid={account:N}", stub.Seen!.RequestUri!.Query);
     }
 
     [Fact]
