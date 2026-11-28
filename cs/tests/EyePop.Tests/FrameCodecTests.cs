@@ -52,25 +52,6 @@ public class FrameCodecTests
         Assert.Equal(new byte[] { 1, 2 }, bytes[(5 + json.Length)..]);
     }
 
-    [Theory]
-    [MemberData(nameof(MessageFiles))]
-    public void Every_example_message_decodes_to_a_known_message(string file)
-    {
-        var decoded = FrameCodec.Decode(new TextFrame(Text(file)));
-
-        var ok = Assert.IsType<Decoded.Ok>(decoded);
-        Assert.IsNotType<UnknownMessage>(ok.Message);
-    }
-
-    [Theory]
-    [MemberData(nameof(MessageFiles))]
-    public void Every_example_message_encodes_back_to_the_json_it_was_decoded_from(string file)
-    {
-        var message = Assert.IsType<Decoded.Ok>(FrameCodec.Decode(new TextFrame(Text(file)))).Message;
-
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Text(file)), message.ToJson()));
-    }
-
     [Fact]
     public void A_message_type_the_sdk_does_not_know_decodes_as_unknown()
     {

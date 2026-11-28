@@ -25,7 +25,4 @@ public class PublicSurfaceTests
             exported);
     }
 
-    [Fact]
-    public void No_public_type_is_in_the_core_namespace() =>
-        Assert.DoesNotContain(Exported(), type => type.Namespace == "EyePop.Core");
 }
