@@ -15,7 +15,7 @@ All values are immutable. A value that holds a raw JSON field exposes it unchang
 **Config**: what a Pipeline needs, built once and passed in.
 - `pipelineUrl`, the pipeline API root.
 - `auth`, either `Exchange{authUrl, apiKey}` or `Anonymous`.
-- `accountUuid`, optional, sent on the exchange so the token carries the account claim. A token without it runs the socket unbilled.
+- `accountUuid`, optional, sent on the exchange (as 32 hex digits, no hyphens: the auth service refuses the hyphenated form with 403) so the token carries the account claim. A token without it runs the socket unbilled.
 
 Construction refuses what cannot work: an `Exchange` without an API key, an API key without an auth URL, plain `http` to a host that is not loopback (`localhost`, `127.0.0.0/8` or `::1`). Nothing downstream re-checks.
 
