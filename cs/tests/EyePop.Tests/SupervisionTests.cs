@@ -206,6 +206,16 @@ public class SupervisionTests
         AssertRetries(session, TimeSpan.Zero, forceExchange: true);
     }
 
+    [Fact]
+    public void Close_1009_for_a_message_over_the_size_cap_is_terminal_closed()
+    {
+        var session = WithLiveJob(out var id);
+
+        session.Feed(new Failure.SocketClosed(1009, "message_too_big"));
+
+        AssertTerminal(session, id, ErrorKind.Closed);
+    }
+
     [Theory]
     [InlineData("unexpected_bytes")]
     [InlineData("credit_exceeded")]

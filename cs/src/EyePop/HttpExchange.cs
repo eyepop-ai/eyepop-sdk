@@ -78,7 +78,7 @@ internal sealed class HttpExchange : IExchange
     {
         var builder = new UriBuilder(_auth.AuthUrl);
         builder.Path = builder.Path.TrimEnd('/') + "/v1/auth/authenticate";
-        builder.Query = _accountUuid is { } account ? $"account_uuid={account}" : "";
+        builder.Query = _accountUuid is { } account ? $"account_uuid={account:N}" : "";
         return builder.Uri;
     }
 }

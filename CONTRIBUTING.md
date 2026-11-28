@@ -20,6 +20,7 @@ Tasks are defined in `cs/Taskfile.yaml` and run from the repo root as `task cs:<
 |---|---|
 | `devbox run -- task cs:build` | Build `cs/EyePop.sln` (Release) |
 | `devbox run -- task cs:test` | Run the xUnit tests |
+| `devbox run -- task cs:coverage` | Run the tests with coverage; the report is `cs/artifacts/coverage/*/coverage.cobertura.xml` |
 | `devbox run -- task cs:lint` | `dotnet format --verify-no-changes`; fix with `devbox run -- dotnet format cs/EyePop.sln` |
 | `devbox run -- task cs:typecheck` | Build with warnings as errors |
 | `devbox run -- task cs:check` | The CI gate: lint, typecheck, test. |

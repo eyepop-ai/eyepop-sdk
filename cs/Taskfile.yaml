@@ -9,6 +9,13 @@ tasks:
     cmds:
       - dotnet test EyePop.sln -c Release
 
+  coverage:
+    desc: Run the tests with coverage; Cobertura XML under artifacts/coverage, overall rates printed
+    cmds:
+      - rm -rf artifacts/coverage
+      - dotnet test EyePop.sln -c Release --collect:"XPlat Code Coverage" --results-directory artifacts/coverage
+      - grep -m1 -o 'line-rate="[0-9.]*" branch-rate="[0-9.]*"' artifacts/coverage/*/coverage.cobertura.xml
+
   lint:
     desc: Fail if dotnet format would change anything
     cmds:

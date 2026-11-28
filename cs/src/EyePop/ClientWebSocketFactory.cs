@@ -5,8 +5,10 @@ using EyePop.Core;
 namespace EyePop;
 
 /// <summary>Opens the pipeline socket with subprotocol eyepop.v1 and the token in the Authorization header.</summary>
-internal sealed class ClientWebSocketFactory(TimeProvider time) : ISocketFactory
+internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBytes = ClientWebSocketFactory.DefaultMaxMessageBytes) : ISocketFactory
 {
+    internal const int DefaultMaxMessageBytes = 64 * 1024 * 1024;
+
     // The server closes a socket silent for 40 s, so the client socket answers its pings (and sends its own) every 20 s.
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(20);
 
@@ -23,7 +25,7 @@ internal sealed class ClientWebSocketFactory(TimeProvider time) : ISocketFactory
         try
         {
             await socket.ConnectAsync(Endpoint(pipelineUrl), ct).ConfigureAwait(false);
-            return new ClientWebSocketAdapter(socket);
+            return new ClientWebSocketAdapter(socket, maxMessageBytes);
         }
         catch (Exception e) when (e is WebSocketException or HttpRequestException or IOException)
         {
@@ -49,7 +51,7 @@ internal sealed class ClientWebSocketFactory(TimeProvider time) : ISocketFactory
     }
 }
 
-internal sealed class ClientWebSocketAdapter(ClientWebSocket socket) : ISocket
+internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMessageBytes) : ISocket
 {
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
@@ -84,6 +86,11 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket) : ISocket
                 {
                     return new Inbound.Closed((int?)result.CloseStatus, result.CloseStatusDescription);
                 }
+                if (message.Length + result.Count > maxMessageBytes)
+                {
+                    await CloseTooBig().ConfigureAwait(false);
+                    return new Inbound.Closed((int)WebSocketCloseStatus.MessageTooBig, "message_too_big");
+                }
                 message.Write(buffer, 0, result.Count);
                 if (result.EndOfMessage)
                 {
@@ -96,6 +103,18 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket) : ISocket
         catch (Exception e) when (e is WebSocketException or ObjectDisposedException or IOException)
         {
             return new Inbound.Closed(null, null);
+        }
+    }
+
+    private async Task CloseTooBig()
+    {
+        using var timeout = new CancellationTokenSource(CloseTimeout);
+        try
+        {
+            await socket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "message_too_big", timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException)
+        {
         }
     }
 
