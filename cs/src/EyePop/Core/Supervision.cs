@@ -62,6 +62,7 @@ internal static class Supervision
             new Verdict.Retry(Closed(closed), Immediate: true, ForceExchange: true),
         // The SDK broke the upload protocol, so sending the upload again would break it again.
         Failure.SocketClosed { Code: 1008, Reason: "unexpected_bytes" or "credit_exceeded" } closed => new Verdict.Terminal(Closed(closed)),
+        Failure.SocketClosed { Code: 1009 } closed => new Verdict.Terminal(Closed(closed)),
         Failure.SocketClosed { Code: 1000, Reason: "idle" } when !hasWork => new Verdict.Idle(),
         Failure.SocketClosed { Code: null } => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the socket dropped")),
         Failure.SocketClosed closed => new Verdict.Retry(Closed(closed)),

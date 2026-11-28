@@ -125,6 +125,7 @@ Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, an
 | Close `1001`; close `1011` with any other reason or with no `setPop` pending; close `1008` `slow_client` or `client_gone`; a drop with no close frame | Reconnects with backoff |
 | Close `1008 credential_expired` | Exchanges again and reconnects at once |
 | Close `1008` `unexpected_bytes` or `credit_exceeded` | Terminal `closed`: the SDK broke the upload protocol, and a resend would break it again |
+| An inbound message over 64 MiB | The SDK closes the socket with `1009 message_too_big`; terminal `closed` with `closeCode` 1009, because the same message would arrive again |
 | No message for longer than the liveness window (default 60 s) | Treats the socket as dead, closes it and reconnects. Half-way through the window the SDK sends a `ping` of its own, because a client socket answers the server's pings inside the transport and never shows them; any message after it, the `pong` included, counts. Only time spent reading counts |
 | `error` `overloaded` for a `setSource` | Sends that source again with backoff |
 | Any other `error` for a command, such as `queue_full` or `live_source_open` | Terminal `command_rejected` for that command; the socket stays open |
@@ -134,7 +135,7 @@ Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, an
 
 ## Known limits
 
-- One inbound frame has no size limit.
+- An inbound message may be at most 64 MiB. The limit is fixed in the C# SDK; it is not a setting.
 - A socket that does not open within 30 s counts as failed and is retried with backoff.
 
 ## Naming

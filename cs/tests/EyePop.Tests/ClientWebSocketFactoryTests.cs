@@ -107,4 +107,45 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
         Assert.Equal(new Inbound.Closed(null, null), closed);
         await served.WaitAsync(TimeSpan.FromSeconds(5));
     }
+
+    [Fact]
+    public async Task A_message_over_the_cap_closes_the_socket_with_1009_and_is_reported_as_Closed()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await _listener.GetContextAsync();
+            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
+            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            var buffer = new byte[16];
+            var answer = await upgrade.WebSocket.ReceiveAsync(buffer, default);
+            return answer.CloseStatus;
+        });
+
+        await using var socket = await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(_url, null, default);
+        var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(new Inbound.Closed(1009, "message_too_big"), closed);
+        Assert.Equal((WebSocketCloseStatus)1009, await served.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task A_message_of_exactly_the_cap_is_delivered()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await _listener.GetContextAsync();
+            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
+            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            await upgrade.WebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
+        });
+
+        var socket = await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(_url, null, default);
+        var message = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+        var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(100, ((BinaryFrame)((Inbound.Message)message).Frame).Bytes.Length);
+        Assert.Equal(1000, Assert.IsType<Inbound.Closed>(closed).Code);
+        await socket.DisposeAsync();
+        await served.WaitAsync(TimeSpan.FromSeconds(5));
+    }
 }
