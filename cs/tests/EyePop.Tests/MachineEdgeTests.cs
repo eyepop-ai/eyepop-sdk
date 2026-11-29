@@ -84,6 +84,9 @@ public class MachineEdgeTests
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(setPop, failed.CommandId);
         Assert.Contains(session.State.Pending, p => p.Id == ping);
+        // The pipeline is not left without a socket: the connect is scheduled.
+        Assert.Contains(session.Out, o => o is Output.CloseSocket);
+        Assert.Single(session.Of<Output.Connect>());
         // A pop had applied before, so nothing blocks later commands.
         Assert.Null(session.State.PopError);
     }
@@ -94,7 +97,7 @@ public class MachineEdgeTests
         var session = Session.Opened();
         session.Feed(new Failure.SocketClosed(1001, null));
         session.Feed(new Input.Opened());
-        var replay = Assert.Single(session.State.Pending, p => p.SentByReconnect).Id;
+        Assert.Single(session.State.Pending, p => p.SentByReconnect);
         session.Feed(new Input.Ping());
         var ping = session.Issued();
 
@@ -102,7 +105,6 @@ public class MachineEdgeTests
 
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(ping, failed.CommandId);
-        Assert.NotEqual(replay, failed.CommandId);
     }
 
     [Fact]
@@ -184,11 +186,13 @@ public class MachineEdgeTests
         var id = session.State.Sources.Single().Id;
         session.Feed(new Send(id, 1000));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
+        var before = session.State;
         var stale = new Input.UploadRead(read.Epoch - 1, read.Id, read.Token, read.Member, new byte[1000], false);
 
         session.Feed(stale);
 
         Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
     }
 
     [Fact]
@@ -197,7 +201,7 @@ public class MachineEdgeTests
         const int total = 9 * 1024 * 1024;
         var session = Session.Opened();
         var id = session.SetSource(Session.UploadOf(Session.Bytes(total)));
-        // More credit than there are bytes: only what is left may bound the last read.
+        // More credit than there are bytes: only what is left may bound the final read, checked at the end of the loop.
         session.Feed(new Send(id, total + 5000));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(64 * 1024, read.Count);
@@ -257,7 +261,7 @@ public class MachineEdgeTests
         session.Feed(new Input.Ping());
         session.Feed(new Failure.Upgrade(null));
         session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Input.Opened());
+        session.Feed(new Input.Opened(), advanceSeconds: 5);
 
         session.Feed(new Failure.SocketClosed(1001, null), advanceSeconds: 30, random: 0.99);
 
@@ -273,7 +277,7 @@ public class MachineEdgeTests
         session.Feed(new Input.Ping());
         session.Feed(new Failure.Upgrade(null));
         session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Input.Opened());
+        session.Feed(new Input.Opened(), advanceSeconds: 5);
 
         session.Feed(new Failure.SocketClosed(1001, null), advanceSeconds: 29, random: 0.99);
 
