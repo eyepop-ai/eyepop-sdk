@@ -9,10 +9,10 @@ public class MachineEdgeTests
 {
     private static readonly Pop AnotherPop = new(new PopComponent[] { new RawComponent("source") });
 
-    private static Session FirstPopRefused(out string refusedId)
+    private static Session FirstPopRefused()
     {
         var session = new Session().Feed(new Input.SetPop(AnotherPop));
-        refusedId = session.Issued();
+        var refusedId = session.Issued();
         session.Feed(new Input.Opened());
         session.Feed(new ErrorMessage("pop_invalid", "no such ability", refusedId));
         return session;
@@ -21,7 +21,7 @@ public class MachineEdgeTests
     [Fact]
     public void When_the_first_pop_is_refused_other_commands_fail_with_that_error_but_a_new_setPop_goes_out()
     {
-        var session = FirstPopRefused(out _);
+        var session = FirstPopRefused();
 
         session.Feed(new Input.Ping());
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
@@ -35,11 +35,10 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void A_pop_that_applies_after_a_refusal_lets_commands_through_again()
+    public void Commands_go_out_again_as_soon_as_a_new_setPop_is_issued_after_a_refusal()
     {
-        var session = FirstPopRefused(out _);
+        var session = FirstPopRefused();
         session.Feed(new Input.SetPop(AnotherPop));
-        session.Feed(new Result(session.Issued()));
 
         session.Feed(new Input.Ping());
 
@@ -61,7 +60,7 @@ public class MachineEdgeTests
     [Fact]
     public void A_source_opened_after_the_first_pop_was_refused_is_closed_with_that_error()
     {
-        var session = FirstPopRefused(out _);
+        var session = FirstPopRefused();
 
         var id = session.SetSource(Session.Url());
 
@@ -133,34 +132,48 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void Stopping_a_source_that_is_not_open_changes_nothing()
+    public void Stopping_an_id_that_is_not_open_leaves_the_open_source_alone()
     {
         var session = Session.Opened();
+        session.SetSource(Session.Url(live: true));
+        var before = session.State;
 
         session.Feed(new Input.StopSource("no-such-id"));
 
         Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
     }
 
     [Fact]
-    public void An_answer_for_a_command_that_is_not_pending_changes_nothing()
+    public void An_answer_for_another_id_leaves_the_pending_command_alone()
     {
         var session = Session.Opened();
+        session.Feed(new Input.Ping());
+        var before = session.State;
 
         session.Feed(new Result("no-such-id"));
-        session.Feed(new Pong("no-such-id"));
-
         Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
+
+        session.Feed(new Pong("no-such-id"));
+        Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
     }
 
     [Fact]
-    public void Credit_for_an_upload_that_is_not_open_changes_nothing()
+    public void Credit_for_another_id_does_not_wake_the_open_upload()
     {
         var session = Session.Opened();
+        session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
+        var before = session.State;
 
         session.Feed(new Credit("no-such-id", 1000));
-
         Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
+
+        session.Feed(new Send("no-such-id", 1000));
+        Assert.Empty(session.Out);
+        Assert.Same(before, session.State);
     }
 
     [Fact]
@@ -184,7 +197,8 @@ public class MachineEdgeTests
         const int total = 9 * 1024 * 1024;
         var session = Session.Opened();
         var id = session.SetSource(Session.UploadOf(Session.Bytes(total)));
-        session.Feed(new Send(id, total));
+        // More credit than there are bytes: only what is left may bound the last read.
+        session.Feed(new Send(id, total + 5000));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(64 * 1024, read.Count);
 
