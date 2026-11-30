@@ -46,11 +46,6 @@ public sealed class Pipeline : IAsyncDisposable
     private bool _closing;
     private bool _disposed;
 
-    private int _reconnects;
-    private int _malformed;
-    private string? _lastMalformed;
-    private EyePopException? _lastError;
-
     private Pipeline(Config config, Dependencies deps)
     {
         _config = config;
@@ -125,7 +120,7 @@ public sealed class Pipeline : IAsyncDisposable
                 Phase.Connecting => _backingOff ? PipelineState.BackingOff : PipelineState.Connecting,
                 _ => PipelineState.Idle,
             };
-            return new PipelineStatus(Id, state, _reconnects, _lastError, _malformed, _lastMalformed);
+            return new PipelineStatus(Id, state, _state.Reconnects, _state.LastError, _state.Malformed, _state.LastMalformed);
         }
     }
 
@@ -231,10 +226,6 @@ public sealed class Pipeline : IAsyncDisposable
     {
         var (state, outputs) = Machine.Step(_state, input, new Moment(_deps.Time.GetUtcNow(), _deps.Random()));
         _state = state;
-        if (input is Input.Failed && outputs.Any(o => o is Output.Connect))
-        {
-            _reconnects++;
-        }
         foreach (var output in outputs)
         {
             Handle(output, issued);
@@ -255,17 +246,12 @@ public sealed class Pipeline : IAsyncDisposable
             case Output.Deliver deliver:
                 if (_jobs.TryGetValue(deliver.JobId, out var target))
                 {
-                    if (deliver.Message is Reconnecting reconnecting)
-                    {
-                        _lastError = reconnecting.Cause;
-                    }
                     target.Enqueue(deliver.Message);
                 }
                 break;
             case Output.CloseJob close:
                 if (_jobs.Remove(close.JobId, out var closed))
                 {
-                    _lastError = close.Error ?? _lastError;
                     closed.Complete(close.Error);
                 }
                 DisposeUploads(close.JobId);
@@ -277,7 +263,6 @@ public sealed class Pipeline : IAsyncDisposable
                 }
                 break;
             case Output.CommandFailed failed:
-                _lastError = failed.Error;
                 if (_commands.Remove(failed.CommandId, out var refused))
                 {
                     refused.TrySetException(failed.Error);
@@ -307,9 +292,6 @@ public sealed class Pipeline : IAsyncDisposable
                 break;
             case Output.ReadUpload read:
                 Spawn(() => ReadUpload(read));
-                break;
-            case Output.Status status:
-                _lastError = status.Error;
                 break;
         }
     }
@@ -601,9 +583,8 @@ public sealed class Pipeline : IAsyncDisposable
                 case Decoded.Ok ok:
                     Apply(new Input.Received(link.Epoch, ok.Message));
                     break;
-                case Malformed malformed when _link == link:
-                    _malformed++;
-                    _lastMalformed = malformed.Reason;
+                case Malformed malformed:
+                    Apply(new Input.Malformed(link.Epoch, malformed.Reason));
                     break;
             }
         }

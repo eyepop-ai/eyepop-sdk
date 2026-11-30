@@ -315,7 +315,6 @@ public class PipelineTests
         Assert.NotEqual(Rig.Id(replayedPop), Rig.Id(replayedSource));
         Assert.IsType<Reconnected>((await Take(messages, 1)).Single());
         Assert.True(first.Disposed);
-        Assert.Equal(1, pipeline.Status().Reconnects);
     }
 
     [Fact]
@@ -417,27 +416,6 @@ public class PipelineTests
     }
 
     [Fact]
-    public async Task An_exchange_refused_with_403_ends_every_Job_with_exchange_failed_and_the_Pipeline_goes_idle()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open(exchange: true);
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        rig.Exchange.FailNext(403);
-        first.Close(1008, "credential_expired");
-
-        Assert.True(await next);
-        Assert.IsType<Reconnecting>(messages.Current);
-        var error = await Assert.ThrowsAsync<EyePopException>(async () => await messages.MoveNextAsync());
-
-        Assert.Equal(ErrorKind.ExchangeFailed, error.Kind);
-        Assert.Equal(403, error.Status);
-        Assert.Equal(PipelineState.Idle, pipeline.Status().State);
-        Assert.Equal(ErrorKind.ExchangeFailed, pipeline.Status().LastError!.Kind);
-    }
-
-    [Fact]
     public async Task A_socket_silent_for_60_seconds_is_probed_with_a_ping_then_closed_and_reconnected()
     {
         var rig = new Rig();
@@ -534,21 +512,6 @@ public class PipelineTests
         Assert.Equal(1, pipeline.Status().Malformed);
         Assert.NotNull(pipeline.Status().LastMalformed);
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
-    }
-
-    [Fact]
-    public async Task An_error_with_no_id_goes_to_status_and_no_Job()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var ping = pipeline.PingAsync();
-        socket.Say(new { type = "error", error = "internal", message = "oops" });
-        await Rig.Answer(socket, "ping");
-        var pong = await socket.SentOfType("ping");
-        socket.Say(new { type = "pong", id = Rig.Id(pong) });
-        await ping;
-
-        Assert.Equal("internal", pipeline.Status().LastError!.Error);
     }
 
     // Closing

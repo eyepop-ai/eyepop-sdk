@@ -23,7 +23,7 @@ internal static class Machine
         }
         if (state.Phase == Phase.Closed)
         {
-            return (RefuseAfterClose(state, input, outputs), outputs);
+            return (WithLastError(RefuseAfterClose(state, input, outputs), outputs), outputs);
         }
         var next = input switch
         {
@@ -35,13 +35,29 @@ internal static class Machine
             Input.Quit => Close(state, outputs),
             Input.Received i when state.Phase == Phase.Open => Receive(state, i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
+            Input.Malformed i when state.Phase == Phase.Open => state with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
             Input.ResendDue i when state.Phase == Phase.Open => Resend(state, i.Id, moment, outputs),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
             // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
         };
-        return (next, outputs);
+        return (WithLastError(next, outputs), outputs);
+    }
+
+    // The last error among the outputs is what the Pipeline reports as its last one.
+    private static State WithLastError(State state, List<Output> outputs)
+    {
+        var error = outputs
+            .Select(o => o switch
+            {
+                Output.Deliver { Message: Reconnecting r } => r.Cause,
+                Output.CloseJob c => c.Error,
+                Output.CommandFailed f => f.Error,
+                _ => null,
+            })
+            .LastOrDefault(e => e is not null);
+        return error is null ? state : state with { LastError = error };
     }
 
     // Commands from the caller
@@ -384,8 +400,7 @@ internal static class Machine
             outputs.Add(new Output.CloseJob(source.Id, rejected));
             return Without(state, source, outputs);
         }
-        outputs.Add(new Output.Status(rejected));
-        return state;
+        return state with { LastError = rejected };
     }
 
     // The next upload may be waiting on this one, so every removal looks again.
@@ -528,6 +543,7 @@ internal static class Machine
         {
             return Terminate(s, retry.Cause, outputs);
         }
+        s = s with { Reconnects = s.Reconnects + 1 };
         outputs.Add(new Output.CloseSocket());
         if (gaveUp)
         {

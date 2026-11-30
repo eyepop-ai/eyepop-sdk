@@ -54,6 +54,17 @@ internal sealed record State
     public bool AfterFailure { get; init; }
     public bool UpgradeRetried { get; init; }
 
+    /// <summary>Every reconnect the step began: each attempt that followed a failure, failed attempts included. A terminal failure, going idle and a give-up are not one.</summary>
+    public int Reconnects { get; init; }
+
+    /// <summary>Frames the shell could not decode and skipped, and why the last one failed.</summary>
+    public int Malformed { get; init; }
+
+    public string? LastMalformed { get; init; }
+
+    /// <summary>The last error the step reported to a Job or a command, or the server sent that belongs to neither.</summary>
+    public EyePopException? LastError { get; init; }
+
     public static State Initial(Settings? settings = null) => new() { Settings = settings ?? new Settings() };
 }
 
@@ -77,6 +88,9 @@ internal abstract record Input
 
     public sealed record Received(int Epoch, IMessage Message) : Bound(Epoch);
     public sealed record Failed(int Epoch, Failure Failure) : Bound(Epoch);
+
+    /// <summary>A frame the shell could not decode. The socket stays open.</summary>
+    public sealed record Malformed(int Epoch, string Reason) : Bound(Epoch);
 
     /// <summary>The socket of the Connect with this epoch is open. The step answers <see cref="Output.Accept"/> if it wants it.</summary>
     public sealed record Opened(int Epoch) : Bound(Epoch);
@@ -130,9 +144,6 @@ internal abstract record Output
     public sealed record CloseSocket : Output;
 
     public sealed record ScheduleResend(string Id, TimeSpan Delay) : Output;
-
-    /// <summary>An error from the server that belongs to no command.</summary>
-    public sealed record Status(EyePopException Error) : Output;
 }
 
 /// <summary>What the pure core is given besides the input: time and a random value in [0, 1).</summary>

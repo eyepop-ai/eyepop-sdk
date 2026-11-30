@@ -138,14 +138,16 @@ public class MachineTests
     }
 
     [Fact]
-    public void An_error_with_no_id_goes_to_status()
+    public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_job_or_command()
     {
         var session = Session.Opened();
+        session.SetSource(Session.Url());
 
         session.Heard(new ErrorMessage("internal", "boom"));
 
-        var status = Assert.Single(session.Of<Output.Status>());
-        Assert.Equal("internal", status.Error.Error);
+        Assert.Empty(session.Out);
+        Assert.Equal(ErrorKind.CommandRejected, session.State.LastError!.Kind);
+        Assert.Equal("internal", session.State.LastError.Error);
     }
 
     [Fact]
