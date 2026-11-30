@@ -189,6 +189,10 @@ def field_name(name: str) -> str:
     return f"r#{name}" if name in KEYWORDS else name
 
 
+# The model features this emitter implements; `generate` refuses to run it for schemas that use one it does not list.
+FEATURES = frozenset(
+    {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
+)
 NAMING = Naming(
     field=lambda owner, name: field_name(name), reserved=lambda field, fields: {"raw"}, value=lambda value: field_name(value_name(value))
 )

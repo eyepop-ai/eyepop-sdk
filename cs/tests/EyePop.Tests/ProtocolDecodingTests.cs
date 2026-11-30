@@ -30,14 +30,15 @@ public class ProtocolDecodingTests
         var c = LoadCases().Single(x => NameOf(x!) == name)!;
 
         var problem = Problem(c);
+        var rule = c["rule"] is { } named ? $"wire rule {named}: " : "";
 
         if (c["diverges"]?["csharp"] is { } reason)
         {
-            Assert.True(problem is not null, $"passes but is marked as a known C# divergence ({reason}); remove the marker");
+            Assert.True(problem is not null, $"{rule}passes but is marked as a known C# divergence ({reason}); remove the marker");
         }
         else
         {
-            Assert.True(problem is null, problem);
+            Assert.True(problem is null, rule + problem);
         }
     }
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from codegen import ROOTS
+from codegen.model import WIRE_RULES
 from generate import TARGETS
 from validate import UNIONS, load_registry, validator
 
@@ -13,7 +14,7 @@ EXAMPLES = ROOT / "examples"
 CASES = json.loads((EXAMPLES / "decoding.json").read_text())
 FILE_CASES = [case for case in CASES if "file" in case]
 TEXT_CASES = [case for case in CASES if "text" in case]
-KEYS = {"name", "file", "union", "text", "variant", "unchanged", "keeps", "reason", "diverges"}
+KEYS = {"name", "file", "union", "text", "variant", "unchanged", "keeps", "reason", "diverges", "rule"}
 
 
 def test_every_example_file_has_exactly_one_decoding_case():
@@ -35,10 +36,15 @@ def test_a_decoding_case_is_well_formed(case):
     assert all(isinstance(case[key], str) and case[key] for key in KEYS - {"unchanged", "diverges"} if key in case)
     assert case["union"] in ROOTS
     assert isinstance(case["unchanged"], bool)
+    assert "rule" not in case or case["rule"] in WIRE_RULES
     if "diverges" in case:
         diverges = case["diverges"]
         assert isinstance(diverges, dict) and diverges and set(diverges) <= set(TARGETS)
         assert all(isinstance(reason, str) and reason for reason in diverges.values())
+
+
+def test_every_wire_rule_has_a_decoding_case():
+    assert {case["rule"] for case in CASES if "rule" in case} == set(WIRE_RULES)
 
 
 @pytest.mark.parametrize("case", FILE_CASES, ids=lambda c: c["file"])

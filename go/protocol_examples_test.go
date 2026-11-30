@@ -19,6 +19,7 @@ type decodingCase struct {
 	Unchanged bool              `json:"unchanged"`
 	Keeps     string            `json:"keeps"`
 	Diverges  map[string]string `json:"diverges"`
+	Rule      string            `json:"rule"`
 }
 
 func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
@@ -44,16 +45,20 @@ func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			problem := decodingProblem(c, text, exactJSON)
+			rule := ""
+			if c.Rule != "" {
+				rule = "wire rule " + c.Rule + ": "
+			}
 			reason, diverges := c.Diverges["go"]
 			if diverges && problem == "" {
-				t.Fatalf("passes but is marked as a known Go divergence (%s); remove the marker", reason)
+				t.Fatalf("%spasses but is marked as a known Go divergence (%s); remove the marker", rule, reason)
 			}
 			if !diverges && problem != "" {
-				t.Fatal(problem)
+				t.Fatal(rule + problem)
 			}
 			if c.Keeps == "" && len(c.Diverges) == 0 && float64Holds(text) {
 				if problem := decodingProblem(c, text, plainJSON); problem != "" {
-					t.Fatal("float64 input: " + problem)
+					t.Fatal(rule + "float64 input: " + problem)
 				}
 			}
 		})
