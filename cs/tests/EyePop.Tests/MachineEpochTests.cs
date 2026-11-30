@@ -10,55 +10,59 @@ namespace EyePop.Tests;
 /// </summary>
 public class MachineEpochTests
 {
-    private static Input.Bound[] BoundInputs(int epoch, string uploadId) =>
+    // Inputs the phase would accept, so only the epoch can be what drops them.
+    private static Input.Bound[] OpenInputs(int epoch, string jobId, string uploadId) =>
     [
-        new Input.Received(epoch, new Result("1")),
+        new Input.Received(epoch, new Dropped(jobId, 1)),
         new Input.Failed(epoch, Failure.Silent),
-        new Input.Opened(epoch),
-        new Input.Reading(epoch),
-        new Input.Exchanged(epoch, new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero)),
         new Input.Malformed(epoch, "not json"),
+        new Input.Reading(epoch),
         new Input.UploadRead(epoch, uploadId, 1, null, new byte[10], false),
     ];
 
-    [Fact]
-    public void A_bound_input_from_another_epoch_changes_nothing_and_asks_for_nothing()
+    private static Input.Bound[] ConnectingInputs(int epoch) =>
+    [
+        new Input.Opened(epoch),
+        new Input.Exchanged(epoch, new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+        new Input.Failed(epoch, new Failure.Upgrade(null)),
+    ];
+
+    private static void AssertDropped(Session session, IEnumerable<Input.Bound> inputs)
     {
-        var session = Session.Opened();
-        var uploadId = session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var before = session.State;
-
-        foreach (var epoch in new[] { before.Epoch - 1, before.Epoch + 1 })
+        foreach (var input in inputs)
         {
-            foreach (var input in BoundInputs(epoch, uploadId))
-            {
-                session.Feed(input);
+            session.Feed(input);
 
-                Assert.Empty(session.Out);
-                Assert.Same(before, session.State);
-            }
+            Assert.Empty(session.Out);
+            Assert.Same(before, session.State);
         }
     }
 
     [Fact]
-    public void A_bound_input_from_another_epoch_is_dropped_in_every_phase()
+    public void An_open_socket_drops_what_another_epoch_reports()
     {
-        var idle = new Session();
-        var closed = Session.Opened().Feed(new Input.Quit());
-        var connecting = new Session().Feed(new Input.Ping());
-        var backingOff = Session.Opened().Fail(new Failure.SocketClosed(1001, null));
+        var session = Session.Opened();
+        var job = session.SetSource(Session.Url());
+        var upload = session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
+        var epoch = session.State.Epoch;
 
-        foreach (var session in new[] { idle, closed, connecting, backingOff })
-        {
-            var before = session.State;
-            foreach (var input in BoundInputs(before.Epoch - 1, "1"))
-            {
-                session.Feed(input);
+        // The same inputs with the right epoch are not no-ops, so the epoch is what drops them.
+        Assert.NotSame(session.State, new Session(session.State).Feed(new Input.Reading(epoch)).State);
+        Assert.NotEmpty(new Session(session.State).Feed(new Input.Received(epoch, new Dropped(job, 1))).Out);
 
-                Assert.Empty(session.Out);
-                Assert.Same(before, session.State);
-            }
-        }
+        AssertDropped(session, OpenInputs(epoch - 1, job, upload));
+        AssertDropped(session, OpenInputs(epoch + 1, job, upload));
+    }
+
+    [Fact]
+    public void A_connecting_Pipeline_drops_what_another_epoch_reports()
+    {
+        var session = new Session().Feed(new Input.Ping());
+        var epoch = session.State.Epoch;
+
+        AssertDropped(session, ConnectingInputs(epoch - 1));
+        AssertDropped(session, ConnectingInputs(epoch + 1));
     }
 
     [Fact]
@@ -94,7 +98,7 @@ public class MachineEpochTests
         session.Fail(new Failure.SocketClosed(1001, null));
         Assert.Equal(1, session.State.Epoch);
 
-        session.Elapsed(new TimerKind.Backoff(false));
+        session.Elapsed(new TimerKind.Backoff());
         Assert.Equal(2, Assert.Single(session.Of<Output.Connect>()).Epoch);
         Assert.Equal(2, session.State.Epoch);
     }

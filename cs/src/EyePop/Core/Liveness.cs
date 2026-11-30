@@ -13,7 +13,7 @@ internal static partial class Machine
         {
             return state;
         }
-        var s = state with { ListeningSince = moment.Now, Probed = false };
+        var s = state with { ListeningSince = moment.Elapsed, Probed = false };
         return s.Timers.Any(t => t.Kind is TimerKind.Liveness)
             ? s
             : Arm(s, s.Settings.Liveness / 2, new TimerKind.Liveness(), outputs);
@@ -28,7 +28,7 @@ internal static partial class Machine
         {
             return state;
         }
-        var quiet = moment.Now - since;
+        var quiet = moment.Elapsed - since;
         var window = state.Settings.Liveness;
         if (quiet >= window)
         {

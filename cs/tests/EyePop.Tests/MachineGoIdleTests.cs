@@ -42,4 +42,29 @@ public class MachineGoIdleTests
 
         Assert.False(Assert.Single(session.Of<Output.GoIdle>()).SocketFailed);
     }
+
+    [Fact]
+    public void Giving_up_on_finite_sources_says_the_socket_failed()
+    {
+        var session = new Session(State.Initial(new Settings(GiveUpAfter: TimeSpan.FromSeconds(100))));
+        session.Feed(new Input.SetSource(Session.Url()));
+        session.Fail(new Failure.Upgrade(null));
+
+        session.Fail(new Failure.Upgrade(null), advanceSeconds: 100);
+
+        Assert.True(Assert.Single(session.Of<Output.GoIdle>()).SocketFailed);
+    }
+
+    [Fact]
+    public void A_silent_socket_is_closed_outright_not_let_go_of_for_a_drain()
+    {
+        var session = Session.Opened().Reading();
+        session.SetSource(Session.Url(live: true));
+
+        session.Elapsed(new TimerKind.Liveness(), advanceSeconds: 30);
+        session.Elapsed(new TimerKind.Liveness(), advanceSeconds: 30);
+
+        Assert.Single(session.Of<Output.CloseSocket>());
+        Assert.Empty(session.Of<Output.GoIdle>());
+    }
 }

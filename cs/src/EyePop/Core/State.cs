@@ -11,8 +11,8 @@ internal abstract record TimerKind
 {
     private TimerKind() { }
 
-    /// <summary>The wait before a reconnect opens its socket. Force: exchange the key again whatever the token's age.</summary>
-    public sealed record Backoff(bool Force) : TimerKind;
+    /// <summary>The wait before a reconnect opens its socket.</summary>
+    public sealed record Backoff : TimerKind;
 
     /// <summary>Checks that a socket the shell is reading from has not gone silent. It is armed lazily: see <see cref="State.ListeningSince"/>.</summary>
     public sealed record Liveness : TimerKind;
@@ -75,7 +75,7 @@ internal sealed record State
     /// Since when the shell has waited for a frame, set by <see cref="Input.Reading"/> and cleared by any frame. Time the
     /// shell spends not reading (no consumer pulls) is not silence, so it never counts. Null while not reading.
     /// </summary>
-    public DateTimeOffset? ListeningSince { get; init; }
+    public TimeSpan? ListeningSince { get; init; }
 
     /// <summary>The step already sent its own ping in this wait for a frame.</summary>
     public bool Probed { get; init; }
@@ -86,9 +86,9 @@ internal sealed record State
     /// When the current series of failures began, for the give-up limit. A socket that opens does not end the
     /// series: only 30 healthy seconds do.
     /// </summary>
-    public DateTimeOffset? ReconnectingSince { get; init; }
+    public TimeSpan? ReconnectingSince { get; init; }
 
-    public DateTimeOffset? HealthySince { get; init; }
+    public TimeSpan? HealthySince { get; init; }
     public bool AfterFailure { get; init; }
     public bool UpgradeRetried { get; init; }
 
@@ -202,5 +202,9 @@ internal abstract record Output
     public sealed record CancelTimer(int Id) : Output;
 }
 
-/// <summary>What the pure core is given besides the input: time and a random value in [0, 1).</summary>
-internal sealed record Moment(DateTimeOffset Now, double Random);
+/// <summary>
+/// What the pure core is given besides the input: the wall clock (for when a token expires, which is a wall-clock time),
+/// a monotonic reading (Elapsed, since an origin of the shell's choosing; every duration the core measures uses it, so
+/// a jump of the wall clock cannot end a window early), and a random value in [0, 1).
+/// </summary>
+internal sealed record Moment(DateTimeOffset Now, double Random, TimeSpan Elapsed);

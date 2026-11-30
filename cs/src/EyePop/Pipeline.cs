@@ -33,6 +33,7 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly Dictionary<string, Job> _jobs = new();
     private readonly Dictionary<int, UploadReader> _uploads = new();
 
+    private readonly long _origin;
     private State _state;
     private Link? _link;
     private Token? _token;
@@ -48,6 +49,7 @@ public sealed class Pipeline : IAsyncDisposable
         _config = config;
         _deps = deps;
         _state = State.Initial(deps.Settings);
+        _origin = deps.Time.GetTimestamp();
         Id = Guid.NewGuid().ToString();
     }
 
@@ -220,7 +222,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void Apply(Input input, Action<string>? issued = null)
     {
-        var (state, outputs) = Machine.Step(_state, input, new Moment(_deps.Time.GetUtcNow(), _deps.Random()));
+        var (state, outputs) = Machine.Step(_state, input, new Moment(_deps.Time.GetUtcNow(), _deps.Random(), _deps.Time.GetElapsedTime(_origin)));
         _state = state;
         foreach (var output in outputs)
         {
@@ -269,6 +271,7 @@ public sealed class Pipeline : IAsyncDisposable
                 break;
             case Output.Accept:
                 var link = _opening!;
+                link.Accepted = true;
                 _link = link;
                 Spawn(() => ReadLoop(link), link.Epoch);
                 Spawn(() => WriteLoop(link), link.Epoch);
@@ -359,15 +362,21 @@ public sealed class Pipeline : IAsyncDisposable
             var socket = await OpenSocket(connect.Epoch, jwt.Value, ct).ConfigureAwait(false);
             if (socket is not null)
             {
-                var kept = false;
+                var link = new Link(socket, connect.Epoch);
                 try
                 {
-                    kept = Attach(connect.Epoch, socket);
+                    Attach(link);
                 }
                 finally
                 {
-                    // Awaited here, so CloseAsync returns only after a socket that arrived too late, or that Attach choked on, is closed.
-                    if (!kept)
+                    // Whoever owns the socket closes it: the loops once the core accepted it, otherwise this task, awaited
+                    // here so CloseAsync returns only after a socket that arrived too late, or that Attach choked on, is closed.
+                    bool accepted;
+                    lock (_lock)
+                    {
+                        accepted = link.Accepted;
+                    }
+                    if (!accepted)
                     {
                         await socket.DisposeAsync().ConfigureAwait(false);
                     }
@@ -464,17 +473,15 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // False: the core did not accept the socket (the attempt was replaced or the Pipeline closed), and the caller closes it.
-    private bool Attach(int epoch, ISocket socket)
+    // The core accepts the link or not (Output.Accept marks it); the caller closes one it did not accept.
+    private void Attach(Link link)
     {
         lock (_lock)
         {
-            var link = new Link(socket, epoch);
             _opening = link;
             try
             {
-                Apply(new Input.Opened(epoch));
-                return ReferenceEquals(_link, link);
+                Apply(new Input.Opened(link.Epoch));
             }
             finally
             {
@@ -600,7 +607,16 @@ public sealed class Pipeline : IAsyncDisposable
             if (_timers.Remove(id, out var fired))
             {
                 fired.Dispose();
-                Apply(new Input.Elapsed(id));
+                try
+                {
+                    Apply(new Input.Elapsed(id));
+                }
+                catch (Exception) when (!_lifetime.IsCancellationRequested)
+                {
+                    // The step may have moved on (a new epoch) before an output threw, so the epoch is read here, under
+                    // the lock Apply held, and the failure lands on the state the throw left behind. A timer belongs to no socket.
+                    Apply(new Input.Failed(_state.Epoch, new Failure.Unexpected()));
+                }
             }
         }
     }
@@ -691,8 +707,8 @@ public sealed class Pipeline : IAsyncDisposable
 
     // Starts background work that CloseAsync waits for. Always under _lock, but the work never runs inside it.
     // Epoch is the one the object that produced the work carries (its Connect, Link or ReadUpload), so a bug the work
-    // throws late is not the next socket's failure. A timer belongs to no socket and its work is the step itself: its
-    // failure is reported under the epoch that is current when it is caught, because the step it ran may have moved on.
+    // throws late is not the next socket's failure. A timer belongs to no socket and reports its own failures (RunTimer),
+    // so it passes null and never reaches the fallback here.
     private void Spawn(Func<Task> work, int? epoch)
     {
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -734,6 +750,9 @@ public sealed class Pipeline : IAsyncDisposable
         private ITimer? _drain;
 
         public ISocket Socket { get; } = socket;
+
+        /// <summary>The core accepted this link, so its loops own the socket. Under the Pipeline's lock.</summary>
+        public bool Accepted { get; set; }
 
         /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
         public int Epoch { get; } = epoch;

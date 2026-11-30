@@ -59,7 +59,7 @@ public class MachineTokenTests
         Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
 
         // The margin is judged when the wait ends, not when it began: 100 s at the start, 59 s left then.
-        session.Elapsed(new TimerKind.Backoff(false), advanceSeconds: 41);
+        session.Elapsed(new TimerKind.Backoff(), advanceSeconds: 41);
 
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
@@ -105,7 +105,7 @@ public class MachineTokenTests
 
         // The exchange itself fails with a retryable status: the retry must still exchange.
         session.Fail(new Failure.Exchange(503), random: 1.0);
-        session.Elapsed(new TimerKind.Backoff(false));
+        session.Elapsed(new TimerKind.Backoff());
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
 
         // Once a token arrives the debt is paid.

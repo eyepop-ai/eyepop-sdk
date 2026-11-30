@@ -137,7 +137,7 @@ internal static partial class Machine
         }
         // The server has no such source right now, so it will never answer with an end. A source that waited out
         // a resend delay left the healthy clock stopped; it was in effect sent now.
-        return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Now } : state, source, outputs);
+        return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Elapsed } : state, source, outputs);
     }
 
     private static State EndStopped(State state, OpenSource source, List<Output> outputs)
@@ -180,12 +180,12 @@ internal static partial class Machine
 
     private static State Connect(State state, Moment moment, List<Output> outputs)
     {
-        return EmitConnect(state with { ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, false, moment, outputs);
+        return EmitConnect(state with { ReconnectingSince = moment.Elapsed, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, moment, outputs);
     }
 
-    private static State EmitConnect(State state, bool force, Moment moment, List<Output> outputs)
+    private static State EmitConnect(State state, Moment moment, List<Output> outputs)
     {
-        var exchange = force || state.ExchangeOwed || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
+        var exchange = state.ExchangeOwed || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
         outputs.Add(new Output.Connect(state.Epoch + 1, exchange));
         return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 };
     }
@@ -400,7 +400,7 @@ internal static partial class Machine
             if (error.Error == "overloaded")
             {
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
-                if (!source.Source.Options.Live && moment.Now - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
+                if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
                     outputs.Add(new Output.CloseJob(source.Id, rejected));
                     return Without(state, source, outputs);
@@ -437,17 +437,17 @@ internal static partial class Machine
         {
             return state;
         }
-        return Start(state with { HealthySince = moment.Now }, source, outputs);
+        return Start(state with { HealthySince = moment.Elapsed }, source, outputs);
     }
 
     // A socket that stayed open past the healthy limit starts the backoff series again.
     private static int CurrentAttempt(State state, Moment moment) =>
-        state.Phase == Phase.Open && state.HealthySince is { } since && moment.Now - since >= state.Settings.HealthyDuration
+        state.Phase == Phase.Open && state.HealthySince is { } since && moment.Elapsed - since >= state.Settings.HealthyDuration
             ? 0
             : state.Attempt;
 
-    private static DateTimeOffset SeriesStart(State state, Moment moment) =>
-        CurrentAttempt(state, moment) == 0 ? moment.Now : state.ReconnectingSince ?? moment.Now;
+    private static TimeSpan SeriesStart(State state, Moment moment) =>
+        CurrentAttempt(state, moment) == 0 ? moment.Elapsed : state.ReconnectingSince ?? moment.Elapsed;
 
     // The healthy time starts when the resend goes out, not while it waits out its delay.
     private static (State State, TimeSpan Delay) NextBackoff(State state, Moment moment)
@@ -534,7 +534,7 @@ internal static partial class Machine
 
     private static State Reconnect(State state, Verdict.Retry retry, Moment moment, List<Output> outputs)
     {
-        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Now;
+        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Elapsed;
         var attempt = CurrentAttempt(state, moment);
         // Reconnecting at once is for the first failure of a series; an endless run of them would hammer the server.
         var delay = retry.Immediate && attempt == 0
@@ -551,7 +551,7 @@ internal static partial class Machine
             Uploads = ImmutableList<UploadTask>.Empty,
         };
 
-        var gaveUp = moment.Now - since >= s.Settings.GiveUpDuration;
+        var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;
         if (gaveUp && s.Sources.All(x => !x.Source.Options.Live))
         {
             return Terminate(s, retry.Cause, socketFailed: true, outputs);
@@ -573,8 +573,8 @@ internal static partial class Machine
         }
         // A wait is a timer of its own, so closing, a command or a stale input meets a phase, not a half-sent connect.
         return delay > TimeSpan.Zero
-            ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(retry.ForceExchange), outputs)
-            : EmitConnect(s, retry.ForceExchange, moment, outputs);
+            ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(), outputs)
+            : EmitConnect(s, moment, outputs);
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
@@ -589,7 +589,7 @@ internal static partial class Machine
             Phase = Phase.Open,
             ListeningSince = null,
             Probed = false,
-            HealthySince = moment.Now,
+            HealthySince = moment.Elapsed,
             UpgradeRetried = false,
             Uploads = ImmutableList<UploadTask>.Empty,
             Pending = state.Pending.RemoveAll(p => p.SentByReconnect),

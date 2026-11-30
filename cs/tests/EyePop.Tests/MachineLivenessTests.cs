@@ -38,7 +38,7 @@ public class MachineLivenessTests
 
         session.Reading();
 
-        Assert.Equal(session.Now, session.State.ListeningSince);
+        Assert.Equal(session.Monotonic, session.State.ListeningSince);
         Assert.Equal(TimeSpan.FromSeconds(30), LivenessDelay(session));
         Assert.Single(session.State.Timers);
     }
@@ -65,7 +65,7 @@ public class MachineLivenessTests
         Assert.Null(session.State.ListeningSince);
 
         session.Reading();
-        Assert.Equal(session.Now, session.State.ListeningSince);
+        Assert.Equal(session.Monotonic, session.State.ListeningSince);
         Assert.Empty(session.Of<Output.StartTimer>());
         Assert.Equal(timer, session.State.Timers.Single().Id);
     }
@@ -217,5 +217,33 @@ public class MachineLivenessTests
 
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
+    }
+
+    [Fact]
+    public void A_wall_clock_that_jumps_forward_does_not_make_a_healthy_socket_silent()
+    {
+        var session = Session.Opened().Reading();
+
+        // Two minutes on the wall clock, one second on the monotonic one.
+        session.JumpWallClock(TimeSpan.FromMinutes(2));
+        session.Elapsed(Liveness, advanceSeconds: 1);
+
+        Assert.Equal(Phase.Open, session.State.Phase);
+        Assert.False(Pinged(session));
+        Assert.Equal(TimeSpan.FromSeconds(29), LivenessDelay(session));
+    }
+
+    [Fact]
+    public void The_backoff_and_give_up_clocks_are_monotonic_too()
+    {
+        var session = new Session(State.Initial(new Settings(GiveUpAfter: TimeSpan.FromSeconds(100))));
+        session.Feed(new Input.SetSource(Session.Url()));
+        session.Fail(new Failure.Upgrade(null));
+
+        session.JumpWallClock(TimeSpan.FromHours(1));
+        session.Fail(new Failure.Upgrade(null), advanceSeconds: 1);
+
+        Assert.NotNull(session.ConnectDelay);
+        Assert.Empty(session.Of<Output.GoIdle>());
     }
 }

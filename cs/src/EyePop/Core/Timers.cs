@@ -41,7 +41,7 @@ internal static partial class Machine
         var s = state with { Timers = state.Timers.Remove(timer) };
         return timer.Kind switch
         {
-            TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, moment, outputs),
+            TimerKind.Backoff when s.Phase == Phase.BackingOff => EmitConnect(s, moment, outputs),
             TimerKind.Liveness when s.Phase == Phase.Open => Watch(s, moment, outputs),
             TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
             _ => s,

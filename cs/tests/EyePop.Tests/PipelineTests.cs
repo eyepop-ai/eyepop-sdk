@@ -411,6 +411,24 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task A_wall_clock_jump_does_not_fail_a_socket_that_is_only_quiet_for_a_moment()
+    {
+        var rig = new Rig();
+        var (pipeline, first) = await rig.Open();
+        var job = pipeline.SetSource(LiveUrl);
+        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        await Eventually.True(() => first.ReceiveCalls > first.Received);
+
+        rig.Time.JumpWallClock(TimeSpan.FromMinutes(2));
+        await rig.Elapse(TimeSpan.FromSeconds(31));
+        await first.SentOfType("ping");
+        await Eventually.Settle();
+
+        Assert.Single(rig.Sockets.Opened);
+        Assert.Equal(PipelineState.Open, pipeline.Status().State);
+    }
+
+    [Fact]
     public async Task A_close_the_SDK_cannot_retry_ends_every_Job_in_flight_with_closed_and_its_code()
     {
         var rig = new Rig();

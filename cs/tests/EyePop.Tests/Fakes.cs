@@ -20,11 +20,20 @@ internal sealed class FakeTime : TimeProvider
     /// <summary>The next read of the clock throws, as a bug in code the Pipeline runs under its lock would.</summary>
     public void ThrowOnNextNow() => Interlocked.Exchange(ref _throwOnNow, 1);
 
+    private TimeSpan _wallOffset;
+
     public override DateTimeOffset GetUtcNow()
     {
         if (Interlocked.Exchange(ref _throwOnNow, 0) == 1) throw new InvalidOperationException("the clock broke");
-        lock (_sync) return _now;
+        lock (_sync) return _now + _wallOffset;
     }
+
+    /// <summary>The wall clock jumps while the monotonic clock, and every timer, stand still.</summary>
+    public void JumpWallClock(TimeSpan by) { lock (_sync) _wallOffset += by; }
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() { lock (_sync) return (_now - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -42,7 +51,8 @@ internal sealed class FakeTime : TimeProvider
     /// <summary>Moves the clock in steps so a timer set by a fired timer still fires in order.</summary>
     public void Advance(TimeSpan by)
     {
-        var target = GetUtcNow() + by;
+        DateTimeOffset target;
+        lock (_sync) target = _now + by;
         while (true)
         {
             FakeTimer? due;

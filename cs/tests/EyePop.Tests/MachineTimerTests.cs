@@ -48,7 +48,7 @@ public class MachineTimerTests
         session.Fail(new Failure.SocketClosed(1001, null));
 
         Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
-        Assert.Equal(new TimerKind.Backoff(false), Assert.Single(session.State.Timers).Kind);
+        Assert.Equal(new TimerKind.Backoff(), Assert.Single(session.State.Timers).Kind);
         Assert.True(session.Out.FindIndex(o => o is Output.CancelTimer) < session.Out.FindIndex(o => o is Output.StartTimer));
     }
 
@@ -113,9 +113,9 @@ public class MachineTimerTests
         Assert.Equal(Phase.BackingOff, session.State.Phase);
         Assert.Equal(TimeSpan.FromSeconds(1), wait.Delay);
         Assert.DoesNotContain(session.Out, o => o is Output.Connect);
-        Assert.Equal(new ArmedTimer(wait.Id, new TimerKind.Backoff(false)), Assert.Single(session.State.Timers));
+        Assert.Equal(new ArmedTimer(wait.Id, new TimerKind.Backoff()), Assert.Single(session.State.Timers));
 
-        session.Elapsed(new TimerKind.Backoff(false));
+        session.Elapsed(new TimerKind.Backoff());
 
         Assert.Equal(Phase.Connecting, session.State.Phase);
         Assert.Equal(session.State.Epoch, Assert.Single(session.Of<Output.Connect>()).Epoch);
@@ -145,7 +145,7 @@ public class MachineTimerTests
         session.Open();
 
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), advanceSeconds: 2, random: 1.0);
-        session.Elapsed(new TimerKind.Backoff(true));
+        session.Elapsed(new TimerKind.Backoff());
 
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
