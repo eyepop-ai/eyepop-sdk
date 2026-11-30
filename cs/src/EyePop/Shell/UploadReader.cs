@@ -32,7 +32,7 @@ internal sealed class UploadReader : IDisposable
             return (slice, _offset >= bytes.Bytes.Length);
         }
 
-        var stream = await OpenAsync().ConfigureAwait(false);
+        var stream = Open();
         var buffer = new MemoryStream();
         if (whole)
         {
@@ -55,14 +55,14 @@ internal sealed class UploadReader : IDisposable
 
     // Once disposed the caller's factory is never called. A stream opened while Dispose ran is disposed here, because
     // Dispose could not see it. The factory runs outside the gate so a slow one never blocks Dispose.
-    private Task<Stream> OpenAsync()
+    private Stream Open()
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_stream is not null)
             {
-                return Task.FromResult(_stream);
+                return _stream;
             }
         }
         var opened = ((UploadContent.StreamContent)_content).Open();
@@ -73,7 +73,7 @@ internal sealed class UploadReader : IDisposable
                 opened.Dispose();
                 throw new ObjectDisposedException(nameof(UploadReader));
             }
-            return Task.FromResult(_stream = opened);
+            return _stream = opened;
         }
     }
 
