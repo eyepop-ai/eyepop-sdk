@@ -603,6 +603,8 @@ public class PipelineTests
         await Eventually.True(() => rig.Sockets.Attempts == 1);
 
         cancel.Cancel();
+        // The connect attempt sees the Pipeline closing only once Close has begun; a socket released earlier would be a live one.
+        await Eventually.True(() => rig.Sockets.LastToken.IsCancellationRequested);
         release.SetResult();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
 

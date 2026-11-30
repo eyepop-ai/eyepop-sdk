@@ -73,6 +73,16 @@ public class SupervisionTests
     }
 
     [Fact]
+    public void An_unexpected_failure_is_retried_with_backoff()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Feed(new Failure.Unexpected(), random: 1.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
     public void An_upgrade_that_answers_503_waits_at_least_the_retry_after()
     {
         var session = WithLiveJob(out _);

@@ -419,6 +419,8 @@ public sealed class Pipeline : IAsyncDisposable
                 case Outcome<ISocket>.Failed failed:
                     Fail(id, failed.Failure);
                     break;
+                default:
+                    throw new InvalidOperationException("Outcome is a closed hierarchy");
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

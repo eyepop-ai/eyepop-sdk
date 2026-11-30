@@ -139,6 +139,7 @@ internal sealed class FakeSockets : ISocketFactory
     private readonly Queue<Failure.Upgrade> _failures = new();
     public List<FakeSocket> Opened { get; } = new();
     public int Attempts;
+    public CancellationToken LastToken { get; private set; }
     private readonly Queue<Func<Task<ISocket>>> _scripted = new();
     public bool NextIgnoresToken { get; set; }
 
@@ -156,6 +157,7 @@ internal sealed class FakeSockets : ISocketFactory
     public async Task<Outcome<ISocket>> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct)
     {
         Interlocked.Increment(ref Attempts);
+        LastToken = ct;
         if (Hold is { } hold) await hold;
         if (_scripted.TryDequeue(out var script))
         {
@@ -179,13 +181,22 @@ internal sealed class FakeSockets : ISocketFactory
 internal sealed class FakeExchange(FakeTime time) : IExchange
 {
     private readonly Queue<Failure.Exchange> _failures = new();
+    private volatile bool _break;
     public int Calls;
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromHours(1);
 
     public void FailNext(int? status, TimeSpan? retryAfter = null) => _failures.Enqueue(new Failure.Exchange(status, retryAfter));
 
+    /// <summary>The next exchange throws something the exchange contract does not allow.</summary>
+    public void BreakNext() => _break = true;
+
     public Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)
     {
+        if (_break)
+        {
+            _break = false;
+            throw new InvalidOperationException("a bug in the transport");
+        }
         var call = Interlocked.Increment(ref Calls);
         if (_failures.TryDequeue(out var failure)) return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Failed(failure));
         return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Ok(new Token($"jwt-{call}", time.GetUtcNow() + Lifetime)));

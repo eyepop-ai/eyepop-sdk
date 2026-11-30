@@ -17,8 +17,9 @@ internal sealed record Token(string Jwt, DateTimeOffset ExpiresAt)
 }
 
 /// <summary>
-/// What an adapter reports: the value, or the <see cref="Failure"/> it observed. Adapters never throw
-/// for a failure of the transport; cancellation is the only exception they let through.
+/// What an adapter reports for a call that returns a value: the value, or the <see cref="Failure"/> it
+/// observed. Such a call does not throw for a failure of the transport; cancellation is the only exception
+/// it lets through. <see cref="ISocket.SendAsync"/>, which returns nothing, throws <see cref="IOException"/>.
 /// </summary>
 internal abstract record Outcome<T>
 {
