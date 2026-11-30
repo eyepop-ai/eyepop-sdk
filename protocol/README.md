@@ -44,10 +44,12 @@ The rules of the SDK core that are pure functions are data here, written by hand
 |---|---|---|
 | `examples/retryAfter.json` | `parseRetryAfter(value, now)` | `name`, `value` (a string or null), `now` (ISO 8601, UTC, `Z`), `delayMs` (an integer, or null for no hint) |
 | `examples/backoff.json` | `backoff(attempt, random, floor, immediate, settings)` | `name`, `attempt`, `random`, `floorMs`?, `immediate`?, `settings`? (`initialMs`, `capMs`), `delayMs` |
+| `examples/classify.json` | `classify(failure, facts)`, the verdict the failure table gives | `name`, `row` (the first cell of the table row in `docs/sdk-interface.md`, verbatim), `failure` (`kind` `exchange`, `upgrade`, `closed`, `unexpected` or `silent`, and `status`, `code`, `reason`, `retryAfterMs` where they apply), `facts`? (`popPending`, `upgradeRetried`, `hasWork`), `verdict` (`kind` `retry`, `terminal`, `idle` or `popStopped`, a `cause` of `kind`, `status`?, `closeCode`?, `error`?, and for `retry` `floorMs`?, `immediate`?, `forceExchange`?, `upgradeRetry`?) |
 | `examples/config.json` | `configFromEnvironment(env, args)` | `name`, `env` (a map of strings), `args`? (`pipelineUrl`, `authUrl`, `apiKey`, `accountUuid`), then either `config` (`pipelineUrl`, `auth` as `{kind: exchange, authUrl, apiKey}` or `{kind: anonymous}`, `accountUuid`?) or `error` (`kind` `invalid_config`, `messageLacks`: values the message must not echo) |
 
 Conventions:
 - Every case has a `name` that is unique in its file. Durations are integer milliseconds. An absent flag is false and an absent value is null.
+- A cause is compared by kind, status, close code and error, never by message text. A `classify` case covers a row of the table that the failure alone decides, so the rows for an `error` message of a command and for an `end` are not in it; `tests/test_behavior_cases.py` checks that each `row` is a first cell of the table, and that each registered language replays every row live or has a "Documented limit" marker on all of its cases.
 - A `random` value is a multiple of 1/8, so every language computes the same delay exactly.
 - A URL is compared with one trailing `/` stripped, since a host library may or may not write the `/` of an empty path. An account uuid is hyphenated or 32 hex digits. How a host normalises a URL beyond that (the case of a host name, a default port) is left out, or a "Documented limit" marker.
 - Use only the forms the contract names. `retryAfter.json` has delta-seconds and IMF-fixdates; it leaves out every other date format that a host library may or may not parse.

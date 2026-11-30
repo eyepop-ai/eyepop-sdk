@@ -9,7 +9,7 @@ ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
 SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
 # The $defs that are parts of a fixture file, not a file of their own.
-SHARED = {"diverges"}
+SHARED = {"diverges", "cause"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
@@ -21,8 +21,16 @@ REPLAYS = {
         "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
         "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
         "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
+        "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
     ],
 }
+
+
+def supervision_rows():
+    """The first cell of each row of the failure table in the Supervision section of docs/sdk-interface.md."""
+    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text().split("\n## Supervision\n")[1].split("\n## ")[0]
+    rows = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
+    return [row for row in rows if row and not row.startswith("-") and row != "Failure"]
 
 
 def load(fixture):
@@ -68,3 +76,20 @@ def test_a_config_case_that_builds_a_config_gives_its_account_uuid_in_a_named_fo
     ]
 
     assert [name for name, uuid in given if not UUID_FORM.match(uuid)] == []
+
+
+def test_a_classify_row_is_a_row_of_the_supervision_table():
+    # A subset for now: the rows the step decides (an error for a command, an end) have no classify case yet.
+    assert sorted({c["row"] for c in load("classify")} - set(supervision_rows())) == []
+
+
+@pytest.mark.parametrize("language", sorted(REPLAYS))
+def test_a_language_replays_each_classify_row_live_or_documents_the_host_limit(language):
+    cases = load("classify")
+    uncovered = []
+    for row in {case["row"] for case in cases}:
+        markers = [case.get("diverges", {}).get(language) for case in cases if case["row"] == row]
+        if None not in markers and not all(reason.startswith(LIMIT) for reason in markers):
+            uncovered.append(row)
+
+    assert sorted(uncovered) == []
