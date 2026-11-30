@@ -45,19 +45,72 @@ The rules of the SDK core that are pure functions are data here, written by hand
 | `examples/retryAfter.json` | `parseRetryAfter(value, now)` | `name`, `value` (a string or null), `now` (ISO 8601, UTC, `Z`), `delayMs` (an integer, or null for no hint) |
 | `examples/backoff.json` | `backoff(attempt, random, floor, immediate, settings)` | `name`, `attempt`, `random`, `floorMs`?, `immediate`?, `settings`? (`initialMs`, `capMs`), `delayMs` |
 | `examples/classify.json` | `classify(failure, facts)`, the verdict the failure table gives | `name`, `row` (the first cell of the table row in `docs/sdk-interface.md`, verbatim), `failure` (`kind` `exchange`, `upgrade`, `closed`, `unexpected` or `silent`, and `status`, `code`, `reason`, `retryAfterMs` where they apply), `facts`? (`popPending`, `upgradeRetried`, `hasWork`), `verdict` (`kind` `retry`, `terminal`, `idle` or `popStopped`, a `cause` of `kind`, `status`?, `closeCode`?, `error`?, and for `retry` `floorMs`?, `immediate`?, `forceExchange`?, `upgradeRetry`?) |
+| `examples/scenarios.json` | `step(state, input, time, random)`, replayed as step transcripts (see Scenarios below) | `name`, `row`?, `after`?, `settings`?, `steps` (each `atMs`?, `wallJumpMs`?, `random`?, `row`?, `in`, `out`, `state`?) |
 | `examples/config.json` | `configFromEnvironment(env, args)` | `name`, `env` (a map of strings), `args`? (`pipelineUrl`, `authUrl`, `apiKey`, `accountUuid`), then either `config` (`pipelineUrl`, `auth` as `{kind: exchange, authUrl, apiKey}` or `{kind: anonymous}`, `accountUuid`?) or `error` (`kind` `invalid_config`, `messageLacks`: values the message must not echo) |
 
 Conventions:
 - Every case has a `name` that is unique in its file. Durations are integer milliseconds. An absent flag is false and an absent value is null.
-- A cause is compared by kind, status, close code and error, never by message text. A `classify` case covers a row of the table that the failure alone decides, so the rows for an `error` message of a command and for an `end` are not in it; `tests/test_behavior_cases.py` checks that each `row` is a first cell of the table, and that each registered language replays every row live or has a "Documented limit" marker on all of its cases.
+- A cause is compared by kind, status, close code and error, never by message text. A `classify` case covers a row of the table that the failure alone decides; the rows that a step decides (an `error` message for a command, an `end`, a `setPop` a reconnect sends) are named by scenarios. `tests/test_behavior_cases.py` checks that every first cell of the table is named by at least one `classify` case or scenario (`row` on a case, a scenario or a step) and that every name is a real row, and that each registered language replays every row live or has a "Documented limit" marker on all of the cases and scenarios that name it.
 - A `random` value is a multiple of 1/8, so every language computes the same delay exactly.
 - A URL is compared with one trailing `/` stripped, since a host library may or may not write the `/` of an empty path. An account uuid is hyphenated or 32 hex digits (either case in, 32 lowercase out), and every other form (braces, parentheses, surrounding whitespace) is refused; a URL with surrounding whitespace is refused too, since values are never trimmed. How a host normalises a URL beyond that (the case of a host name, a default port) is left out, or a "Documented limit" marker.
 - A form the contract does not name is a case too, with the outcome the contract gives it: `retryAfter.json` has rows for an ISO date, an RFC 850 date and a misspelt IMF-fixdate (case, weekday, day digits), which are no hint, and `config.json` has rows for the refused uuid forms. A host library that parses more than the contract names must be told to parse less.
 - `diverges` maps a language (`csharp`, `go`, `node`, `python`, `rust`) to why that SDK does not give the stated outcome, as in `decoding.json`: a reason that starts with "Documented limit" is a limit of the host, and any other reason is a divergence still to fix. The language's replay fails when the case passes, so whoever fixes it removes the marker.
 
-To add a case, add a row to the file; every replay picks it up. To add a function, add the file, its `$defs` entry (the tests find the files from the entries) and a replay of it in each registered language.
+To add a case, add a row to the file; every replay picks it up. A scenario is a case of `scenarios.json`. To add a function, add the file, its `$defs` entry (the tests find the files from the entries) and a replay of it in each registered language.
 
 To register a language, write one replay test file per fixture file in the language's own tests (it loads the file, applies each case and honours its own `diverges` marker), and map each fixture to its file under the language in `REPLAYS` in `tests/test_behavior_cases.py`, with the call its replays make to load a fixture in `LOAD_CALL`. `task protocol:test` then requires every listed file to exist and, comments aside, to make that call for its own fixture. It also fails on a top-level `examples/*.json` that has no `$defs` entry, other than `decoding.json`, `uploadFrames.json` and `behavior.schema.json`, which are not behaviour fixtures.
+
+### Scenarios
+
+A scenario is a named list of steps that feeds inputs to the SDK core's `step` function one at a time and states what comes out. It pins the rules that need the state, such as the order of a reconnect, which input is stale, how a Job ends, the give-up limit and the liveness window. A replay needs only the core: no socket, clock, HTTP or file. Names are the wire names where a command or a message appears, so every SDK feeds its own generated types.
+
+A scenario has a unique `name`, `steps`, and optionally `row` (the first cell of the Supervision table row it exercises, verbatim; a step may name its own), `settings`, `after` and `diverges` (a language, as above; it applies to the whole scenario).
+
+- **Run.** Start from the initial state of a Pipeline with no socket, with the `settings` (integer ms; each absent one keeps the default: `initialMs` 1000, `capMs` 60000, `healthyMs` 30000, `giveUpMs` 900000, `refreshMs` 60000, `silentMs` 60000). With `after`, first run the steps of the named earlier scenario (and its own `after`, recursively) from the initial state, then continue with this scenario's steps from the state they left. `settings` apply to that whole run. Every step of the earlier scenario must hold under them too.
+- **Time.** `atMs` is the time of the step in ms since the start of the scenario, for the monotonic clock and for the wall clock alike; a step that has none keeps the previous step's. `wallJumpMs` moves the wall clock that far ahead of the monotonic one from this step on and is cumulative. The start is any wall instant; only differences matter. `random` is a multiple of 1/8 in [0, 1], default 0.5, so that every language computes the same backoff delay exactly.
+- **Ids.** The core numbers commands and Jobs "1", "2", ... in the order they are issued. A scenario names them as they come out and never issues a command or a Job after an upload source, because an SDK may use its counter for other things (the C# core uses it to tell the reads of an upload apart).
+- **Epoch.** An `in` of kind `message`, `failed`, `exchanged`, `opened` or `reading` carries the epoch of the socket or connect attempt it comes from. The replay stamps the epoch of the latest `connect` output (0 before any), or the `epoch` the step writes: that is how a scenario sends an input from an earlier socket.
+- **Timers.** A timer is named by what it is for: `backoff`, `liveness`, or `resend:<id>` (a source waiting to be sent again). `elapsed` feeds the delay running out of the latest timer of that name that a `startTimer` output armed. A replay keeps those names, since a core may number its timers as it likes.
+- **Matching.** `out` is the whole ordered list of outputs of the step: the lengths must agree. Each is matched as a subset: only the keys the fixture writes are compared, `kind` is always written, and a key written as `null` must be null or absent in the output. An array inside a matched value is compared element by element and must have the same length. `state`, when written, is matched the same way against the projection below.
+
+`in`:
+
+| `kind` | Other keys | The input |
+|---|---|---|
+| `setPop` | `pop` (the pop JSON) | the caller sets a pop |
+| `setSource` | `live`?, `upload`? (`length`?) | the caller opens a source: a URL source, or with `upload` one whose content is a stream that can be opened again, of that known length (a known length up to 8 MiB is read whole and sent combined, anything else is chunked) |
+| `stopSource` | `id` | the caller cancels the Job |
+| `ping`, `quit` | | the caller pings, or closes the Pipeline |
+| `message` | `message` (the server's JSON), `epoch`? | the decoded server message |
+| `failed` | `failure` (as in `classify.json`), `epoch`? | what the shell observed go wrong |
+| `exchanged` | `expiresInMs`, `epoch`? | the key was exchanged for a token that expires that long after the step |
+| `opened`, `reading` | `epoch`? | the socket opened; the shell starts to wait for a frame |
+| `elapsed` | `timer` | the delay of that timer ran out |
+| `uploadFailed` | `id` | the caller's stream failed, for the latest read the core asked for of that source |
+
+`out`, in the order the core gives them; the keys after `kind` are the ones a fixture may write:
+
+| `kind` | Keys | Meaning |
+|---|---|---|
+| `issued` | `id` | the id the core gave the command or Job the input made |
+| `send` | `command` (the command JSON) or `binary` (`chunk`, `combined`) | a frame to send |
+| `readUpload` | `id`, `whole` | read the bytes of an upload (the whole content, or a chunk) |
+| `deliver` | `job`, `message` (the JSON of the message the Job receives: `end`, `dropped`, ..., `reconnecting` or `reconnected` as in `schema/reconnectingMessage.json`) | a message for a Job |
+| `closeJob` | `job`, `error` (a cause, or null for none), `fromCaller` | the Job has nothing more to deliver and this is its outcome; `fromCaller` is the failure of the caller's own stream, written without `error` |
+| `completed` | `command` | the command's answer arrived |
+| `commandFailed` | `command`, `error` (a cause) | the command failed |
+| `connect` | `epoch`, `exchange` | open a socket now, exchanging the key first or not |
+| `accept` | `epoch` | keep the socket that opened |
+| `goIdle` | `socketFailed` | let go of the socket and stay without one |
+| `closeSocket` | | close the socket, the Pipeline goes on |
+| `startTimer` | `timer`, `delayMs` | |
+| `cancelTimer` | `timer` | |
+
+A cause is `kind`, and `status`, `closeCode` and `error` where they apply, as in `classify.json`.
+
+`state` is a projection of what the core holds: `phase` (`idle`, `connecting`, `backingOff`, `open`, `closed`), `epoch`, `reconnects` (every attempt that followed a failure, failed ones included), `timers` (the names of the armed timers, in the order they were armed) and `sources` (the open sources in order, each with its `id` and the flags that are true of it: `cancelled`, `stopping` (cancelled, or its stream failed), `awaitingResend`).
+
+What a scenario does not pin: message text, the identity of an error object, the bytes of a binary frame, the pop the core holds (it shows in what a reconnect sends), the counters of malformed frames and the last error `status()` reports, and the bytes an upload read returns.
 
 ## Generated types
 
