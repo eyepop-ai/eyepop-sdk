@@ -1,36 +1,34 @@
 using System.Text.Json.Nodes;
+using EyePop.Protocol;
 using Xunit;
 
 namespace EyePop.Tests;
 
 public class ProtocolSurfaceTests
 {
-    private static string[] PublicTypes() =>
-        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol", "public.json")))!
-            .AsArray()
-            .Select(file => char.ToUpperInvariant(file!.GetValue<string>()[0]) + file.GetValue<string>()[1..])
-            .ToArray();
-
     // The tests see the assembly's internals, so only the exported types say what a caller can name.
     private static string[] Exported() =>
         typeof(Client).Assembly.GetExportedTypes()
             .Where(type => type.Namespace == "EyePop.Protocol")
             .Select(type => type.Name)
+            .Order(StringComparer.Ordinal)
             .ToArray();
 
+    // The generator writes `PublicTypes.Names` from the types it marked public, so a type that leaks, or goes missing, fails here.
     [Fact]
-    public void Every_type_on_the_public_list_is_exported()
+    public void The_exported_protocol_types_are_exactly_the_ones_the_generator_marked_public()
     {
-        Assert.Empty(PublicTypes().Except(Exported()));
+        Assert.Equal(PublicTypes.Names.Order(StringComparer.Ordinal), Exported());
     }
 
-    // A file's inline variants and enums are named from the file's type (`CameraIntrinsics`, `EndReasonWire`), so what
-    // the list holds is what an exported name starts with.
+    // The generator reads `public.json`, so this also fails if the list and the generated code part ways.
     [Fact]
-    public void Every_exported_type_belongs_to_a_file_on_the_public_list()
+    public void Every_type_on_the_public_list_is_generated_public()
     {
-        var listed = PublicTypes();
+        var listed = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol", "public.json")))!
+            .AsArray()
+            .Select(file => char.ToUpperInvariant(file!.GetValue<string>()[0]) + file.GetValue<string>()[1..]);
 
-        Assert.All(Exported(), name => Assert.Contains(listed, file => name.StartsWith(file)));
+        Assert.Empty(listed.Except(PublicTypes.Names));
     }
 }

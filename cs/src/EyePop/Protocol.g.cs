@@ -395,6 +395,11 @@ internal static class WireRules
     public static int Length(string text) => text.EnumerateRunes().Count();
 }
 
+internal static class PublicTypes
+{
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "SourceDefaults", "Start", "TrackEvent", "Usage" };
+}
+
 
 public enum EndReason
 {

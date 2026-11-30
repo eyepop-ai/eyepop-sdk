@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EyePop.Protocol;
@@ -29,13 +30,16 @@ internal static class FrameCodec
     // the parser, which would otherwise be a way to exhaust the stack.
     private const int MaxDepth = 5_001;
 
+    private static readonly JsonSerializerOptions RawUtf8 = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     public static Frame Encode(Command command) => new TextFrame(command.ToJson().ToJsonString());
 
     public static Frame Chunk(ReadOnlyMemory<byte> media) => Binary(ChunkKind, ReadOnlySpan<byte>.Empty, media);
 
     public static Frame Combined(SetSource header, ReadOnlyMemory<byte> media)
     {
-        var json = Encoding.UTF8.GetBytes(header.ToJson().ToJsonString());
+        // The length counts bytes, so the header is written as UTF-8 rather than with \u escapes for non-ASCII text.
+        var json = Encoding.UTF8.GetBytes(header.ToJson().ToJsonString(RawUtf8));
         var length = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(length, json.Length);
         return Binary(CombinedKind, length.Concat(json).ToArray(), media);

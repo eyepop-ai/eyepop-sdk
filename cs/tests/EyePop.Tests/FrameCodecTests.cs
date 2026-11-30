@@ -52,11 +52,42 @@ public class FrameCodecTests
             Assert.Equal(Convert.FromHexString(c["frame"]!.GetValue<string>()), bytes);
             return;
         }
-        // A header's key order and spacing belong to each serializer, so the header is compared as JSON.
+        // The length is the number of header bytes written: a writer that counts characters, or escapes non-ASCII text so
+        // that characters and bytes agree, fails on the case whose header holds raw UTF-8.
         var length = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4));
+        var header = bytes[5..(bytes.Length - media.Length)];
         Assert.Equal(0x02, bytes[0]);
-        Assert.True(JsonNode.DeepEquals(c["header"], JsonNode.Parse(Encoding.UTF8.GetString(bytes[5..(5 + length)]))));
+        Assert.Equal(header.Length, length);
+        Assert.Equal(Convert.FromHexString(c["frame"]!.GetValue<string>())[1..5], bytes[1..5]);
+        // Key order and spacing belong to each serializer, so the header is compared as JSON.
+        Assert.True(JsonNode.DeepEquals(c["header"], JsonNode.Parse(header)));
         Assert.Equal(media, bytes[(5 + length)..]);
+    }
+
+    public static IEnumerable<object[]> ReconnectFiles() =>
+        Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid"), "message-reconnect*.json")
+            .Select(f => new object[] { Path.GetFileName(f) });
+
+    [Theory]
+    [MemberData(nameof(ReconnectFiles))]
+    public void A_message_only_the_sdk_makes_is_skipped_as_unknown_when_the_server_sends_it(string file)
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid", file));
+
+        var decoded = FrameCodec.Decode(new TextFrame(text));
+
+        Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
+    }
+
+    [Fact]
+    public void The_known_tags_are_the_tags_of_the_message_union()
+    {
+        var schemas = Path.Combine(AppContext.BaseDirectory, "protocol", "schema");
+        string Read(string name) => File.ReadAllText(Path.Combine(schemas, name));
+        var tags = JsonNode.Parse(Read("message.json"))!["oneOf"]!.AsArray()
+            .Select(variant => JsonNode.Parse(Read(variant!["$ref"]!.GetValue<string>()))!["properties"]!["type"]!["const"]!.GetValue<string>());
+
+        Assert.Equal(tags.Order(StringComparer.Ordinal), MessageWire.KnownTags.Order(StringComparer.Ordinal));
     }
 
     [Fact]
