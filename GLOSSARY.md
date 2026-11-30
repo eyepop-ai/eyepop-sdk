@@ -67,8 +67,8 @@ A hand-written case in `protocol/examples/` that states what one pure function o
 _Avoid_: golden file, recording, snapshot
 
 **Scenario**:
-A named list of steps in `protocol/examples/scenarios.json`. Each step feeds one input to the core's step function at a given time and states the outputs it must produce and part of the state it must leave. It is a kind of Behaviour fixture, replayed by every Language SDK that has a core.
-_Avoid_: transcript, recording, test case
+A step transcript: a named list of steps in `protocol/examples/scenarios.json`. Each step feeds one input to the core's step function at a given time and states the outputs it must produce and part of the state it must leave. It is a kind of Behaviour fixture, replayed by every Language SDK that has a core.
+_Avoid_: recording, test case
 
 **Protocol schema**:
 The JSON Schema in `protocol/` that defines every command, message and value of the Pipeline socket. SDK types are generated from it.
