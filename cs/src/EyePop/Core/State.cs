@@ -68,6 +68,9 @@ internal sealed record State
     /// <summary>When the token the shell holds expires, known from <see cref="Input.Exchanged"/>. The token itself never enters the core.</summary>
     public DateTimeOffset? TokenExpiresAt { get; init; }
 
+    /// <summary>A failure demanded a new token and none has arrived yet, so every connect exchanges, whatever the attempts in between.</summary>
+    public bool ExchangeOwed { get; init; }
+
     /// <summary>
     /// Since when the shell has waited for a frame, set by <see cref="Input.Reading"/> and cleared by any frame. Time the
     /// shell spends not reading (no consumer pulls) is not silence, so it never counts. Null while not reading.
@@ -187,7 +190,8 @@ internal abstract record Output
     /// next command. After a <c>quit</c> frame the shell must flush it before closing. Timers are not touched: the
     /// step cancels them with <see cref="CancelTimer"/>.
     /// </summary>
-    public sealed record GoIdle : Output;
+    /// <param name="SocketFailed">The socket being let go already failed or was closed by the server, so there is nothing to flush and the shell closes it at once instead of draining it.</param>
+    public sealed record GoIdle(bool SocketFailed = false) : Output;
 
     /// <summary>Close the socket if one is open. The Pipeline keeps going: a Connect follows or the input says why not.</summary>
     public sealed record CloseSocket : Output;

@@ -92,4 +92,25 @@ public class MachineTokenTests
         closed.Exchanged(TimeSpan.FromMinutes(5));
         Assert.Same(before, closed.State);
     }
+
+    [Fact]
+    public void A_forced_exchange_stays_owed_until_one_succeeds_even_when_the_exchange_is_retried()
+    {
+        var session = Session.Opened();
+        session.SetSource(Session.Url(live: true));
+
+        // The upgrade is refused: exchange again at once.
+        session.Fail(new Failure.Upgrade(401));
+        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
+
+        // The exchange itself fails with a retryable status: the retry must still exchange.
+        session.Fail(new Failure.Exchange(503), random: 1.0);
+        session.Elapsed(new TimerKind.Backoff(false));
+        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
+
+        // Once a token arrives the debt is paid.
+        session.Exchanged(TimeSpan.FromHours(1)).Open();
+        session.Fail(new Failure.SocketClosed(1001, null), random: 0.0);
+        Assert.False(Assert.Single(session.Of<Output.Connect>()).Exchange);
+    }
 }

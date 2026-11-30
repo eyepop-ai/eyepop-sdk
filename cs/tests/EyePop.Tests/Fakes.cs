@@ -15,7 +15,16 @@ internal sealed class FakeTime : TimeProvider
     private readonly List<FakeTimer> _timers = new();
     private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    public override DateTimeOffset GetUtcNow() { lock (_sync) return _now; }
+    private int _throwOnNow;
+
+    /// <summary>The next read of the clock throws, as a bug in code the Pipeline runs under its lock would.</summary>
+    public void ThrowOnNextNow() => Interlocked.Exchange(ref _throwOnNow, 1);
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        if (Interlocked.Exchange(ref _throwOnNow, 0) == 1) throw new InvalidOperationException("the clock broke");
+        lock (_sync) return _now;
+    }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -148,6 +157,9 @@ internal sealed class FakeSockets : ISocketFactory
     private readonly Queue<Func<Task<ISocket>>> _scripted = new();
     public bool NextIgnoresToken { get; set; }
 
+    /// <summary>Runs when a connect is about to hand its socket back.</summary>
+    public Action? OnConnected { get; set; }
+
     /// <summary>The next connect never answers, but honours cancellation.</summary>
     public void HangNext() => _scripted.Enqueue(null!);
 
@@ -173,6 +185,7 @@ internal sealed class FakeSockets : ISocketFactory
         var socket = new FakeSocket { Jwt = jwt, IgnoreToken = NextIgnoresToken };
         NextIgnoresToken = false;
         lock (Opened) Opened.Add(socket);
+        OnConnected?.Invoke();
         return new Outcome<ISocket>.Ok(socket);
     }
 

@@ -397,6 +397,20 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Status_reports_BackingOff_while_the_Pipeline_waits_to_reconnect()
+    {
+        var rig = new Rig();
+        var (pipeline, first) = await rig.Open();
+        var job = pipeline.SetSource(LiveUrl);
+        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+
+        first.Close(1001, "going away");
+        Assert.True(await next);
+
+        Assert.Equal(PipelineState.BackingOff, pipeline.Status().State);
+    }
+
+    [Fact]
     public async Task A_close_the_SDK_cannot_retry_ends_every_Job_in_flight_with_closed_and_its_code()
     {
         var rig = new Rig();

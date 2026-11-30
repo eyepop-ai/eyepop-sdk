@@ -38,7 +38,7 @@ internal static partial class Machine
             Input.Received i when state.Phase == Phase.Open => Receive(Heard(state), i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
             Input.Malformed i when state.Phase == Phase.Open => Heard(state) with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
-            Input.Exchanged i when state.Phase == Phase.Connecting => state with { TokenExpiresAt = i.ExpiresAt },
+            Input.Exchanged i when state.Phase == Phase.Connecting => state with { TokenExpiresAt = i.ExpiresAt, ExchangeOwed = false },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
             Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
@@ -185,7 +185,7 @@ internal static partial class Machine
 
     private static State EmitConnect(State state, bool force, Moment moment, List<Output> outputs)
     {
-        var exchange = force || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
+        var exchange = force || state.ExchangeOwed || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
         outputs.Add(new Output.Connect(state.Epoch + 1, exchange));
         return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 };
     }
@@ -386,7 +386,7 @@ internal static partial class Machine
             var s = state with { Pending = state.Pending.Remove(pending) };
             if (pending.SentByReconnect)
             {
-                return StopForPop(s, rejected, outputs);
+                return StopForPop(s, rejected, socketFailed: false, outputs);
             }
             outputs.Add(new Output.CommandFailed(pending.Id, rejected));
             return pending.Command is SetPop ? NoPopApplied(s, rejected) : s;
@@ -470,13 +470,13 @@ internal static partial class Machine
         {
             case Verdict.Idle:
                 state = CancelTimers(state, outputs);
-                outputs.Add(new Output.GoIdle());
+                outputs.Add(new Output.GoIdle(SocketFailed: true));
                 return state with { Phase = Phase.Idle, Uploads = ImmutableList<UploadTask>.Empty };
             case Verdict.Terminal terminal:
-                return Terminate(state, terminal.Cause, outputs);
+                return Terminate(state, terminal.Cause, socketFailed: true, outputs);
             case Verdict.PopStopped stopped:
                 return state.Pending.FirstOrDefault(p => p.Command is SetPop) is { SentByReconnect: true }
-                    ? StopForPop(state, stopped.Cause, outputs)
+                    ? StopForPop(state, stopped.Cause, socketFailed: true, outputs)
                     : Reconnect(FailPendingPop(state, stopped.Cause, outputs), new Verdict.Retry(stopped.Cause), moment, outputs);
             case Verdict.Retry retry:
                 return Reconnect(state, retry, moment, outputs);
@@ -497,8 +497,8 @@ internal static partial class Machine
         state.Pop is null ? state with { PopError = cause } : state;
 
     // The pop a reconnect sent failed, and sending it again would fail the same way.
-    private static State StopForPop(State state, EyePopException cause, List<Output> outputs) =>
-        Terminate(state with { Pop = null, PopError = cause }, cause, outputs);
+    private static State StopForPop(State state, EyePopException cause, bool socketFailed, List<Output> outputs) =>
+        Terminate(state with { Pop = null, PopError = cause }, cause, socketFailed, outputs);
 
     // A cancelled source's Job ends the way the caller asked for, whatever went wrong meanwhile.
     private static void CloseWithCause(OpenSource source, EyePopException cause, List<Output> outputs)
@@ -514,7 +514,7 @@ internal static partial class Machine
         }
     }
 
-    private static State Terminate(State state, EyePopException cause, List<Output> outputs)
+    private static State Terminate(State state, EyePopException cause, bool socketFailed, List<Output> outputs)
     {
         foreach (var source in state.Sources)
         {
@@ -522,7 +522,7 @@ internal static partial class Machine
         }
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, cause));
         state = CancelTimers(state, outputs);
-        outputs.Add(new Output.GoIdle());
+        outputs.Add(new Output.GoIdle(socketFailed));
         return state with
         {
             Phase = Phase.Idle,
@@ -547,13 +547,14 @@ internal static partial class Machine
             ReconnectingSince = since,
             AfterFailure = true,
             UpgradeRetried = state.UpgradeRetried || retry.UpgradeRetry,
+            ExchangeOwed = state.ExchangeOwed || retry.ForceExchange,
             Uploads = ImmutableList<UploadTask>.Empty,
         };
 
         var gaveUp = moment.Now - since >= s.Settings.GiveUpDuration;
         if (gaveUp && s.Sources.All(x => !x.Source.Options.Live))
         {
-            return Terminate(s, retry.Cause, outputs);
+            return Terminate(s, retry.Cause, socketFailed: true, outputs);
         }
         s = CancelTimers(s with { Reconnects = s.Reconnects + 1 }, outputs);
         outputs.Add(new Output.CloseSocket());

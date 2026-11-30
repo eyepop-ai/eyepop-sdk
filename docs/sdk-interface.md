@@ -119,7 +119,7 @@ Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, an
 | The exchange answers `401` or `403` | Terminal `exchange_failed` |
 | The upgrade cannot connect, is reset, or times out | Reconnects with backoff |
 | The upgrade answers `503` (`overloaded`, `pipeline_start_failed`, `shutting_down`) | Waits at least `Retry-After`, then reconnects |
-| The upgrade answers `401` or `403` | Exchanges again and retries once; a second refusal is terminal `upgrade_refused` |
+| The upgrade answers `401` or `403` | Exchanges again and retries once; a second refusal is terminal `upgrade_refused`. If that exchange fails and is retried, the retry still exchanges: the new token is owed until one arrives |
 | A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending | That `setPop` fails with `command_rejected` or `closed` and is not retried. The Pipeline keeps the last pop that applied, and reconnects with it if the socket closed |
 | The same failure for the `setPop` a reconnect sends | Every open Job ends with the error and the Pipeline goes idle. A `setPop` with a pop that works brings it back |
 | Close `1001`; close `1011` with any other reason or with no `setPop` pending; close `1008` `slow_client` or `client_gone`; a drop with no close frame | Reconnects with backoff |
