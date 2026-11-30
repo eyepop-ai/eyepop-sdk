@@ -8,7 +8,9 @@ namespace EyePop.Shell;
 internal sealed class UploadReader : IDisposable
 {
     private readonly UploadContent _content;
+    private readonly object _gate = new();
     private Stream? _stream;
+    private bool _disposed;
     private int _offset;
 
     public UploadReader(string jobId, UploadContent content)
@@ -30,18 +32,18 @@ internal sealed class UploadReader : IDisposable
             return (slice, _offset >= bytes.Bytes.Length);
         }
 
-        _stream ??= ((UploadContent.StreamContent)_content).Open();
+        var stream = await OpenAsync().ConfigureAwait(false);
         var buffer = new MemoryStream();
         if (whole)
         {
-            await _stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+            await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
             return (buffer.ToArray(), true);
         }
         var chunk = new byte[count];
         var filled = 0;
         while (filled < chunk.Length)
         {
-            var read = await _stream.ReadAsync(chunk.AsMemory(filled), ct).ConfigureAwait(false);
+            var read = await stream.ReadAsync(chunk.AsMemory(filled), ct).ConfigureAwait(false);
             if (read == 0)
             {
                 return (chunk.AsMemory(0, filled), true);
@@ -51,5 +53,36 @@ internal sealed class UploadReader : IDisposable
         return (chunk, false);
     }
 
-    public void Dispose() => _stream?.Dispose();
+    // Once disposed the caller's factory is never called. A stream opened while Dispose ran is disposed here, because
+    // Dispose could not see it. The factory runs outside the gate so a slow one never blocks Dispose.
+    private Task<Stream> OpenAsync()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_stream is not null)
+            {
+                return Task.FromResult(_stream);
+            }
+        }
+        var opened = ((UploadContent.StreamContent)_content).Open();
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                opened.Dispose();
+                throw new ObjectDisposedException(nameof(UploadReader));
+            }
+            return Task.FromResult(_stream = opened);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _stream?.Dispose();
+        }
+    }
 }

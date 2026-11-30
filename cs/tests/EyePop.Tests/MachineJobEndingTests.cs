@@ -260,6 +260,7 @@ public class MachineJobEndingTests
         Assert.Empty(session.Of<Output.Send>());
         AssertStopped(session, id, null);
         Assert.Empty(session.State.Sources);
+        Assert.Empty(session.State.Uploads);
 
         session.Feed(Session.Reply(read, new byte[10], last: true));
 

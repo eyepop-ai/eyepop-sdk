@@ -656,7 +656,8 @@ public sealed class Pipeline : IAsyncDisposable
     }
 
     // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Job ended), and
-    // nothing is opened for it: the caller's stream factory is not called.
+    // nothing is opened for it. The Job can still end after this returns and before the read runs: the reader is
+    // disposed then, and its read fails without calling the caller's stream factory (see UploadReader).
     private UploadReader? ReaderFor(Output.ReadUpload read)
     {
         lock (_lock)
