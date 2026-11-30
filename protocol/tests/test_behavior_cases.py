@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+import validate
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
@@ -11,10 +12,12 @@ SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
 # The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
 NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
-SHARED = {"diverges", "cause"}
+SHARED = {"diverges", "cause", "failure", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
+# The kinds of output whose order the contract states (docs/sdk-interface.md), the only ones a scenario may mark ordered. A send is always ordered.
+ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
 # The languages that replay the fixtures, and the file that replays each fixture. A language adds itself when it has a core.
@@ -24,6 +27,7 @@ REPLAYS = {
         "backoff": "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
         "config": "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
         "classify": "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
+        "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
     },
 }
 # The call a language's replay makes to load a fixture file.
@@ -59,7 +63,10 @@ def test_a_case_name_is_unique_within_its_file(fixture):
 
 @pytest.mark.parametrize("fixture", FIXTURES)
 def test_a_random_value_is_a_multiple_of_one_eighth_so_every_language_computes_it_exactly(fixture):
-    assert [c["name"] for c in load(fixture) if "random" in c and (c["random"] * 8) % 1 != 0] == []
+    given = [(c["name"], c["random"]) for c in load(fixture) if "random" in c]
+    given += [(c["name"], step["random"]) for c in load(fixture) for step in c.get("steps", []) if "random" in step]
+
+    assert [name for name, random in given if (random * 8) % 1 != 0] == []
 
 
 @pytest.mark.parametrize("language", sorted(REPLAYS))
@@ -102,18 +109,126 @@ def test_a_config_case_expects_its_account_uuid_as_32_lowercase_hex_digits():
     assert [name for name, uuid in expected if not re.fullmatch(r"[0-9a-f]{32}", uuid)] == []
 
 
-def test_a_classify_row_is_a_row_of_the_supervision_table():
-    # A subset for now: the rows the step decides (an error for a command, an end) have no classify case yet.
-    assert sorted({c["row"] for c in load("classify")} - set(supervision_rows())) == []
+def named_rows():
+    """Each row of the failure table, with the cases and scenarios that name it."""
+    named = {}
+    for case in load("classify"):
+        named.setdefault(case["row"], []).append(case)
+    for scenario in load("scenarios"):
+        rows = {scenario["row"]} if "row" in scenario else set()
+        rows |= {step["row"] for step in scenario["steps"] if "row" in step}
+        for row in rows:
+            named.setdefault(row, []).append(scenario)
+    return named
+
+
+def test_a_row_a_case_or_scenario_names_is_a_row_of_the_supervision_table():
+    assert sorted(set(named_rows()) - set(supervision_rows())) == []
+
+
+def test_every_row_of_the_supervision_table_is_named_by_a_classify_case_or_a_scenario():
+    assert sorted(set(supervision_rows()) - set(named_rows())) == []
 
 
 @pytest.mark.parametrize("language", sorted(REPLAYS))
-def test_a_language_replays_each_classify_row_live_or_documents_the_host_limit(language):
-    cases = load("classify")
+def test_a_language_replays_each_supervision_row_live_or_documents_the_host_limit(language):
     uncovered = []
-    for row in {case["row"] for case in cases}:
-        markers = [case.get("diverges", {}).get(language) for case in cases if case["row"] == row]
+    for row, cases in named_rows().items():
+        markers = [case.get("diverges", {}).get(language) for case in cases]
         if None not in markers and not all(reason.startswith(LIMIT) for reason in markers):
             uncovered.append(row)
 
     assert sorted(uncovered) == []
+
+
+def chain_of(by_name, scenario):
+    """The scenario after the ones it continues, earliest first. A name it has met stops the walk, so a cycle cannot loop."""
+    chain, seen = [scenario], {scenario["name"]}
+    while chain[0].get("after") in by_name and chain[0]["after"] not in seen:
+        chain.insert(0, by_name[chain[0]["after"]])
+        seen.add(chain[0]["name"])
+    return chain
+
+
+def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once_and_no_diverges_on_a_parent():
+    scenarios = load("scenarios")
+    by_name = {s["name"]: s for s in scenarios}
+    names = [s["name"] for s in scenarios]
+    parents = {s["after"] for s in scenarios if "after" in s}
+    problems = []
+    for index, scenario in enumerate(scenarios):
+        if "after" in scenario and scenario["after"] not in names[:index]:
+            problems.append(f"{scenario['name']}: after names no strictly earlier scenario")
+        elif sum("settings" in s for s in chain_of(by_name, scenario)) > 1:
+            problems.append(f"{scenario['name']}: its chain states settings more than once")
+        if "diverges" in scenario and scenario["name"] in parents:
+            problems.append(f"{scenario['name']}: diverges, and another scenario continues it")
+
+    assert problems == []
+
+
+def chain_steps(scenarios, scenario):
+    """The steps of a scenario, after those of the scenarios it continues."""
+    return [step for s in chain_of(scenarios, scenario) for step in s["steps"]]
+
+
+def test_time_never_goes_back_in_a_chain_of_scenarios():
+    scenarios = {s["name"]: s for s in load("scenarios")}
+
+    def times(scenario):
+        return [step["atMs"] for step in chain_steps(scenarios, scenario) if "atMs" in step]
+
+    assert [name for name, s in scenarios.items() if times(s) != sorted(times(s))] == []
+
+
+def test_a_timer_elapses_once_while_armed_and_a_stale_elapse_is_of_a_timer_that_is_not_armed_and_does_nothing():
+    scenarios = {s["name"]: s for s in load("scenarios")}
+    problems = []
+    for name, scenario in scenarios.items():
+        armed, ever = set(), set()
+        for number, step in enumerate(chain_steps(scenarios, scenario), 1):
+            if step["in"]["kind"] == "elapsed":
+                timer = step["in"]["timer"]
+                if step["in"].get("stale"):
+                    if timer in armed or timer not in ever:
+                        problems.append(f"{name}: step {number} is a stale elapse of {timer}, which is {'armed' if timer in armed else 'never armed'}")
+                    if step["out"]:
+                        problems.append(f"{name}: step {number} is a stale elapse and has outputs")
+                elif timer not in armed:
+                    problems.append(f"{name}: step {number} elapses {timer}, which is not armed")
+                armed.discard(timer)
+            started = {out["timer"] for out in step["out"] if out["kind"] == "startTimer"}
+            cancelled = {out["timer"] for out in step["out"] if out["kind"] == "cancelTimer"}
+            # A timer armed and cancelled in the same step has no name the replay can elapse, unless it was armed before and is armed again.
+            started -= cancelled - armed
+            armed = (armed - cancelled) | started
+            ever |= started
+
+    assert problems == []
+
+
+def test_a_message_a_scenario_feeds_in_follows_the_message_schema_so_a_malformed_one_cannot_pass_a_step_vacuously():
+    check = validate.validator(ROOT, validate.load_registry(ROOT), "message.json")
+    given = [(s["name"], step["in"]["message"]) for s in load("scenarios") for step in s["steps"] if step["in"]["kind"] == "message"]
+
+    assert [(name, e.message) for name, message in given for e in check.iter_errors(message)] == []
+
+
+def test_a_scenario_issues_nothing_after_an_upload_source():
+    scenarios = {s["name"]: s for s in load("scenarios")}
+    problems = []
+    for name, scenario in scenarios.items():
+        uploaded = False
+        for number, step in enumerate(chain_steps(scenarios, scenario), 1):
+            issues = [o for o in step["out"] if o["kind"] == "issued" or o["kind"] == "send" and o.get("command", {}).get("type") in ("setPop", "quit")]
+            if uploaded and issues:
+                problems.append(f"{name}: step {number} issues an id after an upload source")
+            uploaded = uploaded or "upload" in step["in"]
+
+    assert problems == []
+
+
+def test_a_scenario_marks_ordered_only_an_output_whose_order_the_contract_states():
+    marked = [(s["name"], o["kind"]) for s in load("scenarios") for step in s["steps"] for o in step["out"] if o.get("ordered")]
+
+    assert [(name, kind) for name, kind in marked if kind not in ORDERED_KINDS] == []

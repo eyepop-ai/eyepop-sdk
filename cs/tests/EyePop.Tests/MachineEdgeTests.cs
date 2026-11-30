@@ -108,17 +108,6 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void A_first_command_from_idle_connects_at_once_and_exchanges_the_key_because_there_is_no_token()
-    {
-        var session = new Session();
-
-        session.Feed(new Input.Ping());
-
-        var connect = Assert.Single(session.Of<Output.Connect>());
-        Assert.True(connect.Exchange);
-    }
-
-    [Fact]
     public void A_source_that_was_sent_again_after_a_delay_gets_its_messages()
     {
         var session = Session.Opened();
@@ -216,40 +205,6 @@ public class MachineEdgeTests
         }
 
         Assert.Equal(100, read.Count);
-    }
-
-    [Fact]
-    public void A_finite_source_the_server_keeps_refusing_gives_up_at_exactly_the_give_up_window_and_not_before()
-    {
-        var settings = new Settings(GiveUpAfter: TimeSpan.FromSeconds(100), HealthyAfter: TimeSpan.FromHours(1));
-        var session = new Session(State.Initial(settings));
-        session.Feed(new Input.SetSource(Session.Url()));
-        var id = session.Issued();
-        session.Open();
-        session.Heard(new ErrorMessage("overloaded", "busy", id));
-        session.Elapsed(new TimerKind.Resend(id));
-        session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 99);
-        Assert.Empty(session.Of<Output.CloseJob>());
-        session.Elapsed(new TimerKind.Resend(id));
-
-        session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1);
-
-        Assert.Equal("overloaded", Assert.Single(session.Of<Output.CloseJob>()).Cause().Error);
-    }
-
-    [Fact]
-    public void A_finite_source_gives_up_on_a_reconnect_at_exactly_the_give_up_window()
-    {
-        var give = TimeSpan.FromSeconds(100);
-        var session = new Session(State.Initial(new Settings(GiveUpAfter: give)));
-        session.Feed(new Input.SetSource(Session.Url()));
-        session.Fail(new Failure.Upgrade(null), advanceSeconds: 99);
-        Assert.NotNull(session.ConnectDelay);
-
-        session.Fail(new Failure.Upgrade(null), advanceSeconds: 1);
-
-        Assert.Null(session.ConnectDelay);
-        Assert.Contains(session.Out, o => o is Output.CloseJob { Error: not null });
     }
 
     [Fact]

@@ -17,25 +17,9 @@ public class BehaviorClassifyTests
     {
         bool Fact(string key) => c["facts"]?[key]?.GetValue<bool>() ?? false;
 
-        var got = Supervision.Classify(FailureOf(c["failure"]!), Fact("popPending"), Fact("upgradeRetried"), Fact("hasWork"));
+        var got = Supervision.Classify(BehaviorFixtures.FailureOf(c["failure"]!), Fact("popPending"), Fact("upgradeRetried"), Fact("hasWork"));
 
         return Differences(got, c["verdict"]!);
-    }
-
-    private static Failure FailureOf(JsonNode failure)
-    {
-        int? Int(string key) => failure[key]?.GetValue<int>();
-        TimeSpan? After() => Int("retryAfterMs") is { } ms ? TimeSpan.FromMilliseconds(ms) : null;
-
-        return failure["kind"]!.GetValue<string>() switch
-        {
-            "exchange" => new Failure.Exchange(Int("status"), After()),
-            "upgrade" => new Failure.Upgrade(Int("status"), After()),
-            "closed" => new Failure.SocketClosed(Int("code"), failure["reason"]?.GetValue<string>()),
-            "unexpected" => new Failure.Unexpected(),
-            "silent" => Failure.Silent,
-            var other => throw new InvalidOperationException($"unknown failure kind {other}"),
-        };
     }
 
     private static string? Differences(Verdict got, JsonNode want)
@@ -56,9 +40,9 @@ public class BehaviorClassifyTests
         {
             return null;
         }
-        if (CauseOf(cause) != CauseOf(want["cause"]!))
+        if (BehaviorFixtures.CauseOf(cause) != BehaviorFixtures.CauseOf(want["cause"]!))
         {
-            return $"cause is {CauseOf(cause)}, want {CauseOf(want["cause"]!)}";
+            return $"cause is {BehaviorFixtures.CauseOf(cause)}, want {BehaviorFixtures.CauseOf(want["cause"]!)}";
         }
         if (got is not Verdict.Retry retry)
         {
@@ -70,10 +54,4 @@ public class BehaviorClassifyTests
     }
 
     private static bool Flag(JsonNode node, string key) => node[key]?.GetValue<bool>() ?? false;
-
-    // Kind, status, close code and error only: the message text is not part of the contract.
-    private static string CauseOf(EyePopException cause) => $"{cause.Kind.ToWire()} status={cause.Status} closeCode={cause.CloseCode} error={cause.Error}";
-
-    private static string CauseOf(JsonNode cause) =>
-        $"{cause["kind"]!.GetValue<string>()} status={cause["status"]?.GetValue<int>()} closeCode={cause["closeCode"]?.GetValue<int>()} error={cause["error"]?.GetValue<string>()}";
 }

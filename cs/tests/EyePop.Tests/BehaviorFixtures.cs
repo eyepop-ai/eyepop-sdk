@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using EyePop.Core;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -26,4 +27,27 @@ internal static class BehaviorFixtures
             Assert.True(found is null, found);
         }
     }
+
+    /// <summary>The failure a classify case or a scenario step reports.</summary>
+    public static Failure FailureOf(JsonNode failure)
+    {
+        int? Int(string key) => failure[key]?.GetValue<int>();
+        TimeSpan? After() => Int("retryAfterMs") is { } ms ? TimeSpan.FromMilliseconds(ms) : null;
+
+        return failure["kind"]!.GetValue<string>() switch
+        {
+            "exchange" => new Failure.Exchange(Int("status"), After()),
+            "upgrade" => new Failure.Upgrade(Int("status"), After()),
+            "closed" => new Failure.SocketClosed(Int("code"), failure["reason"]?.GetValue<string>()),
+            "unexpected" => new Failure.Unexpected(),
+            "silent" => Failure.Silent,
+            var other => throw new InvalidOperationException($"unknown failure kind {other}"),
+        };
+    }
+
+    // Kind, status, close code and error only: the message text is not part of the contract.
+    public static string CauseOf(EyePopException cause) => $"{cause.Kind.ToWire()} status={cause.Status} closeCode={cause.CloseCode} error={cause.Error}";
+
+    public static string CauseOf(JsonNode cause) =>
+        $"{cause["kind"]!.GetValue<string>()} status={cause["status"]?.GetValue<int>()} closeCode={cause["closeCode"]?.GetValue<int>()} error={cause["error"]?.GetValue<string>()}";
 }

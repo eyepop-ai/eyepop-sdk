@@ -1,0 +1,1330 @@
+[
+  {
+    "name": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"setPop","pop":{"components":[]}},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1}
+      },
+      {
+        "in": {"kind":"exchanged","expiresInMs":3600000},
+        "out": [],
+        "state": {"phase":"connecting"}
+      },
+      {
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":1,"ordered":true},{"kind":"send","command":{"id":"1","pop":{"components":[]},"type":"setPop"}}],
+        "state": {"phase":"open","timers":[]}
+      },
+      {
+        "in": {"kind":"message","message":{"type":"result","id":"1"}},
+        "out": [{"kind":"completed","command":"1"}],
+        "state": {"phase":"open","timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a refused setPop fails that command, keeps the last pop that applied and a reconnect sends that pop",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setPop","pop":{"components":[{"type":"source"}]}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","pop":{"components":[{"type":"source"}]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "row": "A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending",
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"pop_invalid","message":"no such ability"}},
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}}],
+        "state": {"phase":"open","reconnects":1}
+      }
+    ]
+  },
+  {
+    "name": "close 1011 pipeline_stopped while a setPop is pending fails that setPop and a reconnect sends the last pop that applied",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setPop","pop":{"components":[{"type":"source"}]}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","pop":{"components":[{"type":"source"}]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "row": "A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending",
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting"}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}}],
+        "state": {"phase":"open","reconnects":1}
+      }
+    ]
+  },
+  {
+    "name": "a reconnect sends the setPop, then the commands that never got an answer, then the sources",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open","sources":[{"id":"2"}]}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"ping"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","epoch":1,"reconnects":1,"timers":["backoff"],"sources":[{"id":"2"}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"ping"}},{"kind":"send","command":{"id":"2","live":null,"type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"},"ordered":true}],
+        "state": {"phase":"open","epoch":2,"reconnects":1,"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "the setPop a reconnect sends is refused: every Job ends, commands fail until a setPop works",
+    "after": "a reconnect sends the setPop, then the commands that never got an answer, then the sources",
+    "steps": [
+      {
+        "atMs": 2000,
+        "row": "The same failure for the `setPop` a reconnect sends",
+        "in": {"kind":"message","message":{"type":"error","id":"4","error":"pop_invalid","message":"no such ability"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"pop_invalid"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"goIdle","socketFailed":false}],
+        "state": {"phase":"idle","sources":[]}
+      },
+      {
+        "atMs": 2100,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"idle"}
+      },
+      {
+        "atMs": 3000,
+        "in": {"kind":"setPop","pop":{"components":[]}},
+        "out": [{"kind":"issued","id":"6"},{"kind":"connect","epoch":3,"exchange":false}],
+        "state": {"phase":"connecting","epoch":3}
+      },
+      {
+        "atMs": 3000,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"7"}],
+        "state": {"phase":"connecting"}
+      },
+      {
+        "atMs": 3000,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":3,"ordered":true},{"kind":"send","command":{"id":"6","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"7","type":"ping"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 3100,
+        "in": {"kind":"message","message":{"type":"result","id":"6"}},
+        "out": [{"kind":"completed","command":"6"}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "overloaded for a setSource sends that source again after a backoff, under the same id",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open","sources":[{"id":"2"}]}
+      },
+      {
+        "atMs": 1000,
+        "random": 1.0,
+        "row": "`error` `overloaded` for a `setSource`",
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"message","message":{"type":"dropped","id":"2","count":1}},
+        "out": [],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":null,"type":"setSource"}}],
+        "state": {"timers":[],"sources":[{"id":"2","awaitingResend":false}]}
+      }
+    ]
+  },
+  {
+    "name": "any other error for a command fails that command and leaves the socket open",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "row": "Any other `error` for a command, such as `queue_full` or `live_source_open`",
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "state": {"phase":"open","sources":[]}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"ping"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 400,
+        "row": "Any other `error` for a command, such as `queue_full` or `live_source_open`",
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"live_source_open","message":"a live source is open"}},
+        "out": [{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"live_source_open"}}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "a live source that ends eos or error is sent again with backoff, any other end ends its Job",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "row": "`end` with reason `eos` or `error` on a live source",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[],"sources":[{"id":"2","awaitingResend":false}]}
+      },
+      {
+        "atMs": 1600,
+        "row": "`end` with reason `eos` or `error` on a live source",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"timers":["resend:2"]}
+      },
+      {
+        "atMs": 2600,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 2700,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"preempted"}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"preempted"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "the end of a finite source is delivered and ends its Job, and a message reaches its own Job only",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"dropped","id":"2","count":3}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"dropped","id":"2","count":3}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "row": "`end` on a finite source",
+        "in": {"kind":"message","message":{"type":"end","id":"3","reason":"eos"}},
+        "out": [{"kind":"deliver","job":"3","message":{"type":"end","id":"3","reason":"eos"},"ordered":true},{"kind":"closeJob","job":"3","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "a finite source the server keeps refusing with overloaded ends with command_rejected once the give-up window is over",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "settings": {"giveUpMs":5000},
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "row": "`error` `overloaded` for a finite source, still refused after the give-up window",
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":null,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 5999,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 5999,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":null,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 6000,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"overloaded"},"fromCaller":false}],
+        "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a finite source is given up on after 15 minutes of failed reconnects and the Pipeline goes idle",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 900999,
+        "wallJumpMs": 600000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":3,"reconnects":2}
+      },
+      {
+        "atMs": 901000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":2,"sources":[]}
+      },
+      {
+        "atMs": 901100,
+        "in": {"kind":"opened"},
+        "out": [],
+        "state": {"phase":"idle","epoch":3}
+      }
+    ]
+  },
+  {
+    "name": "a live source outlives the give-up limit: its finite siblings end and the Pipeline keeps reconnecting",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"deliver","job":"3","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 900999,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"}},{"kind":"deliver","job":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":3,"reconnects":2}
+      },
+      {
+        "atMs": 901000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"deliver","job":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":3,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":4,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","reconnects":3,"sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "the core drops what a socket or an attempt of another epoch reports",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"message","epoch":1,"message":{"type":"dropped","id":"2","count":1}},
+        "out": [],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"failed","epoch":1,"failure":{"kind":"closed","code":1001}},
+        "out": [],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"opened","epoch":1},
+        "out": [],
+        "state": {"phase":"connecting"}
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"},"ordered":true}],
+        "state": {"phase":"open","reconnects":1}
+      },
+      {
+        "atMs": 1250,
+        "in": {"kind":"failed","epoch":1,"failure":{"kind":"unexpected"}},
+        "out": [],
+        "state": {"phase":"open","epoch":2}
+      },
+      {
+        "atMs": 1260,
+        "in": {"kind":"opened"},
+        "out": [],
+        "state": {"phase":"open","epoch":2}
+      },
+      {
+        "atMs": 1300,
+        "in": {"kind":"message","epoch":1,"message":{"type":"dropped","id":"2","count":1}},
+        "out": [],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "a cancelled source ends stopped whatever the server answers, and is never sent again",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"4"},{"kind":"send","command":{"id":"4","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true},{"id":"3","cancelled":false,"stopping":false},{"id":"4","cancelled":false,"stopping":false}]}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[{"id":"3"},{"id":"4"}]}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"stopSource","id":"3"},
+        "out": [{"kind":"send","command":{"id":"3","type":"stopSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 500,
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"3","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[{"id":"4"}]}
+      },
+      {
+        "atMs": 600,
+        "in": {"kind":"stopSource","id":"4"},
+        "out": [{"kind":"send","command":{"id":"4","type":"stopSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 700,
+        "in": {"kind":"message","message":{"type":"error","id":"4","error":"queue_full","message":"no"}},
+        "out": [{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"4","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a source cancelled while the socket is open or while reconnecting is not sent again",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true},{"id":"3"}]}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"deliver","job":"3","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","sources":[{"id":"2","cancelled":true,"stopping":true},{"id":"3"}]}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"stopSource","id":"3"},
+        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"3","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true}]}
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"phase":"open","sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a failure of the caller's own upload stream stops the source and ends its Job with that failure",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"send","id":"2","credit":100}},
+        "out": [{"kind":"readUpload","id":"2","whole":false}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"uploadFailed","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
+        "state": {"sources":[{"id":"2","cancelled":false,"stopping":true}]}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","fromCaller":true,"error":null,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a cancel after a stream failure wins",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"send","id":"2","credit":100}},
+        "out": [{"kind":"readUpload","id":"2","whole":false}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"uploadFailed","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
+        "state": {"sources":[{"id":"2","cancelled":false,"stopping":true}]}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [],
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true}]}
+      },
+      {
+        "atMs": 500,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"no_such_source","message":"gone"}},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a stream failure after a cancel is dropped and the cancel wins",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"send","id":"2","credit":100}},
+        "out": [{"kind":"readUpload","id":"2","whole":false}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"uploadFailed","id":"2"},
+        "out": [],
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true}]}
+      },
+      {
+        "atMs": 500,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"stopped"}},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "cancelling a whole read that was never sent ends its Job at once and sends nothing",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg","length":100}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"readUpload","id":"2","whole":true}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a stream failure of a whole read that was never sent ends its Job at once with that failure and sends nothing",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg","length":100}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"readUpload","id":"2","whole":true}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"uploadFailed","id":"2"},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","fromCaller":true,"error":null,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a failure the Pipeline cannot retry ends a Job with its cause, unless the caller cancelled it or its upload stream failed first",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
+        "out": [{"kind":"issued","id":"4"},{"kind":"send","command":{"id":"4","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"send","id":"4","credit":100}},
+        "out": [{"kind":"readUpload","id":"4","whole":false}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"stopSource","id":"3"},
+        "out": [{"kind":"send","command":{"id":"3","type":"stopSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"uploadFailed","id":"4"},
+        "out": [{"kind":"send","command":{"id":"4","type":"stopSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 500,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1009,"reason":"message_too_big"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"closed","closeCode":1009,"error":"message_too_big"},"fromCaller":false},{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null,"fromCaller":false},{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"4","fromCaller":true,"error":null},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":0,"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "close ends every Job without an end, fails the commands pending and every later command",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"ping"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"quit"},
+        "out": [{"kind":"send","command":{"id":"4","type":"quit"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed"}},{"kind":"goIdle","socketFailed":false,"ordered":true}],
+        "state": {"phase":"closed","sources":[]}
+      },
+      {
+        "atMs": 400,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"5"},{"kind":"closeJob","job":"5","error":{"kind":"closed"},"fromCaller":false}],
+        "state": {"phase":"closed"}
+      },
+      {
+        "atMs": 500,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"6"},{"kind":"commandFailed","command":"6","error":{"kind":"closed"}}],
+        "state": {"phase":"closed"}
+      },
+      {
+        "atMs": 600,
+        "in": {"kind":"opened"},
+        "out": [],
+        "state": {"phase":"closed"}
+      }
+    ]
+  },
+  {
+    "name": "the liveness window: a ping at half of it, any frame keeps the socket, silence for all of it fails it",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "row": "No message for at least the liveness window (default 60 s)",
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 30000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"send","command":{"id":"liveness","type":"ping"}},{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 40000,
+        "in": {"kind":"message","message":{"type":"pong","id":"liveness"}},
+        "out": [],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 40000,
+        "in": {"kind":"reading"},
+        "out": [],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 60000,
+        "wallJumpMs": 3600000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":10000}],
+        "state": {"phase":"open","timers":["liveness"]}
+      },
+      {
+        "atMs": 70000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"send","command":{"id":"liveness","type":"ping"}},{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 100000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
+      },
+      {
+        "atMs": 100000,
+        "in": {"kind":"message","message":{"type":"pong","id":"liveness"}},
+        "out": [],
+        "state": {"phase":"backingOff"}
+      }
+    ]
+  },
+  {
+    "name": "the end of a finite source with reason error is delivered and its Job ends normally",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "row": "`end` on a finite source",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"error"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"phase":"open","sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "the give-up window of a Pipeline that never opened is counted from its first connect",
+    "settings": {"giveUpMs":900000},
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1,"reconnects":0}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "row": "The upgrade answers `429` or `5xx` (a `503` is `overloaded`, `pipeline_start_failed` or `shutting_down`)",
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"1","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":true,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 899999,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"1","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":3,"exchange":true,"ordered":true}],
+        "state": {"phase":"connecting","epoch":3,"reconnects":2}
+      },
+      {
+        "atMs": 900000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeJob","job":"1","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":2,"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a command that is not a setPop opens the socket from idle and goes out alone, since no pop is held",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1}
+      },
+      {
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":1,"ordered":true},{"kind":"send","command":{"id":"1","type":"ping"}}],
+        "state": {"phase":"open","reconnects":0}
+      },
+      {
+        "in": {"kind":"message","message":{"type":"pong","id":"1"}},
+        "out": [{"kind":"completed","command":"1"}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "quit while connecting ends the Jobs and goes idle without a quit frame, and a late opened for that connect is not accepted",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"quit"},
+        "out": [{"kind":"closeJob","job":"2","error":null,"fromCaller":false},{"kind":"goIdle","socketFailed":false}],
+        "state": {"phase":"closed","sources":[]}
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"opened"},
+        "out": [],
+        "state": {"phase":"closed","epoch":2}
+      }
+    ]
+  },
+  {
+    "name": "a silent socket with a live source is closed and the source is sent again after the reconnect",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 30100,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"send","command":{"id":"liveness","type":"ping"}},{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 60100,
+        "row": "No message for at least the liveness window (default 60 s)",
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"connection_failed"},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"],"sources":[{"id":"2"}]}
+      },
+      {
+        "atMs": 60600,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 60600,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"},"ordered":true}],
+        "state": {"phase":"open","reconnects":1,"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "a first connect does not deliver reconnected",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1}
+      },
+      {
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":1,"ordered":true},{"kind":"send","command":{"id":"1","live":null,"type":"setSource"}}],
+        "state": {"phase":"open","reconnects":0,"sources":[{"id":"1"}]}
+      }
+    ]
+  },
+  {
+    "name": "close 1011 pipeline_stopped while the setPop a reconnect sent is pending ends every Job and the Pipeline goes idle",
+    "after": "a reconnect sends the setPop, then the commands that never got an answer, then the sources",
+    "steps": [
+      {
+        "atMs": 2000,
+        "row": "The same failure for the `setPop` a reconnect sends",
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":1,"sources":[]}
+      },
+      {
+        "atMs": 2100,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}}],
+        "state": {"phase":"idle"}
+      }
+    ]
+  },
+  {
+    "name": "a source cancelled while it waits to be sent again ends at once, sends nothing and drops its timer",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true},{"kind":"cancelTimer","timer":"resend:2"}],
+        "state": {"phase":"open","timers":[],"sources":[]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2","stale":true},
+        "out": [],
+        "state": {"phase":"open","timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "the liveness ping is not repeated within one wait: after it the timer is armed for what is left of the window",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 50000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"send","command":{"id":"liveness","type":"ping"}},{"kind":"startTimer","timer":"liveness","delayMs":10000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 55000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":5000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 60000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
+      }
+    ]
+  },
+  {
+    "name": "a frame the shell could not decode ends the wait for a frame like any other frame",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 10000,
+        "in": {"kind":"malformed"},
+        "out": [],
+        "state": {"phase":"open","timers":["liveness"]}
+      },
+      {
+        "atMs": 30000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [],
+        "state": {"phase":"open","timers":[]}
+      },
+      {
+        "atMs": 31000,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      }
+    ]
+  },
+  {
+    "name": "a timer a reconnect cancels does nothing when it runs out",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"cancelTimer","timer":"liveness"},{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"timers":[]}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"elapsed","timer":"liveness","stale":true},
+        "out": [],
+        "state": {"phase":"connecting","epoch":2,"timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a timer close() cancels does nothing when it runs out",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"quit"},
+        "out": [{"kind":"send","command":{"id":"2","type":"quit"}},{"kind":"cancelTimer","timer":"liveness"},{"kind":"goIdle","socketFailed":false,"ordered":true}],
+        "state": {"phase":"closed","timers":[]}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"elapsed","timer":"liveness","stale":true},
+        "out": [],
+        "state": {"phase":"closed","timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a timer the Pipeline cancels when it goes idle does nothing when it runs out",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 1000,
+        "row": "Close `1000` `idle`",
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1000,"reason":"idle"}},
+        "out": [{"kind":"cancelTimer","timer":"liveness"},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","timers":[]}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"elapsed","timer":"liveness","stale":true},
+        "out": [],
+        "state": {"phase":"idle","timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a connect from idle after a terminal failure delivers no reconnected",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":404}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":404},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":1,"sources":[]}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"connect","epoch":3,"exchange":false}],
+        "state": {"phase":"connecting","epoch":3}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":3,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "state": {"phase":"open","epoch":3,"sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "a reconnect cancels the timer of a source waiting to be sent again, and its run-out does nothing",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1100,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"cancelTimer","timer":"resend:2"},{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"timers":[]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2","stale":true},
+        "out": [],
+        "state": {"phase":"connecting","epoch":2,"timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a setPop the user sends is refused after the Pipeline forgot its pop: no pop is held, so later commands fail",
+    "after": "close 1011 pipeline_stopped while the setPop a reconnect sent is pending ends every Job and the Pipeline goes idle",
+    "steps": [
+      {
+        "atMs": 3000,
+        "in": {"kind":"setPop","pop":{"components":[]}},
+        "out": [{"kind":"issued","id":"6"},{"kind":"connect","epoch":3,"exchange":false}],
+        "state": {"phase":"connecting","epoch":3}
+      },
+      {
+        "atMs": 3000,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":3,"ordered":true},{"kind":"send","command":{"id":"6","pop":{"components":[]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 3100,
+        "in": {"kind":"message","message":{"type":"error","id":"6","error":"pop_invalid","message":"no such ability"}},
+        "out": [{"kind":"commandFailed","command":"6","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 3200,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"7"},{"kind":"commandFailed","command":"7","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open"}
+      }
+    ]
+  }
+]

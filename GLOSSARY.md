@@ -63,8 +63,12 @@ A named row (`production`, `staging`, `local`) giving a pipeline URL and an auth
 _Avoid_: stage, mode
 
 **Behaviour fixture**:
-A hand-written case in `protocol/examples/` that states what one pure function of the SDK core returns for given inputs. Every Language SDK that has a core replays it.
-_Avoid_: golden file, transcript, recording, snapshot
+A hand-written case in `protocol/examples/` that states what one pure function of the SDK core returns for given inputs, or, for a Scenario, what its step function does over a sequence of inputs. Every Language SDK that has a core replays it.
+_Avoid_: golden file, recording, snapshot
+
+**Scenario**:
+A step transcript: a named list of steps in `protocol/examples/scenarios.json`. Each step feeds one input to the core's step function at a given time and states the outputs it must produce and part of the state it must leave. It is a kind of Behaviour fixture, replayed by every Language SDK that has a core.
+_Avoid_: recording, test case
 
 **Protocol schema**:
 The JSON Schema in `protocol/` that defines every command, message and value of the Pipeline socket. SDK types are generated from it.

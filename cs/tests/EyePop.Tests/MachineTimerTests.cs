@@ -106,23 +106,6 @@ public class MachineTimerTests
     }
 
     [Fact]
-    public void A_retry_with_a_delay_waits_in_the_BackingOff_phase_and_connects_when_the_timer_elapses()
-    {
-        var session = BackingOff();
-        var wait = Assert.Single(session.Of<Output.StartTimer>());
-        Assert.Equal(Phase.BackingOff, session.State.Phase);
-        Assert.Equal(TimeSpan.FromSeconds(1), wait.Delay);
-        Assert.DoesNotContain(session.Out, o => o is Output.Connect);
-        Assert.Equal(new ArmedTimer(wait.Id, new TimerKind.Backoff()), Assert.Single(session.State.Timers));
-
-        session.Elapsed(new TimerKind.Backoff());
-
-        Assert.Equal(Phase.Connecting, session.State.Phase);
-        Assert.Equal(session.State.Epoch, Assert.Single(session.Of<Output.Connect>()).Epoch);
-        Assert.Empty(session.State.Timers);
-    }
-
-    [Fact]
     public void A_retry_with_no_delay_connects_at_once_and_arms_nothing()
     {
         var session = Session.Opened();
