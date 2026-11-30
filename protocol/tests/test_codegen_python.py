@@ -125,3 +125,41 @@ def test_a_field_set_to_none_is_removed_from_the_retained_json():
 def test_a_requested_root_that_is_not_a_union_is_rejected():
     with pytest.raises(ValueError, match="message"):
         generate({"ping": ping()}, ("message",), None)
+
+
+def holder_with_a_tolerant_part():
+    holder = schema(
+        "holder",
+        {
+            "type": "object",
+            "properties": {"type": {"const": "holder"}, "part": {"$ref": "loose.json", "x-tolerant": True}},
+            "required": ["type", "part"],
+        },
+    )
+    loose = schema("loose", {"type": "object", "properties": {"note": {"type": "string"}}})
+    either = schema("either", {"oneOf": [{"$ref": "holder.json"}]})
+    return {"holder": holder, "loose": loose, "either": either}
+
+
+def test_a_tolerant_member_that_cannot_be_read_decodes_to_an_object_holding_only_its_json():
+    protocol = python(holder_with_a_tolerant_part(), roots=("either",))
+
+    value = protocol.decode_either({"type": "holder", "part": {"note": 1, "future": 2}})
+
+    assert isinstance(value, protocol.Holder)
+    assert value.part.note is None
+    assert value.part.raw == {"note": 1, "future": 2}
+
+
+def test_a_tolerant_member_that_can_be_read_keeps_its_typed_fields():
+    protocol = python(holder_with_a_tolerant_part(), roots=("either",))
+
+    value = protocol.decode_either({"type": "holder", "part": {"note": "n"}})
+
+    assert value.part.note == "n"
+
+
+def test_a_tolerant_member_that_is_not_an_object_still_fails_the_message():
+    protocol = python(holder_with_a_tolerant_part(), roots=("either",))
+
+    assert isinstance(protocol.decode_either({"type": "holder", "part": 5}), protocol.UnknownEither)

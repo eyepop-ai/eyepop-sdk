@@ -1,7 +1,7 @@
 import pytest
 
 from codegen import generate
-from conftest import schema
+from conftest import load_python, schema
 
 
 def obj(name: str, tag: str | None = None, **properties) -> dict:
@@ -109,3 +109,33 @@ def test_a_listed_schema_that_defines_no_type_fails():
 
     with pytest.raises(ValueError, match="public list names 'code', which defines no type"):
         generate({**SCHEMAS, "code": scalar}, ROOTS, ["start", "jobMessage", "code"])
+
+
+def python(public):
+    return load_python(generate(SCHEMAS, ROOTS, public)["python"])
+
+
+def test_python_prefixes_what_the_list_does_not_name_with_an_underscore():
+    protocol = python(["shown", "part", "start", "jobMessage"])
+
+    assert hasattr(protocol, "Shown")
+    assert hasattr(protocol, "_Hidden")
+    assert not hasattr(protocol, "Hidden")
+    assert hasattr(protocol, "_SetPop")
+
+
+def test_python_prefixes_an_internal_union_its_unknown_variant_and_its_decoder():
+    protocol = python(["start", "jobMessage"])
+
+    assert hasattr(protocol, "JobMessage")
+    assert hasattr(protocol, "decode_jobmessage")
+    assert hasattr(protocol, "_Message")
+    assert hasattr(protocol, "_UnknownMessage")
+    assert hasattr(protocol, "_decode_message")
+    assert not hasattr(protocol, "decode_message")
+
+
+def test_a_public_python_type_refers_to_the_types_it_holds_by_their_public_names():
+    protocol = python(["shown", "part", "start", "jobMessage"])
+
+    assert protocol.Shown.from_json({"id": "s", "level": "low", "part": {"id": "p"}}).part == protocol.Part(id="p")
