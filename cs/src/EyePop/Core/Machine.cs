@@ -5,10 +5,11 @@ using EyePop.Protocol;
 namespace EyePop.Core;
 
 /// <summary>
-/// The Pipeline's decisions as one pure function. It holds the pop, the open sources, upload credit and when
-/// reconnecting began; it sends nothing, reads nothing and has no clock. The shell applies the outputs in order.
+/// The Pipeline's decisions as one pure function: the failure table, backoff, the token, liveness and what is stale.
+/// It holds the pop, the open sources, upload credit, the timers it armed and what status() reports; it sends
+/// nothing, reads nothing and has no clock. The shell applies the outputs in order.
 /// </summary>
-internal static class Machine
+internal static partial class Machine
 {
     // A known length up to this goes as one combined frame, anything else in chunks.
     private const long CombinedLimit = 8 * 1024 * 1024;
@@ -418,90 +419,6 @@ internal static class Machine
 
     private static State Without(State state, OpenSource source, List<Output> outputs) =>
         RemoveUploads(CancelTimer(state with { Sources = state.Sources.Remove(source) }, new TimerKind.Resend(source.Id), outputs), source.Id, outputs);
-
-    // Timers
-
-    private static State Arm(State state, TimeSpan delay, TimerKind kind, List<Output> outputs)
-    {
-        outputs.Add(new Output.StartTimer(state.NextTimer, delay));
-        return state with { NextTimer = state.NextTimer + 1, Timers = state.Timers.Add(new ArmedTimer(state.NextTimer, kind)) };
-    }
-
-    private static State CancelTimer(State state, TimerKind kind, List<Output> outputs)
-    {
-        if (state.Timers.FirstOrDefault(t => t.Kind == kind) is not { } timer)
-        {
-            return state;
-        }
-        outputs.Add(new Output.CancelTimer(timer.Id));
-        return state with { Timers = state.Timers.Remove(timer) };
-    }
-
-    private static State CancelTimers(State state, List<Output> outputs)
-    {
-        foreach (var timer in state.Timers)
-        {
-            outputs.Add(new Output.CancelTimer(timer.Id));
-        }
-        return state.Timers.IsEmpty ? state : state with { Timers = ImmutableList<ArmedTimer>.Empty };
-    }
-
-    // Liveness
-
-    // Lazy: one timer covers a socket that is read for as long as it is quiet. A frame costs no timer; the timer
-    // looks again when it fires, and a Pipeline nobody reads arms none.
-    private static State Listen(State state, Moment moment, List<Output> outputs)
-    {
-        if (state.ListeningSince is not null)
-        {
-            return state;
-        }
-        var s = state with { ListeningSince = moment.Now, Probed = false };
-        return s.Timers.Any(t => t.Kind is TimerKind.Liveness)
-            ? s
-            : Arm(s, s.Settings.Liveness / 2, new TimerKind.Liveness(), outputs);
-    }
-
-    private static State Heard(State state) =>
-        state.ListeningSince is null && !state.Probed ? state : state with { ListeningSince = null, Probed = false };
-
-    private static State Watch(State state, Moment moment, List<Output> outputs)
-    {
-        if (state.ListeningSince is not { } since)
-        {
-            return state;
-        }
-        var quiet = moment.Now - since;
-        var window = state.Settings.Liveness;
-        if (quiet >= window)
-        {
-            return Fail(state, Failure.Silent, moment, outputs);
-        }
-        var s = state;
-        if (!s.Probed && quiet >= window / 2)
-        {
-            outputs.Add(new Output.Send(FrameCodec.Encode(new Ping("liveness"))));
-            s = s with { Probed = true };
-        }
-        return Arm(s, (s.Probed ? window : window / 2) - quiet, new TimerKind.Liveness(), outputs);
-    }
-
-    // A timer the step cancelled can still elapse: it is gone from the state, so nothing is left to decide.
-    private static State Elapse(State state, int id, Moment moment, List<Output> outputs)
-    {
-        if (state.Timers.FirstOrDefault(t => t.Id == id) is not { } timer)
-        {
-            return state;
-        }
-        var s = state with { Timers = state.Timers.Remove(timer) };
-        return timer.Kind switch
-        {
-            TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, moment, outputs),
-            TimerKind.Liveness when s.Phase == Phase.Open => Watch(s, moment, outputs),
-            TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
-            _ => s,
-        };
-    }
 
     private static State ScheduleResend(State state, OpenSource source, Moment moment, List<Output> outputs)
     {
