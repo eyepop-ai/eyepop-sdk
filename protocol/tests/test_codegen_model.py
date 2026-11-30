@@ -487,6 +487,18 @@ def test_x_tolerant_beside_a_ref_to_an_object_makes_the_csharp_read_tolerant():
     assert "Wire.Tolerant(Loose.FromJson, value => new Loose(Raw: Wire.Snapshot(value)))" in source
 
 
+def test_x_tolerant_beside_a_ref_to_an_object_makes_the_go_read_tolerant():
+    schemas = {
+        "holder": holder({"$ref": "loose.json", "x-tolerant": True}),
+        "loose": loose(),
+        "either": schema("either", {"oneOf": [{"$ref": "holder.json"}]}),
+    }
+
+    source = generate(schemas, ("either",), ["either", "holder", "loose"])["go"]
+
+    assert 'required(obj, "part", tolerant(LooseFromJSON, func(raw map[string]any) Loose { return Loose{Raw: copyMap(raw)} }))' in source
+
+
 def test_x_tolerant_that_is_not_true_is_rejected():
     rejects({"holder": holder({"$ref": "loose.json", "x-tolerant": False}), "loose": loose()}, "holder.json#/properties/part: `x-tolerant`")
 
