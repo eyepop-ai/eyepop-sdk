@@ -192,12 +192,12 @@ internal sealed class FakeExchange(FakeTime time) : IExchange
 
     public Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)
     {
+        var call = Interlocked.Increment(ref Calls);
         if (_break)
         {
             _break = false;
             throw new InvalidOperationException("a bug in the transport");
         }
-        var call = Interlocked.Increment(ref Calls);
         if (_failures.TryDequeue(out var failure)) return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Failed(failure));
         return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Ok(new Token($"jwt-{call}", time.GetUtcNow() + Lifetime)));
     }
