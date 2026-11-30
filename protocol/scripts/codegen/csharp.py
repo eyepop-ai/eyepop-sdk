@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, pascal, value_name
 
@@ -418,7 +418,22 @@ def emit(model: Model) -> str:
     parts = [emit_enum(e, access(e.name)) for e in model.enums]
     parts += [emit_object(o, [u for u in model.unions_of(o) if u in based], [u for u in model.unions_of(o) if u not in based], access(o.name)) for o in model.objects]
     parts += [emit_union(u, access(u.name), u.name in based) for u in model.unions]
-    return HEADER + constants(model.wire) + "\n" + "\n".join(parts)
+    return HEADER + constants(model.wire) + public_names(model, access) + "\n" + "\n".join(parts)
+
+
+def public_names(model: Model, access: Callable[[str], str]) -> str:
+    # What a caller can name, so a test can compare it with the assembly's exported types: an enum has a reader class too, and an open union an `Unknown` record.
+    names = {e.name + suffix for e in model.enums if access(e.name) == "public" for suffix in ("", "Wire")}
+    names |= {o.name for o in model.objects if access(o.name) == "public"}
+    names |= {u.name for u in model.unions if access(u.name) == "public"}
+    names |= {"Unknown" + u.name for u in model.unions if u.open and access(u.name) == "public"}
+    listed = ", ".join(f'"{name}"' for name in sorted(names))
+    return f"""
+internal static class PublicTypes
+{{
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> {{ {listed} }};
+}}
+"""
 
 
 def is_value_type(type_: Type) -> bool:
@@ -489,7 +504,7 @@ def prop_name(owner: str, wire: str) -> str:
 
 
 MEMBERS = {
-    *("Raw", "FromJson", "ToJson", "Decode", "Wire", "JsonValue", "Clone", "Deconstruct", "EqualityContract", "Equals", "GetHashCode"),
+    *("Raw", "FromJson", "ToJson", "Decode", "Wire", "JsonValue", "KnownTags", "Clone", "Deconstruct", "EqualityContract", "Equals", "GetHashCode"),
     *("GetType", "MemberwiseClone", "PrintMembers", "ReferenceEquals", "ToString"),
 }
 
@@ -629,13 +644,16 @@ def emit_union(union: Union, access: str, base: bool) -> str:
     unknown = ""
     decode = ""
     if union.open:
+        # The decoder's caller tells a tag it does not know from a known tag whose message failed to parse.
+        tags = ", ".join(f'"{v.match.value}"' for v in union.variants if isinstance(v.match, Tag))
+        decode = f"\n    public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> {{ {tags} }};\n"
         unknown = f"""
 {access} sealed record Unknown{name}(JsonObject Raw) : {name if base else "I" + name}
 {{
     public {"override " if base else ""}JsonNode ToJson() => Raw.DeepClone();
 }}
 """
-        decode = f"""
+        decode += f"""
     public static {result} Decode(JsonNode? value)
     {{
         var tree = Wire.Tree(value, out var unicode);

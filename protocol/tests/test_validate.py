@@ -1,4 +1,4 @@
-from conftest import missing_id, schema, valid_ping
+from conftest import missing_id, schema, valid_ping, write
 from validate import Failure, check
 
 
@@ -138,3 +138,26 @@ def test_a_schema_that_breaks_the_metaschema_fails(make_root):
     root = make_root(schemas={"bad": schema("bad", {"type": 5})}, valid=valid_ping())
 
     assert check(root) == [Failure("schema/bad.json", "invalid_schema")]
+
+
+def wave() -> dict:
+    return schema(
+        "waveMessage",
+        {"type": "object", "properties": {"type": {"const": "wave"}, "times": {"type": "integer"}}, "required": ["type", "times"]},
+    )
+
+
+def test_an_sdk_message_is_checked_against_its_own_schema_by_the_examples_in_the_sdk_folder(make_root):
+    root = make_root(schemas={"waveMessage": wave()}, valid=valid_ping())
+    write(root / "examples" / "sdk" / "valid" / "wave-twice.json", {"type": "wave", "times": 2})
+    write(root / "examples" / "sdk" / "invalid" / "wave-no-times.json", {"type": "wave"})
+    write(root / "examples" / "sdk" / "invalid" / "expected.json", {"wave-no-times.json": {"path": "", "keyword": "required"}})
+
+    assert check(root, sdk={"wave": "waveMessage.json"}) == []
+
+
+def test_an_sdk_example_the_schema_rejects_fails(make_root):
+    root = make_root(schemas={"waveMessage": wave()}, valid=valid_ping())
+    write(root / "examples" / "sdk" / "valid" / "wave-no-times.json", {"type": "wave"})
+
+    assert check(root, sdk={"wave": "waveMessage.json"}) == [Failure("sdk/valid/wave-no-times.json", "rejected")]

@@ -1774,6 +1774,105 @@ impl RawComponent {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ReconnectedMessage {
+
+    pub raw: Map<String, Value>,
+}
+
+impl ReconnectedMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<ReconnectedMessage, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("reconnected"))?;
+        Ok(ReconnectedMessage {
+
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("type".to_string(), Value::from("reconnected"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ReconnectingMessageCause {
+    pub kind: String,
+    pub status: Option<i64>,
+    pub closeCode: Option<i64>,
+    pub error: Option<String>,
+    pub raw: Map<String, Value>,
+}
+
+impl ReconnectingMessageCause {
+    pub fn from_json(value: &Value) -> std::result::Result<ReconnectingMessageCause, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(ReconnectingMessageCause {
+            kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
+            status: optional(obj, "status", parse_integer)?,
+            closeCode: optional(obj, "closeCode", parse_integer)?,
+            error: optional(obj, "error", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("kind".to_string(), Value::String((&self.kind).clone()));
+        if let Some(x) = &self.status {
+            out.insert("status".to_string(), Value::from(*x));
+        } else {
+            out.remove("status");
+        }
+        if let Some(x) = &self.closeCode {
+            out.insert("closeCode".to_string(), Value::from(*x));
+        } else {
+            out.remove("closeCode");
+        }
+        if let Some(x) = &self.error {
+            out.insert("error".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("error");
+        }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ReconnectingMessage {
+    pub cause: ReconnectingMessageCause,
+    pub attempt: i64,
+    pub delay: i64,
+    pub raw: Map<String, Value>,
+}
+
+impl ReconnectingMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<ReconnectingMessage, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("reconnecting"))?;
+        Ok(ReconnectingMessage {
+            cause: required(obj, "cause", ReconnectingMessageCause::from_json)?,
+            attempt: required(obj, "attempt", limit(parse_integer, |n| *n as f64, Some(1.0), None, None))?,
+            delay: required(obj, "delay", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("cause".to_string(), (&self.cause).to_json());
+        out.insert("attempt".to_string(), Value::from(*(&self.attempt)));
+        out.insert("delay".to_string(), Value::from(*(&self.delay)));
+        out.insert("type".to_string(), Value::from("reconnecting"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Result {
     pub id: String,
     pub raw: Map<String, Value>,

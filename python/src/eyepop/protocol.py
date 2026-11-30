@@ -1333,6 +1333,79 @@ class RawComponent:
 
 
 @dataclass(frozen=True)
+class _ReconnectedMessage:
+
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _ReconnectedMessage:
+        obj = _object(value)
+        _required(obj, 'type', _const('reconnected'))
+        return _ReconnectedMessage(raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['type'] = 'reconnected'
+        return out
+
+
+
+@dataclass(frozen=True)
+class _ReconnectingMessageCause:
+    kind: str
+    status: int | None = None
+    closeCode: int | None = None
+    error: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _ReconnectingMessageCause:
+        obj = _object(value)
+        return _ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), closeCode=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['kind'] = _dump(self.kind)
+        if self.status is not None:
+            out['status'] = _dump(self.status)
+        else:
+            out.pop('status', None)
+        if self.closeCode is not None:
+            out['closeCode'] = _dump(self.closeCode)
+        else:
+            out.pop('closeCode', None)
+        if self.error is not None:
+            out['error'] = _dump(self.error)
+        else:
+            out.pop('error', None)
+        return out
+
+
+
+@dataclass(frozen=True)
+class _ReconnectingMessage:
+    cause: _ReconnectingMessageCause
+    attempt: int
+    delay: int
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _ReconnectingMessage:
+        obj = _object(value)
+        _required(obj, 'type', _const('reconnecting'))
+        return _ReconnectingMessage(cause=_required(obj, 'cause', _ReconnectingMessageCause.from_json), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['cause'] = _dump(self.cause)
+        out['attempt'] = _dump(self.attempt)
+        out['delay'] = _dump(self.delay)
+        out['type'] = 'reconnecting'
+        return out
+
+
+
+@dataclass(frozen=True)
 class _Result:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)

@@ -206,3 +206,18 @@ def test_go_without_a_list_every_type_stays_exported():
 
     assert "type hidden " not in source
     assert "type Hidden struct" in source
+
+
+def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
+    source = csharp(["start", "jobMessage"])
+
+    assert 'public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "start", "pong" };' in source
+    assert 'KnownTags = new HashSet<string> { "setPop" };' in source
+    assert source.count("KnownTags") == 2
+
+
+def test_csharp_lists_the_names_of_the_public_types_it_wrote():
+    source = csharp(["shown", "part", "start", "jobMessage"])
+
+    # `shown` has an enum, whose static reader class is public too; a type the list does not name is left out.
+    assert 'Names = new HashSet<string> { "JobMessage", "Part", "Shown", "ShownLevel", "ShownLevelWire", "Start" };' in source

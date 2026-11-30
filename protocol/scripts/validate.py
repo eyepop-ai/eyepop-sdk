@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 UNIONS = MappingProxyType({root: f"{root}.json" for root in ROOTS})
 # A public union lists only variants of the union it is a view of.
 SUBSETS = MappingProxyType({"jobMessage": "message"})
+# Messages the SDK makes and the server never sends. They are in no union, so `message` rejects them. Their examples
+# are in `examples/sdk`, and a file name starts with the key.
+SDK_MESSAGES = MappingProxyType({"reconnecting": "reconnectingMessage.json", "reconnected": "reconnectedMessage.json"})
 EXPECTED = "expected.json"
 
 
@@ -102,7 +105,40 @@ def is_schema(path: Path) -> bool:
     return True
 
 
-def check(root: Path, unions: Mapping[str, str] = UNIONS, subsets: Mapping[str, str] = SUBSETS) -> list[Failure]:
+def check_examples(root: Path, base: Path, kinds: Mapping[str, str], registry: Registry) -> tuple[int, list[Failure]]:
+    manifest = base / "invalid" / EXPECTED
+    expected = json.loads(manifest.read_text()) if manifest.exists() else {}
+    label = base.relative_to(root / "examples")
+    failures = []
+    count = 0
+    for accepted, folder in ((True, "valid"), (False, "invalid")):
+        for example in sorted((base / folder).glob("*.json")):
+            if example.name == EXPECTED:
+                continue
+            count += 1
+            union = schema_for(example, kinds)
+            instance = json.loads(example.read_text())
+            name = str(label / folder / example.name)
+            if validator(root, registry, union).is_valid(instance) != accepted:
+                failures.append(Failure(name, "rejected" if accepted else "accepted"))
+            elif not accepted and example.name not in expected:
+                failures.append(Failure(name, "no_expectation"))
+            elif not accepted:
+                path, keyword = rejection(root, registry, union, instance)
+                if expected[example.name] != {"path": path, "keyword": keyword}:
+                    failures.append(Failure(name, "wrong_rule"))
+    for name in sorted(expected):
+        if not (base / "invalid" / name).exists():
+            failures.append(Failure(str(label / "invalid" / name), "stale_expectation"))
+    return count, failures
+
+
+def check(
+    root: Path,
+    unions: Mapping[str, str] = UNIONS,
+    subsets: Mapping[str, str] = SUBSETS,
+    sdk: Mapping[str, str] = SDK_MESSAGES,
+) -> list[Failure]:
     listed = [name for union in unions.values() for name in members(root, union)]
     missing = [name for name in listed if not (root / "schema" / f"{name}.json").exists()]
     if missing:
@@ -120,37 +156,20 @@ def check(root: Path, unions: Mapping[str, str] = UNIONS, subsets: Mapping[str, 
     if outside:
         return [Failure(f"schema/{name}.json", f"not_in_{whole}") for name, whole in outside]
     registry = load_registry(root)
-    manifest = root / "examples" / "invalid" / EXPECTED
-    expected = json.loads(manifest.read_text()) if manifest.exists() else {}
     failures = [
         Failure(f"schema/{name}.json", "in_two_unions") for name in sorted(set(listed)) if listed.count(name) > 1
     ]
-    seen = reachable(root, unions)
+    seen = reachable(root, {**unions, **sdk})
     failures += [
         Failure(f"schema/{path.stem}.json", "unreachable")
         for path in sorted((root / "schema").glob("*.json"))
         if const_type(root, path.stem) is not None and path.stem not in seen
     ]
     count = 0
-    for accepted, folder in ((True, "valid"), (False, "invalid")):
-        for example in sorted((root / "examples" / folder).glob("*.json")):
-            if example.name == EXPECTED:
-                continue
-            count += 1
-            union = schema_for(example, unions)
-            instance = json.loads(example.read_text())
-            name = f"{folder}/{example.name}"
-            if validator(root, registry, union).is_valid(instance) != accepted:
-                failures.append(Failure(name, "rejected" if accepted else "accepted"))
-            elif not accepted and example.name not in expected:
-                failures.append(Failure(name, "no_expectation"))
-            elif not accepted:
-                path, keyword = rejection(root, registry, union, instance)
-                if expected[example.name] != {"path": path, "keyword": keyword}:
-                    failures.append(Failure(name, "wrong_rule"))
-    for name in sorted(expected):
-        if not (root / "examples" / "invalid" / name).exists():
-            failures.append(Failure(f"invalid/{name}", "stale_expectation"))
+    for base, kinds in ((root / "examples", unions), (root / "examples" / "sdk", sdk)):
+        found, wrong = check_examples(root, base, kinds, registry)
+        count += found
+        failures += wrong
     if count == 0:
         failures.append(Failure("", "no_examples"))
     return failures

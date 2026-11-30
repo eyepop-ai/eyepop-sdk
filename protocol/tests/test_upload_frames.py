@@ -1,0 +1,41 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from validate import load_registry, validator
+
+ROOT = Path(__file__).parent.parent
+CASES = json.loads((ROOT / "examples" / "uploadFrames.json").read_text())
+KINDS = {"chunk": 0x01, "combined": 0x02}
+
+
+def split(frame: bytes) -> tuple[int, object, bytes]:
+    """The layout in README.md: the kind byte, then for a combined frame the length, the header and the media."""
+    kind, rest = frame[0], frame[1:]
+    if kind == KINDS["chunk"]:
+        return kind, None, rest
+    length = int.from_bytes(rest[:4], "big")
+    return kind, json.loads(rest[4 : 4 + length].decode("utf-8")), rest[4 + length :]
+
+
+def test_the_fixture_covers_both_kinds():
+    assert {case["kind"] for case in CASES} == set(KINDS)
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["name"])
+def test_a_frame_splits_into_the_kind_header_and_media_the_case_states(case):
+    kind, header, media = split(bytes.fromhex(case["frame"]))
+
+    assert (kind, header, media.hex()) == (KINDS[case["kind"]], case.get("header"), case["media"])
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c["kind"] == "combined"], ids=lambda c: c["name"])
+def test_a_combined_header_is_a_valid_command(case):
+    assert validator(ROOT, load_registry(ROOT), "command.json").is_valid(case["header"])
+
+
+def test_a_header_holds_raw_utf_8_so_a_length_in_characters_is_wrong():
+    headers = [bytes.fromhex(c["frame"])[5 : 5 + int.from_bytes(bytes.fromhex(c["frame"])[1:5], "big")] for c in CASES if c["kind"] == "combined"]
+
+    assert any(len(header.decode("utf-8")) < len(header) for header in headers)

@@ -395,6 +395,11 @@ internal static class WireRules
     public static int Length(string text) => text.EnumerateRunes().Count();
 }
 
+internal static class PublicTypes
+{
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "SourceDefaults", "Start", "TrackEvent", "Usage" };
+}
+
 
 public enum EndReason
 {
@@ -1277,6 +1282,68 @@ public sealed record RawComponent(string Type, JsonObject? Raw = null) : PopComp
 }
 
 
+internal sealed record ReconnectedMessage(JsonObject? Raw = null)
+{
+    public static ReconnectedMessage FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        Wire.Required(obj, "type", Wire.Const("reconnected"));
+        return new ReconnectedMessage(obj);
+    }
+
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["type"] = "reconnected";
+        return result;
+    }
+}
+
+
+internal sealed record ReconnectingMessageCause(string Kind, long? Status = null, long? CloseCode = null, string? Error = null, JsonObject? Raw = null)
+{
+    public static ReconnectingMessageCause FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        return new ReconnectingMessageCause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "error", Wire.String), obj);
+    }
+
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["kind"] = JsonValue.Create(Kind);
+        if (Status is not null) result["status"] = JsonValue.Create(Status!.Value);
+        else result.Remove("status");
+        if (CloseCode is not null) result["closeCode"] = JsonValue.Create(CloseCode!.Value);
+        else result.Remove("closeCode");
+        if (Error is not null) result["error"] = JsonValue.Create(Error!);
+        else result.Remove("error");
+        return result;
+    }
+}
+
+
+internal sealed record ReconnectingMessage(ReconnectingMessageCause Cause, long Attempt, long Delay, JsonObject? Raw = null)
+{
+    public static ReconnectingMessage FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        Wire.Required(obj, "type", Wire.Const("reconnecting"));
+        return new ReconnectingMessage(Wire.Required(obj, "cause", ReconnectingMessageCause.FromJson), Wire.Required(obj, "attempt", Wire.Limit(Wire.Integer, minimum: 1.0)), Wire.Required(obj, "delay", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
+    }
+
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["cause"] = Cause.ToJson();
+        result["attempt"] = JsonValue.Create(Attempt);
+        result["delay"] = JsonValue.Create(Delay);
+        result["type"] = "reconnecting";
+        return result;
+    }
+}
+
+
 internal sealed record Result(string Id, JsonObject? Raw = null) : IMessage
 {
     public static Result FromJson(JsonNode? value)
@@ -1661,6 +1728,8 @@ internal abstract record Command
         throw new FormatException("no variant matches");
     }
 
+    public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "setPop", "ping", "setSource", "uploaded", "stopSource", "getGraph", "quit" };
+
     public static Command Decode(JsonNode? value)
     {
         var tree = Wire.Tree(value, out var unicode);
@@ -1744,6 +1813,8 @@ internal static class MessageWire
         if (Wire.TagIs(obj, "error")) return ErrorMessage.FromJson(value);
         throw new FormatException("no variant matches");
     }
+
+    public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "result", "send", "credit", "start", "prediction", "dropped", "usage", "end", "done", "pong", "error" };
 
     public static IMessage Decode(JsonNode? value)
     {

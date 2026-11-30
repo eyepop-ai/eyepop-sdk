@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using EyePop.Protocol;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -5,25 +7,28 @@ namespace EyePop.Tests;
 public class ProtocolSurfaceTests
 {
     // The tests see the assembly's internals, so only the exported types say what a caller can name.
-    [Fact]
-    public void The_generated_public_surface_is_the_public_list_and_what_it_holds()
-    {
-        var exported = typeof(Client).Assembly.GetExportedTypes()
+    private static string[] Exported() =>
+        typeof(Client).Assembly.GetExportedTypes()
             .Where(type => type.Namespace == "EyePop.Protocol")
             .Select(type => type.Name)
-            .Order(StringComparer.Ordinal);
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
-        Assert.Equal(
-            new[]
-            {
-                "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation",
-                "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth",
-                "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask",
-                "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint",
-                "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "Prediction",
-                "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle",
-                "SourceDefaults", "Start", "TrackEvent", "Usage",
-            },
-            exported);
+    // The generator writes `PublicTypes.Names` from the types it marked public, so a type that leaks, or goes missing, fails here.
+    [Fact]
+    public void The_exported_protocol_types_are_exactly_the_ones_the_generator_marked_public()
+    {
+        Assert.Equal(PublicTypes.Names.Order(StringComparer.Ordinal), Exported());
+    }
+
+    // The generator reads `public.json`, so this also fails if the list and the generated code part ways.
+    [Fact]
+    public void Every_type_on_the_public_list_is_generated_public()
+    {
+        var listed = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol", "public.json")))!
+            .AsArray()
+            .Select(file => char.ToUpperInvariant(file!.GetValue<string>()[0]) + file.GetValue<string>()[1..]);
+
+        Assert.Empty(listed.Except(PublicTypes.Names));
     }
 }

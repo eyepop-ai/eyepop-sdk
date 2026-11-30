@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/reconnectedMessage.json",
+  "title": "reconnectedMessage",
+  "description": "Made by the SDK, never sent by the server: the new socket is open and the sources were sent again.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "reconnected" }
+  },
+  "required": ["type"]
+}

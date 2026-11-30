@@ -30,26 +30,62 @@ public class FrameCodecTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Text(file)), JsonNode.Parse(frame.Text)));
     }
 
-    [Fact]
-    public void A_chunk_frame_is_the_kind_byte_then_the_media()
-    {
-        var frame = Assert.IsType<BinaryFrame>(FrameCodec.Chunk(new byte[] { 7, 8, 9 }));
+    private static readonly string UploadFrames = Path.Combine(AppContext.BaseDirectory, "protocol-examples", "uploadFrames.json");
 
-        Assert.Equal(new byte[] { 0x01, 7, 8, 9 }, frame.Bytes.ToArray());
+    public static IEnumerable<object[]> UploadFrameCases() =>
+        JsonNode.Parse(File.ReadAllText(UploadFrames))!.AsArray().Select(c => new object[] { c!["name"]!.GetValue<string>() });
+
+    [Theory]
+    [MemberData(nameof(UploadFrameCases))]
+    public void An_upload_frame_has_the_layout_of_its_case_in_the_shared_fixture(string name)
+    {
+        var c = JsonNode.Parse(File.ReadAllText(UploadFrames))!.AsArray().Single(x => x!["name"]!.GetValue<string>() == name)!;
+        var media = Convert.FromHexString(c["media"]!.GetValue<string>());
+
+        var frame = c["kind"]!.GetValue<string>() == "chunk"
+            ? FrameCodec.Chunk(media)
+            : FrameCodec.Combined(SetSource.FromJson(c["header"]), media);
+
+        var bytes = Assert.IsType<BinaryFrame>(frame).Bytes.ToArray();
+        if (c["kind"]!.GetValue<string>() == "chunk")
+        {
+            Assert.Equal(Convert.FromHexString(c["frame"]!.GetValue<string>()), bytes);
+            return;
+        }
+        // The length is the number of header bytes written.
+        var length = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4));
+        var header = bytes[5..(bytes.Length - media.Length)];
+        Assert.Equal(0x02, bytes[0]);
+        Assert.Equal(header.Length, length);
+        // Key order and spacing belong to each serializer, so the header is compared as JSON.
+        Assert.True(JsonNode.DeepEquals(c["header"], JsonNode.Parse(header)));
+        Assert.Equal(media, bytes[(5 + length)..]);
+    }
+
+    public static IEnumerable<object[]> ReconnectFiles() =>
+        Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid"), "message-reconnect*.json")
+            .Select(f => new object[] { Path.GetFileName(f) });
+
+    [Theory]
+    [MemberData(nameof(ReconnectFiles))]
+    public void A_message_only_the_sdk_makes_is_skipped_as_unknown_when_the_server_sends_it(string file)
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid", file));
+
+        var decoded = FrameCodec.Decode(new TextFrame(text));
+
+        Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
     }
 
     [Fact]
-    public void A_combined_frame_is_the_kind_byte_a_big_endian_header_length_the_header_and_the_media()
+    public void The_known_tags_are_the_tags_of_the_message_union()
     {
-        var header = new SetSource("s1", Upload: new SetSourceUpload("image/png"));
+        var schemas = Path.Combine(AppContext.BaseDirectory, "protocol", "schema");
+        string Read(string name) => File.ReadAllText(Path.Combine(schemas, name));
+        var tags = JsonNode.Parse(Read("message.json"))!["oneOf"]!.AsArray()
+            .Select(variant => JsonNode.Parse(Read(variant!["$ref"]!.GetValue<string>()))!["properties"]!["type"]!["const"]!.GetValue<string>());
 
-        var bytes = Assert.IsType<BinaryFrame>(FrameCodec.Combined(header, new byte[] { 1, 2 })).Bytes.ToArray();
-
-        var json = Encoding.UTF8.GetBytes(header.ToJson().ToJsonString());
-        Assert.Equal(0x02, bytes[0]);
-        Assert.Equal(json.Length, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4)));
-        Assert.Equal(json, bytes[5..(5 + json.Length)]);
-        Assert.Equal(new byte[] { 1, 2 }, bytes[(5 + json.Length)..]);
+        Assert.Equal(tags.Order(StringComparer.Ordinal), MessageWire.KnownTags.Order(StringComparer.Ordinal));
     }
 
     [Fact]

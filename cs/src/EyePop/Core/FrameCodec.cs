@@ -29,10 +29,6 @@ internal static class FrameCodec
     // the parser, which would otherwise be a way to exhaust the stack.
     private const int MaxDepth = 5_001;
 
-    // The types MessageWire decodes. A known type that fails to decode is Malformed; any other type is Unknown.
-    private static readonly HashSet<string> KnownTypes =
-        new() { "result", "send", "credit", "start", "prediction", "dropped", "usage", "end", "done", "pong", "error" };
-
     public static Frame Encode(Command command) => new TextFrame(command.ToJson().ToJsonString());
 
     public static Frame Chunk(ReadOnlyMemory<byte> media) => Binary(ChunkKind, ReadOnlySpan<byte>.Empty, media);
@@ -75,7 +71,8 @@ internal static class FrameCodec
             return new Malformed("not an object with a string type");
         }
         var message = MessageWire.Decode(obj);
-        return message is UnknownMessage && KnownTypes.Contains(tag)
+        // A known tag that fails to decode is Malformed; any other tag is Unknown.
+        return message is UnknownMessage && MessageWire.KnownTags.Contains(tag)
             ? new Malformed($"a {tag} message is missing a field or holds a wrong one")
             : new Decoded.Ok(message);
     }
