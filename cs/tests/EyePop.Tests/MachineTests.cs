@@ -273,7 +273,7 @@ public class MachineTests
         var session = new Session();
 
         var id = session.SetSource(Session.Url());
-        Assert.Equal(TimeSpan.Zero, Assert.Single(session.Of<Output.Connect>()).Delay);
+        Assert.Single(session.Of<Output.Connect>());
         Assert.Empty(session.Sent());
 
         session.Open();
@@ -356,7 +356,7 @@ public class MachineTests
         var session = Session.Opened();
         session.SetSource(Session.Url());
 
-        session.Fail(Failure.Silent);
+        session.Fail(Failure.Silent, random: 0.0);
 
         var close = session.Out.FindIndex(o => o is Output.CloseSocket);
         var connect = session.Out.FindIndex(o => o is Output.Connect);

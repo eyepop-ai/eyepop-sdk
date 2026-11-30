@@ -40,7 +40,6 @@ public sealed class Pipeline : IAsyncDisposable
     private Token? _token;
     private CancellationTokenSource? _connectCts;
     private Link? _opening;
-    private bool _backingOff;
     private int _pulling;
     private TaskCompletionSource _wake = NewWake();
     private bool _closing;
@@ -116,7 +115,8 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 Phase.Open => PipelineState.Open,
                 Phase.Closed => PipelineState.Closed,
-                Phase.Connecting => _backingOff ? PipelineState.BackingOff : PipelineState.Connecting,
+                Phase.Connecting => PipelineState.Connecting,
+                Phase.BackingOff => PipelineState.BackingOff,
                 _ => PipelineState.Idle,
             };
             return new PipelineStatus(Id, state, _state.Reconnects, _state.LastError, _state.Malformed, _state.LastMalformed);
@@ -340,14 +340,12 @@ public sealed class Pipeline : IAsyncDisposable
         _connectCts?.Cancel();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _connectCts = cts;
-        _backingOff = connect.Delay > TimeSpan.Zero;
         Spawn(() => RunConnect(connect, cts));
     }
 
     private void CancelConnect()
     {
         _connectCts?.Cancel();
-        _backingOff = false;
     }
 
     private async Task RunConnect(Output.Connect connect, CancellationTokenSource cts)
@@ -355,14 +353,6 @@ public sealed class Pipeline : IAsyncDisposable
         var ct = cts.Token;
         try
         {
-            if (connect.Delay > TimeSpan.Zero)
-            {
-                await Task.Delay(connect.Delay, _deps.Time, ct).ConfigureAwait(false);
-                lock (_lock)
-                {
-                    _backingOff = _backingOff && _connectCts != cts;
-                }
-            }
             var jwt = await CurrentJwt(connect.Epoch, connect.ForceExchange, ct).ConfigureAwait(false);
             if (jwt.Failed)
             {

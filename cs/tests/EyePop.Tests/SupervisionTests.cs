@@ -16,9 +16,13 @@ public class SupervisionTests
 
     private static void AssertRetries(Session session, TimeSpan? delay = null, bool forceExchange = false)
     {
-        var connect = Assert.Single(session.Of<Output.Connect>());
-        if (delay is { } d) Assert.Equal(d, connect.Delay);
-        Assert.Equal(forceExchange, connect.ForceExchange);
+        Assert.NotNull(session.ConnectDelay);
+        if (delay is { } d) Assert.Equal(d, session.ConnectDelay);
+        // A connect at once carries the flag; a wait carries it in its timer, for the connect it asks for.
+        var forced = session.Of<Output.Connect>().Select(c => c.ForceExchange)
+            .Concat(session.State.Timers.Select(t => t.Kind).OfType<TimerKind.Backoff>().Select(b => b.Force))
+            .Single();
+        Assert.Equal(forceExchange, forced);
         Assert.Empty(session.Of<Output.CloseJob>());
         Assert.DoesNotContain(session.Out, o => o is Output.GoIdle);
     }
@@ -29,7 +33,7 @@ public class SupervisionTests
         Assert.Equal(id, closed.JobId);
         Assert.Equal(kind, closed.Error!.Kind);
         Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Empty(session.Of<Output.Connect>());
+        Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
     }
 
@@ -180,11 +184,11 @@ public class SupervisionTests
 
         var job = session.SetSource(Session.Url());
         Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Error!.Kind);
-        Assert.Empty(session.Of<Output.Connect>());
+        Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
 
         session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
-        Assert.Single(session.Of<Output.Connect>());
+        Assert.NotNull(session.ConnectDelay);
         session.Open();
         var sent = Assert.Single(session.Sent());
         Assert.Equal("setPop", sent["type"]!.GetValue<string>());
@@ -255,11 +259,11 @@ public class SupervisionTests
         var idle = Session.Opened();
         idle.Fail(new Failure.SocketClosed(1000, "idle"));
         Assert.Single(idle.Of<Output.GoIdle>());
-        Assert.Empty(idle.Of<Output.Connect>());
+        Assert.Null(idle.ConnectDelay);
 
         var busy = WithLiveJob(out _);
         busy.Fail(new Failure.SocketClosed(1000, "idle"));
-        Assert.Single(busy.Of<Output.Connect>());
+        Assert.NotNull(busy.ConnectDelay);
     }
 
     // The rest of the supervision rules.
@@ -323,19 +327,19 @@ public class SupervisionTests
         var session = Session.Opened();
 
         session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
         session.Fail(new Failure.Upgrade(null), random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(2), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(2), session.ConnectDelay);
         session.Fail(new Failure.Upgrade(null), random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(4), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(4), session.ConnectDelay);
 
         session.Open();
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 5, random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(8), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(8), session.ConnectDelay);
 
         session.Open();
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 31, random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
     }
 
     [Fact]
@@ -351,7 +355,7 @@ public class SupervisionTests
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(finite, closed.JobId);
         Assert.Equal(ErrorKind.UpgradeRefused, closed.Error!.Kind);
-        Assert.Single(session.Of<Output.Connect>());
+        Assert.NotNull(session.ConnectDelay);
         Assert.Equal(live, Assert.Single(session.State.Sources).Id);
     }
 
@@ -366,7 +370,7 @@ public class SupervisionTests
 
         Assert.Equal(finite, Assert.Single(session.Of<Output.CloseJob>()).JobId);
         Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Empty(session.Of<Output.Connect>());
+        Assert.Null(session.ConnectDelay);
     }
 
     [Fact]
@@ -379,7 +383,7 @@ public class SupervisionTests
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60 - 1);
 
         Assert.Empty(session.Of<Output.CloseJob>());
-        Assert.Single(session.Of<Output.Connect>());
+        Assert.NotNull(session.ConnectDelay);
     }
 
     [Fact]
@@ -415,13 +419,12 @@ public class SupervisionTests
         var session = WithLiveJob(out _);
 
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
-        Assert.Equal(TimeSpan.Zero, session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.Zero, session.ConnectDelay);
 
         session.Open();
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), advanceSeconds: 2, random: 1.0);
-        var second = session.Of<Output.Connect>().Single();
-        Assert.Equal(TimeSpan.FromSeconds(2), second.Delay);
-        Assert.True(second.ForceExchange);
+        Assert.Equal(TimeSpan.FromSeconds(2), session.ConnectDelay);
+        Assert.Equal(new TimerKind.Backoff(true), Assert.Single(session.State.Timers).Kind);
     }
 
     [Fact]
@@ -433,7 +436,7 @@ public class SupervisionTests
 
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), advanceSeconds: 31, random: 1.0);
 
-        Assert.Equal(TimeSpan.Zero, session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.Zero, session.ConnectDelay);
     }
 
     [Theory]
@@ -546,7 +549,7 @@ public class SupervisionTests
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 16 * 60, random: 1.0);
 
         Assert.DoesNotContain(session.Of<Output.CloseJob>(), c => c.JobId == other);
-        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
     }
 
     [Fact]
@@ -559,7 +562,7 @@ public class SupervisionTests
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 31, random: 1.0);
 
-        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.Connect>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
     }
 
     [Fact]

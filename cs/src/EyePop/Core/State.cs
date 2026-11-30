@@ -4,12 +4,15 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-internal enum Phase { Idle, Connecting, Open, Closed }
+internal enum Phase { Idle, Connecting, BackingOff, Open, Closed }
 
 /// <summary>What a timer the step armed is for, so that its <see cref="Input.Elapsed"/> means something.</summary>
 internal abstract record TimerKind
 {
     private TimerKind() { }
+
+    /// <summary>The wait before a reconnect opens its socket. Force: exchange the key again whatever the token's age.</summary>
+    public sealed record Backoff(bool Force) : TimerKind;
 
     /// <summary>The backoff before a source is sent again.</summary>
     public sealed record Resend(string SourceId) : TimerKind;
@@ -142,8 +145,8 @@ internal abstract record Output
     public sealed record Completed(string CommandId, JsonNode Result) : Output;
     public sealed record CommandFailed(string CommandId, EyePopException Error) : Output;
 
-    /// <summary>Open a socket after the delay, exchanging the key first if ForceExchange or the token is short-lived. Epoch goes on everything the attempt reports.</summary>
-    public sealed record Connect(int Epoch, TimeSpan Delay, bool ForceExchange) : Output;
+    /// <summary>Open a socket now, exchanging the key first if ForceExchange or the token is short-lived. Epoch goes on everything the attempt reports.</summary>
+    public sealed record Connect(int Epoch, bool ForceExchange) : Output;
 
     /// <summary>
     /// First output for an <see cref="Input.Opened"/> the step wants: the shell keeps the socket. Without it the shell

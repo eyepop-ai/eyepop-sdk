@@ -35,17 +35,40 @@ internal sealed class Session
         return this;
     }
 
-    /// <summary>The socket of the latest connect opens. Like Heard and Fail, it stamps the state's epoch, as the shell stamps what its socket reports.</summary>
-    public Session Open(double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Opened(State.Epoch), advanceSeconds, random);
+    /// <summary>
+    /// The socket of the latest connect opens. Like Heard and Fail, it stamps the state's epoch, as the shell stamps what its
+    /// socket reports. A Pipeline that waits out a backoff has connected by then, so the wait ends first.
+    /// </summary>
+    public Session Open(double advanceSeconds = 0, double random = 0.5)
+    {
+        EndBackoff();
+        return Feed(new Input.Opened(State.Epoch), advanceSeconds, random);
+    }
 
     /// <summary>The server says something on the current socket.</summary>
     public Session Heard(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Received(State.Epoch, message), advanceSeconds, random);
 
-    /// <summary>The shell observed a failure of the current socket or connect.</summary>
-    public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Failed(State.Epoch, failure), advanceSeconds, random);
+    /// <summary>The shell observed a failure of the current socket or connect attempt. An attempt that fails began after any backoff.</summary>
+    public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5)
+    {
+        EndBackoff();
+        return Feed(new Input.Failed(State.Epoch, failure), advanceSeconds, random);
+    }
+
+    private void EndBackoff()
+    {
+        if (State.Phase == Phase.BackingOff)
+        {
+            Elapsed(State.Timers.Single(t => t.Kind is TimerKind.Backoff).Kind);
+        }
+    }
+
+    /// <summary>The delay before the connect the last step asked for: zero for a Connect at once, the timer's for a backoff, null for neither.</summary>
+    public TimeSpan? ConnectDelay =>
+        Of<Output.Connect>().Any()
+            ? TimeSpan.Zero
+            : Of<Output.StartTimer>().Where(t => State.Timers.Any(x => x.Id == t.Id && x.Kind is TimerKind.Backoff)).Select(t => (TimeSpan?)t.Delay).SingleOrDefault();
 
     /// <summary>The delay of the timer of this kind runs out.</summary>
     public Session Elapsed(TimerKind kind, double advanceSeconds = 0, double random = 0.5) =>

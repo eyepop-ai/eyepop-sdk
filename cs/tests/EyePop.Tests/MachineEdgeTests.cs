@@ -86,7 +86,7 @@ public class MachineEdgeTests
         Assert.Contains(session.State.Pending, p => p.Id == ping);
         // The pipeline is not left without a socket: the connect is scheduled.
         Assert.Contains(session.Out, o => o is Output.CloseSocket);
-        Assert.Single(session.Of<Output.Connect>());
+        Assert.NotNull(session.ConnectDelay);
         // A pop had applied before, so nothing blocks later commands.
         Assert.Null(session.State.PopError);
     }
@@ -115,7 +115,6 @@ public class MachineEdgeTests
         session.Feed(new Input.Ping());
 
         var connect = Assert.Single(session.Of<Output.Connect>());
-        Assert.Equal(TimeSpan.Zero, connect.Delay);
         Assert.False(connect.ForceExchange);
     }
 
@@ -245,11 +244,11 @@ public class MachineEdgeTests
         var session = new Session(State.Initial(new Settings(GiveUpAfter: give)));
         session.Feed(new Input.SetSource(Session.Url()));
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 99);
-        Assert.NotEmpty(session.Of<Output.Connect>());
+        Assert.NotNull(session.ConnectDelay);
 
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 1);
 
-        Assert.Empty(session.Of<Output.Connect>());
+        Assert.Null(session.ConnectDelay);
         Assert.Contains(session.Out, o => o is Output.CloseJob { Error: not null });
     }
 
@@ -266,7 +265,7 @@ public class MachineEdgeTests
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 30, random: 0.99);
 
         // Attempt 0 again: the delay is drawn from the initial delay, not the doubled one.
-        Assert.True(session.Of<Output.Connect>().Single().Delay <= TimeSpan.FromSeconds(1));
+        Assert.True(session.ConnectDelay <= TimeSpan.FromSeconds(1));
     }
 
     [Fact]
@@ -281,6 +280,6 @@ public class MachineEdgeTests
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 29, random: 0.99);
 
-        Assert.True(session.Of<Output.Connect>().Single().Delay > TimeSpan.FromSeconds(1));
+        Assert.True(session.ConnectDelay > TimeSpan.FromSeconds(1));
     }
 }

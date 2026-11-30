@@ -88,8 +88,13 @@ public class MachineEpochTests
         session.Open();
         Assert.Equal(1, session.State.Epoch);
 
+        // Waiting out a backoff is not a connect yet.
         session.Fail(new Failure.SocketClosed(1001, null));
+        Assert.Equal(1, session.State.Epoch);
+
+        session.Elapsed(new TimerKind.Backoff(false));
         Assert.Equal(2, Assert.Single(session.Of<Output.Connect>()).Epoch);
+        Assert.Equal(2, session.State.Epoch);
     }
 
     [Fact]
@@ -112,7 +117,7 @@ public class MachineEpochTests
 
         session.Feed(new Input.Opened(first));
         Assert.Empty(session.Out);
-        Assert.Equal(Phase.Connecting, session.State.Phase);
+        Assert.Equal(Phase.BackingOff, session.State.Phase);
 
         session.Open();
         Assert.Single(session.Of<Output.Accept>());

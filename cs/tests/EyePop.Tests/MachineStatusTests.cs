@@ -47,14 +47,14 @@ public class MachineStatusTests
         finite.Fail(new Failure.Upgrade(null));
         Assert.Equal(1, finite.State.Reconnects);
         finite.Fail(new Failure.Upgrade(null), advanceSeconds: 100);
-        Assert.Empty(finite.Of<Output.Connect>());
+        Assert.Null(finite.ConnectDelay);
         Assert.Equal(1, finite.State.Reconnects);
 
         var live = new Session(State.Initial(new Settings(GiveUpAfter: TimeSpan.FromSeconds(100))));
         live.Feed(new Input.SetSource(Session.Url(live: true)));
         live.Fail(new Failure.Upgrade(null));
         live.Fail(new Failure.Upgrade(null), advanceSeconds: 100);
-        Assert.Single(live.Of<Output.Connect>());
+        Assert.NotNull(live.ConnectDelay);
         Assert.Equal(2, live.State.Reconnects);
     }
 

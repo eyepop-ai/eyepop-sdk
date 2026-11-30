@@ -177,8 +177,13 @@ internal static class Machine
 
     private static State Connect(State state, Moment moment, List<Output> outputs)
     {
-        outputs.Add(new Output.Connect(state.Epoch + 1, TimeSpan.Zero, false));
-        return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1, ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false };
+        return EmitConnect(state with { ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, false, outputs);
+    }
+
+    private static State EmitConnect(State state, bool force, List<Output> outputs)
+    {
+        outputs.Add(new Output.Connect(state.Epoch + 1, force));
+        return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 };
     }
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
@@ -448,6 +453,7 @@ internal static class Machine
         var s = state with { Timers = state.Timers.Remove(timer) };
         return timer.Kind switch
         {
+            TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, outputs),
             TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
             _ => s,
         };
@@ -603,9 +609,10 @@ internal static class Machine
         {
             outputs.Add(new Output.Deliver(source.Id, new Reconnecting(retry.Cause, attempt + 1, delay)));
         }
-        s = s with { Epoch = s.Epoch + 1 };
-        outputs.Add(new Output.Connect(s.Epoch, delay, retry.ForceExchange));
-        return s;
+        // A wait is a timer of its own, so closing, a command or a stale input meets a phase, not a half-sent connect.
+        return delay > TimeSpan.Zero
+            ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(retry.ForceExchange), outputs)
+            : EmitConnect(s, retry.ForceExchange, outputs);
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

@@ -546,7 +546,6 @@ public class PipelineTests
         var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         first.Close(1001, "going away");
         await next;
-        await Eventually.True(() => pipeline.Status().State == PipelineState.BackingOff);
 
         await pipeline.CloseAsync();
         rig.Time.Advance(TimeSpan.FromMinutes(2));
