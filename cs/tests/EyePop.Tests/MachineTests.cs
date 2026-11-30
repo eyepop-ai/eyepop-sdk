@@ -174,8 +174,8 @@ public class MachineTests
         session.Heard(new ErrorMessage("queue_full", "too many open sources", id));
 
         var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(ErrorKind.CommandRejected, closed.Error!.Kind);
-        Assert.Equal("queue_full", closed.Error.Error);
+        Assert.Equal(ErrorKind.CommandRejected, closed.Cause().Kind);
+        Assert.Equal("queue_full", closed.Cause().Error);
         Assert.Empty(session.State.Sources);
         Assert.DoesNotContain(session.Out, o => o is Output.Connect or Output.GoIdle);
     }
@@ -341,7 +341,7 @@ public class MachineTests
 
         var job = session.SetSource(Session.Url());
         Assert.Equal(job, Assert.Single(session.Of<Output.CloseJob>()).JobId);
-        Assert.Equal(ErrorKind.Closed, session.Of<Output.CloseJob>().Single().Error!.Kind);
+        Assert.Equal(ErrorKind.Closed, session.Of<Output.CloseJob>().Single().Cause().Kind);
 
         session.Feed(new Input.Ping());
         var ping = session.Issued();

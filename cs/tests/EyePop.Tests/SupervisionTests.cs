@@ -29,7 +29,7 @@ public class SupervisionTests
     {
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(id, closed.JobId);
-        Assert.Equal(kind, closed.Error!.Kind);
+        Assert.Equal(kind, closed.Cause().Kind);
         Assert.Single(session.Of<Output.GoIdle>());
         Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
@@ -59,7 +59,7 @@ public class SupervisionTests
         session.Fail(new Failure.Exchange(status));
 
         AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-        Assert.Equal(status, session.Of<Output.CloseJob>().Single().Error!.Status);
+        Assert.Equal(status, session.Of<Output.CloseJob>().Single().Cause().Status);
     }
 
     [Theory]
@@ -157,7 +157,7 @@ public class SupervisionTests
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", replay));
 
         Assert.Equal(new[] { a, b }.Order(), session.Of<Output.CloseJob>().Select(c => c.JobId).Order());
-        Assert.All(session.Of<Output.CloseJob>(), c => Assert.Equal(ErrorKind.CommandRejected, c.Error!.Kind));
+        Assert.All(session.Of<Output.CloseJob>(), c => Assert.Equal(ErrorKind.CommandRejected, c.Cause().Kind));
         Assert.Single(session.Of<Output.GoIdle>());
         Assert.Null(session.State.Pop);
     }
@@ -184,7 +184,7 @@ public class SupervisionTests
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", replay));
 
         var job = session.SetSource(Session.Url());
-        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Error!.Kind);
+        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Cause().Kind);
         Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
 
@@ -241,7 +241,7 @@ public class SupervisionTests
         session.Fail(new Failure.SocketClosed(1008, reason));
 
         AssertTerminal(session, id, ErrorKind.Closed);
-        Assert.Equal(1008, session.Of<Output.CloseJob>().Single().Error!.CloseCode);
+        Assert.Equal(1008, session.Of<Output.CloseJob>().Single().Cause().CloseCode);
     }
 
     [Fact]
@@ -355,7 +355,7 @@ public class SupervisionTests
 
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(finite, closed.JobId);
-        Assert.Equal(ErrorKind.UpgradeRefused, closed.Error!.Kind);
+        Assert.Equal(ErrorKind.UpgradeRefused, closed.Cause().Kind);
         Assert.NotNull(session.ConnectDelay);
         Assert.Equal(live, Assert.Single(session.State.Sources).Id);
     }
@@ -502,8 +502,8 @@ public class SupervisionTests
 
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(id, closed.JobId);
-        Assert.Equal(ErrorKind.CommandRejected, closed.Error!.Kind);
-        Assert.Equal("overloaded", closed.Error.Error);
+        Assert.Equal(ErrorKind.CommandRejected, closed.Cause().Kind);
+        Assert.Equal("overloaded", closed.Cause().Error);
         Assert.Equal(live, Assert.Single(session.State.Sources).Id);
     }
 
@@ -620,7 +620,7 @@ public class SupervisionTests
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", pop));
         session.Feed(new Input.SetSource(Session.Url()));
 
-        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Error!.Kind);
+        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Cause().Kind);
         Assert.Empty(session.Of<Output.Send>());
     }
 

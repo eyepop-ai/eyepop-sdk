@@ -645,8 +645,13 @@ public sealed class Pipeline : IAsyncDisposable
         }
         catch (Exception e) when (!_lifetime.IsCancellationRequested)
         {
-            // The caller's stream threw: whatever it threw, including its own cancellation and timeouts.
-            UploadFailed(read, e);
+            // The caller's stream threw: whatever it threw, including its own cancellation and timeouts. The core drops
+            // the report when the read is stale; the stream closes either way.
+            lock (_lock)
+            {
+                Forget(read.Token, reader);
+                Apply(new Input.UploadFailed(read.Epoch, read.Id, read.Token, e));
+            }
         }
     }
 
@@ -676,25 +681,6 @@ public sealed class Pipeline : IAsyncDisposable
             _uploads.Remove(token);
         }
         reader.Dispose();
-    }
-
-    // The caller's stream failed. The server holds a half-sent upload, so the source is stopped, and its Job
-    // ends with the caller's own exception. A read that fails because its socket closed is not a failure.
-    private void UploadFailed(Output.ReadUpload read, Exception failure)
-    {
-        lock (_lock)
-        {
-            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open)
-            {
-                return;
-            }
-            if (_jobs.TryGetValue(read.Id, out var job))
-            {
-                job.FailWith(failure);
-            }
-            Apply(new Input.StopSource(read.Id));
-            DisposeUploads(read.Id);
-        }
     }
 
     private void DisposeUploads(string? jobId = null)

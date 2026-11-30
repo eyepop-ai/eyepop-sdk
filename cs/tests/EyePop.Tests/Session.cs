@@ -1,8 +1,15 @@
 using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
+using Xunit;
 
 namespace EyePop.Tests;
+
+internal static class OutputExtensions
+{
+    /// <summary>The Error a Job closed with, for the many tests whose Job ends with one.</summary>
+    public static EyePopException Cause(this Output.CloseJob closed) => Assert.IsType<EyePopException>(closed.Error);
+}
 
 /// <summary>Drives the pure step with a replayable input sequence and a clock the test advances.</summary>
 internal sealed class Session
@@ -102,6 +109,10 @@ internal sealed class Session
     /// <summary>The shell's answer to a read request: it echoes the epoch and the token.</summary>
     public static Input.UploadRead Reply(Output.ReadUpload read, ReadOnlyMemory<byte> data, bool last) =>
         new(read.Epoch, read.Id, read.Token, read.Member, data, last);
+
+    /// <summary>The shell's report that the caller's stream failed for a read request: it echoes the epoch and the token.</summary>
+    public static Input.UploadFailed UploadFailed(Output.ReadUpload read, Exception cause) =>
+        new(read.Epoch, read.Id, read.Token, cause);
 
     public string Issued() => Of<Output.Issued>().Single().Id;
 

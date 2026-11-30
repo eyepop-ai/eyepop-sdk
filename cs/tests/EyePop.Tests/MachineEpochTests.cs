@@ -18,6 +18,7 @@ public class MachineEpochTests
         new Input.Malformed(epoch, "not json"),
         new Input.Reading(epoch),
         new Input.UploadRead(epoch, uploadId, 1, null, new byte[10], false),
+        new Input.UploadFailed(epoch, uploadId, 1, new IOException("stream failed")),
     ];
 
     private static Input.Bound[] ConnectingInputs(int epoch) =>

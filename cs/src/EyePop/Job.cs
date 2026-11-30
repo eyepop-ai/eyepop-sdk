@@ -19,7 +19,6 @@ public sealed class Job : IAsyncDisposable
     private int _buffered;
     private int _taken;
     private int _abandoned;
-    private Exception? _failure;
 
     internal Job(Pipeline owner) => _owner = owner;
 
@@ -116,7 +115,7 @@ public sealed class Job : IAsyncDisposable
         }
     }
 
-    // The three below run under the Pipeline's lock.
+    // The two below run under the Pipeline's lock.
 
     internal void Enqueue(JobMessage message)
     {
@@ -128,8 +127,6 @@ public sealed class Job : IAsyncDisposable
         _queue.Writer.TryWrite(message);
     }
 
-    /// <summary>The caller's own stream failed: the Job ends with that exception once its source stops.</summary>
-    internal void FailWith(Exception failure) => _failure ??= failure;
-
-    internal void Complete(Exception? error) => _queue.Writer.TryComplete(_failure ?? error);
+    /// <summary>The outcome the core decided: the exception the Job ends with, or none.</summary>
+    internal void Complete(Exception? error) => _queue.Writer.TryComplete(error);
 }
