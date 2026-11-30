@@ -198,4 +198,52 @@ public class MachineJobEndingTests
         Assert.Same(callers, Assert.Single(session.Of<Output.CloseJob>()).Error);
         Assert.Same(before, session.State.LastError);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_end_a_stopping_Job_receives_is_stopped_whatever_the_server_ended_it_with(bool cancelled)
+    {
+        var (session, id, read) = Reading();
+        if (cancelled)
+        {
+            Cancelled(session, id);
+        }
+        else
+        {
+            session.Feed(Session.UploadFailed(read, Broken));
+        }
+
+        session.Heard(new End(id, EndReason.Error, "server boom"));
+
+        AssertStopped(session, id, cancelled ? null : Broken);
+    }
+
+    [Fact]
+    public void A_stream_failed_source_met_by_the_give_up_limit_ends_with_the_failure()
+    {
+        var (session, id, read) = Reading();
+        session.SetSource(Session.Url(live: true));
+        session.Feed(Session.UploadFailed(read, Broken));
+        session.Fail(new Failure.SocketClosed(1001, null));
+
+        session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
+
+        AssertStopped(session, id, Broken);
+    }
+
+    [Fact]
+    public void A_whole_read_that_fails_has_sent_nothing_so_its_Job_ends_at_once_and_nothing_is_sent()
+    {
+        var session = Session.Opened();
+        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10)));
+        var read = Assert.Single(session.Of<Output.ReadUpload>());
+        Assert.True(read.Whole);
+
+        session.Feed(Session.UploadFailed(read, Broken));
+
+        Assert.Empty(session.Of<Output.Send>());
+        AssertStopped(session, id, Broken);
+        Assert.Empty(session.State.Sources);
+    }
 }

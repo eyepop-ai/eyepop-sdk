@@ -673,14 +673,14 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // Only the reader that was stored under the token may remove it.
+    // Only the reader that was stored under the token may remove and dispose it: one that was forgotten already was disposed then.
     private void Forget(int token, UploadReader reader)
     {
         if (_uploads.TryGetValue(token, out var stored) && ReferenceEquals(stored, reader))
         {
             _uploads.Remove(token);
+            reader.Dispose();
         }
-        reader.Dispose();
     }
 
     private void DisposeUploads(string? jobId = null)

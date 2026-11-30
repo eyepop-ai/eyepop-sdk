@@ -310,18 +310,20 @@ internal static partial class Machine
         return Pump(state with { Uploads = state.Uploads.Replace(task, spent) }, outputs);
     }
 
-    // The caller's own stream failed to open or read. The server holds a half-sent upload, so the source stops on the
-    // wire, and its Job ends with that failure unless the caller cancelled it. A failure of a read that no upload
-    // waits for (another socket's, a send of the source that was replaced, a cancelled source) is stale.
+    // The caller's own stream failed to open or read. If the server holds a half-sent upload, the source stops on the
+    // wire; if nothing of it was sent (a whole read, whose header goes with its bytes) its Job ends at once. Either way
+    // the Job ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
+    // (another socket's, a send of the source that was replaced, a cancelled source) is stale.
     private static State UploadBroke(State state, Input.UploadFailed failed, Moment moment, List<Output> outputs)
     {
-        if (!state.Uploads.Any(t => t.Id == failed.Id && t.Token == failed.Token)
-            || state.Sources.FirstOrDefault(x => x.Id == failed.Id) is not { Stopping: false } source)
+        if (state.Uploads.FirstOrDefault(t => t.Id == failed.Id && t.Token == failed.Token) is not { } task
+            || state.Sources.FirstOrDefault(x => x.Id == failed.Id) is not { } source)
         {
             return state;
         }
         var broken = source with { StreamFailure = failed.Cause };
-        return StopOnWire(state with { Sources = state.Sources.Replace(source, broken) }, broken, moment, outputs);
+        state = state with { Sources = state.Sources.Replace(source, broken) };
+        return task.Header is null ? StopOnWire(state, broken, moment, outputs) : EndStopped(state, broken, outputs);
     }
 
     // What the server says
@@ -394,6 +396,11 @@ internal static partial class Machine
         if (source.Source.Options.Live && !source.Stopping && end.Reason is EndReason.Eos or EndReason.Error)
         {
             return ScheduleResend(state, source, moment, outputs);
+        }
+        // A source the caller stopped, or whose stream failed, ends stopped whatever reason the server gives.
+        if (source.Stopping)
+        {
+            return EndStopped(state, source, outputs);
         }
         outputs.Add(new Output.Deliver(end.Id, end));
         CloseJob(source, null, outputs);
