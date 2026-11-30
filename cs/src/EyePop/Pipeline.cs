@@ -640,10 +640,11 @@ public sealed class Pipeline : IAsyncDisposable
                 Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
             }
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (Exception) when (_lifetime.IsCancellationRequested)
         {
+            // The Pipeline closed: the read is moot, whatever ended it (its cancellation, or its reader disposed).
         }
-        catch (Exception e) when (!_lifetime.IsCancellationRequested)
+        catch (Exception e)
         {
             // The caller's stream threw: whatever it threw, including its own cancellation and timeouts. The core drops
             // the report when the read is stale; the stream closes either way.

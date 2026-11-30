@@ -26,6 +26,10 @@ internal sealed class UploadReader : IDisposable
     {
         if (_content is UploadContent.BytesContent bytes)
         {
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+            }
             var take = whole ? bytes.Bytes.Length - _offset : (int)Math.Min(count, bytes.Bytes.Length - _offset);
             var slice = bytes.Bytes.Slice(_offset, take);
             _offset += take;
@@ -53,8 +57,9 @@ internal sealed class UploadReader : IDisposable
         return (chunk, false);
     }
 
-    // Once disposed the caller's factory is never called. A stream opened while Dispose ran is disposed here, because
-    // Dispose could not see it. The factory runs outside the gate so a slow one never blocks Dispose.
+    // Once disposed the caller's factory is never called. A stream opened while Dispose ran, or beside one another read
+    // opened first, is disposed here, because nothing else would see it. The factory runs outside the gate so a slow one
+    // never blocks Dispose.
     private Stream Open()
     {
         lock (_gate)
@@ -73,6 +78,11 @@ internal sealed class UploadReader : IDisposable
                 opened.Dispose();
                 throw new ObjectDisposedException(nameof(UploadReader));
             }
+            if (_stream is not null)
+            {
+                opened.Dispose();
+                return _stream;
+            }
             return _stream = opened;
         }
     }
@@ -81,6 +91,10 @@ internal sealed class UploadReader : IDisposable
     {
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
             _disposed = true;
             _stream?.Dispose();
         }

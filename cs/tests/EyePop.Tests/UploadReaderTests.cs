@@ -33,7 +33,7 @@ public class UploadReaderTests
     }
 
     [Fact]
-    public async Task A_stream_opened_while_the_reader_is_disposed_is_disposed_too()
+    public async Task A_stream_opened_after_Dispose_ran_is_disposed_too()
     {
         UploadReader? reader = null;
         var stream = new TrackedStream();
@@ -45,5 +45,40 @@ public class UploadReaderTests
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => reader.ReadAsync(10, false, CancellationToken.None));
         Assert.True(stream.Closed);
+    }
+
+    [Fact]
+    public async Task A_disposed_reader_of_bytes_fails_too()
+    {
+        var reader = new UploadReader("job", UploadContent.FromBytes(new byte[] { 1, 2, 3 }));
+
+        reader.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => reader.ReadAsync(10, false, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Disposing_twice_closes_the_stream_once()
+    {
+        var closes = 0;
+        var reader = new UploadReader("job", UploadContent.FromStream(() => new CountingStream(() => closes++)));
+        await reader.ReadAsync(10, false, CancellationToken.None);
+
+        reader.Dispose();
+        reader.Dispose();
+
+        Assert.Equal(1, closes);
+    }
+
+    private sealed class CountingStream(Action closed) : MemoryStream(new byte[] { 1, 2, 3 })
+    {
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                closed();
+            }
+            base.Dispose(disposing);
+        }
     }
 }
