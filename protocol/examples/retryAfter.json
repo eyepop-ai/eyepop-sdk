@@ -8,5 +8,9 @@
   {"name": "no header is no hint", "value": null, "now": "2026-01-01T00:00:00Z", "delayMs": null},
   {"name": "an empty value is no hint", "value": "", "now": "2026-01-01T00:00:00Z", "delayMs": null},
   {"name": "text that is neither seconds nor a date is no hint", "value": "soon", "now": "2026-01-01T00:00:00Z", "delayMs": null},
-  {"name": "negative seconds is no hint", "value": "-5", "now": "2026-01-01T00:00:00Z", "delayMs": null}
+  {"name": "negative seconds is no hint", "value": "-5", "now": "2026-01-01T00:00:00Z", "delayMs": null},
+  {"name": "an ISO date with no time is no hint", "value": "2099-01-01", "now": "2026-01-01T00:00:00Z", "delayMs": null},
+  {"name": "a date in another format is no hint", "value": "Jan 2 2026", "now": "2026-01-01T00:00:00Z", "delayMs": null},
+  {"name": "an obsolete RFC 850 date is no hint", "value": "Thursday, 01-Jan-26 00:01:30 GMT", "now": "2026-01-01T00:00:00Z", "delayMs": null},
+  {"name": "an IMF-fixdate with a zone other than GMT is no hint", "value": "Thu, 01 Jan 2026 00:01:30 +0100", "now": "2026-01-01T00:00:00Z", "delayMs": null}
 ]

@@ -8,14 +8,16 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
 SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
+# The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
+NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
 SHARED = {"diverges", "cause"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
-# The languages that replay the fixtures, and the files that do. A language adds itself when it has a core.
-# The two forms of an account uuid the contract names; a host may accept more, and the fixtures use only these.
+# The two forms of an account uuid the contract names; a case that builds a config uses only these.
 UUID_FORM = re.compile(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$")
+# The languages that replay the fixtures, and the files that do. A language adds itself when it has a core.
 REPLAYS = {
     "csharp": [
         "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
@@ -24,6 +26,8 @@ REPLAYS = {
         "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
     ],
 }
+# The call a language's replay makes to load a fixture file.
+LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
 
 
 def supervision_rows():
@@ -62,8 +66,13 @@ def test_a_language_replays_every_fixture_file(language):
     text = "".join(path.read_text() for path in files if path.exists())
 
     assert [str(path) for path in files if not path.exists()] == []
-    assert [fixture for fixture in FIXTURES if f"{fixture}.json" not in text] == []
+    assert [fixture for fixture in FIXTURES if LOAD_CALL[language].format(file=f"{fixture}.json") not in text] == []
 
+
+def test_every_behaviour_fixture_file_is_in_the_schema():
+    files = {path.stem for path in EXAMPLES.glob("*.json")} - NON_BEHAVIOUR
+
+    assert sorted(files - set(FIXTURES)) == []
 
 
 def test_a_config_case_that_builds_a_config_gives_its_account_uuid_in_a_named_form():

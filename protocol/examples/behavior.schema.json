@@ -28,7 +28,7 @@
       }
     },
     "backoff": {
-      "description": "backoff(attempt, random, floor, immediate, settings). A random value outside [0, 1] is clamped to it. Settings default to an initial delay of 1000 ms and a cap of 60000 ms.",
+      "description": "backoff(attempt, random, floor, immediate, settings). A random value outside [0, 1] is clamped to it. Each setting that is absent keeps its default: an initial delay of 1000 ms and a cap of 60000 ms.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -44,7 +44,6 @@
           "settings": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["initialMs", "capMs"],
             "properties": {
               "initialMs": {"type": "integer", "minimum": 1},
               "capMs": {"type": "integer", "minimum": 1}
@@ -120,7 +119,7 @@
       }
     },
     "classify": {
-      "description": "classify(failure, facts) → verdict, the failure table of docs/sdk-interface.md. row is the first cell of the table row the case belongs to, verbatim; a status the table does not list (a 400 on the exchange) takes the refusal row of its stage. Absent facts are false, an absent status is no HTTP answer, an absent code is a drop with no close frame. A cause is compared by kind, status, closeCode and error, never by message text.",
+      "description": "classify(failure, facts) → verdict, the failure table of docs/sdk-interface.md. row is the first cell of the table row the case belongs to, verbatim; a status the table does not list, such as a 400 on the exchange, is in its row for any other status. Absent facts are false, an absent status is no HTTP answer, an absent code is a drop with no close frame. A cause is compared by kind, status, closeCode and error, never by message text.",
       "type": "array",
       "minItems": 1,
       "items": {

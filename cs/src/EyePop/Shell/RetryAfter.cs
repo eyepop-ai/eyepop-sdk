@@ -5,7 +5,7 @@ namespace EyePop.Shell;
 internal static class RetryAfter
 {
     /// <summary>
-    /// A Retry-After value is seconds or an HTTP date. Anything else is no hint: the caller still backs off.
+    /// A Retry-After value is seconds or an IMF-fixdate (the "r" format, which requires GMT). Anything else is no hint: the caller still backs off.
     /// The core caps the result, so a hostile value cannot stall a Pipeline.
     /// </summary>
     public static TimeSpan? Parse(string? value, DateTimeOffset now)
@@ -18,7 +18,7 @@ internal static class RetryAfter
         {
             return TimeSpan.FromSeconds(Math.Min(seconds, TimeSpan.MaxValue.TotalSeconds / 2));
         }
-        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+        return DateTimeOffset.TryParseExact(value, "r", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? (date > now ? date - now : TimeSpan.Zero)
             : null;
     }

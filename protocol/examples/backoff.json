@@ -16,5 +16,7 @@
   {"name": "a Retry-After floor is capped at the cap so a hostile header cannot stall a Pipeline", "attempt": 0, "random": 0, "floorMs": 21600000, "delayMs": 60000},
   {"name": "a Retry-After floor is capped at the cap setting", "attempt": 0, "random": 0, "floorMs": 20000, "settings": {"initialMs": 1000, "capMs": 10000}, "delayMs": 10000},
   {"name": "an immediate reconnect at attempt 0 has no delay", "attempt": 0, "random": 1, "immediate": true, "delayMs": 0},
-  {"name": "an immediate reconnect is for the first failure of a series only", "attempt": 1, "random": 1, "immediate": true, "delayMs": 2000}
+  {"name": "an immediate reconnect is for the first failure of a series only", "attempt": 1, "random": 1, "immediate": true, "delayMs": 2000},
+  {"name": "an immediate reconnect at attempt 0 has no delay even with a Retry-After floor", "attempt": 0, "random": 1, "floorMs": 30000, "immediate": true, "delayMs": 0},
+  {"name": "a settings object with only the initial delay keeps the default cap", "attempt": 3, "random": 1, "settings": {"initialMs": 2000}, "delayMs": 16000}
 ]

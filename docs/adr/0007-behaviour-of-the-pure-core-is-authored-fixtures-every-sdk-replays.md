@@ -8,7 +8,7 @@ The rules of the contract that are pure functions (reading a `Retry-After`, the 
 - **Core-level.** A case is the input and the output of one pure function: no sockets, no clock, no HTTP, no files. The random value is an argument, always a multiple of 1/8 so every language computes the same result exactly. Durations are integer milliseconds.
 - **Small.** One file per function, each an array of cases with a unique `name`. A new rule is a new row, and a new function is a new file and a new `$defs` entry in `protocol/examples/behavior.schema.json`.
 - **Replayed everywhere, divergences are marked.** A case that an SDK cannot pass carries a `diverges` marker for that language, as in `decoding.json`: a reason starting with "Documented limit" is a limit of the host, any other reason is a bug still to fix. The replay fails when a marker is no longer needed, so whoever fixes the bug removes it.
-- **Registered.** `protocol/tests/test_behavior_cases.py` keeps a registry of the languages that replay and the files that do. A language with a core adds itself there, and the test then requires it to replay every file.
+- **Registered.** `protocol/tests/test_behavior_cases.py` keeps a registry of the languages that replay, the files that do and the call they load a fixture with. A language with a core adds itself there, and the test then requires it to replay every file. A top-level `examples/*.json` that is not `decoding.json`, `uploadFrames.json` or the schema must have a `$defs` entry.
 
 ## Why this is not the recorded transcripts ADR 0005 rejected
 
@@ -19,4 +19,4 @@ The rules of the contract that are pure functions (reading a `Retry-After`, the 
 - Message text. A case compares kinds, codes and statuses, never the words of an error.
 - Anything with IO: the sockets, the timers, the HTTP exchange and the order of frames. Scenarios for the `step` function are a later addition.
 - How an SDK reports a result: casing, the type of an error, whether a missing value is null or absent.
-- The forms the contract does not name: a `Retry-After` that is neither delta-seconds nor an IMF-fixdate, an account uuid that is neither hyphenated nor 32 hex digits, and how a host library normalises a URL beyond one trailing `/`.
+- How a host library normalises a URL beyond one trailing `/`. The forms of a `Retry-After` and of an account uuid are pinned: any form the contract does not name is a row with the outcome the contract gives it.

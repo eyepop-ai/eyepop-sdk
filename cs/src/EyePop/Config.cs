@@ -103,7 +103,8 @@ public sealed record Config
 
     private static Guid? ParseGuid(string? text) =>
         text is null ? null
-        : Guid.TryParse(text, out var id) ? id
+        // TryParseExact trims whitespace; the contract does not.
+        : text.Trim() == text && (Guid.TryParseExact(text, "D", out var id) || Guid.TryParseExact(text, "N", out id)) ? id
         : throw new EyePopException(ErrorKind.InvalidConfig, "the account UUID is not a UUID");
 }
 

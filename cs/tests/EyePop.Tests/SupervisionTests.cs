@@ -482,4 +482,49 @@ public class SupervisionTests
 
         Assert.Equal(ErrorKind.Closed, Assert.Single(session.Of<Output.CommandFailed>()).Error.Kind);
     }
+
+    // The verdict of each failure is the fixture classify.json; the tests below prove the Machine acts on each kind of verdict.
+
+    [Fact]
+    public void A_retry_verdict_closes_no_job_and_a_forced_exchange_reaches_the_connect()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
+
+        AssertRetries(session, TimeSpan.Zero, forceExchange: true);
+    }
+
+    [Fact]
+    public void A_terminal_verdict_ends_the_job_with_the_cause_and_goes_idle()
+    {
+        var session = WithLiveJob(out var id);
+
+        session.Fail(new Failure.Exchange(401));
+
+        AssertTerminal(session, id, ErrorKind.ExchangeFailed);
+        Assert.Equal(401, session.Of<Output.CloseJob>().Single().Error!.Status);
+    }
+
+    [Fact]
+    public void An_unexpected_failure_tells_every_job_it_is_reconnecting_because_the_connection_failed()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Unexpected(), random: 1.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(1));
+        var reconnecting = Assert.IsType<Reconnecting>(Assert.Single(session.Of<Output.Deliver>()).Message);
+        Assert.Equal(ErrorKind.ConnectionFailed, reconnecting.Cause.Kind);
+    }
+
+    [Fact]
+    public void A_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Upgrade(503, TimeSpan.FromHours(6)), random: 0.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(60));
+    }
 }

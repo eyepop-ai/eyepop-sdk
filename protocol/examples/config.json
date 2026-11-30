@@ -19,5 +19,10 @@
   {"name": "a relative auth URL is refused", "env": {"EYEPOP_API_KEY": "fake-key", "EYEPOP_AUTH_URL": "/relative"}, "error": {"kind": "invalid_config", "messageLacks": ["fake-key"]}},
   {"name": "an account uuid that is not a uuid is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "nope"}, "error": {"kind": "invalid_config", "messageLacks": []}},
   {"name": "plain http to a host that is not loopback is refused", "env": {"EYEPOP_URL": "http://pipeline.example.com", "EYEPOP_API_KEY": "fake-key"}, "error": {"kind": "invalid_config", "messageLacks": ["fake-key"]}},
-  {"name": "a URL with user info is refused and its password is not echoed", "env": {"EYEPOP_URL": "https://user:s3cret-pass@pipeline.example.com", "EYEPOP_API_KEY": "fake-key"}, "error": {"kind": "invalid_config", "messageLacks": ["s3cret-pass", "fake-key"]}}
+  {"name": "a URL with user info is refused and its password is not echoed", "env": {"EYEPOP_URL": "https://user:s3cret-pass@pipeline.example.com", "EYEPOP_API_KEY": "fake-key"}, "error": {"kind": "invalid_config", "messageLacks": ["s3cret-pass", "fake-key"]}},
+  {"name": "an account uuid in braces is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "{0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d}"}, "error": {"kind": "invalid_config", "messageLacks": []}},
+  {"name": "an account uuid in parentheses is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "(0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d)"}, "error": {"kind": "invalid_config", "messageLacks": []}},
+  {"name": "an account uuid in the braced hexadecimal form is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "{0x0b9a4a7c,0x5d1e,0x4c3a,{0x9f,0x2b,0x6e,0x8d,0x1a,0x2c,0x3b,0x4d}}"}, "error": {"kind": "invalid_config", "messageLacks": []}},
+  {"name": "an account uuid with surrounding whitespace is another form and is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": " 0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d "}, "error": {"kind": "invalid_config", "messageLacks": []}},
+  {"name": "an explicit account uuid in braces is refused", "env": {"EYEPOP_ENV": "local"}, "args": {"accountUuid": "{0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d}"}, "error": {"kind": "invalid_config", "messageLacks": []}}
 ]

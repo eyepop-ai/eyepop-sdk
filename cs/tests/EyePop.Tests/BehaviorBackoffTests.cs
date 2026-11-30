@@ -16,7 +16,7 @@ public class BehaviorBackoffTests
     private static string? Problem(JsonNode c)
     {
         var settings = c["settings"] is { } s
-            ? new Settings(Initial: Ms(s["initialMs"]!), Cap: Ms(s["capMs"]!))
+            ? new Settings(Initial: s["initialMs"] is { } i ? Ms(i) : null, Cap: s["capMs"] is { } cap ? Ms(cap) : null)
             : null;
         TimeSpan? floor = c["floorMs"] is { } f ? Ms(f) : null;
 
