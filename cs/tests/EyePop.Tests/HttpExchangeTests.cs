@@ -143,30 +143,3 @@ public class HttpExchangeTests
         Assert.DoesNotContain("secret-jwt", token.ToString());
     }
 }
-
-public class RetryAfterTests
-{
-    private static readonly DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-
-    [Fact]
-    public void Seconds_are_a_delay() => Assert.Equal(TimeSpan.FromSeconds(30), RetryAfter.Parse("30", Now));
-
-    [Fact]
-    public void An_HTTP_date_is_the_time_until_then() =>
-        Assert.Equal(TimeSpan.FromSeconds(90), RetryAfter.Parse("Thu, 01 Jan 2026 00:01:30 GMT", Now));
-
-    [Fact]
-    public void A_date_in_the_past_is_no_wait() =>
-        Assert.Equal(TimeSpan.Zero, RetryAfter.Parse("Wed, 31 Dec 2025 00:00:00 GMT", Now));
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("soon")]
-    [InlineData("-5")]
-    public void Anything_else_is_no_hint(string? value) => Assert.Null(RetryAfter.Parse(value, Now));
-
-    [Fact]
-    public void A_huge_number_does_not_overflow() =>
-        Assert.True(RetryAfter.Parse("99999999999999999", Now) > TimeSpan.FromDays(1));
-}

@@ -571,10 +571,7 @@ internal static partial class Machine
     {
         var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Elapsed;
         var attempt = CurrentAttempt(state, moment);
-        // Reconnecting at once is for the first failure of a series; an endless run of them would hammer the server.
-        var delay = retry.Immediate && attempt == 0
-            ? TimeSpan.Zero
-            : Max(Min(retry.Floor ?? TimeSpan.Zero, state.Settings.CapDelay), Core.Backoff.Delay(attempt, moment.Random, state.Settings));
+        var delay = Core.Backoff.Reconnect(attempt, moment.Random, retry.Floor, retry.Immediate, state.Settings);
         var s = state with
         {
             Phase = Phase.Connecting,
@@ -611,10 +608,6 @@ internal static partial class Machine
             ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(), outputs)
             : EmitConnect(s, moment, outputs);
     }
-
-    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
-
-    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     private static State Open(State state, Moment moment, List<Output> outputs)
     {

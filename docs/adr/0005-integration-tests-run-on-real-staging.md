@@ -12,3 +12,4 @@ Every integration test of the SDKs runs against real staging, through a separate
 
 - The pipeline-socket suite does not exist in the test repository yet, so it is built there first.
 - Unit tests here keep the rule that they never call a real environment.
+- The pure rules of the core are replayed offline from small authored fixtures, not recordings: [ADR 0007](0007-behaviour-of-the-pure-core-is-authored-fixtures-every-sdk-replays.md).

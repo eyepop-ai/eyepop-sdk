@@ -35,58 +35,6 @@ public class SupervisionTests
         Assert.Empty(session.State.Sources);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(429)]
-    [InlineData(500)]
-    [InlineData(503)]
-    public void An_exchange_that_cannot_connect_or_answers_429_or_5xx_is_retried_with_backoff(int? status)
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Exchange(status), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-    }
-
-    [Theory]
-    [InlineData(401)]
-    [InlineData(403)]
-    public void An_exchange_that_answers_401_or_403_is_a_terminal_exchange_failed(int status)
-    {
-        var session = WithLiveJob(out var id);
-
-        session.Fail(new Failure.Exchange(status));
-
-        AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-        Assert.Equal(status, session.Of<Output.CloseJob>().Single().Cause().Status);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(502)]
-    public void An_upgrade_that_cannot_connect_is_reset_or_times_out_is_retried_with_backoff(int? status)
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Upgrade(status), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
-    public void An_unexpected_failure_is_retried_with_backoff()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Unexpected(), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-        var reconnecting = Assert.IsType<Reconnecting>(Assert.Single(session.Of<Output.Deliver>()).Message);
-        Assert.Equal(ErrorKind.ConnectionFailed, reconnecting.Cause.Kind);
-        Assert.Equal("the transport failed unexpectedly", reconnecting.Cause.Message);
-    }
-
     [Fact]
     public void An_upgrade_that_answers_503_waits_at_least_the_retry_after()
     {
@@ -106,6 +54,19 @@ public class SupervisionTests
         AssertRetries(session, TimeSpan.Zero, forceExchange: true);
 
         session.Fail(new Failure.Upgrade(403));
+        AssertTerminal(session, id, ErrorKind.UpgradeRefused);
+    }
+
+    [Fact]
+    public void An_upgrade_401_after_another_failure_of_the_series_exchanges_again_with_backoff_and_a_second_refusal_is_terminal()
+    {
+        var session = WithLiveJob(out var id);
+        session.Fail(new Failure.Upgrade(503), random: 1.0);
+
+        session.Fail(new Failure.Upgrade(401), random: 1.0);
+        AssertRetries(session, TimeSpan.FromSeconds(2), forceExchange: true);
+
+        session.Fail(new Failure.Upgrade(401));
         AssertTerminal(session, id, ErrorKind.UpgradeRefused);
     }
 
@@ -194,64 +155,6 @@ public class SupervisionTests
         var sent = Assert.Single(session.Sent());
         Assert.Equal("setPop", sent["type"]!.GetValue<string>());
         Assert.NotEqual(job, sent["id"]!.GetValue<string>());
-    }
-
-    [Theory]
-    [InlineData(1001, null)]
-    [InlineData(1011, "internal")]
-    [InlineData(1008, "slow_client")]
-    [InlineData(1008, "client_gone")]
-    [InlineData(null, null)]
-    public void These_closes_and_a_drop_with_no_close_frame_reconnect_with_backoff(int? code, string? reason)
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.SocketClosed(code, reason), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
-    public void Close_1008_credential_expired_exchanges_again_and_reconnects_at_once()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
-
-        AssertRetries(session, TimeSpan.Zero, forceExchange: true);
-    }
-
-    [Fact]
-    public void Close_1009_for_a_message_over_the_size_cap_is_terminal_closed()
-    {
-        var session = WithLiveJob(out var id);
-
-        session.Fail(new Failure.SocketClosed(1009, "message_too_big"));
-
-        AssertTerminal(session, id, ErrorKind.Closed);
-    }
-
-    [Theory]
-    [InlineData("unexpected_bytes")]
-    [InlineData("credit_exceeded")]
-    public void Close_1008_for_a_broken_upload_protocol_is_terminal_closed(string reason)
-    {
-        var session = WithLiveJob(out var id);
-
-        session.Fail(new Failure.SocketClosed(1008, reason));
-
-        AssertTerminal(session, id, ErrorKind.Closed);
-        Assert.Equal(1008, session.Of<Output.CloseJob>().Single().Cause().CloseCode);
-    }
-
-    [Fact]
-    public void A_socket_that_says_nothing_for_the_liveness_window_is_treated_as_dead_and_reconnected()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(Failure.Silent, random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
     }
 
     [Fact]
@@ -440,50 +343,6 @@ public class SupervisionTests
         Assert.Equal(TimeSpan.Zero, session.ConnectDelay);
     }
 
-    [Theory]
-    [InlineData(400)]
-    [InlineData(404)]
-    public void An_exchange_status_other_than_401_403_429_and_5xx_is_terminal(int status)
-    {
-        var session = WithLiveJob(out var id);
-
-        session.Fail(new Failure.Exchange(status));
-
-        AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-    }
-
-    [Theory]
-    [InlineData(400)]
-    [InlineData(404)]
-    public void An_upgrade_status_other_than_401_403_429_and_5xx_is_terminal(int status)
-    {
-        var session = WithLiveJob(out var id);
-
-        session.Fail(new Failure.Upgrade(status));
-
-        AssertTerminal(session, id, ErrorKind.UpgradeRefused);
-    }
-
-    [Fact]
-    public void An_upgrade_that_answers_429_is_retried_with_backoff()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Upgrade(429), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
-    public void A_retry_after_longer_than_the_backoff_cap_is_capped_at_it()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Upgrade(503, TimeSpan.FromHours(6)), random: 0.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(60));
-    }
-
     [Fact]
     public void A_finite_source_the_server_keeps_refusing_as_overloaded_ends_after_the_give_up_window()
     {
@@ -635,5 +494,60 @@ public class SupervisionTests
         session.Feed(new Input.Ping());
 
         Assert.Equal(ErrorKind.Closed, Assert.Single(session.Of<Output.CommandFailed>()).Error.Kind);
+    }
+
+    // The verdict of each failure is the fixture classify.json; the tests below prove the Machine acts on each kind of verdict.
+
+    [Fact]
+    public void A_retry_verdict_closes_no_job_and_a_forced_exchange_reaches_the_connect()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
+
+        AssertRetries(session, TimeSpan.Zero, forceExchange: true);
+    }
+
+    [Fact]
+    public void A_terminal_verdict_ends_the_job_with_the_cause_and_goes_idle()
+    {
+        var session = WithLiveJob(out var id);
+
+        session.Fail(new Failure.Exchange(401));
+
+        AssertTerminal(session, id, ErrorKind.ExchangeFailed);
+        Assert.Equal(401, session.Of<Output.CloseJob>().Single().Cause().Status);
+    }
+
+    [Fact]
+    public void An_unexpected_failure_tells_the_job_it_is_reconnecting_because_the_connection_failed()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Unexpected(), random: 1.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(1));
+        var reconnecting = Assert.IsType<Reconnecting>(Assert.Single(session.Of<Output.Deliver>()).Message);
+        Assert.Equal(ErrorKind.ConnectionFailed, reconnecting.Cause.Kind);
+    }
+
+    [Fact]
+    public void A_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Upgrade(503, TimeSpan.FromHours(6)), random: 0.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public void An_exchange_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Exchange(503, TimeSpan.FromHours(6)), random: 0.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(60));
     }
 }

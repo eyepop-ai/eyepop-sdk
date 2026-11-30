@@ -1,0 +1,22 @@
+[
+  {"name": "the ceiling starts at one second", "attempt": 0, "random": 1, "delayMs": 1000},
+  {"name": "the ceiling doubles with each attempt", "attempt": 1, "random": 1, "delayMs": 2000},
+  {"name": "the ceiling is 8 s at attempt 3", "attempt": 3, "random": 1, "delayMs": 8000},
+  {"name": "the ceiling is 32 s at attempt 5", "attempt": 5, "random": 1, "delayMs": 32000},
+  {"name": "the ceiling stops at the 60 s cap", "attempt": 6, "random": 1, "delayMs": 60000},
+  {"name": "a very large attempt stays at the cap", "attempt": 1000, "random": 1, "delayMs": 60000},
+  {"name": "full jitter: random 0 is no delay", "attempt": 2, "random": 0, "delayMs": 0},
+  {"name": "full jitter: random 1/2 is half the ceiling", "attempt": 2, "random": 0.5, "delayMs": 2000},
+  {"name": "full jitter: random 1/8 is an eighth of the ceiling", "attempt": 3, "random": 0.125, "delayMs": 1000},
+  {"name": "a random value below 0 is clamped to 0", "attempt": 2, "random": -3, "delayMs": 0},
+  {"name": "a random value above 1 is clamped to 1", "attempt": 2, "random": 7, "delayMs": 4000},
+  {"name": "the initial delay and the cap are settings", "attempt": 3, "random": 1, "settings": {"initialMs": 2000, "capMs": 10000}, "delayMs": 10000},
+  {"name": "a Retry-After floor above the jitter is the delay", "attempt": 0, "random": 0, "floorMs": 30000, "delayMs": 30000},
+  {"name": "a Retry-After floor below the jitter leaves the jitter", "attempt": 2, "random": 1, "floorMs": 1000, "delayMs": 4000},
+  {"name": "a Retry-After floor is capped at the cap so a hostile header cannot stall a Pipeline", "attempt": 0, "random": 0, "floorMs": 21600000, "delayMs": 60000},
+  {"name": "a Retry-After floor is capped at the cap setting", "attempt": 0, "random": 0, "floorMs": 20000, "settings": {"initialMs": 1000, "capMs": 10000}, "delayMs": 10000},
+  {"name": "an immediate reconnect at attempt 0 has no delay", "attempt": 0, "random": 1, "immediate": true, "delayMs": 0},
+  {"name": "an immediate reconnect is for the first failure of a series only", "attempt": 1, "random": 1, "immediate": true, "delayMs": 2000},
+  {"name": "an immediate reconnect at attempt 0 has no delay even with a Retry-After floor", "attempt": 0, "random": 1, "floorMs": 30000, "immediate": true, "delayMs": 0},
+  {"name": "a settings object with only the initial delay keeps the default cap", "attempt": 6, "random": 1, "settings": {"initialMs": 2000}, "delayMs": 60000}
+]
