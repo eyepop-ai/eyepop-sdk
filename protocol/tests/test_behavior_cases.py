@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+import validate
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
@@ -138,6 +139,15 @@ def test_a_language_replays_each_supervision_row_live_or_documents_the_host_limi
     assert sorted(uncovered) == []
 
 
+def chain_of(by_name, scenario):
+    """The scenario after the ones it continues, earliest first. A name it has met stops the walk, so a cycle cannot loop."""
+    chain, seen = [scenario], {scenario["name"]}
+    while chain[0].get("after") in by_name and chain[0]["after"] not in seen:
+        chain.insert(0, by_name[chain[0]["after"]])
+        seen.add(chain[0]["name"])
+    return chain
+
+
 def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once_and_no_diverges_on_a_parent():
     scenarios = load("scenarios")
     by_name = {s["name"]: s for s in scenarios}
@@ -146,12 +156,8 @@ def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once_and
     problems = []
     for index, scenario in enumerate(scenarios):
         if "after" in scenario and scenario["after"] not in names[:index]:
-            problems.append(f"{scenario['name']}: after names no earlier scenario")
-            continue
-        chain = [scenario]
-        while "after" in chain[0]:
-            chain.insert(0, by_name[chain[0]["after"]])
-        if sum("settings" in s for s in chain) > 1:
+            problems.append(f"{scenario['name']}: after names no strictly earlier scenario")
+        elif sum("settings" in s for s in chain_of(by_name, scenario)) > 1:
             problems.append(f"{scenario['name']}: its chain states settings more than once")
         if "diverges" in scenario and scenario["name"] in parents:
             problems.append(f"{scenario['name']}: diverges, and another scenario continues it")
@@ -161,7 +167,7 @@ def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once_and
 
 def chain_steps(scenarios, scenario):
     """The steps of a scenario, after those of the scenarios it continues."""
-    return (chain_steps(scenarios, scenarios[scenario["after"]]) if "after" in scenario else []) + scenario["steps"]
+    return [step for s in chain_of(scenarios, scenario) for step in s["steps"]]
 
 
 def test_time_never_goes_back_in_a_chain_of_scenarios():
@@ -173,21 +179,37 @@ def test_time_never_goes_back_in_a_chain_of_scenarios():
     assert [name for name, s in scenarios.items() if times(s) != sorted(times(s))] == []
 
 
-def test_a_timer_elapses_only_while_an_earlier_step_has_armed_it_and_not_cancelled_it():
+def test_a_timer_elapses_once_while_armed_and_a_stale_elapse_is_of_a_timer_that_is_not_armed_and_does_nothing():
     scenarios = {s["name"]: s for s in load("scenarios")}
     problems = []
     for name, scenario in scenarios.items():
-        armed = set()
-        for step in chain_steps(scenarios, scenario):
-            if step["in"]["kind"] == "elapsed" and step["in"]["timer"] not in armed:
-                problems.append(f"{name}: elapses {step['in']['timer']}, which is not armed")
+        armed, ever = set(), set()
+        for number, step in enumerate(chain_steps(scenarios, scenario), 1):
+            if step["in"]["kind"] == "elapsed":
+                timer = step["in"]["timer"]
+                if step["in"].get("stale"):
+                    if timer in armed or timer not in ever:
+                        problems.append(f"{name}: step {number} is a stale elapse of {timer}, which is {'armed' if timer in armed else 'never armed'}")
+                    if step["out"]:
+                        problems.append(f"{name}: step {number} is a stale elapse and has outputs")
+                elif timer not in armed:
+                    problems.append(f"{name}: step {number} elapses {timer}, which is not armed")
+                armed.discard(timer)
             for out in step["out"]:
                 if out["kind"] == "startTimer":
                     armed.add(out["timer"])
+                    ever.add(out["timer"])
                 if out["kind"] == "cancelTimer":
                     armed.discard(out["timer"])
 
     assert problems == []
+
+
+def test_a_message_a_scenario_feeds_in_follows_the_message_schema_so_a_malformed_one_cannot_pass_a_step_vacuously():
+    check = validate.validator(ROOT, validate.load_registry(ROOT), "message.json")
+    given = [(s["name"], step["in"]["message"]) for s in load("scenarios") for step in s["steps"] if step["in"]["kind"] == "message"]
+
+    assert [(name, e.message) for name, message in given for e in check.iter_errors(message)] == []
 
 
 def test_a_scenario_issues_nothing_after_an_upload_source():

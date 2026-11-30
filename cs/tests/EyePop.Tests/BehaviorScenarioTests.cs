@@ -5,7 +5,7 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core. See the Behaviour fixtures section of protocol/README.md.
+// Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core. See the Scenarios subsection of protocol/README.md.
 public class BehaviorScenarioTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -93,6 +93,7 @@ public class BehaviorScenarioTests
                 case "exchanged": return new Input.Exchanged(Epoch(), moment.Now + TimeSpan.FromMilliseconds(input["expiresInMs"]!.GetValue<long>()));
                 case "opened": return new Input.Opened(Epoch());
                 case "reading": return new Input.Reading(Epoch());
+                case "malformed": return new Input.Malformed(Epoch(), "not JSON");
                 case "elapsed": return new Input.Elapsed(timerIds[input["timer"]!.GetValue<string>()]);
                 case "uploadFailed":
                     var read = reads[input["id"]!.GetValue<string>()];
@@ -122,9 +123,16 @@ public class BehaviorScenarioTests
                         reads[r.Id] = r;
                         break;
                     case Output.StartTimer t:
-                        var name = TimerName(state.Timers.First(x => x.Id == t.Id).Kind);
-                        timerNames[t.Id] = name;
-                        timerIds[name] = t.Id;
+                        // A timer the same step cancelled is not in the state any more. It has no name a scenario can use, so no scenario can elapse it.
+                        if (state.Timers.FirstOrDefault(x => x.Id == t.Id) is { } armed)
+                        {
+                            timerNames[t.Id] = TimerName(armed.Kind);
+                            timerIds[timerNames[t.Id]] = t.Id;
+                        }
+                        else
+                        {
+                            timerNames[t.Id] = "a timer cancelled in the step that armed it";
+                        }
                         break;
                 }
             }
@@ -141,7 +149,6 @@ public class BehaviorScenarioTests
         private JsonNode Project(Output output) => output switch
         {
             Output.Send { Frame: TextFrame text } => new JsonObject { ["kind"] = "send", ["command"] = JsonNode.Parse(text.Text) },
-            Output.Send { Frame: BinaryFrame binary } => new JsonObject { ["kind"] = "send", ["binary"] = binary.Bytes.Span[0] == 1 ? "chunk" : "combined" },
             Output.ReadUpload r => new JsonObject { ["kind"] = "readUpload", ["id"] = r.Id, ["whole"] = r.Whole, ["count"] = r.Count },
             Output.Deliver d => new JsonObject { ["kind"] = "deliver", ["job"] = d.JobId, ["message"] = d.Message.ToJson() },
             Output.CloseJob c => new JsonObject { ["kind"] = "closeJob", ["job"] = c.JobId, ["error"] = ErrorOf(c), ["fromCaller"] = c.FromCaller },
@@ -178,7 +185,8 @@ public class BehaviorScenarioTests
                 Phase.Connecting => "connecting",
                 Phase.BackingOff => "backingOff",
                 Phase.Open => "open",
-                _ => "closed",
+                Phase.Closed => "closed",
+                var other => throw new InvalidOperationException($"no name for phase {other}"),
             },
             ["epoch"] = state.Epoch,
             ["reconnects"] = state.Reconnects,
@@ -193,28 +201,39 @@ public class BehaviorScenarioTests
         };
     }
 
-    // The sends are matched in the order written, since the order of the wire is the contract. Every other output is matched as a
-    // multiset, first fit in the order written: each written item takes a distinct output, and the lengths agree.
-    private static bool OutMatches(JsonArray want, JsonArray got)
+    // Each written item takes a distinct output that it matches, and the lengths agree. The sends and the items flagged ordered must
+    // take outputs in the order written relative to each other; the other items may take any output. Backtracking, so a less specific
+    // item that takes the output a more specific one needs does not fail a correct core.
+    private static bool OutMatches(JsonArray want, JsonArray got) =>
+        want.Count == got.Count && Assign(want.Select(Item).ToList(), got, 0, new bool[got.Count], -1);
+
+    private static (JsonNode Item, bool Ordered) Item(JsonNode? written)
     {
-        static bool IsSend(JsonNode? o) => o!["kind"]!.GetValue<string>() == "send";
-        var wantSends = want.Where(IsSend).ToList();
-        var gotSends = got.Where(IsSend).ToList();
-        if (want.Count != got.Count || wantSends.Count != gotSends.Count || wantSends.Zip(gotSends).Any(p => !Matches(p.First, p.Second)))
+        var item = written!.DeepClone().AsObject();
+        var ordered = item.Remove("ordered") || item["kind"]!.GetValue<string>() == "send";
+        return (item, ordered);
+    }
+
+    private static bool Assign(List<(JsonNode Item, bool Ordered)> want, JsonArray got, int next, bool[] used, int lastOrdered)
+    {
+        if (next == want.Count)
         {
-            return false;
+            return true;
         }
-        var unused = got.Where(o => !IsSend(o)).ToList();
-        foreach (var w in want.Where(o => !IsSend(o)))
+        for (var i = want[next].Ordered ? lastOrdered + 1 : 0; i < got.Count; i++)
         {
-            var index = unused.FindIndex(g => Matches(w, g));
-            if (index < 0)
+            if (used[i] || !Matches(want[next].Item, got[i]))
             {
-                return false;
+                continue;
             }
-            unused.RemoveAt(index);
+            used[i] = true;
+            if (Assign(want, got, next + 1, used, want[next].Ordered ? i : lastOrdered))
+            {
+                return true;
+            }
+            used[i] = false;
         }
-        return true;
+        return false;
     }
 
     // The expected value is matched as a subset of the actual one: an object by the keys it writes, an array element by element (same length), a null by null or absence.

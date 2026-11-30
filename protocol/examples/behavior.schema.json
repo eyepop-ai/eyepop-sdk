@@ -207,7 +207,7 @@
       }
     },
     "scenarios": {
-      "description": "Step transcripts of the pure core's step function. See the Behaviour fixtures section of protocol/README.md.",
+      "description": "Step transcripts of the pure core's step function. See the Scenarios subsection of protocol/README.md.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -236,7 +236,7 @@
       }
     },
     "step": {
-      "description": "One input to the step function, when it happens, and what must come out. out is the whole list of outputs, each item matched as a subset of one distinct output the core produced; send items in the order written, the others in any order. state is matched as a subset too.",
+      "description": "One input to the step function, when it happens, and what must come out. out is the whole list of outputs, each item matched as a subset of one distinct output the core produced; the send items and the items flagged ordered in the order written relative to each other, the others anywhere. state is matched as a subset too.",
       "type": "object",
       "additionalProperties": false,
       "required": ["in", "out"],
@@ -263,8 +263,8 @@
             {"type": "object", "additionalProperties": false, "required": ["kind", "message"], "properties": {"kind": {"const": "message"}, "message": {"type": "object", "required": ["type"]}, "epoch": {"type": "integer", "minimum": 0}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "failure"], "properties": {"kind": {"const": "failed"}, "failure": {"$ref": "#/$defs/failure"}, "epoch": {"type": "integer", "minimum": 0}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "expiresInMs"], "properties": {"kind": {"const": "exchanged"}, "expiresInMs": {"type": "integer"}, "epoch": {"type": "integer", "minimum": 0}}},
-            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["opened", "reading"]}, "epoch": {"type": "integer", "minimum": 0}}},
-            {"type": "object", "additionalProperties": false, "required": ["kind", "timer"], "properties": {"kind": {"const": "elapsed"}, "timer": {"$ref": "#/$defs/timer"}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["opened", "reading", "malformed"]}, "epoch": {"type": "integer", "minimum": 0}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "timer"], "properties": {"kind": {"const": "elapsed"}, "timer": {"$ref": "#/$defs/timer"}, "stale": {"const": true, "description": "The timer is not armed any more (the core cancelled it, or it already ran out): this is the shell running it late, which the core ignores, so out is empty."}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "uploadFailed"}, "id": {"type": "string", "minLength": 1}}}
           ]
         },
@@ -290,7 +290,7 @@
               "timer": {"$ref": "#/$defs/timer"},
               "delayMs": {"type": "integer", "minimum": 0},
               "whole": {"type": "boolean"},
-              "binary": {"enum": ["chunk", "combined"]}
+              "ordered": {"const": true, "description": "This output comes in the order written, relative to every send and every other ordered item. An item without it matches anywhere."}
             }
           }
         },
