@@ -44,10 +44,12 @@ The rules of the SDK core that are pure functions are data here, written by hand
 |---|---|---|
 | `examples/retryAfter.json` | `parseRetryAfter(value, now)` | `name`, `value` (a string or null), `now` (ISO 8601, UTC, `Z`), `delayMs` (an integer, or null for no hint) |
 | `examples/backoff.json` | `backoff(attempt, random, floor, immediate, settings)` | `name`, `attempt`, `random`, `floorMs`?, `immediate`?, `settings`? (`initialMs`, `capMs`), `delayMs` |
+| `examples/config.json` | `configFromEnvironment(env, args)` | `name`, `env` (a map of strings), `args`? (`pipelineUrl`, `authUrl`, `apiKey`, `accountUuid`), then either `config` (`pipelineUrl`, `auth` as `{kind: exchange, authUrl, apiKey}` or `{kind: anonymous}`, `accountUuid`?) or `error` (`kind` `invalid_config`, `messageLacks`: values the message must not echo) |
 
 Conventions:
 - Every case has a `name` that is unique in its file. Durations are integer milliseconds. An absent flag is false and an absent value is null.
 - A `random` value is a multiple of 1/8, so every language computes the same delay exactly.
+- A URL is compared with one trailing `/` stripped, since a host library may or may not write the `/` of an empty path. An account uuid is hyphenated or 32 hex digits. How a host normalises a URL beyond that (the case of a host name, a default port) is left out, or a "Documented limit" marker.
 - Use only the forms the contract names. `retryAfter.json` has delta-seconds and IMF-fixdates; it leaves out every other date format that a host library may or may not parse.
 - `diverges` maps a language (`csharp`, `go`, `node`, `python`, `rust`) to why that SDK does not give the stated outcome, as in `decoding.json`: a reason that starts with "Documented limit" is a limit of the host, and any other reason is a divergence still to fix. The language's replay fails when the case passes, so whoever fixes it removes the marker.
 

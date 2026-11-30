@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,10 +14,13 @@ FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
 # The languages that replay the fixtures, and the files that do. A language adds itself when it has a core.
+# The two forms of an account uuid the contract names; a host may accept more, and the fixtures use only these.
+UUID_FORM = re.compile(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$")
 REPLAYS = {
     "csharp": [
         "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
         "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
+        "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
     ],
 }
 
@@ -52,3 +56,15 @@ def test_a_language_replays_every_fixture_file(language):
     assert [str(path) for path in files if not path.exists()] == []
     assert [fixture for fixture in FIXTURES if f"{fixture}.json" not in text] == []
 
+
+
+def test_a_config_case_that_builds_a_config_gives_its_account_uuid_in_a_named_form():
+    given = [
+        (case["name"], uuid)
+        for case in load("config")
+        if "config" in case
+        for uuid in (case["env"].get("EYEPOP_ACCOUNT_UUID"), case.get("args", {}).get("accountUuid"))
+        if uuid and uuid.strip()
+    ]
+
+    assert [name for name, uuid in given if not UUID_FORM.match(uuid)] == []
