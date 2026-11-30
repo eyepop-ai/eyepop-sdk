@@ -81,4 +81,13 @@ public class UploadReaderTests
             base.Dispose(disposing);
         }
     }
+
+    [Fact]
+    public async Task A_stream_that_throws_while_closing_does_not_fail_Dispose()
+    {
+        var reader = new UploadReader("job", UploadContent.FromStream(() => new CountingStream(() => throw new IOException("broken"))));
+        await reader.ReadAsync(10, false, CancellationToken.None);
+
+        reader.Dispose();
+    }
 }

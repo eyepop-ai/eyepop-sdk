@@ -57,9 +57,9 @@ internal sealed class UploadReader : IDisposable
         return (chunk, false);
     }
 
-    // Once disposed the caller's factory is never called. A stream opened while Dispose ran, or beside one another read
-    // opened first, is disposed here, because nothing else would see it. The factory runs outside the gate so a slow one
-    // never blocks Dispose.
+    // Once disposed the caller's factory is never called, and a stream opened while Dispose ran is closed here, because
+    // Dispose could not see it. The core asks for one read at a time, so a second open is a bug. The caller's code (its
+    // factory and its stream's Dispose) runs outside the gate, so it never blocks Dispose.
     private Stream Open()
     {
         lock (_gate)
@@ -71,24 +71,23 @@ internal sealed class UploadReader : IDisposable
             }
         }
         var opened = ((UploadContent.StreamContent)_content).Open();
+        bool disposed;
         lock (_gate)
         {
-            if (_disposed)
+            disposed = _disposed;
+            if (!disposed && _stream is null)
             {
-                opened.Dispose();
-                throw new ObjectDisposedException(nameof(UploadReader));
+                return _stream = opened;
             }
-            if (_stream is not null)
-            {
-                opened.Dispose();
-                return _stream;
-            }
-            return _stream = opened;
         }
+        Close(opened);
+        ObjectDisposedException.ThrowIf(disposed, this);
+        throw new InvalidOperationException("An upload is read one read at a time.");
     }
 
     public void Dispose()
     {
+        Stream? stream;
         lock (_gate)
         {
             if (_disposed)
@@ -96,7 +95,20 @@ internal sealed class UploadReader : IDisposable
                 return;
             }
             _disposed = true;
-            _stream?.Dispose();
+            stream = _stream;
+        }
+        Close(stream);
+    }
+
+    // The upload is over either way: a caller's stream that throws while closing must not fail its Job or the Pipeline.
+    private static void Close(Stream? stream)
+    {
+        try
+        {
+            stream?.Dispose();
+        }
+        catch (Exception)
+        {
         }
     }
 }
