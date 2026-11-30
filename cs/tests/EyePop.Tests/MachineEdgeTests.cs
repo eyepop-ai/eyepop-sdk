@@ -125,7 +125,7 @@ public class MachineEdgeTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("overloaded", "busy", id));
-        session.Feed(new Input.ResendDue(id));
+        session.Elapsed(new TimerKind.Resend(id));
 
         session.Heard(new Dropped(id, 3));
 
@@ -228,10 +228,10 @@ public class MachineEdgeTests
         var id = session.Issued();
         session.Open();
         session.Heard(new ErrorMessage("overloaded", "busy", id));
-        session.Feed(new Input.ResendDue(id));
+        session.Elapsed(new TimerKind.Resend(id));
         session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 99);
         Assert.Empty(session.Of<Output.CloseJob>());
-        session.Feed(new Input.ResendDue(id));
+        session.Elapsed(new TimerKind.Resend(id));
 
         session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1);
 

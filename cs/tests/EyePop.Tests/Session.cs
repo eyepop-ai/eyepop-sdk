@@ -47,6 +47,10 @@ internal sealed class Session
     public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Failed(State.Epoch, failure), advanceSeconds, random);
 
+    /// <summary>The delay of the timer of this kind runs out.</summary>
+    public Session Elapsed(TimerKind kind, double advanceSeconds = 0, double random = 0.5) =>
+        Feed(new Input.Elapsed(State.Timers.Single(t => t.Kind == kind).Id), advanceSeconds, random);
+
     public IEnumerable<T> Of<T>() where T : Output => Out.OfType<T>();
 
     public IEnumerable<JsonNode> Sent() =>

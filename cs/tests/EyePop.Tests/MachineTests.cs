@@ -187,12 +187,13 @@ public class MachineTests
         var id = session.SetSource(Session.Url());
 
         session.Heard(new ErrorMessage("overloaded", "busy", id), random: 1.0);
-        var scheduled = Assert.Single(session.Of<Output.ScheduleResend>());
-        Assert.Equal(id, scheduled.Id);
-        Assert.Equal(TimeSpan.FromSeconds(1), scheduled.Delay);
+        var timer = Assert.Single(session.Of<Output.StartTimer>());
+        Assert.Equal(new TimerKind.Resend(id), Assert.Single(session.State.Timers, t => t.Id == timer.Id).Kind);
+        Assert.Equal(TimeSpan.FromSeconds(1), timer.Delay);
         Assert.Empty(session.Of<Output.CloseJob>());
 
-        session.Feed(new Input.ResendDue(id));
+        session.Elapsed(new TimerKind.Resend(id));
+        Assert.Empty(session.State.Timers);
         Assert.Equal(id, Assert.Single(session.Sent())["id"]!.GetValue<string>());
     }
 
@@ -202,10 +203,11 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("overloaded", "busy", id));
+        var timer = session.State.Timers.Single().Id;
         session.Fail(new Failure.SocketClosed(1001, null));
         session.Open();
 
-        session.Feed(new Input.ResendDue(id));
+        session.Feed(new Input.Elapsed(timer));
 
         Assert.Empty(session.Out);
     }
@@ -220,7 +222,8 @@ public class MachineTests
 
         session.Heard(new End(id, reason));
 
-        Assert.Equal(id, Assert.Single(session.Of<Output.ScheduleResend>()).Id);
+        Assert.Equal(new TimerKind.Resend(id), Assert.Single(session.State.Timers).Kind);
+        Assert.Single(session.Of<Output.StartTimer>());
         Assert.Empty(session.Of<Output.Deliver>());
         Assert.Empty(session.Of<Output.CloseJob>());
         Assert.Single(session.State.Sources);
@@ -396,7 +399,7 @@ public class MachineTests
 
         session.Heard(new End(id, EndReason.Eos));
 
-        Assert.Empty(session.Of<Output.ScheduleResend>());
+        Assert.Empty(session.Of<Output.StartTimer>());
         Assert.Single(session.Of<Output.CloseJob>());
     }
 
@@ -409,7 +412,7 @@ public class MachineTests
 
         session.Heard(new ErrorMessage("overloaded", "busy", id));
 
-        Assert.Empty(session.Of<Output.ScheduleResend>());
+        Assert.Empty(session.Of<Output.StartTimer>());
         Assert.Single(session.Of<Output.CloseJob>());
     }
 

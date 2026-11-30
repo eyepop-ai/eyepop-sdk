@@ -6,6 +6,18 @@ namespace EyePop.Core;
 
 internal enum Phase { Idle, Connecting, Open, Closed }
 
+/// <summary>What a timer the step armed is for, so that its <see cref="Input.Elapsed"/> means something.</summary>
+internal abstract record TimerKind
+{
+    private TimerKind() { }
+
+    /// <summary>The backoff before a source is sent again.</summary>
+    public sealed record Resend(string SourceId) : TimerKind;
+}
+
+/// <summary>A timer the shell runs for the step: it answers with <see cref="Input.Elapsed"/> when Id's delay ran out, unless the step cancelled it.</summary>
+internal sealed record ArmedTimer(int Id, TimerKind Kind);
+
 /// <summary>Stopping: the caller cancelled it. It is never sent again, so its Job ends when the server answers or at the next reconnect.</summary>
 internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Stopping = false);
 
@@ -41,6 +53,11 @@ internal sealed record State
     /// from an earlier socket or attempt carries an older epoch and is dropped.
     /// </summary>
     public int Epoch { get; init; }
+
+    /// <summary>The timers the step has armed and not yet seen elapse or cancelled. An Elapsed for any other id is stale.</summary>
+    public ImmutableList<ArmedTimer> Timers { get; init; } = ImmutableList<ArmedTimer>.Empty;
+
+    public int NextTimer { get; init; } = 1;
 
     public int Attempt { get; init; }
 
@@ -95,8 +112,8 @@ internal abstract record Input
     /// <summary>The socket of the Connect with this epoch is open. The step answers <see cref="Output.Accept"/> if it wants it.</summary>
     public sealed record Opened(int Epoch) : Bound(Epoch);
 
-    /// <summary>A backoff the core asked for with <see cref="Output.ScheduleResend"/> has run out.</summary>
-    public sealed record ResendDue(string Id) : Input;
+    /// <summary>The delay of a timer the core armed with <see cref="Output.StartTimer"/> has run out.</summary>
+    public sealed record Elapsed(int TimerId) : Input;
 
     /// <summary>The answer to <see cref="Output.ReadUpload"/>: the bytes read, and whether the content ended.</summary>
     public sealed record UploadRead(int Epoch, string Id, int Token, int? Member, ReadOnlyMemory<byte> Data, bool Last) : Bound(Epoch);
@@ -135,15 +152,19 @@ internal abstract record Output
     public sealed record Accept(int Epoch) : Output;
 
     /// <summary>
-    /// Close the socket if one is open, cancel a connect or resend timer that is waiting, and stay without a socket until the
-    /// next command. After a <c>quit</c> frame the shell must flush it before closing.
+    /// Close the socket if one is open, abandon a connect that is in flight, and stay without a socket until the
+    /// next command. After a <c>quit</c> frame the shell must flush it before closing. Timers are not touched: the
+    /// step cancels them with <see cref="CancelTimer"/>.
     /// </summary>
     public sealed record GoIdle : Output;
 
     /// <summary>Close the socket if one is open. The Pipeline keeps going: a Connect follows or the input says why not.</summary>
     public sealed record CloseSocket : Output;
 
-    public sealed record ScheduleResend(string Id, TimeSpan Delay) : Output;
+    /// <summary>Answer with <see cref="Input.Elapsed"/> after Delay, unless the step cancels it first.</summary>
+    public sealed record StartTimer(int Id, TimeSpan Delay) : Output;
+
+    public sealed record CancelTimer(int Id) : Output;
 }
 
 /// <summary>What the pure core is given besides the input: time and a random value in [0, 1).</summary>

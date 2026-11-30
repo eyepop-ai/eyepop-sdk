@@ -266,7 +266,7 @@ public class UploadTests
         session.Heard(new Send(id, 100));
         var stale = Assert.Single(session.Of<Output.ReadUpload>());
         session.Heard(new ErrorMessage("overloaded", "busy", id));
-        session.Feed(new Input.ResendDue(id));
+        session.Elapsed(new TimerKind.Resend(id));
         session.Heard(new Send(id, 100));
         var fresh = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.NotEqual(stale.Token, fresh.Token);

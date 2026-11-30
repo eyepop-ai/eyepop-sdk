@@ -29,7 +29,7 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly Config _config;
     private readonly Dependencies _deps;
     private readonly CancellationTokenSource _lifetime = new();
-    private CancellationTokenSource _timers;
+    private readonly Dictionary<int, CancellationTokenSource> _timers = new();
     private readonly HashSet<Task> _tasks = new();
     private readonly Dictionary<string, TaskCompletionSource<JsonNode>> _commands = new();
     private readonly Dictionary<string, Job> _jobs = new();
@@ -51,7 +51,6 @@ public sealed class Pipeline : IAsyncDisposable
         _config = config;
         _deps = deps;
         _state = State.Initial(deps.Settings);
-        _timers = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         Id = Guid.NewGuid().ToString();
     }
 
@@ -155,7 +154,6 @@ public sealed class Pipeline : IAsyncDisposable
             if (!_disposed)
             {
                 _disposed = true;
-                _timers.Dispose();
                 _lifetime.Dispose();
             }
         }
@@ -269,7 +267,6 @@ public sealed class Pipeline : IAsyncDisposable
                 }
                 break;
             case Output.Connect connect:
-                RenewTimers();
                 StartConnect(connect);
                 break;
             case Output.Accept:
@@ -282,13 +279,22 @@ public sealed class Pipeline : IAsyncDisposable
                 RetireLink(graceful: false);
                 break;
             case Output.GoIdle:
-                RenewTimers();
                 CancelConnect();
                 RetireLink(graceful: true);
                 break;
-            case Output.ScheduleResend resend:
-                var timers = _timers.Token;
-                Spawn(() => ResendLater(resend, timers));
+            case Output.StartTimer start:
+                var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+                _timers[start.Id] = cts;
+                // Created here, under the lock, so the delay counts from the moment the core asked for it.
+                var wait = Task.Delay(start.Delay, _deps.Time, cts.Token);
+                Spawn(() => RunTimer(start.Id, wait));
+                break;
+            case Output.CancelTimer cancel:
+                if (_timers.Remove(cancel.Id, out var stopped))
+                {
+                    stopped.Cancel();
+                    stopped.Dispose();
+                }
                 break;
             case Output.ReadUpload read:
                 Spawn(() => ReadUpload(read));
@@ -615,27 +621,17 @@ public sealed class Pipeline : IAsyncDisposable
 
     // Timers and uploads
 
-    // Connecting and going idle both end whatever resend was waiting: the sources are sent again, or not at all, by the core.
-    private void RenewTimers()
+    // A timer the core cancelled can still reach this lock: its id is gone from the dictionary, and the core ignores it too.
+    private async Task RunTimer(int id, Task wait)
     {
-        _timers.Cancel();
-        _timers.Dispose();
-        _timers = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-    }
-
-    private async Task ResendLater(Output.ScheduleResend resend, CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(resend.Delay, _deps.Time, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
+        await wait.ConfigureAwait(false);
         lock (_lock)
         {
-            Apply(new Input.ResendDue(resend.Id));
+            if (_timers.Remove(id, out var fired))
+            {
+                fired.Dispose();
+                Apply(new Input.Elapsed(id));
+            }
         }
     }
 

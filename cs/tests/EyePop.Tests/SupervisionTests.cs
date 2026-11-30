@@ -490,9 +490,9 @@ public class SupervisionTests
         for (var i = 0; i < 60 && !session.Of<Output.CloseJob>().Any(); i++)
         {
             session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1, random: 1.0);
-            if (session.Of<Output.ScheduleResend>().SingleOrDefault() is { } resend)
+            if (session.Of<Output.StartTimer>().SingleOrDefault() is { } resend)
             {
-                session.Feed(new Input.ResendDue(id), advanceSeconds: resend.Delay.TotalSeconds);
+                session.Feed(new Input.Elapsed(resend.Id), advanceSeconds: resend.Delay.TotalSeconds);
             }
         }
 
@@ -555,7 +555,7 @@ public class SupervisionTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1, random: 1.0);
-        session.Feed(new Input.ResendDue(id), advanceSeconds: 1);
+        session.Elapsed(new TimerKind.Resend(id), advanceSeconds: 1);
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 31, random: 1.0);
 
@@ -569,11 +569,11 @@ public class SupervisionTests
         var a = session.SetSource(Session.Url());
         var b = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("overloaded", "busy", a), advanceSeconds: 40, random: 1.0);
-        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.ScheduleResend>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.Of<Output.StartTimer>().Single().Delay);
 
         session.Heard(new ErrorMessage("overloaded", "busy", b), advanceSeconds: 1, random: 1.0);
 
-        Assert.Equal(TimeSpan.FromSeconds(2), session.Of<Output.ScheduleResend>().Single().Delay);
+        Assert.Equal(TimeSpan.FromSeconds(2), session.Of<Output.StartTimer>().Single().Delay);
     }
 
     [Fact]

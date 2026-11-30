@@ -37,7 +37,7 @@ internal static class Machine
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
             Input.Malformed i when state.Phase == Phase.Open => state with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
-            Input.ResendDue i when state.Phase == Phase.Open => Resend(state, i.Id, moment, outputs),
+            Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
             // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
@@ -155,7 +155,8 @@ internal static class Machine
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
         foreach (var source in state.Sources) outputs.Add(new Output.CloseJob(source.Id, null));
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, closed));
-        // Also cancels a connect that is waiting out its delay.
+        state = CancelTimers(state, outputs);
+        // Also abandons a connect that is waiting out its delay.
         outputs.Add(new Output.GoIdle());
         return state with { Phase = Phase.Closed, Sources = ImmutableList<OpenSource>.Empty, Pending = ImmutableList<PendingCommand>.Empty, Uploads = ImmutableList<UploadTask>.Empty };
     }
@@ -408,13 +409,55 @@ internal static class Machine
         Pump(state with { Uploads = state.Uploads.RemoveAll(t => t.Id == id) }, outputs);
 
     private static State Without(State state, OpenSource source, List<Output> outputs) =>
-        RemoveUploads(state with { Sources = state.Sources.Remove(source) }, source.Id, outputs);
+        RemoveUploads(CancelTimer(state with { Sources = state.Sources.Remove(source) }, new TimerKind.Resend(source.Id), outputs), source.Id, outputs);
+
+    // Timers
+
+    private static State Arm(State state, TimeSpan delay, TimerKind kind, List<Output> outputs)
+    {
+        outputs.Add(new Output.StartTimer(state.NextTimer, delay));
+        return state with { NextTimer = state.NextTimer + 1, Timers = state.Timers.Add(new ArmedTimer(state.NextTimer, kind)) };
+    }
+
+    private static State CancelTimer(State state, TimerKind kind, List<Output> outputs)
+    {
+        if (state.Timers.FirstOrDefault(t => t.Kind == kind) is not { } timer)
+        {
+            return state;
+        }
+        outputs.Add(new Output.CancelTimer(timer.Id));
+        return state with { Timers = state.Timers.Remove(timer) };
+    }
+
+    private static State CancelTimers(State state, List<Output> outputs)
+    {
+        foreach (var timer in state.Timers)
+        {
+            outputs.Add(new Output.CancelTimer(timer.Id));
+        }
+        return state.Timers.IsEmpty ? state : state with { Timers = ImmutableList<ArmedTimer>.Empty };
+    }
+
+    // A timer the step cancelled can still elapse: it is gone from the state, so nothing is left to decide.
+    private static State Elapse(State state, int id, Moment moment, List<Output> outputs)
+    {
+        if (state.Timers.FirstOrDefault(t => t.Id == id) is not { } timer)
+        {
+            return state;
+        }
+        var s = state with { Timers = state.Timers.Remove(timer) };
+        return timer.Kind switch
+        {
+            TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
+            _ => s,
+        };
+    }
 
     private static State ScheduleResend(State state, OpenSource source, Moment moment, List<Output> outputs)
     {
         var series = SeriesStart(state, moment);
         var (s, delay) = NextBackoff(state, moment);
-        outputs.Add(new Output.ScheduleResend(source.Id, delay));
+        s = Arm(s, delay, new TimerKind.Resend(source.Id), outputs);
         return RemoveUploads(
             s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true }) },
             source.Id,
@@ -459,6 +502,7 @@ internal static class Machine
         switch (verdict)
         {
             case Verdict.Idle:
+                state = CancelTimers(state, outputs);
                 outputs.Add(new Output.GoIdle());
                 return state with { Phase = Phase.Idle, Uploads = ImmutableList<UploadTask>.Empty };
             case Verdict.Terminal terminal:
@@ -510,6 +554,7 @@ internal static class Machine
             CloseWithCause(source, cause, outputs);
         }
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, cause));
+        state = CancelTimers(state, outputs);
         outputs.Add(new Output.GoIdle());
         return state with
         {
@@ -543,7 +588,7 @@ internal static class Machine
         {
             return Terminate(s, retry.Cause, outputs);
         }
-        s = s with { Reconnects = s.Reconnects + 1 };
+        s = CancelTimers(s with { Reconnects = s.Reconnects + 1 }, outputs);
         outputs.Add(new Output.CloseSocket());
         if (gaveUp)
         {
