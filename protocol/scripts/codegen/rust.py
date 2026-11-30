@@ -118,6 +118,13 @@ fn parse_array<T>(
     }
 }
 
+fn tolerant<T>(
+    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
+    empty: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
+) -> impl Fn(&Value) -> std::result::Result<T, DecodeError> {
+    move |value| parse(value).or_else(|_| empty(value))
+}
+
 fn required<T>(
     obj: &Map<String, Value>,
     key: &str,
@@ -159,9 +166,13 @@ LENGTHS = {"code point": "text.chars().count() as f64"}
 
 
 def emit(model: Model) -> str:
-    parts = [emit_enum(e) for e in model.enums]
-    parts += [emit_object(o) for o in model.objects]
-    parts += [emit_union(u) for u in model.unions]
+    def access(name: str) -> str:
+        return "pub" if model.is_public(name) else "pub(crate)"
+
+    tolerated = {f.type.name for o in model.objects for f in o.typed if f.tolerant}
+    parts = [emit_enum(e, access(e.name)) for e in model.enums]
+    parts += [emit_object(o, access(o.name), o.name in tolerated) for o in model.objects]
+    parts += [emit_union(u, access(u.name)) for u in model.unions]
     return HEADER + "\n" + constants(model.wire) + "\n".join(parts)
 
 
@@ -243,14 +254,14 @@ def dump(type_: Type, ref: str) -> str:
             return f"Value::Bool(*{ref})"
 
 
-def emit_enum(enum: Enum) -> str:
+def emit_enum(enum: Enum, access: str) -> str:
     names = [field_name(n) for n in enum.value_names]
     variants = "\n".join(f"    {n}," for n in names)
     reads = "\n".join(f'            Some("{v}") => Ok({enum.name}::{n}),' for v, n in zip(enum.values, names))
     writes = "\n".join(f'            {enum.name}::{n} => Value::from("{v}"),' for v, n in zip(enum.values, names))
     return f"""
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum {enum.name} {{
+{access} enum {enum.name} {{
 {variants}
 }}
 
@@ -271,7 +282,7 @@ impl {enum.name} {{
 """
 
 
-def emit_object(obj: Object) -> str:
+def emit_object(obj: Object, access: str, tolerated: bool) -> str:
     fields = "\n".join(
         f"    pub {field_name(f.name)}: {rust_type(f.type) if f.required else f'Option<{rust_type(f.type)}>'},"
         for f in obj.typed
@@ -281,8 +292,7 @@ def emit_object(obj: Object) -> str:
         keys = ", ".join(f'"{k}"' for k in obj.exactly_one)
         checks += f"        exactly_one(obj, &[{keys}])?;\n"
     reads = "\n".join(
-        f'            {field_name(f.name)}: {"required" if f.required else "optional"}(obj, "{f.name}", {parser(f.type)})?,'
-        for f in obj.typed
+        f'            {field_name(f.name)}: {"required" if f.required else "optional"}(obj, "{f.name}", {read(f)})?,' for f in obj.typed
     )
     writes = []
     for f in obj.typed:
@@ -303,8 +313,8 @@ def emit_object(obj: Object) -> str:
             )
     writes += [f'        out.insert("{f.name}".to_string(), Value::from("{f.type.value}"));' for f in obj.consts]
     return f"""
-#[derive(Debug, Clone, PartialEq)]
-pub struct {obj.name} {{
+#[derive(Debug, Clone, PartialEq{", Default" if tolerated else ""})]
+{access} struct {obj.name} {{
 {fields}
     pub raw: Map<String, Value>,
 }}
@@ -327,6 +337,13 @@ impl {obj.name} {{
 """
 
 
+def read(f: Field) -> str:
+    if not f.tolerant:
+        return parser(f.type)
+    name = f.type.name
+    return f"tolerant({parser(f.type)}, |value| Ok({name} {{ raw: parse_object(value)?.clone(), ..Default::default() }}))"
+
+
 def condition(variant: Variant) -> str | None:
     match variant.match:
         case Tag(value):
@@ -337,7 +354,7 @@ def condition(variant: Variant) -> str | None:
             return None
 
 
-def emit_union(union: Union) -> str:
+def emit_union(union: Union, access: str) -> str:
     name = union.name
     members = "\n".join(f"    {v.name}({v.name})," for v in union.variants)
     if union.open:
@@ -368,7 +385,7 @@ def emit_union(union: Union) -> str:
 """
     return f"""
 #[derive(Debug, Clone, PartialEq)]
-pub enum {name} {{
+{access} enum {name} {{
 {members}
 }}
 

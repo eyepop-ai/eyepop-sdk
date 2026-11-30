@@ -1,6 +1,10 @@
 #[rustfmt::skip]
 pub mod protocol;
 
+// The decoding cases reach the generated `Command` and `Message`, which are `pub(crate)`, so the replay lives in the crate.
+#[cfg(test)]
+mod protocol_examples;
+
 /// Version of this SDK, stamped from the release tag.
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

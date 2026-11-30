@@ -116,6 +116,13 @@ fn parse_array<T>(
     }
 }
 
+fn tolerant<T>(
+    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
+    empty: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
+) -> impl Fn(&Value) -> std::result::Result<T, DecodeError> {
+    move |value| parse(value).or_else(|_| empty(value))
+}
+
 fn required<T>(
     obj: &Map<String, Value>,
     key: &str,
@@ -182,7 +189,7 @@ impl EndReason {
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GetGraphFormat {
+pub(crate) enum GetGraphFormat {
     Dot,
     Png,
     Pdf,
@@ -209,7 +216,7 @@ impl GetGraphFormat {
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SetSourceMode {
+pub(crate) enum SetSourceMode {
     Queue,
     Preempt,
 }
@@ -566,7 +573,7 @@ impl Contour {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Credit {
+pub(crate) struct Credit {
     pub id: String,
     pub bytes: i64,
     pub member: Option<i64>,
@@ -656,7 +663,7 @@ impl Depth {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Done {
+pub(crate) struct Done {
 
     pub raw: Map<String, Value>,
 }
@@ -750,7 +757,7 @@ impl End {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ErrorMessage {
+pub(crate) struct ErrorMessage {
     pub id: Option<String>,
     pub error: String,
     pub message: String,
@@ -785,7 +792,7 @@ impl ErrorMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct GetGraph {
+pub(crate) struct GetGraph {
     pub id: String,
     pub format: GetGraphFormat,
     pub verbose: Option<bool>,
@@ -926,7 +933,7 @@ impl Mask {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Ping {
+pub(crate) struct Ping {
     pub id: String,
     pub raw: Map<String, Value>,
 }
@@ -1013,7 +1020,7 @@ impl Point {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pong {
+pub(crate) struct Pong {
     pub id: String,
     pub raw: Map<String, Value>,
 }
@@ -1530,7 +1537,7 @@ impl PredictedText {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Prediction {
     pub timestamp: Option<i64>,
     pub seconds: Option<f64>,
@@ -1703,7 +1710,7 @@ impl PredictionMessage {
         required(obj, "type", parse_const("prediction"))?;
         Ok(PredictionMessage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
-            prediction: required(obj, "prediction", Prediction::from_json)?,
+            prediction: required(obj, "prediction", tolerant(Prediction::from_json, |value| Ok(Prediction { raw: parse_object(value)?.clone(), ..Default::default() })))?,
             raw: obj.clone(),
         })
     }
@@ -1719,7 +1726,7 @@ impl PredictionMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Quit {
+pub(crate) struct Quit {
     pub id: String,
     pub raw: Map<String, Value>,
 }
@@ -1767,7 +1774,7 @@ impl RawComponent {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Result {
+pub(crate) struct Result {
     pub id: String,
     pub raw: Map<String, Value>,
 }
@@ -1792,7 +1799,7 @@ impl Result {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Send {
+pub(crate) struct Send {
     pub id: String,
     pub credit: i64,
     pub member: Option<i64>,
@@ -1827,7 +1834,7 @@ impl Send {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct SetPop {
+pub(crate) struct SetPop {
     pub id: String,
     pub pop: Pop,
     pub raw: Map<String, Value>,
@@ -1855,7 +1862,7 @@ impl SetPop {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct SetSourceUpload {
+pub(crate) struct SetSourceUpload {
     pub contentType: String,
     pub raw: Map<String, Value>,
 }
@@ -1878,7 +1885,7 @@ impl SetSourceUpload {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct SetSource {
+pub(crate) struct SetSource {
     pub id: String,
     pub url: Option<String>,
     pub assetUuid: Option<String>,
@@ -2082,7 +2089,7 @@ impl Start {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct StopSource {
+pub(crate) struct StopSource {
     pub id: String,
     pub raw: Map<String, Value>,
 }
@@ -2155,7 +2162,7 @@ impl TrackEvent {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Uploaded {
+pub(crate) struct Uploaded {
     pub id: String,
     pub member: Option<i64>,
     pub raw: Map<String, Value>,
@@ -2215,7 +2222,7 @@ impl Usage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct GroupMemberUrl {
+pub(crate) struct GroupMemberUrl {
     pub url: String,
     pub raw: Map<String, Value>,
 }
@@ -2238,7 +2245,7 @@ impl GroupMemberUrl {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct GroupMemberUploadUpload {
+pub(crate) struct GroupMemberUploadUpload {
     pub contentType: String,
     pub bytes: Option<i64>,
     pub raw: Map<String, Value>,
@@ -2268,7 +2275,7 @@ impl GroupMemberUploadUpload {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct GroupMemberUpload {
+pub(crate) struct GroupMemberUpload {
     pub upload: GroupMemberUploadUpload,
     pub raw: Map<String, Value>,
 }
@@ -2376,7 +2383,7 @@ impl RoiContour {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Command {
+pub(crate) enum Command {
     SetPop(SetPop),
     Ping(Ping),
     SetSource(SetSource),
@@ -2438,7 +2445,7 @@ impl Command {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum GroupMember {
+pub(crate) enum GroupMember {
     GroupMemberUrl(GroupMemberUrl),
     GroupMemberUpload(GroupMemberUpload),
 }
@@ -2509,7 +2516,7 @@ impl JobMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Message {
+pub(crate) enum Message {
     Result(Result),
     Send(Send),
     Credit(Credit),
