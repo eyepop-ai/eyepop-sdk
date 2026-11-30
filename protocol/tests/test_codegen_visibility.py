@@ -50,6 +50,25 @@ def test_csharp_marks_what_the_list_does_not_name_internal():
     assert "internal sealed record SetPop(" in source
 
 
+def rust(public) -> str:
+    return generate(SCHEMAS, ROOTS, public)["rust"]
+
+
+def test_rust_marks_what_the_list_does_not_name_pub_crate():
+    source = rust(["shown", "part", "start", "jobMessage"])
+
+    assert "pub struct Shown {" in source
+    assert "pub enum ShownLevel {" in source
+    assert "pub(crate) struct Hidden {" in source
+    assert "pub(crate) enum HiddenMode {" in source
+    assert "pub(crate) enum Command {" in source
+    assert "pub enum JobMessage {" in source
+
+
+def test_without_a_list_every_rust_type_stays_pub():
+    assert "pub(crate) struct" not in rust(None)
+
+
 def test_an_enum_is_public_with_the_schema_that_defines_it():
     source = csharp(["shown", "part"])
 

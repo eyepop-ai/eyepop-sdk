@@ -1,4 +1,4 @@
-use eyepop::protocol::{Command, Message};
+use crate::protocol::{Command, Message};
 use serde_json::Value;
 use std::fs;
 
