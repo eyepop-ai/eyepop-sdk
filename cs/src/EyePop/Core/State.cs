@@ -173,8 +173,8 @@ internal abstract record Output
 
     public sealed record Deliver(string JobId, JobMessage Message) : Output;
 
-    /// <summary>The Job has nothing more to deliver, and this is its one outcome: the exception it ends with, or none when it ended normally or because the caller cancelled it.</summary>
-    public sealed record CloseJob(string JobId, Exception? Error) : Output;
+    /// <summary>The Job has nothing more to deliver, and this is its one outcome: the exception it ends with, or none when it ended normally or because the caller cancelled it. FromCaller: the exception is the failure of the caller's own stream, which is never the SDK's last error.</summary>
+    public sealed record CloseJob(string JobId, Exception? Error, bool FromCaller = false) : Output;
 
     /// <summary>The id the state gave to the command or Job the input made.</summary>
     public sealed record Issued(string Id) : Output;

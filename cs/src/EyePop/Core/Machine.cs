@@ -56,7 +56,7 @@ internal static partial class Machine
             .Select(o => o switch
             {
                 Output.Deliver { Message: Reconnecting r } => r.Cause,
-                Output.CloseJob { Error: EyePopException e } => e,
+                Output.CloseJob { Error: EyePopException e, FromCaller: false } => e,
                 Output.CommandFailed f => f.Error,
                 _ => null,
             })
@@ -524,8 +524,11 @@ internal static partial class Machine
 
     // How a Job ends is decided here and nowhere else: the caller's cancel wins (no error, whatever else happens), then
     // the failure of the caller's own upload stream, then the cause.
-    private static void CloseJob(OpenSource source, EyePopException? cause, List<Output> outputs) =>
-        outputs.Add(new Output.CloseJob(source.Id, source.Cancelled ? null : source.StreamFailure ?? cause));
+    private static void CloseJob(OpenSource source, EyePopException? cause, List<Output> outputs)
+    {
+        var fromCaller = !source.Cancelled && source.StreamFailure is not null;
+        outputs.Add(new Output.CloseJob(source.Id, source.Cancelled ? null : source.StreamFailure ?? cause, fromCaller));
+    }
 
     // A source that stopped because the caller asked, or because its stream failed, ends with end reason stopped.
     private static void EndJob(OpenSource source, EyePopException? cause, List<Output> outputs)

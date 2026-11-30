@@ -184,4 +184,18 @@ public class MachineJobEndingTests
         session.Feed(Session.UploadFailed(fresh, Broken));
         Assert.Equal("stopSource", Assert.Single(session.Sent())["type"]!.GetValue<string>());
     }
+
+    [Fact]
+    public void A_stream_failure_is_never_the_last_error_even_when_it_is_an_EyePopException()
+    {
+        var (session, id, read) = Reading();
+        var callers = new EyePopException(ErrorKind.ConnectionFailed, "the caller's own pipeline failed");
+        var before = session.State.LastError;
+        session.Feed(Session.UploadFailed(read, callers));
+
+        session.Heard(new End(id, EndReason.Stopped));
+
+        Assert.Same(callers, Assert.Single(session.Of<Output.CloseJob>()).Error);
+        Assert.Same(before, session.State.LastError);
+    }
 }
