@@ -6,7 +6,13 @@ from typing import Any, cast
 import pytest
 
 from eyepop import protocol
-from eyepop.protocol import Result, UnknownCommand, UnknownMessage, decode_command, decode_message
+
+# The decoders and the types of messages that are not public are internal to the generated module.
+decode_command = protocol._decode_command  # pyright: ignore[reportPrivateUsage]
+decode_message = protocol._decode_message  # pyright: ignore[reportPrivateUsage]
+Result = protocol._Result  # pyright: ignore[reportPrivateUsage]
+UnknownCommand = protocol._UnknownCommand  # pyright: ignore[reportPrivateUsage]
+UnknownMessage = protocol._UnknownMessage  # pyright: ignore[reportPrivateUsage]
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "protocol" / "examples"
 CASES: list[dict[str, Any]] = json.loads((EXAMPLES / "decoding.json").read_text())

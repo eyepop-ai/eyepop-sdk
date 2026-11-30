@@ -1,8 +1,11 @@
 import keyword
+from dataclasses import dataclass
 
 from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number
 
 HEADER = '''# Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
+# An internal type's decoder is named with a leading underscore and used by the SDK's other modules, not here.
+# pyright: reportUnusedFunction=false
 from __future__ import annotations
 
 import copy
@@ -124,6 +127,17 @@ def _array(item: Callable[[Any], Any]) -> Callable[[Any], list[Any]]:
     return parse
 
 
+# One value that cannot be read must not fail the message that holds it: the fallback keeps the raw JSON.
+def _tolerant(parse: Callable[[Any], Any], empty: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    def read(value: Any) -> Any:
+        try:
+            return parse(value)
+        except ValueError:
+            return empty(value)
+
+    return read
+
+
 def _tag(expected: str) -> Callable[[dict[str, Any]], bool]:
     return lambda obj: obj.get("type") == expected
 
@@ -208,9 +222,29 @@ MEMBERS = frozenset({"raw", "from_json", "to_json", "field", "dict", "staticmeth
 NAMING = Naming(field=lambda owner, name: field_name(name), reserved=lambda field, fields: MEMBERS)
 
 
+@dataclass(frozen=True)
+class Names:
+    """What the emitters need to spell a type: which names are unions, and which are internal (a leading `_`)."""
+
+    unions: frozenset[str] = frozenset()
+    internal: frozenset[str] = frozenset()
+
+    def prefix(self, name: str) -> str:
+        return "_" if name in self.internal else ""
+
+    def type(self, name: str) -> str:
+        return self.prefix(name) + name
+
+    def decoder(self, name: str) -> str:
+        return f"{self.prefix(name)}decode_{name.lower()}"
+
+
 def emit(model: Model) -> str:
-    unions = frozenset(u.name for u in model.unions)
-    parts = [emit_object(obj, unions) for obj in model.objects] + [emit_union(u) for u in model.unions]
+    names = Names(
+        frozenset(u.name for u in model.unions),
+        frozenset(n for n in [o.name for o in model.objects] + [u.name for u in model.unions] if not model.is_public(n)),
+    )
+    parts = [emit_object(obj, names) for obj in model.objects] + [emit_union(u, names) for u in model.unions]
     return HEADER + "\n" + constants(model.wire) + "\n" + "\n\n".join(parts) + "\n"
 
 
@@ -221,7 +255,7 @@ def constants(wire: Wire) -> str:
     )
 
 
-def annotation(type_: Type) -> str:
+def annotation(type_: Type, names: Names) -> str:
     match type_:
         case Constrained(kind):
             return PY_TYPES[kind]
@@ -232,14 +266,14 @@ def annotation(type_: Type) -> str:
         case Free():
             return "Mapping[str, Any]"
         case Array(item):
-            return f"list[{annotation(item)}]"
+            return f"list[{annotation(item, names)}]"
         case Ref(name):
-            return name
+            return names.type(name)
         case _:
             return PY_TYPES[type_]
 
 
-def parser(type_: Type, unions: frozenset[str]) -> str:
+def parser(type_: Type, names: Names) -> str:
     match type_:
         case Constrained(kind, minimum, exclusive_minimum, exclusive_maximum, min_length):
             limits = {
@@ -257,16 +291,16 @@ def parser(type_: Type, unions: frozenset[str]) -> str:
         case Free():
             return "_free"
         case Array(item):
-            return f"_array({parser(item, unions)})"
+            return f"_array({parser(item, names)})"
         case Ref(name):
-            return f"decode_{name.lower()}" if name in unions else f"{name}.from_json"
+            return names.decoder(name) if name in names.unions else f"{names.type(name)}.from_json"
         case _:
             return f"_{type_}"
 
 
-def declaration(f: Field) -> str:
+def declaration(f: Field, names: Names) -> str:
     name = field_name(f.name)
-    return f"    {name}: {annotation(f.type)}" if f.required else f"    {name}: {annotation(f.type)} | None = None"
+    return f"    {name}: {annotation(f.type, names)}" if f.required else f"    {name}: {annotation(f.type, names)} | None = None"
 
 
 def write(f: Field) -> str:
@@ -280,15 +314,24 @@ def write(f: Field) -> str:
     )
 
 
-def emit_object(obj: Object, unions: frozenset[str] = frozenset()) -> str:
+def read(f: Field, names: Names) -> str:
+    parse = parser(f.type, names)
+    if not f.tolerant:
+        return parse
+    assert isinstance(f.type, Ref)
+    return f"_tolerant({parse}, lambda value: {names.type(f.type.name)}(raw=_free(value)))"
+
+
+def emit_object(obj: Object, names: Names = Names()) -> str:
+    name = names.type(obj.name)
     typed = sorted(obj.typed, key=lambda f: not f.required)
-    fields = "\n".join(declaration(f) for f in typed)
-    checks = "".join(f"        _required(obj, {f.name!r}, {parser(f.type, unions)})\n" for f in obj.consts)
+    fields = "\n".join(declaration(f, names) for f in typed)
+    checks = "".join(f"        _required(obj, {f.name!r}, {parser(f.type, names)})\n" for f in obj.consts)
     if obj.exactly_one:
         checks += f"        _exactly_one(obj, {obj.exactly_one!r})\n"
     reads = ", ".join(
         [
-            f"{field_name(f.name)}={'_required' if f.required else '_optional'}(obj, {f.name!r}, {parser(f.type, unions)})"
+            f"{field_name(f.name)}={'_required' if f.required else '_optional'}(obj, {f.name!r}, {read(f, names)})"
             for f in typed
         ]
         + ["raw=copy.deepcopy(obj)"]
@@ -296,14 +339,14 @@ def emit_object(obj: Object, unions: frozenset[str] = frozenset()) -> str:
     writes = "\n".join([write(f) for f in typed] + [f"        out[{f.name!r}] = {f.type.value!r}" for f in obj.consts])
     return f"""
 @dataclass(frozen=True)
-class {obj.name}:
+class {name}:
 {fields}
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> {obj.name}:
+    def from_json(value: Any) -> {name}:
         obj = _object(value)
-{checks}        return {obj.name}({reads})
+{checks}        return {name}({reads})
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -322,23 +365,25 @@ def predicate(variant: Variant, selectors: tuple[str, ...]) -> str:
             return "_always"
 
 
-def emit_union(union: Union) -> str:
+def emit_union(union: Union, names: Names) -> str:
+    name = names.type(union.name)
+    decode = names.decoder(union.name)
     table = f"_{union.name.upper()}_VARIANTS"
-    cases = "\n".join(f"    ({predicate(v, union.selectors)}, {v.name}.from_json)," for v in union.variants)
-    members = [v.name for v in union.variants]
+    cases = "\n".join(f"    ({predicate(v, union.selectors)}, {names.type(v.name)}.from_json)," for v in union.variants)
+    members = [names.type(v.name) for v in union.variants]
     if not union.open:
         return f"""
 {table}: _Variants = [
 {cases}
 ]
 
-{union.name} = {" | ".join(members)}
+{name} = {" | ".join(members)}
 
 
-def decode_{union.name.lower()}(value: Any) -> {union.name}:
+def {decode}(value: Any) -> {name}:
     return _dispatch(value, {table})
 """
-    unknown = f"Unknown{union.name}"
+    unknown = f"{names.prefix(union.name)}Unknown{union.name}"
     return f"""
 @dataclass(frozen=True)
 class {unknown}:
@@ -352,10 +397,10 @@ class {unknown}:
 {cases}
 ]
 
-{union.name} = {" | ".join(members + [unknown])}
+{name} = {" | ".join(members + [unknown])}
 
 
-def decode_{union.name.lower()}(value: Any) -> {union.name}:
+def {decode}(value: Any) -> {name}:
     if not _within(value, _MAX_DEPTH):
         return {unknown}({{}})
     try:

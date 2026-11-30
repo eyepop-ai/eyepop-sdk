@@ -1,4 +1,6 @@
 # Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
+# An internal type's decoder is named with a leading underscore and used by the SDK's other modules, not here.
+# pyright: reportUnusedFunction=false
 from __future__ import annotations
 
 import copy
@@ -118,6 +120,17 @@ def _array(item: Callable[[Any], Any]) -> Callable[[Any], list[Any]]:
         return [item(element) for element in cast(list[Any], value)]
 
     return parse
+
+
+# One value that cannot be read must not fail the message that holds it: the fallback keeps the raw JSON.
+def _tolerant(parse: Callable[[Any], Any], empty: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    def read(value: Any) -> Any:
+        try:
+            return parse(value)
+        except ValueError:
+            return empty(value)
+
+    return read
 
 
 def _tag(expected: str) -> Callable[[dict[str, Any]], bool]:
@@ -441,17 +454,17 @@ class Contour:
 
 
 @dataclass(frozen=True)
-class Credit:
+class _Credit:
     id: str
     bytes: int
     member: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Credit:
+    def from_json(value: Any) -> _Credit:
         obj = _object(value)
         _required(obj, 'type', _const('credit'))
-        return Credit(id=_required(obj, 'id', _limit(_string, min_length=1)), bytes=_required(obj, 'bytes', _limit(_integer, minimum=0)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return _Credit(id=_required(obj, 'id', _limit(_string, min_length=1)), bytes=_required(obj, 'bytes', _limit(_integer, minimum=0)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -507,15 +520,15 @@ class Depth:
 
 
 @dataclass(frozen=True)
-class Done:
+class _Done:
 
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Done:
+    def from_json(value: Any) -> _Done:
         obj = _object(value)
         _required(obj, 'type', _const('done'))
-        return Done(raw=copy.deepcopy(obj))
+        return _Done(raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -577,17 +590,17 @@ class End:
 
 
 @dataclass(frozen=True)
-class ErrorMessage:
+class _ErrorMessage:
     error: str
     message: str
     id: str | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> ErrorMessage:
+    def from_json(value: Any) -> _ErrorMessage:
         obj = _object(value)
         _required(obj, 'type', _const('error'))
-        return ErrorMessage(error=_required(obj, 'error', _limit(_string, min_length=1)), message=_required(obj, 'message', _string), id=_optional(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _ErrorMessage(error=_required(obj, 'error', _limit(_string, min_length=1)), message=_required(obj, 'message', _string), id=_optional(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -603,17 +616,17 @@ class ErrorMessage:
 
 
 @dataclass(frozen=True)
-class GetGraph:
+class _GetGraph:
     id: str
     format: Literal['dot', 'png', 'pdf']
     verbose: bool | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> GetGraph:
+    def from_json(value: Any) -> _GetGraph:
         obj = _object(value)
         _required(obj, 'type', _const('getGraph'))
-        return GetGraph(id=_required(obj, 'id', _limit(_string, min_length=1)), format=_required(obj, 'format', _enum(('dot', 'png', 'pdf'))), verbose=_optional(obj, 'verbose', _boolean), raw=copy.deepcopy(obj))
+        return _GetGraph(id=_required(obj, 'id', _limit(_string, min_length=1)), format=_required(obj, 'format', _enum(('dot', 'png', 'pdf'))), verbose=_optional(obj, 'verbose', _boolean), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -707,15 +720,15 @@ class Mask:
 
 
 @dataclass(frozen=True)
-class Ping:
+class _Ping:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Ping:
+    def from_json(value: Any) -> _Ping:
         obj = _object(value)
         _required(obj, 'type', _const('ping'))
-        return Ping(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _Ping(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -771,15 +784,15 @@ class Point:
 
 
 @dataclass(frozen=True)
-class Pong:
+class _Pong:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Pong:
+    def from_json(value: Any) -> _Pong:
         obj = _object(value)
         _required(obj, 'type', _const('pong'))
-        return Pong(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _Pong(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1272,7 +1285,7 @@ class PredictionMessage:
     def from_json(value: Any) -> PredictionMessage:
         obj = _object(value)
         _required(obj, 'type', _const('prediction'))
-        return PredictionMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), prediction=_required(obj, 'prediction', Prediction.from_json), raw=copy.deepcopy(obj))
+        return PredictionMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), prediction=_required(obj, 'prediction', _tolerant(Prediction.from_json, lambda value: Prediction(raw=_free(value)))), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1284,15 +1297,15 @@ class PredictionMessage:
 
 
 @dataclass(frozen=True)
-class Quit:
+class _Quit:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Quit:
+    def from_json(value: Any) -> _Quit:
         obj = _object(value)
         _required(obj, 'type', _const('quit'))
-        return Quit(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _Quit(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1320,15 +1333,15 @@ class RawComponent:
 
 
 @dataclass(frozen=True)
-class Result:
+class _Result:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Result:
+    def from_json(value: Any) -> _Result:
         obj = _object(value)
         _required(obj, 'type', _const('result'))
-        return Result(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _Result(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1339,17 +1352,17 @@ class Result:
 
 
 @dataclass(frozen=True)
-class Send:
+class _Send:
     id: str
     credit: int
     member: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Send:
+    def from_json(value: Any) -> _Send:
         obj = _object(value)
         _required(obj, 'type', _const('send'))
-        return Send(id=_required(obj, 'id', _limit(_string, min_length=1)), credit=_required(obj, 'credit', _limit(_integer, minimum=0)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return _Send(id=_required(obj, 'id', _limit(_string, min_length=1)), credit=_required(obj, 'credit', _limit(_integer, minimum=0)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1365,16 +1378,16 @@ class Send:
 
 
 @dataclass(frozen=True)
-class SetPop:
+class _SetPop:
     id: str
     pop: Pop
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> SetPop:
+    def from_json(value: Any) -> _SetPop:
         obj = _object(value)
         _required(obj, 'type', _const('setPop'))
-        return SetPop(id=_required(obj, 'id', _limit(_string, min_length=1)), pop=_required(obj, 'pop', Pop.from_json), raw=copy.deepcopy(obj))
+        return _SetPop(id=_required(obj, 'id', _limit(_string, min_length=1)), pop=_required(obj, 'pop', Pop.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1386,14 +1399,14 @@ class SetPop:
 
 
 @dataclass(frozen=True)
-class SetSourceUpload:
+class _SetSourceUpload:
     contentType: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> SetSourceUpload:
+    def from_json(value: Any) -> _SetSourceUpload:
         obj = _object(value)
-        return SetSourceUpload(contentType=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
+        return _SetSourceUpload(contentType=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1403,12 +1416,12 @@ class SetSourceUpload:
 
 
 @dataclass(frozen=True)
-class SetSource:
+class _SetSource:
     id: str
     url: str | None = None
     assetUuid: str | None = None
-    upload: SetSourceUpload | None = None
-    group: list[GroupMember] | None = None
+    upload: _SetSourceUpload | None = None
+    group: list[_GroupMember] | None = None
     params: list[ComponentParams] | None = None
     fps: str | None = None
     roi: Roi | None = None
@@ -1418,11 +1431,11 @@ class SetSource:
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> SetSource:
+    def from_json(value: Any) -> _SetSource:
         obj = _object(value)
         _required(obj, 'type', _const('setSource'))
         _exactly_one(obj, ('url', 'assetUuid', 'upload', 'group'))
-        return SetSource(id=_required(obj, 'id', _limit(_string, min_length=1)), url=_optional(obj, 'url', _string), assetUuid=_optional(obj, 'assetUuid', _string), upload=_optional(obj, 'upload', SetSourceUpload.from_json), group=_optional(obj, 'group', _array(decode_groupmember)), params=_optional(obj, 'params', _array(ComponentParams.from_json)), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), camera=_optional(obj, 'camera', Camera.from_json), live=_optional(obj, 'live', _boolean), mode=_optional(obj, 'mode', _enum(('queue', 'preempt'))), raw=copy.deepcopy(obj))
+        return _SetSource(id=_required(obj, 'id', _limit(_string, min_length=1)), url=_optional(obj, 'url', _string), assetUuid=_optional(obj, 'assetUuid', _string), upload=_optional(obj, 'upload', _SetSourceUpload.from_json), group=_optional(obj, 'group', _array(_decode_groupmember)), params=_optional(obj, 'params', _array(ComponentParams.from_json)), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), camera=_optional(obj, 'camera', Camera.from_json), live=_optional(obj, 'live', _boolean), mode=_optional(obj, 'mode', _enum(('queue', 'preempt'))), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1552,15 +1565,15 @@ class Start:
 
 
 @dataclass(frozen=True)
-class StopSource:
+class _StopSource:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> StopSource:
+    def from_json(value: Any) -> _StopSource:
         obj = _object(value)
         _required(obj, 'type', _const('stopSource'))
-        return StopSource(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return _StopSource(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1606,16 +1619,16 @@ class TrackEvent:
 
 
 @dataclass(frozen=True)
-class Uploaded:
+class _Uploaded:
     id: str
     member: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Uploaded:
+    def from_json(value: Any) -> _Uploaded:
         obj = _object(value)
         _required(obj, 'type', _const('uploaded'))
-        return Uploaded(id=_required(obj, 'id', _limit(_string, min_length=1)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return _Uploaded(id=_required(obj, 'id', _limit(_string, min_length=1)), member=_optional(obj, 'member', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1651,14 +1664,14 @@ class Usage:
 
 
 @dataclass(frozen=True)
-class GroupMemberUrl:
+class _GroupMemberUrl:
     url: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> GroupMemberUrl:
+    def from_json(value: Any) -> _GroupMemberUrl:
         obj = _object(value)
-        return GroupMemberUrl(url=_required(obj, 'url', _string), raw=copy.deepcopy(obj))
+        return _GroupMemberUrl(url=_required(obj, 'url', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1668,15 +1681,15 @@ class GroupMemberUrl:
 
 
 @dataclass(frozen=True)
-class GroupMemberUploadUpload:
+class _GroupMemberUploadUpload:
     contentType: str
     bytes: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> GroupMemberUploadUpload:
+    def from_json(value: Any) -> _GroupMemberUploadUpload:
         obj = _object(value)
-        return GroupMemberUploadUpload(contentType=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return _GroupMemberUploadUpload(contentType=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1690,14 +1703,14 @@ class GroupMemberUploadUpload:
 
 
 @dataclass(frozen=True)
-class GroupMemberUpload:
-    upload: GroupMemberUploadUpload
+class _GroupMemberUpload:
+    upload: _GroupMemberUploadUpload
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> GroupMemberUpload:
+    def from_json(value: Any) -> _GroupMemberUpload:
         obj = _object(value)
-        return GroupMemberUpload(upload=_required(obj, 'upload', GroupMemberUploadUpload.from_json), raw=copy.deepcopy(obj))
+        return _GroupMemberUpload(upload=_required(obj, 'upload', _GroupMemberUploadUpload.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1770,7 +1783,7 @@ class RoiContour:
 
 
 @dataclass(frozen=True)
-class UnknownCommand:
+class _UnknownCommand:
     raw: Mapping[str, Any]
 
     def to_json(self) -> dict[str, Any]:
@@ -1778,39 +1791,39 @@ class UnknownCommand:
 
 
 _COMMAND_VARIANTS: _Variants = [
-    (_tag('setPop'), SetPop.from_json),
-    (_tag('ping'), Ping.from_json),
-    (_tag('setSource'), SetSource.from_json),
-    (_tag('uploaded'), Uploaded.from_json),
-    (_tag('stopSource'), StopSource.from_json),
-    (_tag('getGraph'), GetGraph.from_json),
-    (_tag('quit'), Quit.from_json),
+    (_tag('setPop'), _SetPop.from_json),
+    (_tag('ping'), _Ping.from_json),
+    (_tag('setSource'), _SetSource.from_json),
+    (_tag('uploaded'), _Uploaded.from_json),
+    (_tag('stopSource'), _StopSource.from_json),
+    (_tag('getGraph'), _GetGraph.from_json),
+    (_tag('quit'), _Quit.from_json),
 ]
 
-Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit | UnknownCommand
+_Command = _SetPop | _Ping | _SetSource | _Uploaded | _StopSource | _GetGraph | _Quit | _UnknownCommand
 
 
-def decode_command(value: Any) -> Command:
+def _decode_command(value: Any) -> _Command:
     if not _within(value, _MAX_DEPTH):
-        return UnknownCommand({})
+        return _UnknownCommand({})
     try:
         if not _unicode(value):
             raise ValueError("a string holds a lone surrogate")
         return _dispatch(value, _COMMAND_VARIANTS)
     except ValueError:
-        return UnknownCommand(copy.deepcopy(cast(dict[str, Any], value)) if isinstance(value, dict) else {})
+        return _UnknownCommand(copy.deepcopy(cast(dict[str, Any], value)) if isinstance(value, dict) else {})
 
 
 
 _GROUPMEMBER_VARIANTS: _Variants = [
-    (_key('url', ('url', 'upload')), GroupMemberUrl.from_json),
-    (_key('upload', ('url', 'upload')), GroupMemberUpload.from_json),
+    (_key('url', ('url', 'upload')), _GroupMemberUrl.from_json),
+    (_key('upload', ('url', 'upload')), _GroupMemberUpload.from_json),
 ]
 
-GroupMember = GroupMemberUrl | GroupMemberUpload
+_GroupMember = _GroupMemberUrl | _GroupMemberUpload
 
 
-def decode_groupmember(value: Any) -> GroupMember:
+def _decode_groupmember(value: Any) -> _GroupMember:
     return _dispatch(value, _GROUPMEMBER_VARIANTS)
 
 
@@ -1832,7 +1845,7 @@ def decode_jobmessage(value: Any) -> JobMessage:
 
 
 @dataclass(frozen=True)
-class UnknownMessage:
+class _UnknownMessage:
     raw: Mapping[str, Any]
 
     def to_json(self) -> dict[str, Any]:
@@ -1840,31 +1853,31 @@ class UnknownMessage:
 
 
 _MESSAGE_VARIANTS: _Variants = [
-    (_tag('result'), Result.from_json),
-    (_tag('send'), Send.from_json),
-    (_tag('credit'), Credit.from_json),
+    (_tag('result'), _Result.from_json),
+    (_tag('send'), _Send.from_json),
+    (_tag('credit'), _Credit.from_json),
     (_tag('start'), Start.from_json),
     (_tag('prediction'), PredictionMessage.from_json),
     (_tag('dropped'), Dropped.from_json),
     (_tag('usage'), Usage.from_json),
     (_tag('end'), End.from_json),
-    (_tag('done'), Done.from_json),
-    (_tag('pong'), Pong.from_json),
-    (_tag('error'), ErrorMessage.from_json),
+    (_tag('done'), _Done.from_json),
+    (_tag('pong'), _Pong.from_json),
+    (_tag('error'), _ErrorMessage.from_json),
 ]
 
-Message = Result | Send | Credit | Start | PredictionMessage | Dropped | Usage | End | Done | Pong | ErrorMessage | UnknownMessage
+_Message = _Result | _Send | _Credit | Start | PredictionMessage | Dropped | Usage | End | _Done | _Pong | _ErrorMessage | _UnknownMessage
 
 
-def decode_message(value: Any) -> Message:
+def _decode_message(value: Any) -> _Message:
     if not _within(value, _MAX_DEPTH):
-        return UnknownMessage({})
+        return _UnknownMessage({})
     try:
         if not _unicode(value):
             raise ValueError("a string holds a lone surrogate")
         return _dispatch(value, _MESSAGE_VARIANTS)
     except ValueError:
-        return UnknownMessage(copy.deepcopy(cast(dict[str, Any], value)) if isinstance(value, dict) else {})
+        return _UnknownMessage(copy.deepcopy(cast(dict[str, Any], value)) if isinstance(value, dict) else {})
 
 
 
