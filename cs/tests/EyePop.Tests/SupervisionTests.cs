@@ -503,11 +503,11 @@ public class SupervisionTests
         session.Fail(new Failure.Exchange(401));
 
         AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-        Assert.Equal(401, session.Of<Output.CloseJob>().Single().Error!.Status);
+        Assert.Equal(401, session.Of<Output.CloseJob>().Single().Cause().Status);
     }
 
     [Fact]
-    public void An_unexpected_failure_tells_every_job_it_is_reconnecting_because_the_connection_failed()
+    public void An_unexpected_failure_tells_the_job_it_is_reconnecting_because_the_connection_failed()
     {
         var session = WithLiveJob(out _);
 
@@ -524,6 +524,16 @@ public class SupervisionTests
         var session = WithLiveJob(out _);
 
         session.Fail(new Failure.Upgrade(503, TimeSpan.FromHours(6)), random: 0.0);
+
+        AssertRetries(session, TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public void An_exchange_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine()
+    {
+        var session = WithLiveJob(out _);
+
+        session.Fail(new Failure.Exchange(503, TimeSpan.FromHours(6)), random: 0.0);
 
         AssertRetries(session, TimeSpan.FromSeconds(60));
     }

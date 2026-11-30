@@ -8,7 +8,7 @@ The rules of the contract that are pure functions (reading a `Retry-After`, the 
 - **Core-level.** A case is the input and the output of one pure function: no sockets, no clock, no HTTP, no files. The random value is an argument, always a multiple of 1/8 so every language computes the same result exactly. Durations are integer milliseconds.
 - **Small.** One file per function, each an array of cases with a unique `name`. A new rule is a new row, and a new function is a new file and a new `$defs` entry in `protocol/examples/behavior.schema.json`.
 - **Replayed everywhere, divergences are marked.** A case that an SDK cannot pass carries a `diverges` marker for that language, as in `decoding.json`: a reason starting with "Documented limit" is a limit of the host, any other reason is a bug still to fix. The replay fails when a marker is no longer needed, so whoever fixes the bug removes it.
-- **Registered.** `protocol/tests/test_behavior_cases.py` keeps a registry of the languages that replay, the files that do and the call they load a fixture with. A language with a core adds itself there, and the test then requires it to replay every file. A top-level `examples/*.json` that is not `decoding.json`, `uploadFrames.json` or the schema must have a `$defs` entry.
+- **Registered.** `protocol/tests/test_behavior_cases.py` keeps a registry of the languages that replay, the file that replays each fixture and the call they load a fixture with. A language with a core adds itself there, and the test then requires each fixture to be loaded, outside a comment, by its own file. A top-level `examples/*.json` that is not `decoding.json`, `uploadFrames.json` or the schema must have a `$defs` entry.
 
 ## Why this is not the recorded transcripts ADR 0005 rejected
 

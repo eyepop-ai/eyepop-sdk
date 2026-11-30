@@ -15,19 +15,21 @@ SHARED = {"diverges", "cause"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
-# The two forms of an account uuid the contract names; a case that builds a config uses only these.
-UUID_FORM = re.compile(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$")
-# The languages that replay the fixtures, and the files that do. A language adds itself when it has a core.
+# The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
+UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
+# The languages that replay the fixtures, and the file that replays each fixture. A language adds itself when it has a core.
 REPLAYS = {
-    "csharp": [
-        "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
-        "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
-        "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
-        "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
-    ],
+    "csharp": {
+        "retryAfter": "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
+        "backoff": "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
+        "config": "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
+        "classify": "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
+    },
 }
 # The call a language's replay makes to load a fixture file.
 LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
+# Line and block comments, which a language's replay must not satisfy its load call with.
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
 def supervision_rows():
@@ -61,12 +63,18 @@ def test_a_random_value_is_a_multiple_of_one_eighth_so_every_language_computes_i
 
 
 @pytest.mark.parametrize("language", sorted(REPLAYS))
-def test_a_language_replays_every_fixture_file(language):
-    files = [ROOT.parent / path for path in REPLAYS[language]]
-    text = "".join(path.read_text() for path in files if path.exists())
+def test_a_language_replays_every_fixture_file_in_its_own_file(language):
+    files = REPLAYS[language]
+    missing = [str(ROOT.parent / path) for path in files.values() if not (ROOT.parent / path).exists()]
+    unloaded = [
+        fixture
+        for fixture in FIXTURES
+        if fixture not in files
+        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text())
+    ]
 
-    assert [str(path) for path in files if not path.exists()] == []
-    assert [fixture for fixture in FIXTURES if LOAD_CALL[language].format(file=f"{fixture}.json") not in text] == []
+    assert missing == []
+    assert unloaded == []
 
 
 def test_every_behaviour_fixture_file_is_in_the_schema():
@@ -85,6 +93,12 @@ def test_a_config_case_that_builds_a_config_gives_its_account_uuid_in_a_named_fo
     ]
 
     assert [name for name, uuid in given if not UUID_FORM.match(uuid)] == []
+
+
+def test_a_config_case_expects_its_account_uuid_as_32_lowercase_hex_digits():
+    expected = [(c["name"], c["config"]["accountUuid"]) for c in load("config") if "accountUuid" in c.get("config", {})]
+
+    assert [name for name, uuid in expected if not re.fullmatch(r"[0-9a-f]{32}", uuid)] == []
 
 
 def test_a_classify_row_is_a_row_of_the_supervision_table():

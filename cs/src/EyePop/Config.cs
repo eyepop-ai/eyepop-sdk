@@ -96,9 +96,10 @@ public sealed record Config
 
     private static string? Set(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
+    // TryCreate trims whitespace; the contract does not.
     private static Uri? ParseUrl(string? text) =>
         text is null ? null
-        : Uri.TryCreate(text, UriKind.Absolute, out var url) ? url
+        : text.Trim() == text && Uri.TryCreate(text, UriKind.Absolute, out var url) ? url
         : throw new EyePopException(ErrorKind.InvalidConfig, "a URL is not an absolute URL");
 
     private static Guid? ParseGuid(string? text) =>

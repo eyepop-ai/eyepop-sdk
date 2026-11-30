@@ -24,5 +24,9 @@
   {"name": "an account uuid in parentheses is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "(0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d)"}, "error": {"kind": "invalid_config", "messageLacks": []}},
   {"name": "an account uuid in the braced hexadecimal form is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "{0x0b9a4a7c,0x5d1e,0x4c3a,{0x9f,0x2b,0x6e,0x8d,0x1a,0x2c,0x3b,0x4d}}"}, "error": {"kind": "invalid_config", "messageLacks": []}},
   {"name": "an account uuid with surrounding whitespace is another form and is refused", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": " 0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d "}, "error": {"kind": "invalid_config", "messageLacks": []}},
+  {"name": "EYEPOP_ACCOUNT_UUID in upper case is accepted and held in lower case", "env": {"EYEPOP_ENV": "local", "EYEPOP_ACCOUNT_UUID": "0B9A4A7C-5D1E-4C3A-9F2B-6E8D1A2C3B4D"}, "config": {"pipelineUrl": "http://127.0.0.1:9002", "auth": {"kind": "anonymous"}, "accountUuid": "0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d"}},
+  {"name": "a pipeline URL with surrounding whitespace is used as given, so it is refused", "env": {"EYEPOP_URL": " https://p.example.com ", "EYEPOP_API_KEY": "fake-key"}, "error": {"kind": "invalid_config", "messageLacks": ["fake-key"]}},
+  {"name": "an auth URL with surrounding whitespace is used as given, so it is refused", "env": {"EYEPOP_AUTH_URL": " https://a.example.com ", "EYEPOP_API_KEY": "fake-key"}, "error": {"kind": "invalid_config", "messageLacks": ["fake-key"]}},
+  {"name": "an explicit pipeline URL argument with surrounding whitespace is refused", "env": {"EYEPOP_API_KEY": "fake-key"}, "args": {"pipelineUrl": " https://p.example.com "}, "error": {"kind": "invalid_config", "messageLacks": ["fake-key"]}},
   {"name": "an explicit account uuid in braces is refused", "env": {"EYEPOP_ENV": "local"}, "args": {"accountUuid": "{0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d}"}, "error": {"kind": "invalid_config", "messageLacks": []}}
 ]
