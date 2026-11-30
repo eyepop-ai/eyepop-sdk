@@ -590,22 +590,6 @@ public class PipelineTests
         Assert.Equal("uploaded", Type(socket.SentJson.Last()));
     }
 
-    [Fact]
-    public async Task An_upload_whose_stream_cannot_be_read_stops_its_source_and_fails_its_Job_with_that_error()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var content = UploadContent.FromStream(() => throw new IOException("disk gone"), 10);
-
-        var job = pipeline.SetSource(new Source(new Media.Upload("image/jpeg", content)));
-        var stop = await socket.SentOfType("stopSource");
-        socket.Say(new { type = "end", id = job.Id, reason = "stopped" });
-
-        var error = await Assert.ThrowsAsync<IOException>(async () => { await foreach (var _ in job.Messages()) { } });
-        Assert.Equal("disk gone", error.Message);
-        Assert.Equal(job.Id, Rig.Id(stop));
-    }
-
     // Soak
 
     [Fact]

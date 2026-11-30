@@ -640,22 +640,31 @@ public sealed class Pipeline : IAsyncDisposable
                 Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
             }
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (Exception) when (_lifetime.IsCancellationRequested)
         {
+            // The Pipeline closed: the read is moot, whatever ended it (its cancellation, or its reader disposed).
         }
-        catch (Exception e) when (!_lifetime.IsCancellationRequested)
+        catch (Exception e)
         {
-            // The caller's stream threw: whatever it threw, including its own cancellation and timeouts.
-            UploadFailed(read, e);
+            // The caller's stream threw: whatever it threw, including its own cancellation and timeouts. The core drops
+            // the report when the read is stale; the stream closes either way.
+            lock (_lock)
+            {
+                Forget(read.Token, reader);
+                Apply(new Input.UploadFailed(read.Epoch, read.Id, read.Token, e));
+            }
         }
     }
 
-    // Null: the read is for a socket that is gone, and nothing is opened for it.
+    // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Job ended), and
+    // nothing is opened for it. The Job can still end after this returns and before the read runs: the reader is
+    // disposed then, and its read fails without calling the caller's stream factory (see UploadReader).
     private UploadReader? ReaderFor(Output.ReadUpload read)
     {
         lock (_lock)
         {
-            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open)
+            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open
+                || !_state.Uploads.Any(t => t.Id == read.Id && t.Token == read.Token))
             {
                 return null;
             }
@@ -668,32 +677,13 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // Only the reader that was stored under the token may remove it.
+    // Only the reader that was stored under the token may remove and dispose it: one that was forgotten already was disposed then.
     private void Forget(int token, UploadReader reader)
     {
         if (_uploads.TryGetValue(token, out var stored) && ReferenceEquals(stored, reader))
         {
             _uploads.Remove(token);
-        }
-        reader.Dispose();
-    }
-
-    // The caller's stream failed. The server holds a half-sent upload, so the source is stopped, and its Job
-    // ends with the caller's own exception. A read that fails because its socket closed is not a failure.
-    private void UploadFailed(Output.ReadUpload read, Exception failure)
-    {
-        lock (_lock)
-        {
-            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open)
-            {
-                return;
-            }
-            if (_jobs.TryGetValue(read.Id, out var job))
-            {
-                job.FailWith(failure);
-            }
-            Apply(new Input.StopSource(read.Id));
-            DisposeUploads(read.Id);
+            reader.Dispose();
         }
     }
 

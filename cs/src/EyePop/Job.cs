@@ -19,7 +19,6 @@ public sealed class Job : IAsyncDisposable
     private int _buffered;
     private int _taken;
     private int _abandoned;
-    private Exception? _failure;
 
     internal Job(Pipeline owner) => _owner = owner;
 
@@ -31,7 +30,10 @@ public sealed class Job : IAsyncDisposable
     /// <summary>Nobody will read this Job again: it buffers nothing more and holds nobody else up.</summary>
     internal bool Abandoned => Volatile.Read(ref _abandoned) == 1;
 
-    /// <summary>That source's start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.</summary>
+    /// <summary>
+    /// That source's start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.
+    /// The enumeration fails with the exception the caller's own upload stream threw, not an <see cref="EyePopException"/>.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Messages or Predictions was already called: a Job has one reader.</exception>
     public IAsyncEnumerable<JobMessage> Messages()
     {
@@ -41,7 +43,8 @@ public sealed class Job : IAsyncDisposable
 
     /// <summary>
     /// Every prediction of the source, selected ones included. Fails after the last prediction when the Job
-    /// ends with an error or with end reason error.
+    /// ends with an error or with end reason error. When the caller's own upload stream failed, it fails with the
+    /// exception that stream threw, not an <see cref="EyePopException"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">Messages or Predictions was already called: a Job has one reader.</exception>
     public IAsyncEnumerable<Prediction> Predictions()
@@ -50,7 +53,10 @@ public sealed class Job : IAsyncDisposable
         return ReadPredictions(default);
     }
 
-    /// <summary>Sends stopSource. The Job ends with end reason stopped.</summary>
+    /// <summary>
+    /// Sends stopSource (a source not sent yet ends at once). The cancel decides the ending: end reason stopped and
+    /// no error, even if the stream fails or the server reports another reason afterwards.
+    /// </summary>
     public void Cancel() => _owner.Stop(this);
 
     public ValueTask DisposeAsync()
@@ -116,7 +122,7 @@ public sealed class Job : IAsyncDisposable
         }
     }
 
-    // The three below run under the Pipeline's lock.
+    // The two below run under the Pipeline's lock.
 
     internal void Enqueue(JobMessage message)
     {
@@ -128,8 +134,6 @@ public sealed class Job : IAsyncDisposable
         _queue.Writer.TryWrite(message);
     }
 
-    /// <summary>The caller's own stream failed: the Job ends with that exception once its source stops.</summary>
-    internal void FailWith(Exception failure) => _failure ??= failure;
-
-    internal void Complete(Exception? error) => _queue.Writer.TryComplete(_failure ?? error);
+    /// <summary>The outcome the core decided: the exception the Job ends with, or none.</summary>
+    internal void Complete(Exception? error) => _queue.Writer.TryComplete(error);
 }

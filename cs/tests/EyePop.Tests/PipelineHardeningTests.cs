@@ -139,7 +139,7 @@ public class PipelineHardeningTests
     [InlineData("http")]
     [InlineData("cancelled")]
     [InlineData("io")]
-    public async Task A_stream_that_fails_to_open_stops_its_source_and_ends_the_Job_with_that_failure(string kind)
+    public async Task A_stream_that_fails_to_open_ends_the_Job_at_once_with_that_failure_and_sends_nothing_for_it(string kind)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -152,11 +152,10 @@ public class PipelineHardeningTests
         var content = UploadContent.FromStream(() => throw failure, 10);
 
         var job = pipeline.SetSource(new Source(new Media.Upload("image/jpeg", content)));
-        await socket.SentOfType("stopSource");
-        socket.Say(new { type = "end", id = job.Id, reason = "stopped" });
 
         var error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var _ in job.Messages()) { } });
         Assert.Same(failure, error);
+        Assert.DoesNotContain(socket.SentJson, j => Type(j) is "setSource" or "stopSource");
     }
 
     [Fact]
@@ -614,6 +613,90 @@ public class PipelineHardeningTests
         await socket.SentOfType("stopSource");
 
         Assert.True(stream.Closed);
+    }
+
+    [Theory]
+    [InlineData("messages", "stopped")]
+    [InlineData("messages", "error")]
+    [InlineData("predictions", "stopped")]
+    [InlineData("predictions", "error")]
+    public async Task A_Job_whose_stream_failed_completes_with_that_exception_through_either_view_whatever_the_server_ends_with(string view, string reason)
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var stream = new BrokenStream();
+        var job = pipeline.SetSource(Chunked(() => stream));
+        var read = Drain(job, view);
+        await socket.SentOfType("setSource");
+
+        socket.Say(new { type = "send", id = job.Id, credit = 100 });
+        await socket.SentOfType("stopSource");
+        socket.Say(new { type = "end", id = job.Id, reason });
+
+        var error = await Assert.ThrowsAsync<IOException>(() => read);
+        Assert.Equal("read failed", error.Message);
+        Assert.True(stream.Closed);
+    }
+
+    [Theory]
+    [InlineData("messages")]
+    [InlineData("predictions")]
+    public async Task A_cancelled_Job_completes_without_an_error_through_either_view_even_when_the_server_ends_it_with_error(string view)
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var job = pipeline.SetSource(Chunked(() => new TrackedStream(10)));
+        var read = Drain(job, view);
+        await socket.SentOfType("setSource");
+
+        job.Cancel();
+        await socket.SentOfType("stopSource");
+        socket.Say(new { type = "end", id = job.Id, reason = "error" });
+
+        await read;
+    }
+
+    private static Task Drain(Job job, string view) => view == "messages"
+        ? Task.Run(async () => { await foreach (var _ in job.Messages()) { } })
+        : Task.Run(async () => { await foreach (var _ in job.Predictions()) { } });
+
+    private sealed class CountedStream : MemoryStream
+    {
+        public readonly ManualResetEventSlim Gate = new();
+        public int Disposals;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            await Task.Run(Gate.Wait);
+            throw new IOException("read failed late");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Interlocked.Increment(ref Disposals);
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public async Task A_stream_that_fails_after_its_socket_was_replaced_is_closed_once()
+    {
+        var rig = new Rig();
+        var (pipeline, first) = await rig.Open();
+        var stream = new CountedStream();
+        var job = pipeline.SetSource(Chunked(() => stream));
+        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        await first.SentOfType("setSource");
+        first.Say(new { type = "send", id = job.Id, credit = 100 });
+        await Task.Delay(50);
+        first.Close(1001, "going away");
+        Assert.True(await next);
+        await Eventually.True(() => stream.Disposals == 1);
+
+        stream.Gate.Set();
+        await Eventually.Settle();
+
+        Assert.Equal(1, stream.Disposals);
     }
 
     [Fact]

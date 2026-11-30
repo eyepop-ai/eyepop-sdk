@@ -66,7 +66,7 @@ public class MachineEdgeTests
 
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(id, closed.JobId);
-        Assert.Equal("pop_invalid", closed.Error!.Error);
+        Assert.Equal("pop_invalid", closed.Cause().Error);
         Assert.Empty(session.State.Sources);
     }
 
@@ -234,7 +234,7 @@ public class MachineEdgeTests
 
         session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1);
 
-        Assert.Equal("overloaded", Assert.Single(session.Of<Output.CloseJob>()).Error!.Error);
+        Assert.Equal("overloaded", Assert.Single(session.Of<Output.CloseJob>()).Cause().Error);
     }
 
     [Fact]

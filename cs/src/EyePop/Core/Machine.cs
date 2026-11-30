@@ -42,6 +42,7 @@ internal static partial class Machine
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
             Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
+            Input.UploadFailed i when state.Phase == Phase.Open => UploadBroke(state, i, moment, outputs),
             // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
         };
@@ -55,7 +56,7 @@ internal static partial class Machine
             .Select(o => o switch
             {
                 Output.Deliver { Message: Reconnecting r } => r.Cause,
-                Output.CloseJob c => c.Error,
+                Output.CloseJob { Error: EyePopException e, FromCaller: false } => e,
                 Output.CommandFailed f => f.Error,
                 _ => null,
             })
@@ -125,25 +126,34 @@ internal static partial class Machine
 
     private static State Stop(State state, string id, Moment moment, List<Output> outputs)
     {
-        if (state.Sources.FirstOrDefault(x => x.Id == id) is not { Stopping: false } source)
+        if (state.Sources.FirstOrDefault(x => x.Id == id) is not { Cancelled: false } source)
         {
             return state;
         }
-        if (state.Phase == Phase.Open && !source.AwaitingResend)
+        var cancelled = source with { Cancelled = true };
+        state = state with { Sources = state.Sources.Replace(source, cancelled) };
+        // Its stream failed and it is stopping already: the cancel only changes how its Job ends.
+        return source.Stopping ? state : StopOnWire(state, cancelled, moment, outputs);
+    }
+
+    // The source is marked (cancelled, or its stream failed) in the state already.
+    private static State StopOnWire(State state, OpenSource source, Moment moment, List<Output> outputs)
+    {
+        // A whole read still holds its header: its setSource was never sent, so the server does not know the source.
+        var unsent = state.Uploads.Any(t => t.Id == source.Id && t.Header is not null);
+        if (state.Phase == Phase.Open && !source.AwaitingResend && !unsent)
         {
-            outputs.Add(new Output.Send(FrameCodec.Encode(new StopSource(id))));
-            var stopping = state with { Sources = state.Sources.Replace(source, source with { Stopping = true }) };
-            return RemoveUploads(stopping, id, outputs);
+            outputs.Add(new Output.Send(FrameCodec.Encode(new StopSource(source.Id))));
+            return RemoveUploads(state, source.Id, outputs);
         }
-        // The server has no such source right now, so it will never answer with an end. A source that waited out
+        // The server has no such source right now (or has not seen it yet), so it will never answer with an end. A source that waited out
         // a resend delay left the healthy clock stopped; it was in effect sent now.
         return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Elapsed } : state, source, outputs);
     }
 
     private static State EndStopped(State state, OpenSource source, List<Output> outputs)
     {
-        outputs.Add(new Output.Deliver(source.Id, new End(source.Id, EndReason.Stopped)));
-        outputs.Add(new Output.CloseJob(source.Id, null));
+        EndJob(source, null, outputs);
         return Without(state, source, outputs);
     }
 
@@ -156,7 +166,7 @@ internal static partial class Machine
             state = s;
         }
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
-        foreach (var source in state.Sources) outputs.Add(new Output.CloseJob(source.Id, null));
+        foreach (var source in state.Sources) CloseJob(source, null, outputs);
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, closed));
         state = CancelTimers(state, outputs);
         // Also abandons a connect that is waiting out its delay.
@@ -302,6 +312,22 @@ internal static partial class Machine
         return Pump(state with { Uploads = state.Uploads.Replace(task, spent) }, outputs);
     }
 
+    // The caller's own stream failed to open or read. StopOnWire stops the source on the wire if the server holds a
+    // half-sent upload, and ends its Job at once if nothing of it was sent (a whole read). Either way
+    // the Job ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
+    // (another socket's, a send of the source that was replaced, a cancelled source) is stale.
+    private static State UploadBroke(State state, Input.UploadFailed failed, Moment moment, List<Output> outputs)
+    {
+        if (!state.Uploads.Any(t => t.Id == failed.Id && t.Token == failed.Token)
+            || state.Sources.FirstOrDefault(x => x.Id == failed.Id) is not { } source)
+        {
+            return state;
+        }
+        var broken = source with { StreamFailure = failed.Cause };
+        state = state with { Sources = state.Sources.Replace(source, broken) };
+        return StopOnWire(state, broken, moment, outputs);
+    }
+
     // What the server says
 
     private static State Receive(State state, IMessage message, Moment moment, List<Output> outputs)
@@ -373,8 +399,13 @@ internal static partial class Machine
         {
             return ScheduleResend(state, source, moment, outputs);
         }
+        // A source the caller stopped, or whose stream failed, ends stopped whatever reason the server gives.
+        if (source.Stopping)
+        {
+            return EndStopped(state, source, outputs);
+        }
         outputs.Add(new Output.Deliver(end.Id, end));
-        outputs.Add(new Output.CloseJob(end.Id, null));
+        CloseJob(source, null, outputs);
         return Without(state, source, outputs);
     }
 
@@ -402,12 +433,12 @@ internal static partial class Machine
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
                 if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
-                    outputs.Add(new Output.CloseJob(source.Id, rejected));
+                    CloseJob(source, rejected, outputs);
                     return Without(state, source, outputs);
                 }
                 return ScheduleResend(state, source, moment, outputs);
             }
-            outputs.Add(new Output.CloseJob(source.Id, rejected));
+            CloseJob(source, rejected, outputs);
             return Without(state, source, outputs);
         }
         return state with { LastError = rejected };
@@ -500,25 +531,29 @@ internal static partial class Machine
     private static State StopForPop(State state, EyePopException cause, bool socketFailed, List<Output> outputs) =>
         Terminate(state with { Pop = null, PopError = cause }, cause, socketFailed, outputs);
 
-    // A cancelled source's Job ends the way the caller asked for, whatever went wrong meanwhile.
-    private static void CloseWithCause(OpenSource source, EyePopException cause, List<Output> outputs)
+    // How a Job ends is decided here and nowhere else: the caller's cancel wins (no error, whatever else happens), then
+    // the failure of the caller's own upload stream, then the cause.
+    private static void CloseJob(OpenSource source, EyePopException? cause, List<Output> outputs)
+    {
+        var fromCaller = !source.Cancelled && source.StreamFailure is not null;
+        outputs.Add(new Output.CloseJob(source.Id, source.Cancelled ? null : source.StreamFailure ?? cause, fromCaller));
+    }
+
+    // A source that stopped because the caller asked, or because its stream failed, ends with end reason stopped.
+    private static void EndJob(OpenSource source, EyePopException? cause, List<Output> outputs)
     {
         if (source.Stopping)
         {
             outputs.Add(new Output.Deliver(source.Id, new End(source.Id, EndReason.Stopped)));
-            outputs.Add(new Output.CloseJob(source.Id, null));
         }
-        else
-        {
-            outputs.Add(new Output.CloseJob(source.Id, cause));
-        }
+        CloseJob(source, cause, outputs);
     }
 
     private static State Terminate(State state, EyePopException cause, bool socketFailed, List<Output> outputs)
     {
         foreach (var source in state.Sources)
         {
-            CloseWithCause(source, cause, outputs);
+            EndJob(source, cause, outputs);
         }
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, cause));
         state = CancelTimers(state, outputs);
@@ -562,7 +597,7 @@ internal static partial class Machine
         {
             foreach (var finite in s.Sources.Where(x => !x.Source.Options.Live))
             {
-                CloseWithCause(finite, retry.Cause, outputs);
+                EndJob(finite, retry.Cause, outputs);
             }
             s = s with { Sources = s.Sources.RemoveAll(x => !x.Source.Options.Live) };
         }

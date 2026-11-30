@@ -24,8 +24,14 @@ internal abstract record TimerKind
 /// <summary>A timer the shell runs for the step: it answers with <see cref="Input.Elapsed"/> when Id's delay ran out, unless the step cancelled it.</summary>
 internal sealed record ArmedTimer(int Id, TimerKind Kind);
 
-/// <summary>Stopping: the caller cancelled it. It is never sent again, so its Job ends when the server answers or at the next reconnect.</summary>
-internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Stopping = false);
+/// <summary>
+/// Stopping: the caller cancelled it (Cancelled) or its own upload stream failed (StreamFailure). It is never sent
+/// again, so its Job ends when the server answers or at the next reconnect, in the way <see cref="Machine"/> decides.
+/// </summary>
+internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null)
+{
+    public bool Stopping => Cancelled || StreamFailure is not null;
+}
 
 /// <summary>A command whose answer has not come. A reconnect sends it again.</summary>
 internal sealed record PendingCommand(string Id, Command Command, bool SentByReconnect);
@@ -147,6 +153,9 @@ internal abstract record Input
 
     /// <summary>The answer to <see cref="Output.ReadUpload"/>: the bytes read, and whether the content ended.</summary>
     public sealed record UploadRead(int Epoch, string Id, int Token, int? Member, ReadOnlyMemory<byte> Data, bool Last) : Bound(Epoch);
+
+    /// <summary>The answer to <see cref="Output.ReadUpload"/> when the caller's own stream failed to open or read: the Cause is what it threw.</summary>
+    public sealed record UploadFailed(int Epoch, string Id, int Token, Exception Cause) : Bound(Epoch);
 }
 
 internal abstract record Output
@@ -157,14 +166,15 @@ internal abstract record Output
 
     /// <summary>
     /// Read up to Count bytes of an upload's content (all of it when Whole) and answer with <see cref="Input.UploadRead"/>,
-    /// echoing Epoch (which socket) and Token (which upload: a source sent again gets a new one).
+    /// echoing Epoch (which socket) and Token (which upload: a source sent again gets a new one). When the caller's
+    /// stream fails, the answer is <see cref="Input.UploadFailed"/> instead.
     /// </summary>
     public sealed record ReadUpload(int Epoch, string Id, int Token, int? Member, UploadContent Content, long Count, bool Whole) : Output;
 
     public sealed record Deliver(string JobId, JobMessage Message) : Output;
 
-    /// <summary>The Job has nothing more to deliver. An error means it failed, no error means it ended normally.</summary>
-    public sealed record CloseJob(string JobId, EyePopException? Error) : Output;
+    /// <summary>The Job has nothing more to deliver, and this is its one outcome: the exception it ends with, or none when it ended normally or because the caller cancelled it. FromCaller: the exception is the failure of the caller's own stream, which is never the SDK's last error.</summary>
+    public sealed record CloseJob(string JobId, Exception? Error, bool FromCaller = false) : Output;
 
     /// <summary>The id the state gave to the command or Job the input made.</summary>
     public sealed record Issued(string Id) : Output;
