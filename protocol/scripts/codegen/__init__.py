@@ -1,6 +1,7 @@
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import ModuleType
 
 from .model import SchemaError, parse
 from . import csharp, go, python, rust
@@ -8,9 +9,21 @@ from . import csharp, go, python, rust
 ROOTS = ("command", "message")
 
 
-def generate(schemas: Mapping[str, dict], roots: Sequence[str], public: Sequence[str] | None) -> dict[str, str]:
-    emitters = {"python": python, "rust": rust, "go": go, "csharp": csharp}
+EMITTERS = {"python": python, "rust": rust, "go": go, "csharp": csharp}
+
+
+def generate(
+    schemas: Mapping[str, dict], roots: Sequence[str], public: Sequence[str] | None, emitters: Mapping[str, ModuleType] = EMITTERS
+) -> dict[str, str]:
     model = parse(schemas, roots, {language: emitter.NAMING for language, emitter in emitters.items()}, public)
+    # A feature an emitter does not declare would be dropped without a sign, so no emitter runs until every one declares what is in use.
+    gaps = [
+        f"emitter {language!r} does not implement: {', '.join(sorted(model.features - emitter.FEATURES))}"
+        for language, emitter in emitters.items()
+        if model.features - emitter.FEATURES
+    ]
+    if gaps:
+        raise SchemaError("; ".join(gaps))
     return {language: emitter.emit(model) for language, emitter in emitters.items()}
 
 

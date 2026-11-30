@@ -76,11 +76,14 @@ def test_a_decoding_case_has_its_stated_outcome(case: dict[str, Any]):
     except Exception as error:
         found = repr(error)
 
+    rule = f"wire rule {case['rule']}: " if "rule" in case else ""
     reason = case.get("diverges", {}).get("python")
     if reason is not None:
-        assert found is not None, f"passes but is a known Python divergence ({reason}); remove it"
+        assert found is not None, (
+            f"{rule}passes but is a known Python divergence ({reason}); remove it"
+        )
     else:
-        assert found is None, found
+        assert found is None, f"{rule}{found}"
 
 
 def test_a_string_length_counts_code_points():

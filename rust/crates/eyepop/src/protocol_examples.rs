@@ -171,11 +171,14 @@ fn replay_every_case() {
                 case["text"].as_str().unwrap().to_string(),
             ),
         };
+        let rule = case["rule"]
+            .as_str()
+            .map_or(String::new(), |rule| format!("wire rule {rule}: "));
         match (case["diverges"].get("rust"), problem(case, &text)) {
             (Some(reason), None) => failures.push(format!(
-                "{name}: passes but carries a Rust diverges marker ({reason}); remove the marker"
+                "{name}: {rule}passes but carries a Rust diverges marker ({reason}); remove the marker"
             )),
-            (None, Some(problem)) => failures.push(format!("{name}: {problem}")),
+            (None, Some(problem)) => failures.push(format!("{name}: {rule}{problem}")),
             _ => {}
         }
     }

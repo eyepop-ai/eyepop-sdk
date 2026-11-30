@@ -321,6 +321,10 @@ PARSERS = {"string": "parseString", "integer": "parseInteger", "number": "parseN
 LENGTHS = {"code point": "len([]rune(text))"}
 
 
+# The model features this emitter implements; `generate` refuses to run it for schemas that use one it does not list.
+FEATURES = frozenset(
+    {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
+)
 NAMING = Naming(
     field=lambda owner, name: pascal(name),
     reserved=lambda field, fields: {"Raw", "ToJSON"},

@@ -179,6 +179,16 @@ class Model:
                 walk(f.type)
         return tuple(sorted(found, key=lambda e: e.name))
 
+    @property
+    def features(self) -> frozenset[str]:
+        """What an emitter must implement to generate these schemas: `tolerant` and `visibility` when they are in use, and every wire rule."""
+        used = {*WIRE_RULES}
+        if any(f.tolerant for obj in self.objects for f in obj.fields):
+            used.add("tolerant")
+        if self.public is not None:
+            used.add("visibility")
+        return frozenset(used)
+
     def unions_of(self, obj: Object) -> list[str]:
         return [u.name for u in self.unions if any(v.name == obj.name for v in u.variants)]
 
