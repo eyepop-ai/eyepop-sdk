@@ -206,3 +206,11 @@ def test_go_without_a_list_every_type_stays_exported():
 
     assert "type hidden " not in source
     assert "type Hidden struct" in source
+
+
+def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
+    source = csharp(["start", "jobMessage"])
+
+    assert 'public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "start", "pong" };' in source
+    assert 'KnownTags = new HashSet<string> { "setPop" };' in source
+    assert source.count("KnownTags") == 2

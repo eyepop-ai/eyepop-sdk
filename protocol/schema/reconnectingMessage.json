@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/reconnectingMessage.json",
+  "title": "reconnectingMessage",
+  "description": "Made by the SDK, never sent by the server: a Job sees it before each reconnect attempt.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "reconnecting" },
+    "cause": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer" },
+        "closeCode": { "type": "integer" },
+        "error": { "type": "string" }
+      },
+      "required": ["kind"]
+    },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "delay": { "type": "integer", "minimum": 0, "description": "Milliseconds before the attempt." }
+  },
+  "required": ["type", "cause", "attempt", "delay"]
+}

@@ -91,6 +91,14 @@
     "path": "",
     "keyword": "required"
   },
+  "message-reconnected.json": {
+    "path": "",
+    "keyword": "oneOf"
+  },
+  "message-reconnecting.json": {
+    "path": "",
+    "keyword": "oneOf"
+  },
   "message-unknown-type.json": {
     "path": "",
     "keyword": "oneOf"

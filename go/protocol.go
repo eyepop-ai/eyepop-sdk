@@ -2275,6 +2275,120 @@ func (v RawComponent) ToJSON() any {
 
 func (RawComponent) isPopComponent() {}
 
+type reconnectedMessage struct {
+	Raw map[string]any
+}
+
+func reconnectedMessageFromJSON(value any) (reconnectedMessage, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return reconnectedMessage{}, err
+	}
+	if _, err := required(obj, "type", parseConst("reconnected")); err != nil {
+		return reconnectedMessage{}, err
+	}
+
+	return reconnectedMessage{Raw: copyMap(obj)}, nil
+}
+
+func (v reconnectedMessage) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["type"] = "reconnected"
+	return out
+}
+
+type reconnectingMessageCause struct {
+	Kind      string
+	Status    *int64
+	CloseCode *int64
+	Error     *string
+	Raw       map[string]any
+}
+
+func reconnectingMessageCauseFromJSON(value any) (reconnectingMessageCause, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return reconnectingMessageCause{}, err
+	}
+	v0, err := required(obj, "kind", limitString(parseString, 1))
+	if err != nil {
+		return reconnectingMessageCause{}, err
+	}
+	v1, err := optional(obj, "status", parseInteger)
+	if err != nil {
+		return reconnectingMessageCause{}, err
+	}
+	v2, err := optional(obj, "closeCode", parseInteger)
+	if err != nil {
+		return reconnectingMessageCause{}, err
+	}
+	v3, err := optional(obj, "error", parseString)
+	if err != nil {
+		return reconnectingMessageCause{}, err
+	}
+	return reconnectingMessageCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
+}
+
+func (v reconnectingMessageCause) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["kind"] = v.Kind
+	if v.Status != nil {
+		out["status"] = (*v.Status)
+	} else {
+		delete(out, "status")
+	}
+	if v.CloseCode != nil {
+		out["closeCode"] = (*v.CloseCode)
+	} else {
+		delete(out, "closeCode")
+	}
+	if v.Error != nil {
+		out["error"] = (*v.Error)
+	} else {
+		delete(out, "error")
+	}
+	return out
+}
+
+type reconnectingMessage struct {
+	Cause   reconnectingMessageCause
+	Attempt int64
+	Delay   int64
+	Raw     map[string]any
+}
+
+func reconnectingMessageFromJSON(value any) (reconnectingMessage, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return reconnectingMessage{}, err
+	}
+	if _, err := required(obj, "type", parseConst("reconnecting")); err != nil {
+		return reconnectingMessage{}, err
+	}
+	v0, err := required(obj, "cause", reconnectingMessageCauseFromJSON)
+	if err != nil {
+		return reconnectingMessage{}, err
+	}
+	v1, err := required(obj, "attempt", limitNumeric(parseInteger, at(1), noBound, noBound))
+	if err != nil {
+		return reconnectingMessage{}, err
+	}
+	v2, err := required(obj, "delay", limitNumeric(parseInteger, at(0), noBound, noBound))
+	if err != nil {
+		return reconnectingMessage{}, err
+	}
+	return reconnectingMessage{Cause: v0, Attempt: v1, Delay: v2, Raw: copyMap(obj)}, nil
+}
+
+func (v reconnectingMessage) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["cause"] = v.Cause.ToJSON()
+	out["attempt"] = v.Attempt
+	out["delay"] = v.Delay
+	out["type"] = "reconnecting"
+	return out
+}
+
 type result struct {
 	Id  string
 	Raw map[string]any

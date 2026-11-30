@@ -1,0 +1,14 @@
+{
+  "reconnecting-attempt-zero.json": {
+    "path": "/attempt",
+    "keyword": "minimum"
+  },
+  "reconnecting-delay-not-integer.json": {
+    "path": "/delay",
+    "keyword": "type"
+  },
+  "reconnecting-no-cause.json": {
+    "path": "",
+    "keyword": "required"
+  }
+}

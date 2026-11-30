@@ -30,26 +30,33 @@ public class FrameCodecTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Text(file)), JsonNode.Parse(frame.Text)));
     }
 
-    [Fact]
-    public void A_chunk_frame_is_the_kind_byte_then_the_media()
+    private static readonly string UploadFrames = Path.Combine(AppContext.BaseDirectory, "protocol-examples", "uploadFrames.json");
+
+    public static IEnumerable<object[]> UploadFrameCases() =>
+        JsonNode.Parse(File.ReadAllText(UploadFrames))!.AsArray().Select(c => new object[] { c!["name"]!.GetValue<string>() });
+
+    [Theory]
+    [MemberData(nameof(UploadFrameCases))]
+    public void An_upload_frame_has_the_layout_of_its_case_in_the_shared_fixture(string name)
     {
-        var frame = Assert.IsType<BinaryFrame>(FrameCodec.Chunk(new byte[] { 7, 8, 9 }));
+        var c = JsonNode.Parse(File.ReadAllText(UploadFrames))!.AsArray().Single(x => x!["name"]!.GetValue<string>() == name)!;
+        var media = Convert.FromHexString(c["media"]!.GetValue<string>());
 
-        Assert.Equal(new byte[] { 0x01, 7, 8, 9 }, frame.Bytes.ToArray());
-    }
+        var frame = c["kind"]!.GetValue<string>() == "chunk"
+            ? FrameCodec.Chunk(media)
+            : FrameCodec.Combined(SetSource.FromJson(c["header"]), media);
 
-    [Fact]
-    public void A_combined_frame_is_the_kind_byte_a_big_endian_header_length_the_header_and_the_media()
-    {
-        var header = new SetSource("s1", Upload: new SetSourceUpload("image/png"));
-
-        var bytes = Assert.IsType<BinaryFrame>(FrameCodec.Combined(header, new byte[] { 1, 2 })).Bytes.ToArray();
-
-        var json = Encoding.UTF8.GetBytes(header.ToJson().ToJsonString());
+        var bytes = Assert.IsType<BinaryFrame>(frame).Bytes.ToArray();
+        if (c["kind"]!.GetValue<string>() == "chunk")
+        {
+            Assert.Equal(Convert.FromHexString(c["frame"]!.GetValue<string>()), bytes);
+            return;
+        }
+        // A header's key order and spacing belong to each serializer, so the header is compared as JSON.
+        var length = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4));
         Assert.Equal(0x02, bytes[0]);
-        Assert.Equal(json.Length, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4)));
-        Assert.Equal(json, bytes[5..(5 + json.Length)]);
-        Assert.Equal(new byte[] { 1, 2 }, bytes[(5 + json.Length)..]);
+        Assert.True(JsonNode.DeepEquals(c["header"], JsonNode.Parse(Encoding.UTF8.GetString(bytes[5..(5 + length)]))));
+        Assert.Equal(media, bytes[(5 + length)..]);
     }
 
     [Fact]

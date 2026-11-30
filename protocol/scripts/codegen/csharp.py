@@ -489,7 +489,7 @@ def prop_name(owner: str, wire: str) -> str:
 
 
 MEMBERS = {
-    *("Raw", "FromJson", "ToJson", "Decode", "Wire", "JsonValue", "Clone", "Deconstruct", "EqualityContract", "Equals", "GetHashCode"),
+    *("Raw", "FromJson", "ToJson", "Decode", "Wire", "JsonValue", "KnownTags", "Clone", "Deconstruct", "EqualityContract", "Equals", "GetHashCode"),
     *("GetType", "MemberwiseClone", "PrintMembers", "ReferenceEquals", "ToString"),
 }
 
@@ -629,13 +629,16 @@ def emit_union(union: Union, access: str, base: bool) -> str:
     unknown = ""
     decode = ""
     if union.open:
+        # The decoder's caller tells a tag it does not know from a known tag whose message failed to parse.
+        tags = ", ".join(f'"{v.match.value}"' for v in union.variants if isinstance(v.match, Tag))
+        decode = f"\n    public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> {{ {tags} }};\n"
         unknown = f"""
 {access} sealed record Unknown{name}(JsonObject Raw) : {name if base else "I" + name}
 {{
     public {"override " if base else ""}JsonNode ToJson() => Raw.DeepClone();
 }}
 """
-        decode = f"""
+        decode += f"""
     public static {result} Decode(JsonNode? value)
     {{
         var tree = Wire.Tree(value, out var unicode);
