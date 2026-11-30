@@ -62,6 +62,10 @@ _Avoid_: result message
 A named row (`production`, `staging`, `local`) giving a pipeline URL and an auth URL. Chosen by `EYEPOP_ENV`.
 _Avoid_: stage, mode
 
+**Behaviour fixture**:
+A hand-written case in `protocol/examples/` that states what one pure function of the SDK core returns for given inputs. Every Language SDK that has a core replays it.
+_Avoid_: golden file, transcript, recording, snapshot
+
 **Protocol schema**:
 The JSON Schema in `protocol/` that defines every command, message and value of the Pipeline socket. SDK types are generated from it.
 _Avoid_: spec, API definition

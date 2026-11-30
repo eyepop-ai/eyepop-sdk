@@ -36,6 +36,23 @@ The edge cases cover integer forms and the int64 bounds (including the maximum w
 devbox run -- task protocol:check
 ```
 
+## Behaviour fixtures
+
+The rules of the SDK core that are pure functions are data here, written by hand, and every Language SDK with a core replays them ([ADR 0007](../docs/adr/0007-behaviour-of-the-pure-core-is-authored-fixtures-every-sdk-replays.md)). Each file is an array of cases. `examples/behavior.schema.json` is the schema of all of them, one `$defs` entry per file; it is under `examples/` because every file in `schema/` is generated.
+
+| File | Function | Case |
+|---|---|---|
+| `examples/retryAfter.json` | `parseRetryAfter(value, now)` | `name`, `value` (a string or null), `now` (ISO 8601, UTC, `Z`), `delayMs` (an integer, or null for no hint) |
+
+Conventions:
+- Every case has a `name` that is unique in its file. Durations are integer milliseconds. An absent flag is false and an absent value is null.
+- Use only the forms the contract names. `retryAfter.json` has delta-seconds and IMF-fixdates; it leaves out every other date format that a host library may or may not parse.
+- `diverges` maps a language (`csharp`, `go`, `node`, `python`, `rust`) to why that SDK does not give the stated outcome, as in `decoding.json`: a reason that starts with "Documented limit" is a limit of the host, and any other reason is a divergence still to fix. The language's replay fails when the case passes, so whoever fixes it removes the marker.
+
+To add a case, add a row to the file; every replay picks it up. To add a function, add the file, its `$defs` entry (the tests find the files from the entries) and a replay of it in each registered language.
+
+To register a language, write one replay test file per fixture file in the language's own tests (it loads the file, applies each case and honours its own `diverges` marker), and list those files under the language in `REPLAYS` in `tests/test_behavior_cases.py`. `task protocol:test` then requires every listed file to exist and every fixture file to be named by one of them.
+
 ## Generated types
 
 `task protocol:generate` writes the types into each Language SDK from these schemas, and `task protocol:generate:check` fails when a generated file is stale. Run the first after any schema change and commit the result. Never edit a generated file. The C# emitter also writes the tags of each open union as `KnownTags`, so `decode` can tell an unknown tag from a known one that failed to parse; no other emitter needs it yet. It writes `PublicTypes.Names` too, the names of the types it made public, which a C# test compares with the assembly's exported types. A keyword or shape the generator cannot express, or two generated types with one name, fails generation with the file, the path and the keyword. So does a union whose variants the decoders cannot tell apart. A tagged variant must require its `type` const, and no two may share one. At most one variant may have an open `type`, and it must exclude every sibling's tag (`not: {"const": ...}` on a string, or an `enum` without it). Any other variant is picked by the first key, by name, that it requires and no other variant has as a property, and then every variant in the union must set `additionalProperties: false`. A value holding the selector keys of two keyed variants decodes as `Unknown`. A variant listed twice fails too. Decoders try tagged and keyed variants in schema order, and the open-`type` variant last. This assumes the schemas pass the meta-schema check in `task protocol:validate`. A property name must be a plain identifier (`[A-Za-z][A-Za-z0-9_]*`), and generation fails when two property names, or two enum values, become one identifier in any language after its casing and keyword rules, or when one becomes a name the generated code already uses (such as `raw`). A keyword gets another identifier only in that language (Python `from_`, Rust `r#for` or `self_`) and keeps its wire key. A `const` property key is exempt from the identifier rule (`x-kind` is fine). Instead, a `const` key, a `const` value and an enum value must not hold a quote (`"` or `'`), a backslash or a character that is not printable, because the generated code writes them into string literals as they are. An inline union variant must give a type name that is an identifier (a tag `get-graph` fails). Other type names are not checked yet. Decoders ignore `additionalProperties: true|false` and a `not: {"const": ...}` on a string (the generator reads them only for the union rules), so they accept more than the schema allows: they keep unknown fields even on a closed object. [ADR 0003](../docs/adr/0003-one-in-repo-generator-writes-the-protocol-types.md) has the rules.
