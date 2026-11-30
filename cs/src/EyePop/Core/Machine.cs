@@ -5,10 +5,11 @@ using EyePop.Protocol;
 namespace EyePop.Core;
 
 /// <summary>
-/// The Pipeline's decisions as one pure function. It holds the pop, the open sources, upload credit and when
-/// reconnecting began; it sends nothing, reads nothing and has no clock. The shell applies the outputs in order.
+/// The Pipeline's decisions as one pure function: the failure table, backoff, the token, liveness and what is stale.
+/// It holds the pop, the open sources, upload credit, the timers it armed and what status() reports; it sends
+/// nothing, reads nothing and has no clock. The shell applies the outputs in order.
 /// </summary>
-internal static class Machine
+internal static partial class Machine
 {
     // A known length up to this goes as one combined frame, anything else in chunks.
     private const long CombinedLimit = 8 * 1024 * 1024;
@@ -17,9 +18,13 @@ internal static class Machine
     public static (State State, IReadOnlyList<Output> Outputs) Step(State state, Input input, Moment moment)
     {
         var outputs = new List<Output>();
+        if (input is Input.Bound bound && bound.Epoch != state.Epoch)
+        {
+            return (state, outputs);
+        }
         if (state.Phase == Phase.Closed)
         {
-            return (RefuseAfterClose(state, input, outputs), outputs);
+            return (WithLastError(RefuseAfterClose(state, input, outputs), outputs), outputs);
         }
         var next = input switch
         {
@@ -29,27 +34,36 @@ internal static class Machine
             Input.SetSource i => OpenSource(state, i.Source, moment, outputs),
             Input.StopSource i => Stop(state, i.Id, moment, outputs),
             Input.Quit => Close(state, outputs),
-            Input.Received i when state.Phase == Phase.Open => Receive(state, i.Message, moment, outputs),
+            Input.Reading when state.Phase == Phase.Open => Listen(state, moment, outputs),
+            Input.Received i when state.Phase == Phase.Open => Receive(Heard(state), i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
+            Input.Malformed i when state.Phase == Phase.Open => Heard(state) with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
+            Input.Exchanged i when state.Phase == Phase.Connecting => state with { TokenExpiresAt = i.ExpiresAt, ExchangeOwed = false },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
-            Input.Opened when state.Phase == Phase.Open => state,
-            // The socket opened after the Pipeline stopped waiting for it.
-            Input.Opened => Discard(state, outputs),
-            Input.ResendDue i when state.Phase == Phase.Open => Resend(state, i.Id, moment, outputs),
-            Input.UploadRead i when state.Phase == Phase.Open && i.Epoch == state.Epoch => ReadUploaded(state, i, outputs),
-            // A message from a socket that is already closed, or a stale answer: nothing to decide.
+            Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
+            Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
+            // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
         };
-        return (next, outputs);
+        return (WithLastError(next, outputs), outputs);
+    }
+
+    // The last error among the outputs is what the Pipeline reports as its last one.
+    private static State WithLastError(State state, List<Output> outputs)
+    {
+        var error = outputs
+            .Select(o => o switch
+            {
+                Output.Deliver { Message: Reconnecting r } => r.Cause,
+                Output.CloseJob c => c.Error,
+                Output.CommandFailed f => f.Error,
+                _ => null,
+            })
+            .LastOrDefault(e => e is not null);
+        return error is null ? state : state with { LastError = error };
     }
 
     // Commands from the caller
-
-    private static State Discard(State state, List<Output> outputs)
-    {
-        outputs.Add(new Output.CloseSocket());
-        return state;
-    }
 
     // close() is final: later commands fail with closed instead of vanishing.
     private static State RefuseAfterClose(State state, Input input, List<Output> outputs)
@@ -67,8 +81,6 @@ internal static class Machine
                 outputs.Add(new Output.Issued(job));
                 outputs.Add(new Output.CloseJob(job, closed));
                 return t;
-            case Input.Opened:
-                return Discard(state, outputs);
             default:
                 return state;
         }
@@ -125,7 +137,7 @@ internal static class Machine
         }
         // The server has no such source right now, so it will never answer with an end. A source that waited out
         // a resend delay left the healthy clock stopped; it was in effect sent now.
-        return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Now } : state, source, outputs);
+        return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Elapsed } : state, source, outputs);
     }
 
     private static State EndStopped(State state, OpenSource source, List<Output> outputs)
@@ -146,7 +158,8 @@ internal static class Machine
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
         foreach (var source in state.Sources) outputs.Add(new Output.CloseJob(source.Id, null));
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, closed));
-        // Also cancels a connect that is waiting out its delay.
+        state = CancelTimers(state, outputs);
+        // Also abandons a connect that is waiting out its delay.
         outputs.Add(new Output.GoIdle());
         return state with { Phase = Phase.Closed, Sources = ImmutableList<OpenSource>.Empty, Pending = ImmutableList<PendingCommand>.Empty, Uploads = ImmutableList<UploadTask>.Empty };
     }
@@ -167,8 +180,14 @@ internal static class Machine
 
     private static State Connect(State state, Moment moment, List<Output> outputs)
     {
-        outputs.Add(new Output.Connect(TimeSpan.Zero, false));
-        return state with { Phase = Phase.Connecting, ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false };
+        return EmitConnect(state with { ReconnectingSince = moment.Elapsed, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, moment, outputs);
+    }
+
+    private static State EmitConnect(State state, Moment moment, List<Output> outputs)
+    {
+        var exchange = state.ExchangeOwed || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
+        outputs.Add(new Output.Connect(state.Epoch + 1, exchange));
+        return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 };
     }
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
@@ -367,7 +386,7 @@ internal static class Machine
             var s = state with { Pending = state.Pending.Remove(pending) };
             if (pending.SentByReconnect)
             {
-                return StopForPop(s, rejected, outputs);
+                return StopForPop(s, rejected, socketFailed: false, outputs);
             }
             outputs.Add(new Output.CommandFailed(pending.Id, rejected));
             return pending.Command is SetPop ? NoPopApplied(s, rejected) : s;
@@ -381,7 +400,7 @@ internal static class Machine
             if (error.Error == "overloaded")
             {
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
-                if (!source.Source.Options.Live && moment.Now - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
+                if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
                     outputs.Add(new Output.CloseJob(source.Id, rejected));
                     return Without(state, source, outputs);
@@ -391,8 +410,7 @@ internal static class Machine
             outputs.Add(new Output.CloseJob(source.Id, rejected));
             return Without(state, source, outputs);
         }
-        outputs.Add(new Output.Status(rejected));
-        return state;
+        return state with { LastError = rejected };
     }
 
     // The next upload may be waiting on this one, so every removal looks again.
@@ -400,13 +418,13 @@ internal static class Machine
         Pump(state with { Uploads = state.Uploads.RemoveAll(t => t.Id == id) }, outputs);
 
     private static State Without(State state, OpenSource source, List<Output> outputs) =>
-        RemoveUploads(state with { Sources = state.Sources.Remove(source) }, source.Id, outputs);
+        RemoveUploads(CancelTimer(state with { Sources = state.Sources.Remove(source) }, new TimerKind.Resend(source.Id), outputs), source.Id, outputs);
 
     private static State ScheduleResend(State state, OpenSource source, Moment moment, List<Output> outputs)
     {
         var series = SeriesStart(state, moment);
         var (s, delay) = NextBackoff(state, moment);
-        outputs.Add(new Output.ScheduleResend(source.Id, delay));
+        s = Arm(s, delay, new TimerKind.Resend(source.Id), outputs);
         return RemoveUploads(
             s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true }) },
             source.Id,
@@ -419,17 +437,17 @@ internal static class Machine
         {
             return state;
         }
-        return Start(state with { HealthySince = moment.Now }, source, outputs);
+        return Start(state with { HealthySince = moment.Elapsed }, source, outputs);
     }
 
     // A socket that stayed open past the healthy limit starts the backoff series again.
     private static int CurrentAttempt(State state, Moment moment) =>
-        state.Phase == Phase.Open && state.HealthySince is { } since && moment.Now - since >= state.Settings.HealthyDuration
+        state.Phase == Phase.Open && state.HealthySince is { } since && moment.Elapsed - since >= state.Settings.HealthyDuration
             ? 0
             : state.Attempt;
 
-    private static DateTimeOffset SeriesStart(State state, Moment moment) =>
-        CurrentAttempt(state, moment) == 0 ? moment.Now : state.ReconnectingSince ?? moment.Now;
+    private static TimeSpan SeriesStart(State state, Moment moment) =>
+        CurrentAttempt(state, moment) == 0 ? moment.Elapsed : state.ReconnectingSince ?? moment.Elapsed;
 
     // The healthy time starts when the resend goes out, not while it waits out its delay.
     private static (State State, TimeSpan Delay) NextBackoff(State state, Moment moment)
@@ -451,13 +469,14 @@ internal static class Machine
         switch (verdict)
         {
             case Verdict.Idle:
-                outputs.Add(new Output.GoIdle());
+                state = CancelTimers(state, outputs);
+                outputs.Add(new Output.GoIdle(SocketFailed: true));
                 return state with { Phase = Phase.Idle, Uploads = ImmutableList<UploadTask>.Empty };
             case Verdict.Terminal terminal:
-                return Terminate(state, terminal.Cause, outputs);
+                return Terminate(state, terminal.Cause, socketFailed: true, outputs);
             case Verdict.PopStopped stopped:
                 return state.Pending.FirstOrDefault(p => p.Command is SetPop) is { SentByReconnect: true }
-                    ? StopForPop(state, stopped.Cause, outputs)
+                    ? StopForPop(state, stopped.Cause, socketFailed: true, outputs)
                     : Reconnect(FailPendingPop(state, stopped.Cause, outputs), new Verdict.Retry(stopped.Cause), moment, outputs);
             case Verdict.Retry retry:
                 return Reconnect(state, retry, moment, outputs);
@@ -478,8 +497,8 @@ internal static class Machine
         state.Pop is null ? state with { PopError = cause } : state;
 
     // The pop a reconnect sent failed, and sending it again would fail the same way.
-    private static State StopForPop(State state, EyePopException cause, List<Output> outputs) =>
-        Terminate(state with { Pop = null, PopError = cause }, cause, outputs);
+    private static State StopForPop(State state, EyePopException cause, bool socketFailed, List<Output> outputs) =>
+        Terminate(state with { Pop = null, PopError = cause }, cause, socketFailed, outputs);
 
     // A cancelled source's Job ends the way the caller asked for, whatever went wrong meanwhile.
     private static void CloseWithCause(OpenSource source, EyePopException cause, List<Output> outputs)
@@ -495,14 +514,15 @@ internal static class Machine
         }
     }
 
-    private static State Terminate(State state, EyePopException cause, List<Output> outputs)
+    private static State Terminate(State state, EyePopException cause, bool socketFailed, List<Output> outputs)
     {
         foreach (var source in state.Sources)
         {
             CloseWithCause(source, cause, outputs);
         }
         foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, cause));
-        outputs.Add(new Output.GoIdle());
+        state = CancelTimers(state, outputs);
+        outputs.Add(new Output.GoIdle(socketFailed));
         return state with
         {
             Phase = Phase.Idle,
@@ -514,7 +534,7 @@ internal static class Machine
 
     private static State Reconnect(State state, Verdict.Retry retry, Moment moment, List<Output> outputs)
     {
-        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Now;
+        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Elapsed;
         var attempt = CurrentAttempt(state, moment);
         // Reconnecting at once is for the first failure of a series; an endless run of them would hammer the server.
         var delay = retry.Immediate && attempt == 0
@@ -527,14 +547,16 @@ internal static class Machine
             ReconnectingSince = since,
             AfterFailure = true,
             UpgradeRetried = state.UpgradeRetried || retry.UpgradeRetry,
+            ExchangeOwed = state.ExchangeOwed || retry.ForceExchange,
             Uploads = ImmutableList<UploadTask>.Empty,
         };
 
-        var gaveUp = moment.Now - since >= s.Settings.GiveUpDuration;
+        var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;
         if (gaveUp && s.Sources.All(x => !x.Source.Options.Live))
         {
-            return Terminate(s, retry.Cause, outputs);
+            return Terminate(s, retry.Cause, socketFailed: true, outputs);
         }
+        s = CancelTimers(s with { Reconnects = s.Reconnects + 1 }, outputs);
         outputs.Add(new Output.CloseSocket());
         if (gaveUp)
         {
@@ -549,8 +571,10 @@ internal static class Machine
         {
             outputs.Add(new Output.Deliver(source.Id, new Reconnecting(retry.Cause, attempt + 1, delay)));
         }
-        outputs.Add(new Output.Connect(delay, retry.ForceExchange));
-        return s;
+        // A wait is a timer of its own, so closing, a command or a stale input meets a phase, not a half-sent connect.
+        return delay > TimeSpan.Zero
+            ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(), outputs)
+            : EmitConnect(s, moment, outputs);
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
@@ -559,11 +583,13 @@ internal static class Machine
 
     private static State Open(State state, Moment moment, List<Output> outputs)
     {
+        outputs.Add(new Output.Accept(state.Epoch));
         var s = state with
         {
             Phase = Phase.Open,
-            Epoch = state.Epoch + 1,
-            HealthySince = moment.Now,
+            ListeningSince = null,
+            Probed = false,
+            HealthySince = moment.Elapsed,
             UpgradeRetried = false,
             Uploads = ImmutableList<UploadTask>.Empty,
             Pending = state.Pending.RemoveAll(p => p.SentByReconnect),

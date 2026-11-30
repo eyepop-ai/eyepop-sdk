@@ -23,40 +23,33 @@ public sealed record PipelineStatus(string Id, PipelineState State, int Reconnec
 /// </summary>
 public sealed class Pipeline : IAsyncDisposable
 {
-    private static readonly TimeSpan TokenMargin = TimeSpan.FromSeconds(60);
-
     private readonly object _lock = new();
     private readonly Config _config;
     private readonly Dependencies _deps;
     private readonly CancellationTokenSource _lifetime = new();
-    private CancellationTokenSource _timers;
+    private readonly Dictionary<int, CancellationTokenSource> _timers = new();
     private readonly HashSet<Task> _tasks = new();
     private readonly Dictionary<string, TaskCompletionSource<JsonNode>> _commands = new();
     private readonly Dictionary<string, Job> _jobs = new();
     private readonly Dictionary<int, UploadReader> _uploads = new();
 
+    private readonly long _origin;
     private State _state;
     private Link? _link;
     private Token? _token;
     private CancellationTokenSource? _connectCts;
-    private int _connectId;
-    private bool _backingOff;
+    private Link? _opening;
     private int _pulling;
     private TaskCompletionSource _wake = NewWake();
     private bool _closing;
     private bool _disposed;
-
-    private int _reconnects;
-    private int _malformed;
-    private string? _lastMalformed;
-    private EyePopException? _lastError;
 
     private Pipeline(Config config, Dependencies deps)
     {
         _config = config;
         _deps = deps;
         _state = State.Initial(deps.Settings);
-        _timers = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _origin = deps.Time.GetTimestamp();
         Id = Guid.NewGuid().ToString();
     }
 
@@ -122,10 +115,11 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 Phase.Open => PipelineState.Open,
                 Phase.Closed => PipelineState.Closed,
-                Phase.Connecting => _backingOff ? PipelineState.BackingOff : PipelineState.Connecting,
+                Phase.Connecting => PipelineState.Connecting,
+                Phase.BackingOff => PipelineState.BackingOff,
                 _ => PipelineState.Idle,
             };
-            return new PipelineStatus(Id, state, _reconnects, _lastError, _malformed, _lastMalformed);
+            return new PipelineStatus(Id, state, _state.Reconnects, _state.LastError, _state.Malformed, _state.LastMalformed);
         }
     }
 
@@ -160,7 +154,6 @@ public sealed class Pipeline : IAsyncDisposable
             if (!_disposed)
             {
                 _disposed = true;
-                _timers.Dispose();
                 _lifetime.Dispose();
             }
         }
@@ -229,12 +222,8 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void Apply(Input input, Action<string>? issued = null)
     {
-        var (state, outputs) = Machine.Step(_state, input, new Moment(_deps.Time.GetUtcNow(), _deps.Random()));
+        var (state, outputs) = Machine.Step(_state, input, new Moment(_deps.Time.GetUtcNow(), _deps.Random(), _deps.Time.GetElapsedTime(_origin)));
         _state = state;
-        if (input is Input.Failed && outputs.Any(o => o is Output.Connect))
-        {
-            _reconnects++;
-        }
         foreach (var output in outputs)
         {
             Handle(output, issued);
@@ -255,17 +244,12 @@ public sealed class Pipeline : IAsyncDisposable
             case Output.Deliver deliver:
                 if (_jobs.TryGetValue(deliver.JobId, out var target))
                 {
-                    if (deliver.Message is Reconnecting reconnecting)
-                    {
-                        _lastError = reconnecting.Cause;
-                    }
                     target.Enqueue(deliver.Message);
                 }
                 break;
             case Output.CloseJob close:
                 if (_jobs.Remove(close.JobId, out var closed))
                 {
-                    _lastError = close.Error ?? _lastError;
                     closed.Complete(close.Error);
                 }
                 DisposeUploads(close.JobId);
@@ -277,33 +261,44 @@ public sealed class Pipeline : IAsyncDisposable
                 }
                 break;
             case Output.CommandFailed failed:
-                _lastError = failed.Error;
                 if (_commands.Remove(failed.CommandId, out var refused))
                 {
                     refused.TrySetException(failed.Error);
                 }
                 break;
             case Output.Connect connect:
-                RenewTimers();
                 StartConnect(connect);
+                break;
+            case Output.Accept:
+                var link = _opening!;
+                link.Accepted = true;
+                _link = link;
+                Spawn(() => ReadLoop(link), link.Epoch);
+                Spawn(() => WriteLoop(link), link.Epoch);
                 break;
             case Output.CloseSocket:
                 RetireLink(graceful: false);
                 break;
-            case Output.GoIdle:
-                RenewTimers();
+            case Output.GoIdle idle:
                 CancelConnect();
-                RetireLink(graceful: true);
+                RetireLink(graceful: !idle.SocketFailed);
                 break;
-            case Output.ScheduleResend resend:
-                var timers = _timers.Token;
-                Spawn(() => ResendLater(resend, timers));
+            case Output.StartTimer start:
+                var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+                _timers[start.Id] = cts;
+                // Created here, under the lock, so the delay counts from the moment the core asked for it.
+                var wait = Task.Delay(start.Delay, _deps.Time, cts.Token);
+                Spawn(() => RunTimer(start.Id, wait), epoch: null);
+                break;
+            case Output.CancelTimer cancel:
+                if (_timers.Remove(cancel.Id, out var stopped))
+                {
+                    stopped.Cancel();
+                    stopped.Dispose();
+                }
                 break;
             case Output.ReadUpload read:
-                Spawn(() => ReadUpload(read));
-                break;
-            case Output.Status status:
-                _lastError = status.Error;
+                Spawn(() => ReadUpload(read), read.Epoch);
                 break;
         }
     }
@@ -344,43 +339,48 @@ public sealed class Pipeline : IAsyncDisposable
     private void StartConnect(Output.Connect connect)
     {
         _connectCts?.Cancel();
-        var id = ++_connectId;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _connectCts = cts;
-        _backingOff = connect.Delay > TimeSpan.Zero;
-        Spawn(() => RunConnect(id, connect, cts));
+        Spawn(() => RunConnect(connect, cts), connect.Epoch);
     }
 
     private void CancelConnect()
     {
         _connectCts?.Cancel();
-        _connectId++;
-        _backingOff = false;
     }
 
-    private async Task RunConnect(int id, Output.Connect connect, CancellationTokenSource cts)
+    private async Task RunConnect(Output.Connect connect, CancellationTokenSource cts)
     {
         var ct = cts.Token;
         try
         {
-            if (connect.Delay > TimeSpan.Zero)
-            {
-                await Task.Delay(connect.Delay, _deps.Time, ct).ConfigureAwait(false);
-                lock (_lock)
-                {
-                    _backingOff = _backingOff && _connectId != id;
-                }
-            }
-            var jwt = await CurrentJwt(id, connect.ForceExchange, ct).ConfigureAwait(false);
+            var jwt = await CurrentJwt(connect, ct).ConfigureAwait(false);
             if (jwt.Failed)
             {
                 return;
             }
-            var socket = await OpenSocket(id, jwt.Value, ct).ConfigureAwait(false);
-            if (socket is not null && !Attach(id, socket))
+            var socket = await OpenSocket(connect.Epoch, jwt.Value, ct).ConfigureAwait(false);
+            if (socket is not null)
             {
-                // Awaited here, so CloseAsync returns only after a socket that arrived too late is closed.
-                await socket.DisposeAsync().ConfigureAwait(false);
+                var link = new Link(socket, connect.Epoch);
+                try
+                {
+                    Attach(link);
+                }
+                finally
+                {
+                    // Whoever owns the socket closes it: the loops once the core accepted it, otherwise this task, awaited
+                    // here so CloseAsync returns only after a socket that arrived too late, or that Attach choked on, is closed.
+                    bool accepted;
+                    lock (_lock)
+                    {
+                        accepted = link.Accepted;
+                    }
+                    if (!accepted)
+                    {
+                        await socket.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -389,7 +389,7 @@ public sealed class Pipeline : IAsyncDisposable
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             // Something the transport should not throw: the attempt failed, and a retry may work.
-            Fail(id, new Failure.Unexpected());
+            Fail(connect.Epoch, new Failure.Unexpected());
         }
         finally
         {
@@ -406,7 +406,7 @@ public sealed class Pipeline : IAsyncDisposable
     }
 
     // Null: the attempt failed and was reported.
-    private async Task<ISocket?> OpenSocket(int id, string? jwt, CancellationToken ct)
+    private async Task<ISocket?> OpenSocket(int epoch, string? jwt, CancellationToken ct)
     {
         using var timeout = new CancellationTokenSource(_deps.UpgradeTimeout, _deps.Time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
@@ -417,7 +417,7 @@ public sealed class Pipeline : IAsyncDisposable
                 case Outcome<ISocket>.Ok opened:
                     return opened.Value;
                 case Outcome<ISocket>.Failed failed:
-                    Fail(id, failed.Failure);
+                    Fail(epoch, failed.Failure);
                     break;
                 default:
                     throw new InvalidOperationException("Outcome is a closed hierarchy");
@@ -425,71 +425,68 @@ public sealed class Pipeline : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            Fail(id, new Failure.Upgrade(null));
+            Fail(epoch, new Failure.Upgrade(null));
         }
         return null;
     }
 
-    private async Task<(string? Value, bool Failed)> CurrentJwt(int id, bool force, CancellationToken ct)
+    // Failed: the exchange failed and was reported. The core says whether to exchange; the token itself stays here.
+    private async Task<(string? Value, bool Failed)> CurrentJwt(Output.Connect connect, CancellationToken ct)
     {
         if (_deps.Exchange is not { } exchange)
         {
             return (null, false);
         }
-        Token? token;
-        lock (_lock)
+        if (!connect.Exchange)
         {
-            token = _token;
-        }
-        if (force || token is null || token.ExpiresAt - _deps.Time.GetUtcNow() < TokenMargin)
-        {
-            switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
-            {
-                case Outcome<Token>.Failed failed:
-                    Fail(id, failed.Failure);
-                    return (null, true);
-                case Outcome<Token>.Ok exchanged:
-                    token = exchanged.Value;
-                    break;
-                default:
-                    throw new InvalidOperationException("Outcome is a closed hierarchy");
-            }
             lock (_lock)
             {
-                _token = token;
+                return (_token!.Jwt, false);
             }
         }
-        return (token.Jwt, false);
+        switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
+        {
+            case Outcome<Token>.Failed failed:
+                Fail(connect.Epoch, failed.Failure);
+                return (null, true);
+            case Outcome<Token>.Ok exchanged:
+                lock (_lock)
+                {
+                    Apply(new Input.Exchanged(connect.Epoch, exchanged.Value.ExpiresAt));
+                    // Only a token the core took is the one its expiry describes.
+                    if (_state.TokenExpiresAt == exchanged.Value.ExpiresAt && _state.Epoch == connect.Epoch)
+                    {
+                        _token = exchanged.Value;
+                    }
+                }
+                return (exchanged.Value.Jwt, false);
+            default:
+                throw new InvalidOperationException("Outcome is a closed hierarchy");
+        }
     }
 
-    // A failure of an attempt that a newer attempt, close() or idle has already replaced is ignored.
-    private void Fail(int connectId, Failure failure)
+    private void Fail(int epoch, Failure failure)
     {
         lock (_lock)
         {
-            if (_connectId == connectId)
-            {
-                Apply(new Input.Failed(failure));
-            }
+            Apply(new Input.Failed(epoch, failure));
         }
     }
 
-    // False: the attempt was replaced or the Pipeline closed, and the caller closes the socket.
-    private bool Attach(int connectId, ISocket socket)
+    // The core accepts the link or not (Output.Accept marks it); the caller closes one it did not accept.
+    private void Attach(Link link)
     {
         lock (_lock)
         {
-            if (_connectId != connectId)
+            _opening = link;
+            try
             {
-                return false;
+                Apply(new Input.Opened(link.Epoch));
             }
-            _backingOff = false;
-            var link = new Link(socket);
-            _link = link;
-            Apply(new Input.Opened());
-            Spawn(() => ReadLoop(link));
-            Spawn(() => WriteLoop(link));
-            return true;
+            finally
+            {
+                _opening = null;
+            }
         }
     }
 
@@ -504,9 +501,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
         _link = null;
         // A graceful retire lets quit go out before the socket closes, but only for so long: a server that
-        // stopped reading would otherwise hold Close forever. A socket already reported dead has nothing to flush.
-        graceful &= !link.Dead;
-        link.Dead = true;
+        // stopped reading would otherwise hold Close forever.
         link.CancelRead();
         link.Outbox.Writer.TryComplete();
         if (graceful)
@@ -519,17 +514,12 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // The first failure of a socket counts; the old socket's later ones do not.
+    // The core drops what the socket reports after it was replaced.
     private void Report(Link link, Failure failure)
     {
         lock (_lock)
         {
-            if (link.Dead || _link != link)
-            {
-                return;
-            }
-            link.Dead = true;
-            Apply(new Input.Failed(failure));
+            Apply(new Input.Failed(link.Epoch, failure));
         }
     }
 
@@ -541,12 +531,13 @@ public sealed class Pipeline : IAsyncDisposable
             while (true)
             {
                 await AwaitDemand(ct).ConfigureAwait(false);
-                var inbound = await ReceiveWithinWindow(link, ct).ConfigureAwait(false);
+                lock (_lock)
+                {
+                    Apply(new Input.Reading(link.Epoch));
+                }
+                var inbound = await link.Socket.ReceiveAsync(ct).ConfigureAwait(false);
                 switch (inbound)
                 {
-                    case null:
-                        Report(link, Failure.Silent);
-                        return;
                     case Outcome<Frame>.Failed failed:
                         Report(link, failed.Failure);
                         return;
@@ -565,62 +556,18 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // Null: the liveness window passed with no message. Time spent waiting for demand does not count.
-    // The socket honours the token, so a cancelled read ends by itself; the wait below is for silence only.
-    // The client socket answers the server's pings inside the transport and never shows them, so a quiet
-    // healthy socket cannot be told from a dead one by waiting. Halfway through the window the shell asks
-    // with a ping of its own: any message, the pong included, proves the socket alive.
-    private async Task<Outcome<Frame>?> ReceiveWithinWindow(Link link, CancellationToken ct)
-    {
-        var half = _deps.Liveness / 2;
-        using var received = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var receiving = link.Socket.ReceiveAsync(received.Token);
-        foreach (var probe in new[] { true, false })
-        {
-            try
-            {
-                return await receiving.WaitAsync(half, _deps.Time).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                if (probe)
-                {
-                    lock (_lock)
-                    {
-                        link.Outbox.Writer.TryWrite(FrameCodec.Encode(new Ping("liveness")));
-                    }
-                }
-            }
-        }
-        // A message that arrived as the window closed is still a message.
-        received.Cancel();
-        try
-        {
-            return await receiving.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return null;
-        }
-    }
-
     private void Receive(Link link, Frame frame)
     {
         var decoded = FrameCodec.Decode(frame);
         lock (_lock)
         {
-            if (link.Dead || _link != link)
-            {
-                return;
-            }
             switch (decoded)
             {
                 case Decoded.Ok ok:
-                    Apply(new Input.Received(ok.Message));
+                    Apply(new Input.Received(link.Epoch, ok.Message));
                     break;
                 case Malformed malformed:
-                    _malformed++;
-                    _lastMalformed = malformed.Reason;
+                    Apply(new Input.Malformed(link.Epoch, malformed.Reason));
                     break;
             }
         }
@@ -651,27 +598,26 @@ public sealed class Pipeline : IAsyncDisposable
 
     // Timers and uploads
 
-    // Connecting and going idle both end whatever resend was waiting: the sources are sent again, or not at all, by the core.
-    private void RenewTimers()
+    // A timer the core cancelled can still reach this lock: its id is gone from the dictionary, and the core ignores it too.
+    private async Task RunTimer(int id, Task wait)
     {
-        _timers.Cancel();
-        _timers.Dispose();
-        _timers = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-    }
-
-    private async Task ResendLater(Output.ScheduleResend resend, CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(resend.Delay, _deps.Time, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
+        await wait.ConfigureAwait(false);
         lock (_lock)
         {
-            Apply(new Input.ResendDue(resend.Id));
+            if (_timers.Remove(id, out var fired))
+            {
+                fired.Dispose();
+                try
+                {
+                    Apply(new Input.Elapsed(id));
+                }
+                catch (Exception) when (!_lifetime.IsCancellationRequested)
+                {
+                    // The step may have moved on (a new epoch) before an output threw, so the epoch is read here, under
+                    // the lock Apply held, and the failure lands on the state the throw left behind. A timer belongs to no socket.
+                    Apply(new Input.Failed(_state.Epoch, new Failure.Unexpected()));
+                }
+            }
         }
     }
 
@@ -690,11 +636,8 @@ public sealed class Pipeline : IAsyncDisposable
                 {
                     Forget(read.Token, reader);
                 }
-                // The answer to a read for a socket that has been replaced is not for the new one.
-                if (read.Epoch == _state.Epoch)
-                {
-                    Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
-                }
+                // The core drops the answer to a read for a socket that has been replaced.
+                Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
             }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -763,7 +706,10 @@ public sealed class Pipeline : IAsyncDisposable
     }
 
     // Starts background work that CloseAsync waits for. Always under _lock, but the work never runs inside it.
-    private void Spawn(Func<Task> work)
+    // Epoch is the one the object that produced the work carries (its Connect, Link or ReadUpload), so a bug the work
+    // throws late is not the next socket's failure. A timer belongs to no socket and reports its own failures (RunTimer),
+    // so it passes null and never reaches the fallback here.
+    private void Spawn(Func<Task> work, int? epoch)
     {
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task? task = null;
@@ -782,7 +728,7 @@ public sealed class Pipeline : IAsyncDisposable
                 // A bug in a transport or a stream must not leave the Pipeline waiting on work that died.
                 lock (_lock)
                 {
-                    Apply(new Input.Failed(new Failure.Unexpected()));
+                    Apply(new Input.Failed(epoch ?? _state.Epoch, new Failure.Unexpected()));
                 }
             }
             finally
@@ -797,19 +743,22 @@ public sealed class Pipeline : IAsyncDisposable
         start.SetResult();
     }
 
-    private sealed class Link(ISocket socket)
+    private sealed class Link(ISocket socket, int epoch)
     {
         private int _live = 2;
         private bool _released;
         private ITimer? _drain;
 
         public ISocket Socket { get; } = socket;
+
+        /// <summary>The core accepted this link, so its loops own the socket. Under the Pipeline's lock.</summary>
+        public bool Accepted { get; set; }
+
+        /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
+        public int Epoch { get; } = epoch;
         public Channel<Frame> Outbox { get; } = Channel.CreateUnbounded<Frame>(new UnboundedChannelOptions { SingleReader = true });
         public CancellationTokenSource ReadCts { get; } = new();
         public CancellationTokenSource WriteCts { get; } = new();
-
-        /// <summary>Failed or retired. Under the Pipeline's lock.</summary>
-        public bool Dead { get; set; }
 
         public void CancelRead() => Guarded(ReadCts.Cancel);
 

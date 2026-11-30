@@ -15,7 +15,25 @@ internal sealed class FakeTime : TimeProvider
     private readonly List<FakeTimer> _timers = new();
     private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    public override DateTimeOffset GetUtcNow() { lock (_sync) return _now; }
+    private int _throwOnNow;
+
+    /// <summary>The next read of the clock throws, as a bug in code the Pipeline runs under its lock would.</summary>
+    public void ThrowOnNextNow() => Interlocked.Exchange(ref _throwOnNow, 1);
+
+    private TimeSpan _wallOffset;
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        if (Interlocked.Exchange(ref _throwOnNow, 0) == 1) throw new InvalidOperationException("the clock broke");
+        lock (_sync) return _now + _wallOffset;
+    }
+
+    /// <summary>The wall clock jumps while the monotonic clock, and every timer, stand still.</summary>
+    public void JumpWallClock(TimeSpan by) { lock (_sync) _wallOffset += by; }
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() { lock (_sync) return (_now - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -33,7 +51,8 @@ internal sealed class FakeTime : TimeProvider
     /// <summary>Moves the clock in steps so a timer set by a fired timer still fires in order.</summary>
     public void Advance(TimeSpan by)
     {
-        var target = GetUtcNow() + by;
+        DateTimeOffset target;
+        lock (_sync) target = _now + by;
         while (true)
         {
             FakeTimer? due;
@@ -78,6 +97,7 @@ internal sealed class FakeSocket : ISocket
     private readonly Channel<Outcome<Frame>> _inbound = Channel.CreateUnbounded<Outcome<Frame>>();
     private readonly List<Frame> _sent = new();
     private int _received;
+    private int _receiveCalls;
     private int _disposed;
 
     public string? Jwt { get; init; }
@@ -89,6 +109,9 @@ internal sealed class FakeSocket : ISocket
     public volatile bool BlockSends;
     public volatile Exception? ThrowOnReceive;
     public int Received => Volatile.Read(ref _received);
+
+    /// <summary>How many receives were started: one more than <see cref="Received"/> while the reader waits for a frame.</summary>
+    public int ReceiveCalls => Volatile.Read(ref _receiveCalls);
     public bool Disposed => Volatile.Read(ref _disposed) == 1;
 
     public IReadOnlyList<Frame> Sent { get { lock (_sent) return _sent.ToArray(); } }
@@ -113,6 +136,7 @@ internal sealed class FakeSocket : ISocket
 
     public async Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct)
     {
+        Interlocked.Increment(ref _receiveCalls);
         if (ThrowOnReceive is { } failure) throw failure;
         var inbound = await _inbound.Reader.ReadAsync(IgnoreToken ? CancellationToken.None : ct);
         Interlocked.Increment(ref _received);
@@ -143,6 +167,9 @@ internal sealed class FakeSockets : ISocketFactory
     private readonly Queue<Func<Task<ISocket>>> _scripted = new();
     public bool NextIgnoresToken { get; set; }
 
+    /// <summary>Runs when a connect is about to hand its socket back.</summary>
+    public Action? OnConnected { get; set; }
+
     /// <summary>The next connect never answers, but honours cancellation.</summary>
     public void HangNext() => _scripted.Enqueue(null!);
 
@@ -168,6 +195,7 @@ internal sealed class FakeSockets : ISocketFactory
         var socket = new FakeSocket { Jwt = jwt, IgnoreToken = NextIgnoresToken };
         NextIgnoresToken = false;
         lock (Opened) Opened.Add(socket);
+        OnConnected?.Invoke();
         return new Outcome<ISocket>.Ok(socket);
     }
 
@@ -272,7 +300,7 @@ internal sealed class Rig
     }
 
     public Dependencies Deps(bool exchange = false, Settings? settings = null) =>
-        new(exchange ? Exchange : null, Sockets, Time, () => 0.5, settings ?? new Settings(), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+        new(exchange ? Exchange : null, Sockets, Time, () => 0.5, settings ?? new Settings(), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
 
     public static Config LocalConfig => Config.Create(new Uri("http://127.0.0.1:9002"), Auth.Anonymous);
 

@@ -74,7 +74,7 @@ public class UploadTests
     {
         var (session, id) = Chunked();
 
-        session.Feed(new Send(id, 100_000));
+        session.Heard(new Send(id, 100_000));
         var first = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(65_536, first.Count);
 
@@ -95,13 +95,13 @@ public class UploadTests
     public void No_read_is_asked_while_the_credit_is_spent_and_a_credit_message_resumes_it()
     {
         var (session, id) = Chunked();
-        session.Feed(new Send(id, 10));
+        session.Heard(new Send(id, 10));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
 
         session.Feed(Session.Reply(read, new byte[10], false));
         Assert.Empty(session.Of<Output.ReadUpload>());
 
-        session.Feed(new Credit(id, 20));
+        session.Heard(new Credit(id, 20));
         Assert.Equal(20, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
 
@@ -109,7 +109,7 @@ public class UploadTests
     public void A_final_empty_read_sends_uploaded_without_an_empty_chunk()
     {
         var (session, id) = Chunked();
-        session.Feed(new Send(id, 10));
+        session.Heard(new Send(id, 10));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
 
         session.Feed(Session.Reply(read, Array.Empty<byte>(), true));
@@ -125,10 +125,10 @@ public class UploadTests
         var first = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
         var second = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
 
-        session.Feed(new Send(second, 100));
+        session.Heard(new Send(second, 100));
         Assert.Empty(session.Of<Output.ReadUpload>());
 
-        session.Feed(new Send(first, 100));
+        session.Heard(new Send(first, 100));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(first, read.Id);
 
@@ -156,9 +156,9 @@ public class UploadTests
         Assert.Equal("https://example.com/a.jpg", members[1]!["url"]!.GetValue<string>());
         Assert.Null(members[2]!["upload"]!["bytes"]);
 
-        session.Feed(new Send(id, 1000, 2));
+        session.Heard(new Send(id, 1000, 2));
         Assert.Empty(session.Of<Output.ReadUpload>());
-        session.Feed(new Send(id, 3000, 0));
+        session.Heard(new Send(id, 3000, 0));
         var first = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(0, first.Member);
 
@@ -173,9 +173,9 @@ public class UploadTests
     public void An_ended_source_stops_its_upload_and_a_read_that_was_already_in_flight_is_ignored()
     {
         var (session, id) = Chunked();
-        session.Feed(new Send(id, 100));
+        session.Heard(new Send(id, 100));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
-        session.Feed(new End(id, EndReason.Error));
+        session.Heard(new End(id, EndReason.Error));
 
         session.Feed(Session.Reply(read, new byte[5], false));
 
@@ -186,10 +186,10 @@ public class UploadTests
     public void After_a_reconnect_the_upload_starts_again_from_the_header_with_no_credit()
     {
         var (session, id) = Chunked();
-        session.Feed(new Send(id, 100));
+        session.Heard(new Send(id, 100));
         var stale = Assert.Single(session.Of<Output.ReadUpload>());
-        session.Feed(new Failure.SocketClosed(1001, null));
-        session.Feed(new Input.Opened());
+        session.Fail(new Failure.SocketClosed(1001, null));
+        session.Open();
 
         var resent = session.Sent().Single(m => m["id"]!.GetValue<string>() == id);
         Assert.Equal("image/jpeg", resent["upload"]!["contentType"]!.GetValue<string>());
@@ -210,7 +210,7 @@ public class UploadTests
     public void An_upload_of_known_length_sends_uploaded_when_the_bytes_sent_reach_the_length_even_if_the_credit_is_spent()
     {
         var (session, id) = GroupOfTen();
-        session.Feed(new Send(id, 10, 0));
+        session.Heard(new Send(id, 10, 0));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(10, read.Count);
 
@@ -225,7 +225,7 @@ public class UploadTests
     {
         var (session, id) = GroupOfTen();
 
-        session.Feed(new Send(id, 1000, 0));
+        session.Heard(new Send(id, 1000, 0));
 
         Assert.Equal(10, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
@@ -245,15 +245,15 @@ public class UploadTests
         var session = Session.Opened();
         var a = session.SetSource(new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream())), new SourceOptions(Live: true)));
         var b = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
-        session.Feed(new Send(b, 100));
+        session.Heard(new Send(b, 100));
         Assert.Empty(session.Of<Output.ReadUpload>());
 
         switch (how)
         {
             case "stop": session.Feed(new Input.StopSource(a)); break;
-            case "end": session.Feed(new End(a, EndReason.Stopped)); break;
-            case "rejected": session.Feed(new ErrorMessage("queue_full", "no", a)); break;
-            default: session.Feed(new ErrorMessage("overloaded", "busy", a)); break;
+            case "end": session.Heard(new End(a, EndReason.Stopped)); break;
+            case "rejected": session.Heard(new ErrorMessage("queue_full", "no", a)); break;
+            default: session.Heard(new ErrorMessage("overloaded", "busy", a)); break;
         }
 
         Assert.Equal(b, Assert.Single(session.Of<Output.ReadUpload>()).Id);
@@ -263,11 +263,11 @@ public class UploadTests
     public void An_answer_to_a_read_of_an_earlier_send_of_the_source_is_not_credited_to_the_new_send()
     {
         var (session, id) = Chunked();
-        session.Feed(new Send(id, 100));
+        session.Heard(new Send(id, 100));
         var stale = Assert.Single(session.Of<Output.ReadUpload>());
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
-        session.Feed(new Input.ResendDue(id));
-        session.Feed(new Send(id, 100));
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
+        session.Elapsed(new TimerKind.Resend(id));
+        session.Heard(new Send(id, 100));
         var fresh = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.NotEqual(stale.Token, fresh.Token);
         Assert.Equal(stale.Epoch, fresh.Epoch);

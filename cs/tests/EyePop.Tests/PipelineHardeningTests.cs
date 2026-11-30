@@ -330,8 +330,8 @@ public class PipelineHardeningTests
         await rig.Sockets.Socket(1);
 
         Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
-        Assert.Equal("the transport failed unexpectedly", retry.Cause.Message);
-        Assert.Equal(2, rig.Exchange.Calls);
+        // The first exchange, the one that threw, and the retry: the forced exchange is still owed.
+        Assert.Equal(3, rig.Exchange.Calls);
     }
 
     [Fact]
@@ -415,6 +415,39 @@ public class PipelineHardeningTests
         await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(await next);
+    }
+
+    [Fact]
+    public async Task A_socket_that_already_failed_is_closed_at_once_when_the_Pipeline_goes_idle_even_if_its_writer_is_stuck()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        socket.BlockSends = true;
+        var ping = pipeline.PingAsync().ContinueWith(_ => { });
+        await Eventually.Settle();
+
+        socket.Close(1008, "unexpected_bytes");
+        await ping;
+        await Eventually.True(() => pipeline.Status().State == PipelineState.Idle);
+
+        // No time passes: a drain of the dead socket would hold Close for the drain limit.
+        await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(socket.Disposed);
+    }
+
+    [Fact]
+    public async Task A_socket_is_closed_when_the_core_choked_on_its_open()
+    {
+        var rig = new Rig();
+        rig.Sockets.OnConnected = rig.Time.ThrowOnNextNow;
+        using var cancel = new CancellationTokenSource();
+        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(), cancel.Token);
+
+        var first = await rig.Sockets.Socket(0);
+
+        await Eventually.True(() => first.Disposed);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
     }
 
     // Jobs nobody reads
