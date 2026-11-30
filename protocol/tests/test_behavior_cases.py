@@ -66,6 +66,8 @@ def test_a_random_value_is_a_multiple_of_one_eighth_so_every_language_computes_i
 def test_a_language_replays_every_fixture_file_in_its_own_file(language):
     files = REPLAYS[language]
     missing = [str(ROOT.parent / path) for path in files.values() if not (ROOT.parent / path).exists()]
+    assert missing == []
+    assert sorted(set(files) - set(FIXTURES)) == []
     unloaded = [
         fixture
         for fixture in FIXTURES
@@ -73,7 +75,6 @@ def test_a_language_replays_every_fixture_file_in_its_own_file(language):
         or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text())
     ]
 
-    assert missing == []
     assert unloaded == []
 
 

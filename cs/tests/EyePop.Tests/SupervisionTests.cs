@@ -58,6 +58,19 @@ public class SupervisionTests
     }
 
     [Fact]
+    public void An_upgrade_401_after_another_failure_of_the_series_exchanges_again_with_backoff_and_a_second_refusal_is_terminal()
+    {
+        var session = WithLiveJob(out var id);
+        session.Fail(new Failure.Upgrade(503), random: 1.0);
+
+        session.Fail(new Failure.Upgrade(401), random: 1.0);
+        AssertRetries(session, TimeSpan.FromSeconds(2), forceExchange: true);
+
+        session.Fail(new Failure.Upgrade(401));
+        AssertTerminal(session, id, ErrorKind.UpgradeRefused);
+    }
+
+    [Fact]
     public void A_successful_open_gives_the_next_upgrade_refusal_its_retry_back()
     {
         var session = WithLiveJob(out _);

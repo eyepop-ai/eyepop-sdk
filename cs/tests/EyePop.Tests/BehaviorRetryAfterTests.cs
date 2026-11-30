@@ -27,5 +27,5 @@ public class BehaviorRetryAfterTests
     // The fixture states every other value in milliseconds, which cannot hold a number this large.
     [Fact]
     public void A_number_of_seconds_past_the_range_of_a_duration_does_not_overflow() =>
-        Assert.All(new[] { "99999999999999999", "123456789012345678901234567890" }, v => Assert.True(RetryAfter.Parse(v, DateTimeOffset.UnixEpoch) > TimeSpan.FromDays(1)));
+        Assert.All(new[] { "99999999999999999", "123456789012345678901234567890" }, v => Assert.Equal(TimeSpan.FromSeconds(TimeSpan.MaxValue.TotalSeconds / 2), RetryAfter.Parse(v, DateTimeOffset.UnixEpoch)));
 }

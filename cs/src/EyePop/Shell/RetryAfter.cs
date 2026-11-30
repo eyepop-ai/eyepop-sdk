@@ -14,7 +14,7 @@ internal static class RetryAfter
         {
             return null;
         }
-        var text = value.Trim();
+        var text = value.Trim(' ', '\t');
         if (text.All(char.IsAsciiDigit))
         {
             var largest = TimeSpan.MaxValue.TotalSeconds / 2;
