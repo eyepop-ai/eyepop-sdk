@@ -5,7 +5,7 @@ namespace EyePop.Shell;
 internal static class RetryAfter
 {
     /// <summary>
-    /// A Retry-After value is seconds or an IMF-fixdate (the "r" format, exactly), either with surrounding whitespace ignored. Anything else is no hint: the caller still backs off.
+    /// A Retry-After value is seconds or an IMF-fixdate (the "r" format, exactly), either with surrounding spaces and tabs ignored. Anything else is no hint: the caller still backs off.
     /// The core caps the result, so a hostile value cannot stall a Pipeline.
     /// </summary>
     public static TimeSpan? Parse(string? value, DateTimeOffset now)
