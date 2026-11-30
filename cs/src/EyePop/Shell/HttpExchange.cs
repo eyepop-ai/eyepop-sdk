@@ -1,10 +1,11 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using EyePop.Core;
 
-namespace EyePop;
+namespace EyePop.Shell;
 
-/// <summary>Trades the API key for a short-lived token. Nothing it throws holds the key or the token.</summary>
+/// <summary>Trades the API key for a short-lived token. Nothing it reports holds the key or the token.</summary>
 internal sealed class HttpExchange : IExchange
 {
     // One client for the process, as HttpClient is meant to be used. Pooled connections are recycled, so a
@@ -28,7 +29,7 @@ internal sealed class HttpExchange : IExchange
         _http = http ?? Shared;
     }
 
-    public async Task<Token> ExchangeAsync(CancellationToken ct)
+    public async Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Url());
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _auth.ApiKey);
@@ -41,23 +42,23 @@ internal sealed class HttpExchange : IExchange
             if (!response.IsSuccessStatusCode)
             {
                 var after = response.Headers.TryGetValues("Retry-After", out var values) ? values.FirstOrDefault() : null;
-                throw new ExchangeException(status, RetryAfter.Parse(after, _time.GetUtcNow()));
+                return new Outcome<Token>.Failed(new Failure.Exchange(status, RetryAfter.Parse(after, _time.GetUtcNow())));
             }
             var body = await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
             return ParseToken(body, status);
         }
         catch (HttpRequestException)
         {
-            throw new ExchangeException(null, null);
+            return new Outcome<Token>.Failed(new Failure.Exchange(null));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ExchangeException(null, null);
+            return new Outcome<Token>.Failed(new Failure.Exchange(null));
         }
     }
 
     // A 200 that is not a token is not something a retry would fix.
-    private Token ParseToken(string body, int status)
+    private Outcome<Token> ParseToken(string body, int status)
     {
         try
         {
@@ -65,13 +66,13 @@ internal sealed class HttpExchange : IExchange
                 && obj["access_token"] is JsonValue jwt && jwt.TryGetValue<string>(out var text) && text.Length > 0
                 && obj["expires_in"] is JsonValue expires && expires.TryGetValue<double>(out var seconds) && seconds > 0)
             {
-                return new Token(text, _time.GetUtcNow() + TimeSpan.FromSeconds(seconds));
+                return new Outcome<Token>.Ok(new Token(text, _time.GetUtcNow() + TimeSpan.FromSeconds(seconds)));
             }
         }
         catch (JsonException)
         {
         }
-        throw new ExchangeException(status, null);
+        return new Outcome<Token>.Failed(new Failure.Exchange(status));
     }
 
     private Uri Url()

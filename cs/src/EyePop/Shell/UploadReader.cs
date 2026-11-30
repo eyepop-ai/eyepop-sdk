@@ -1,4 +1,4 @@
-namespace EyePop;
+namespace EyePop.Shell;
 
 /// <summary>
 /// Reads one upload's content for the shell, remembering where it stopped. The core asks for 64 KiB at a

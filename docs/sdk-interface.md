@@ -123,6 +123,7 @@ Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, an
 | A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending | That `setPop` fails with `command_rejected` or `closed` and is not retried. The Pipeline keeps the last pop that applied, and reconnects with it if the socket closed |
 | The same failure for the `setPop` a reconnect sends | Every open Job ends with the error and the Pipeline goes idle. A `setPop` with a pop that works brings it back |
 | Close `1001`; close `1011` with any other reason or with no `setPop` pending; close `1008` `slow_client` or `client_gone`; a drop with no close frame | Reconnects with backoff |
+| A transport or a stream throws what it should not (a bug) | Reconnects with backoff |
 | Close `1008 credential_expired` | Exchanges again and reconnects at once |
 | Close `1008` `unexpected_bytes` or `credit_exceeded` | Terminal `closed`: the SDK broke the upload protocol, and a resend would break it again |
 | An inbound message over 64 MiB | The SDK closes the socket with `1009 message_too_big`; terminal `closed` with `closeCode` 1009, because the same message would arrive again |

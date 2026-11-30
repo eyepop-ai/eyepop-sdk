@@ -19,6 +19,9 @@ internal abstract record Failure
     /// <summary>A null code means the socket dropped with no close frame.</summary>
     public sealed record SocketClosed(int? Code, string? Reason) : Failure;
 
+    /// <summary>The shell caught an exception its adapters promise not to throw: a bug in a transport or a stream. A retry may work.</summary>
+    public sealed record Unexpected : Failure;
+
     public sealed record SilentFailure : Failure;
 }
 
@@ -56,6 +59,8 @@ internal static class Supervision
             new Verdict.Retry(new(ErrorKind.UpgradeRefused, "the pipeline cannot take a socket now", status: status), after),
         Failure.Upgrade { Status: var status } =>
             new Verdict.Terminal(new(ErrorKind.UpgradeRefused, "the socket upgrade was refused", status: status)),
+
+        Failure.Unexpected => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the transport failed unexpectedly")),
 
         Failure.SocketClosed { Code: 1011, Reason: "pipeline_stopped" } closed when popPending => new Verdict.PopStopped(Closed(closed)),
         Failure.SocketClosed { Code: 1008, Reason: "credential_expired" } closed =>

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using EyePop.Core;
 using EyePop.Protocol;
+using EyePop.Shell;
 
 namespace EyePop;
 
@@ -388,7 +389,7 @@ public sealed class Pipeline : IAsyncDisposable
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             // Something the transport should not throw: the attempt failed, and a retry may work.
-            Fail(id, new Failure.Upgrade(null));
+            Fail(id, new Failure.Unexpected());
         }
         finally
         {
@@ -411,11 +412,16 @@ public sealed class Pipeline : IAsyncDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
-            return await _deps.Sockets.ConnectAsync(_config.PipelineUrl, jwt, linked.Token).ConfigureAwait(false);
-        }
-        catch (UpgradeException e)
-        {
-            Fail(id, new Failure.Upgrade(e.Status, e.RetryAfter));
+            switch (await _deps.Sockets.ConnectAsync(_config.PipelineUrl, jwt, linked.Token).ConfigureAwait(false))
+            {
+                case Outcome<ISocket>.Ok opened:
+                    return opened.Value;
+                case Outcome<ISocket>.Failed failed:
+                    Fail(id, failed.Failure);
+                    break;
+                default:
+                    throw new InvalidOperationException("Outcome is a closed hierarchy");
+            }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -437,14 +443,16 @@ public sealed class Pipeline : IAsyncDisposable
         }
         if (force || token is null || token.ExpiresAt - _deps.Time.GetUtcNow() < TokenMargin)
         {
-            try
+            switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
             {
-                token = await exchange.ExchangeAsync(ct).ConfigureAwait(false);
-            }
-            catch (ExchangeException e)
-            {
-                Fail(id, new Failure.Exchange(e.Status, e.RetryAfter));
-                return (null, true);
+                case Outcome<Token>.Failed failed:
+                    Fail(id, failed.Failure);
+                    return (null, true);
+                case Outcome<Token>.Ok exchanged:
+                    token = exchanged.Value;
+                    break;
+                default:
+                    throw new InvalidOperationException("Outcome is a closed hierarchy");
             }
             lock (_lock)
             {
@@ -539,11 +547,11 @@ public sealed class Pipeline : IAsyncDisposable
                     case null:
                         Report(link, Failure.Silent);
                         return;
-                    case Inbound.Closed closed:
-                        Report(link, new Failure.SocketClosed(closed.Code, closed.Reason));
+                    case Outcome<Frame>.Failed failed:
+                        Report(link, failed.Failure);
                         return;
-                    case Inbound.Message message:
-                        Receive(link, message.Frame);
+                    case Outcome<Frame>.Ok message:
+                        Receive(link, message.Value);
                         break;
                 }
             }
@@ -562,7 +570,7 @@ public sealed class Pipeline : IAsyncDisposable
     // The client socket answers the server's pings inside the transport and never shows them, so a quiet
     // healthy socket cannot be told from a dead one by waiting. Halfway through the window the shell asks
     // with a ping of its own: any message, the pong included, proves the socket alive.
-    private async Task<Inbound?> ReceiveWithinWindow(Link link, CancellationToken ct)
+    private async Task<Outcome<Frame>?> ReceiveWithinWindow(Link link, CancellationToken ct)
     {
         var half = _deps.Liveness / 2;
         using var received = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -774,7 +782,7 @@ public sealed class Pipeline : IAsyncDisposable
                 // A bug in a transport or a stream must not leave the Pipeline waiting on work that died.
                 lock (_lock)
                 {
-                    Apply(new Input.Failed(new Failure.Upgrade(null)));
+                    Apply(new Input.Failed(new Failure.Unexpected()));
                 }
             }
             finally

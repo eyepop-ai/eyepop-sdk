@@ -314,6 +314,27 @@ public class PipelineHardeningTests
     }
 
     [Fact]
+    public async Task An_exchange_that_throws_something_unexpected_is_attempted_again()
+    {
+        var rig = new Rig();
+        var (pipeline, first) = await rig.Open(exchange: true);
+        var job = pipeline.SetSource(LiveUrl);
+        var messages = job.Messages().GetAsyncEnumerator();
+        var next = messages.MoveNextAsync().AsTask();
+        rig.Exchange.BreakNext();
+        first.Close(1008, "credential_expired");
+        Assert.True(await next);
+
+        var retry = Assert.IsType<Reconnecting>(await Take(messages));
+        await rig.AdvanceUntilConnect();
+        await rig.Sockets.Socket(1);
+
+        Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
+        Assert.Equal("the transport failed unexpectedly", retry.Cause.Message);
+        Assert.Equal(2, rig.Exchange.Calls);
+    }
+
+    [Fact]
     public async Task A_socket_whose_receive_throws_something_unexpected_is_replaced()
     {
         var rig = new Rig();

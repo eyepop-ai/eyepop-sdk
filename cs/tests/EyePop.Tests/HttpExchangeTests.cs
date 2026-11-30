@@ -1,4 +1,6 @@
 using System.Net;
+using EyePop.Core;
+using EyePop.Shell;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -34,7 +36,7 @@ public class HttpExchangeTests
     {
         var (exchange, stub, time) = Exchange(_ => Json(HttpStatusCode.OK, """{"access_token":"the-jwt","expires_in":3600}"""));
 
-        var token = await exchange.ExchangeAsync(default);
+        var token = Reported.Ok(await exchange.ExchangeAsync(default));
 
         Assert.Equal(HttpMethod.Post, stub.Seen!.Method);
         Assert.Equal("https://auth.example.com/base/v1/auth/authenticate", stub.Seen.RequestUri!.ToString());
@@ -59,7 +61,7 @@ public class HttpExchangeTests
     {
         var (exchange, _, _) = Exchange(_ => Json(HttpStatusCode.Unauthorized, $"bad key {ApiKey}"));
 
-        var failure = await Assert.ThrowsAsync<ExchangeException>(() => exchange.ExchangeAsync(default));
+        var failure = Reported.Failed<Token, Failure.Exchange>(await exchange.ExchangeAsync(default));
 
         Assert.Equal(401, failure.Status);
         Assert.DoesNotContain(ApiKey, failure.ToString());
@@ -75,7 +77,7 @@ public class HttpExchangeTests
             return response;
         });
 
-        var failure = await Assert.ThrowsAsync<ExchangeException>(() => exchange.ExchangeAsync(default));
+        var failure = Reported.Failed<Token, Failure.Exchange>(await exchange.ExchangeAsync(default));
 
         Assert.Equal(429, failure.Status);
         Assert.Equal(TimeSpan.FromSeconds(7), failure.RetryAfter);
@@ -86,7 +88,7 @@ public class HttpExchangeTests
     {
         var (exchange, _, _) = Exchange(_ => throw new HttpRequestException($"cannot reach auth.example.com with {ApiKey}"));
 
-        var failure = await Assert.ThrowsAsync<ExchangeException>(() => exchange.ExchangeAsync(default));
+        var failure = Reported.Failed<Token, Failure.Exchange>(await exchange.ExchangeAsync(default));
 
         Assert.Null(failure.Status);
         Assert.DoesNotContain(ApiKey, failure.ToString());
@@ -101,7 +103,7 @@ public class HttpExchangeTests
     {
         var (exchange, _, _) = Exchange(_ => Json(HttpStatusCode.OK, body));
 
-        var failure = await Assert.ThrowsAsync<ExchangeException>(() => exchange.ExchangeAsync(default));
+        var failure = Reported.Failed<Token, Failure.Exchange>(await exchange.ExchangeAsync(default));
 
         Assert.Equal(200, failure.Status);
     }
@@ -117,7 +119,7 @@ public class HttpExchangeTests
         await Eventually.True(() => hang.Started);
         time.Advance(TimeSpan.FromSeconds(31));
 
-        var failure = await Assert.ThrowsAsync<ExchangeException>(() => pending);
+        var failure = Reported.Failed<Token, Failure.Exchange>(await pending);
         Assert.Null(failure.Status);
     }
 

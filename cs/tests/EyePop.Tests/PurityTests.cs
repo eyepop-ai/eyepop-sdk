@@ -6,20 +6,15 @@ namespace EyePop.Tests;
 
 public class PurityTests
 {
-    // The shell, which does IO, lives outside these namespaces and outside these names.
-    private static readonly string[] CoreNamespaces = { "EyePop.Core", "EyePop.Protocol" };
-
-    private static readonly string[] CoreNames =
-    {
-        "Config", "ConfigArgs", "Auth", "EyePopEnvironment", "Source", "SourceOptions", "Media", "UploadContent",
-        "EyePopException", "ErrorKind", "ErrorKindWire", "Reconnecting", "Reconnected", "Urls",
-    };
+    // The shell, which does IO, is the namespace EyePop.Shell and the two public types that drive it. Everything else is core.
+    private const string ShellNamespace = "EyePop.Shell";
+    private static readonly Type[] ShellTypes = { typeof(Pipeline), typeof(Job) };
 
     private static bool InCore(Type type)
     {
         var top = type;
         while (top.DeclaringType is not null) top = top.DeclaringType;
-        return CoreNamespaces.Contains(top.Namespace) || (top.Namespace == "EyePop" && CoreNames.Contains(top.Name));
+        return top.Namespace != ShellNamespace && !ShellTypes.Contains(top);
     }
 
     private static bool Forbidden(MethodBase callee)
@@ -61,7 +56,8 @@ public class PurityTests
             .Distinct()
             .ToList();
 
-        Assert.Empty(offenders);
+        Assert.True(offenders.Count == 0,
+            $"A type outside EyePop.Shell, other than Pipeline and Job, is treated as core and must not do IO, read the environment, a clock or a random source: {string.Join("; ", offenders)}");
     }
 
     [Fact]

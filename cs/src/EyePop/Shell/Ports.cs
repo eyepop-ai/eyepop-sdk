@@ -1,7 +1,7 @@
 using System.Text;
 using EyePop.Core;
 
-namespace EyePop;
+namespace EyePop.Shell;
 
 // The seams of the shell. Each has a second implementation in the tests, so the Pipeline runs with no
 // network, no real clock and no real randomness.
@@ -16,34 +16,23 @@ internal sealed record Token(string Jwt, DateTimeOffset ExpiresAt)
     }
 }
 
+/// <summary>
+/// What an adapter reports for a call that returns a value: the value, or the <see cref="Failure"/> it
+/// observed. Such a call does not throw for a failure of the transport; cancellation is the only exception
+/// it lets through. <see cref="ISocket.SendAsync"/>, which returns nothing, throws <see cref="IOException"/>.
+/// </summary>
+internal abstract record Outcome<T>
+{
+    private Outcome() { }
+
+    public sealed record Ok(T Value) : Outcome<T>;
+
+    public sealed record Failed(Failure Failure) : Outcome<T>;
+}
+
 internal interface IExchange
 {
-    /// <exception cref="ExchangeException">The exchange failed. Cancellation is the only other exception.</exception>
-    Task<Token> ExchangeAsync(CancellationToken ct);
-}
-
-/// <summary>A null status means the exchange could not connect, was reset or timed out.</summary>
-internal sealed class ExchangeException(int? status, TimeSpan? retryAfter) : Exception("the token exchange failed")
-{
-    public int? Status { get; } = status;
-    public TimeSpan? RetryAfter { get; } = retryAfter;
-}
-
-/// <summary>A null status means the upgrade could not connect, was reset or timed out.</summary>
-internal sealed class UpgradeException(int? status, TimeSpan? retryAfter) : Exception("the socket upgrade failed")
-{
-    public int? Status { get; } = status;
-    public TimeSpan? RetryAfter { get; } = retryAfter;
-}
-
-internal abstract record Inbound
-{
-    private Inbound() { }
-
-    public sealed record Message(Frame Frame) : Inbound;
-
-    /// <summary>A null code means the socket dropped with no close frame.</summary>
-    public sealed record Closed(int? Code, string? Reason) : Inbound;
+    Task<Outcome<Token>> ExchangeAsync(CancellationToken ct);
 }
 
 internal interface ISocket : IAsyncDisposable
@@ -51,14 +40,13 @@ internal interface ISocket : IAsyncDisposable
     /// <exception cref="IOException">The frame could not be sent. Cancellation is the only other exception.</exception>
     Task SendAsync(Frame frame, CancellationToken ct);
 
-    /// <summary>Never throws but for cancellation: a dropped socket is <see cref="Inbound.Closed"/> with no code.</summary>
-    Task<Inbound> ReceiveAsync(CancellationToken ct);
+    /// <summary>A dropped socket is a <see cref="Failure.SocketClosed"/> with no code.</summary>
+    Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct);
 }
 
 internal interface ISocketFactory
 {
-    /// <exception cref="UpgradeException">The socket did not open. Cancellation is the only other exception.</exception>
-    Task<ISocket> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct);
+    Task<Outcome<ISocket>> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct);
 }
 
 /// <summary>
