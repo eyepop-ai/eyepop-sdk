@@ -317,7 +317,7 @@ public class MachineTests
     }
 
     [Fact]
-    public void An_open_that_arrives_after_quit_closes_the_socket()
+    public void An_open_that_arrives_after_quit_is_not_accepted()
     {
         var session = Session.Opened();
         session.Fail(new Failure.SocketClosed(1001, null));
@@ -325,8 +325,7 @@ public class MachineTests
 
         session.Open();
 
-        Assert.Single(session.Of<Output.CloseSocket>());
-        Assert.Empty(session.Sent());
+        Assert.Empty(session.Out);
     }
 
     [Fact]

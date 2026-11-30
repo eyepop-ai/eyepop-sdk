@@ -36,7 +36,10 @@ internal sealed record State
     /// <summary>Ids of commands and Jobs share one counter, so no id repeats for the Pipeline's life.</summary>
     public int NextId { get; init; } = 1;
 
-    /// <summary>Counts sockets, so an upload read that was in flight when a socket closed is told apart from one for the new socket.</summary>
+    /// <summary>
+    /// Counts connects: it goes up when the step emits a <see cref="Output.Connect"/>. A <see cref="Input.Bound"/> input
+    /// from an earlier socket or attempt carries an older epoch and is dropped.
+    /// </summary>
     public int Epoch { get; init; }
 
     public int Attempt { get; init; }
@@ -65,17 +68,24 @@ internal abstract record Input
     public sealed record Ping : Input;
     public sealed record Quit : Input;
 
-    public sealed record Received(IMessage Message) : Input;
-    public sealed record Failed(Failure Failure) : Input;
+    /// <summary>
+    /// An input the shell reports about one socket or connect attempt, stamped with the <see cref="State.Epoch"/> it
+    /// got from the object that produced it (the Connect output, the socket it opened, the read it ran), never from
+    /// the current state. The step drops one whose epoch is not the state's.
+    /// </summary>
+    public abstract record Bound(int Epoch) : Input;
 
-    /// <summary>The socket is open.</summary>
-    public sealed record Opened : Input;
+    public sealed record Received(int Epoch, IMessage Message) : Bound(Epoch);
+    public sealed record Failed(int Epoch, Failure Failure) : Bound(Epoch);
+
+    /// <summary>The socket of the Connect with this epoch is open. The step answers <see cref="Output.Accept"/> if it wants it.</summary>
+    public sealed record Opened(int Epoch) : Bound(Epoch);
 
     /// <summary>A backoff the core asked for with <see cref="Output.ScheduleResend"/> has run out.</summary>
     public sealed record ResendDue(string Id) : Input;
 
     /// <summary>The answer to <see cref="Output.ReadUpload"/>: the bytes read, and whether the content ended.</summary>
-    public sealed record UploadRead(int Epoch, string Id, int Token, int? Member, ReadOnlyMemory<byte> Data, bool Last) : Input;
+    public sealed record UploadRead(int Epoch, string Id, int Token, int? Member, ReadOnlyMemory<byte> Data, bool Last) : Bound(Epoch);
 }
 
 internal abstract record Output
@@ -101,8 +111,14 @@ internal abstract record Output
     public sealed record Completed(string CommandId, JsonNode Result) : Output;
     public sealed record CommandFailed(string CommandId, EyePopException Error) : Output;
 
-    /// <summary>Open a socket after the delay, exchanging the key first if ForceExchange or the token is short-lived.</summary>
-    public sealed record Connect(TimeSpan Delay, bool ForceExchange) : Output;
+    /// <summary>Open a socket after the delay, exchanging the key first if ForceExchange or the token is short-lived. Epoch goes on everything the attempt reports.</summary>
+    public sealed record Connect(int Epoch, TimeSpan Delay, bool ForceExchange) : Output;
+
+    /// <summary>
+    /// First output for an <see cref="Input.Opened"/> the step wants: the shell keeps the socket. Without it the shell
+    /// closes the socket it just opened.
+    /// </summary>
+    public sealed record Accept(int Epoch) : Output;
 
     /// <summary>
     /// Close the socket if one is open, cancel a connect or resend timer that is waiting, and stay without a socket until the

@@ -17,6 +17,10 @@ internal static class Machine
     public static (State State, IReadOnlyList<Output> Outputs) Step(State state, Input input, Moment moment)
     {
         var outputs = new List<Output>();
+        if (input is Input.Bound bound && bound.Epoch != state.Epoch)
+        {
+            return (state, outputs);
+        }
         if (state.Phase == Phase.Closed)
         {
             return (RefuseAfterClose(state, input, outputs), outputs);
@@ -32,24 +36,15 @@ internal static class Machine
             Input.Received i when state.Phase == Phase.Open => Receive(state, i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
-            Input.Opened when state.Phase == Phase.Open => state,
-            // The socket opened after the Pipeline stopped waiting for it.
-            Input.Opened => Discard(state, outputs),
             Input.ResendDue i when state.Phase == Phase.Open => Resend(state, i.Id, moment, outputs),
-            Input.UploadRead i when state.Phase == Phase.Open && i.Epoch == state.Epoch => ReadUploaded(state, i, outputs),
-            // A message from a socket that is already closed, or a stale answer: nothing to decide.
+            Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
+            // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
         };
         return (next, outputs);
     }
 
     // Commands from the caller
-
-    private static State Discard(State state, List<Output> outputs)
-    {
-        outputs.Add(new Output.CloseSocket());
-        return state;
-    }
 
     // close() is final: later commands fail with closed instead of vanishing.
     private static State RefuseAfterClose(State state, Input input, List<Output> outputs)
@@ -67,8 +62,6 @@ internal static class Machine
                 outputs.Add(new Output.Issued(job));
                 outputs.Add(new Output.CloseJob(job, closed));
                 return t;
-            case Input.Opened:
-                return Discard(state, outputs);
             default:
                 return state;
         }
@@ -167,8 +160,8 @@ internal static class Machine
 
     private static State Connect(State state, Moment moment, List<Output> outputs)
     {
-        outputs.Add(new Output.Connect(TimeSpan.Zero, false));
-        return state with { Phase = Phase.Connecting, ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false };
+        outputs.Add(new Output.Connect(state.Epoch + 1, TimeSpan.Zero, false));
+        return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1, ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false };
     }
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
@@ -549,7 +542,8 @@ internal static class Machine
         {
             outputs.Add(new Output.Deliver(source.Id, new Reconnecting(retry.Cause, attempt + 1, delay)));
         }
-        outputs.Add(new Output.Connect(delay, retry.ForceExchange));
+        s = s with { Epoch = s.Epoch + 1 };
+        outputs.Add(new Output.Connect(s.Epoch, delay, retry.ForceExchange));
         return s;
     }
 
@@ -559,10 +553,10 @@ internal static class Machine
 
     private static State Open(State state, Moment moment, List<Output> outputs)
     {
+        outputs.Add(new Output.Accept(state.Epoch));
         var s = state with
         {
             Phase = Phase.Open,
-            Epoch = state.Epoch + 1,
             HealthySince = moment.Now,
             UpgradeRetried = false,
             Uploads = ImmutableList<UploadTask>.Empty,

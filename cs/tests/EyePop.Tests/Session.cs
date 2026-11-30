@@ -35,17 +35,17 @@ internal sealed class Session
         return this;
     }
 
-    /// <summary>The socket opens.</summary>
+    /// <summary>The socket of the latest connect opens. Like Heard and Fail, it stamps the state's epoch, as the shell stamps what its socket reports.</summary>
     public Session Open(double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Opened(), advanceSeconds, random);
+        Feed(new Input.Opened(State.Epoch), advanceSeconds, random);
 
     /// <summary>The server says something on the current socket.</summary>
     public Session Heard(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Received(message), advanceSeconds, random);
+        Feed(new Input.Received(State.Epoch, message), advanceSeconds, random);
 
     /// <summary>The shell observed a failure of the current socket or connect.</summary>
     public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Failed(failure), advanceSeconds, random);
+        Feed(new Input.Failed(State.Epoch, failure), advanceSeconds, random);
 
     public IEnumerable<T> Of<T>() where T : Output => Out.OfType<T>();
 
