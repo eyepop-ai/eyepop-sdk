@@ -330,7 +330,6 @@ public class PipelineHardeningTests
         await rig.Sockets.Socket(1);
 
         Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
-        Assert.Equal("the transport failed unexpectedly", retry.Cause.Message);
         Assert.Equal(2, rig.Exchange.Calls);
     }
 

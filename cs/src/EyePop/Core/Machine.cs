@@ -33,9 +33,10 @@ internal static class Machine
             Input.SetSource i => OpenSource(state, i.Source, moment, outputs),
             Input.StopSource i => Stop(state, i.Id, moment, outputs),
             Input.Quit => Close(state, outputs),
-            Input.Received i when state.Phase == Phase.Open => Receive(state, i.Message, moment, outputs),
+            Input.Reading when state.Phase == Phase.Open => Listen(state, moment, outputs),
+            Input.Received i when state.Phase == Phase.Open => Receive(Heard(state), i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
-            Input.Malformed i when state.Phase == Phase.Open => state with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
+            Input.Malformed i when state.Phase == Phase.Open => Heard(state) with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
             Input.Exchanged i when state.Phase == Phase.Connecting => state with { TokenExpiresAt = i.ExpiresAt },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
             Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
@@ -445,6 +446,46 @@ internal static class Machine
         return state.Timers.IsEmpty ? state : state with { Timers = ImmutableList<ArmedTimer>.Empty };
     }
 
+    // Liveness
+
+    // Lazy: one timer covers a socket that is read for as long as it is quiet. A frame costs no timer; the timer
+    // looks again when it fires, and a Pipeline nobody reads arms none.
+    private static State Listen(State state, Moment moment, List<Output> outputs)
+    {
+        if (state.ListeningSince is not null)
+        {
+            return state;
+        }
+        var s = state with { ListeningSince = moment.Now, Probed = false };
+        return s.Timers.Any(t => t.Kind is TimerKind.Liveness)
+            ? s
+            : Arm(s, s.Settings.Liveness / 2, new TimerKind.Liveness(), outputs);
+    }
+
+    private static State Heard(State state) =>
+        state.ListeningSince is null && !state.Probed ? state : state with { ListeningSince = null, Probed = false };
+
+    private static State Watch(State state, Moment moment, List<Output> outputs)
+    {
+        if (state.ListeningSince is not { } since)
+        {
+            return state;
+        }
+        var quiet = moment.Now - since;
+        var window = state.Settings.Liveness;
+        if (quiet >= window)
+        {
+            return Fail(state, Failure.Silent, moment, outputs);
+        }
+        var s = state;
+        if (!s.Probed && quiet >= window / 2)
+        {
+            outputs.Add(new Output.Send(FrameCodec.Encode(new Ping("liveness"))));
+            s = s with { Probed = true };
+        }
+        return Arm(s, (s.Probed ? window : window / 2) - quiet, new TimerKind.Liveness(), outputs);
+    }
+
     // A timer the step cancelled can still elapse: it is gone from the state, so nothing is left to decide.
     private static State Elapse(State state, int id, Moment moment, List<Output> outputs)
     {
@@ -456,6 +497,7 @@ internal static class Machine
         return timer.Kind switch
         {
             TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, moment, outputs),
+            TimerKind.Liveness when s.Phase == Phase.Open => Watch(s, moment, outputs),
             TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
             _ => s,
         };
@@ -627,6 +669,8 @@ internal static class Machine
         var s = state with
         {
             Phase = Phase.Open,
+            ListeningSince = null,
+            Probed = false,
             HealthySince = moment.Now,
             UpgradeRetried = false,
             Uploads = ImmutableList<UploadTask>.Empty,

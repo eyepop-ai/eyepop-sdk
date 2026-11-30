@@ -14,6 +14,9 @@ internal abstract record TimerKind
     /// <summary>The wait before a reconnect opens its socket. Force: exchange the key again whatever the token's age.</summary>
     public sealed record Backoff(bool Force) : TimerKind;
 
+    /// <summary>Checks that a socket the shell is reading from has not gone silent. It is armed lazily: see <see cref="State.ListeningSince"/>.</summary>
+    public sealed record Liveness : TimerKind;
+
     /// <summary>The backoff before a source is sent again.</summary>
     public sealed record Resend(string SourceId) : TimerKind;
 }
@@ -64,6 +67,15 @@ internal sealed record State
 
     /// <summary>When the token the shell holds expires, known from <see cref="Input.Exchanged"/>. The token itself never enters the core.</summary>
     public DateTimeOffset? TokenExpiresAt { get; init; }
+
+    /// <summary>
+    /// Since when the shell has waited for a frame, set by <see cref="Input.Reading"/> and cleared by any frame. Time the
+    /// shell spends not reading (no consumer pulls) is not silence, so it never counts. Null while not reading.
+    /// </summary>
+    public DateTimeOffset? ListeningSince { get; init; }
+
+    /// <summary>The step already sent its own ping in this wait for a frame.</summary>
+    public bool Probed { get; init; }
 
     public int Attempt { get; init; }
 
@@ -117,6 +129,12 @@ internal abstract record Input
 
     /// <summary>The shell exchanged the key for a token that expires at ExpiresAt, for the Connect with this epoch.</summary>
     public sealed record Exchanged(int Epoch, DateTimeOffset ExpiresAt) : Bound(Epoch);
+
+    /// <summary>
+    /// The shell is about to wait for a frame from this socket, having passed its demand gate. The step starts the
+    /// liveness clock; any frame, malformed ones included, stops it.
+    /// </summary>
+    public sealed record Reading(int Epoch) : Bound(Epoch);
 
     /// <summary>The socket of the Connect with this epoch is open. The step answers <see cref="Output.Accept"/> if it wants it.</summary>
     public sealed record Opened(int Epoch) : Bound(Epoch);

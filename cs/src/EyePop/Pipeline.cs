@@ -503,12 +503,13 @@ public sealed class Pipeline : IAsyncDisposable
             while (true)
             {
                 await AwaitDemand(ct).ConfigureAwait(false);
-                var inbound = await ReceiveWithinWindow(link, ct).ConfigureAwait(false);
+                lock (_lock)
+                {
+                    Apply(new Input.Reading(link.Epoch));
+                }
+                var inbound = await link.Socket.ReceiveAsync(ct).ConfigureAwait(false);
                 switch (inbound)
                 {
-                    case null:
-                        Report(link, Failure.Silent);
-                        return;
                     case Outcome<Frame>.Failed failed:
                         Report(link, failed.Failure);
                         return;
@@ -524,45 +525,6 @@ public sealed class Pipeline : IAsyncDisposable
         finally
         {
             link.Release();
-        }
-    }
-
-    // Null: the liveness window passed with no message. Time spent waiting for demand does not count.
-    // The socket honours the token, so a cancelled read ends by itself; the wait below is for silence only.
-    // The client socket answers the server's pings inside the transport and never shows them, so a quiet
-    // healthy socket cannot be told from a dead one by waiting. Halfway through the window the shell asks
-    // with a ping of its own: any message, the pong included, proves the socket alive.
-    private async Task<Outcome<Frame>?> ReceiveWithinWindow(Link link, CancellationToken ct)
-    {
-        var half = _deps.Liveness / 2;
-        using var received = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var receiving = link.Socket.ReceiveAsync(received.Token);
-        foreach (var probe in new[] { true, false })
-        {
-            try
-            {
-                return await receiving.WaitAsync(half, _deps.Time).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                if (probe)
-                {
-                    lock (_lock)
-                    {
-                        link.Outbox.Writer.TryWrite(FrameCodec.Encode(new Ping("liveness")));
-                    }
-                }
-            }
-        }
-        // A message that arrived as the window closed is still a message.
-        received.Cancel();
-        try
-        {
-            return await receiving.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return null;
         }
     }
 

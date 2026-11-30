@@ -84,6 +84,9 @@ public class SupervisionTests
         session.Fail(new Failure.Unexpected(), random: 1.0);
 
         AssertRetries(session, TimeSpan.FromSeconds(1));
+        var reconnecting = Assert.IsType<Reconnecting>(Assert.Single(session.Of<Output.Deliver>()).Message);
+        Assert.Equal(ErrorKind.ConnectionFailed, reconnecting.Cause.Kind);
+        Assert.Equal("the transport failed unexpectedly", reconnecting.Cause.Message);
     }
 
     [Fact]

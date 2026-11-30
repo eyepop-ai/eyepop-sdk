@@ -78,6 +78,7 @@ internal sealed class FakeSocket : ISocket
     private readonly Channel<Outcome<Frame>> _inbound = Channel.CreateUnbounded<Outcome<Frame>>();
     private readonly List<Frame> _sent = new();
     private int _received;
+    private int _receiveCalls;
     private int _disposed;
 
     public string? Jwt { get; init; }
@@ -89,6 +90,9 @@ internal sealed class FakeSocket : ISocket
     public volatile bool BlockSends;
     public volatile Exception? ThrowOnReceive;
     public int Received => Volatile.Read(ref _received);
+
+    /// <summary>How many receives were started: one more than <see cref="Received"/> while the reader waits for a frame.</summary>
+    public int ReceiveCalls => Volatile.Read(ref _receiveCalls);
     public bool Disposed => Volatile.Read(ref _disposed) == 1;
 
     public IReadOnlyList<Frame> Sent { get { lock (_sent) return _sent.ToArray(); } }
@@ -113,6 +117,7 @@ internal sealed class FakeSocket : ISocket
 
     public async Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct)
     {
+        Interlocked.Increment(ref _receiveCalls);
         if (ThrowOnReceive is { } failure) throw failure;
         var inbound = await _inbound.Reader.ReadAsync(IgnoreToken ? CancellationToken.None : ct);
         Interlocked.Increment(ref _received);
@@ -272,7 +277,7 @@ internal sealed class Rig
     }
 
     public Dependencies Deps(bool exchange = false, Settings? settings = null) =>
-        new(exchange ? Exchange : null, Sockets, Time, () => 0.5, settings ?? new Settings(), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+        new(exchange ? Exchange : null, Sockets, Time, () => 0.5, settings ?? new Settings(), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
 
     public static Config LocalConfig => Config.Create(new Uri("http://127.0.0.1:9002"), Auth.Anonymous);
 

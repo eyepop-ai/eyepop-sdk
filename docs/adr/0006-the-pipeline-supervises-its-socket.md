@@ -37,6 +37,7 @@ ADR 0002 left reconnecting to the caller. In practice every caller would write t
 ## Consequences
 
 - The pure core's state also holds the current pop, each unended source with its Source, and when reconnecting began. Backoff is a pure function of the attempt number and a random value passed in.
+- The core decides every supervision rule, so the C# core is the template the other SDKs copy: it counts connects in an epoch and drops what a replaced socket reports, owns its timers (the backoff, the resend delay and the liveness check), decides when the key is exchanged again, and keeps what `status()` reports. The shell stamps what it observes and runs what it is asked to. The one edge this moves: a frame that arrives exactly as the liveness window closes is dropped, where the shell used to take it.
 - `Pipeline.expiresAt` is removed: the SDK handles expiry. `Pipeline.status()` and the `reconnecting` and `reconnected` messages take its place.
 - After a reconnect, the old and the new pipeline may both process a live source for a moment. Only the new socket's messages are delivered.
 - Asks of the pipeline API, each of which would let the SDK drop a workaround:

@@ -54,6 +54,10 @@ internal sealed class Session
     public Session Heard(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Received(State.Epoch, message), advanceSeconds, random);
 
+    /// <summary>The shell is about to wait for a frame from the current socket.</summary>
+    public Session Reading(double advanceSeconds = 0) =>
+        Feed(new Input.Reading(State.Epoch), advanceSeconds);
+
     /// <summary>The shell observed a failure of the current socket or connect attempt. An attempt that fails began after any backoff.</summary>
     public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5)
     {

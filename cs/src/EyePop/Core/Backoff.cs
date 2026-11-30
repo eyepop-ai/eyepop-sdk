@@ -6,7 +6,8 @@ internal sealed record Settings(
     TimeSpan? Cap = null,
     TimeSpan? HealthyAfter = null,
     TimeSpan? GiveUpAfter = null,
-    TimeSpan? RefreshWithin = null)
+    TimeSpan? RefreshWithin = null,
+    TimeSpan? SilentAfter = null)
 {
     public TimeSpan InitialDelay => Initial ?? TimeSpan.FromSeconds(1);
     public TimeSpan CapDelay => Cap ?? TimeSpan.FromSeconds(60);
@@ -15,6 +16,13 @@ internal sealed record Settings(
 
     /// <summary>A token with less than this left is exchanged again before a connect.</summary>
     public TimeSpan TokenMargin => RefreshWithin ?? TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long the shell may wait for a frame before the socket counts as dead. Half-way through, the step sends a ping of
+    /// its own, because a client socket answers the server's pings inside the transport and a quiet healthy socket cannot
+    /// be told from a dead one by waiting.
+    /// </summary>
+    public TimeSpan Liveness => SilentAfter ?? TimeSpan.FromSeconds(60);
 }
 
 internal static class Backoff

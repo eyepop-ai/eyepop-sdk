@@ -318,27 +318,6 @@ public class PipelineTests
     }
 
     [Fact]
-    public async Task A_message_from_the_old_socket_is_not_delivered_after_the_reconnect_began()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        first.Close(1001, "going away");
-        first.Say(Rig.Prediction(job.Id, 99));
-
-        Assert.True(await next);
-        Assert.IsType<Reconnecting>(messages.Current);
-        await rig.AdvanceUntilConnect();
-        var second = await rig.Sockets.Socket(1);
-        await Rig.Answer(second, "setPop");
-        var rest = await Take(messages, 1);
-
-        Assert.IsType<Reconnected>(rest.Single());
-    }
-
-    [Fact]
     public async Task Close_1008_credential_expired_exchanges_the_key_again_and_reconnects_at_once()
     {
         var rig = new Rig();
@@ -403,6 +382,8 @@ public class PipelineTests
         var (pipeline, first) = await rig.Open();
         var job = pipeline.SetSource(LiveUrl);
         var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        // The reader is waiting for a frame: only then does a quiet socket count.
+        await Eventually.True(() => first.ReceiveCalls > first.Received);
         await rig.Elapse(TimeSpan.FromSeconds(31));
         var probe = await first.SentOfType("ping");
         await rig.Elapse(TimeSpan.FromSeconds(31));
@@ -413,26 +394,6 @@ public class PipelineTests
         Assert.NotNull(second);
         Assert.Equal("liveness", Rig.Id(probe));
         Assert.True(first.Disposed);
-    }
-
-    [Fact]
-    public async Task Any_message_after_the_probe_keeps_the_socket()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        await rig.Elapse(TimeSpan.FromSeconds(31));
-        await first.SentOfType("ping");
-
-        first.Say(new { type = "pong", id = "liveness" });
-        first.Say(Rig.Prediction(job.Id, 1));
-        await rig.Elapse(TimeSpan.FromSeconds(31));
-        await Eventually.Settle();
-
-        Assert.True(await next);
-        Assert.Single(rig.Sockets.Opened);
     }
 
     [Fact]

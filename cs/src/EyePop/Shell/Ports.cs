@@ -50,8 +50,8 @@ internal interface ISocketFactory
 }
 
 /// <summary>
-/// Everything the Pipeline gets from outside itself. Liveness is the silence after which a socket is dead,
-/// UpgradeTimeout how long opening one may take, and DrainLimit how long a closing socket may take to send
+/// Everything the Pipeline gets from outside itself. UpgradeTimeout is how long opening a socket may take (the
+/// adapter's own limit, reported as a failed upgrade), and DrainLimit how long a closing socket may take to send
 /// what is queued (quit).
 /// </summary>
 internal sealed record Dependencies(
@@ -60,7 +60,6 @@ internal sealed record Dependencies(
     TimeProvider Time,
     Func<double> Random,
     Settings Settings,
-    TimeSpan Liveness,
     TimeSpan UpgradeTimeout,
     TimeSpan DrainLimit)
 {
@@ -70,7 +69,6 @@ internal sealed record Dependencies(
         TimeProvider.System,
         System.Random.Shared.NextDouble,
         new Settings(),
-        TimeSpan.FromSeconds(60),
         TimeSpan.FromSeconds(30),
         TimeSpan.FromSeconds(5));
 }
