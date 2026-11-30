@@ -10,6 +10,37 @@
       "propertyNames": {"enum": ["csharp", "go", "node", "python", "rust"]},
       "additionalProperties": {"type": "string", "minLength": 1}
     },
+    "failure": {
+      "description": "What the shell observed go wrong, as Supervision.Classify takes it. An absent status is no HTTP answer, an absent code is a drop with no close frame.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {"enum": ["exchange", "upgrade"]},
+            "status": {"type": "integer", "minimum": 100, "maximum": 599},
+            "retryAfterMs": {"type": "integer", "minimum": 0}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {"const": "closed"},
+            "code": {"type": "integer"},
+            "reason": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {"kind": {"enum": ["unexpected", "silent"]}}
+        }
+      ]
+    },
     "retryAfter": {
       "description": "parseRetryAfter(value, now). A null delayMs is no hint.",
       "type": "array",
@@ -129,36 +160,7 @@
         "properties": {
           "name": {"type": "string", "minLength": 1},
           "row": {"type": "string", "minLength": 1},
-          "failure": {
-            "oneOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["kind"],
-                "properties": {
-                  "kind": {"enum": ["exchange", "upgrade"]},
-                  "status": {"type": "integer", "minimum": 100, "maximum": 599},
-                  "retryAfterMs": {"type": "integer", "minimum": 0}
-                }
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["kind"],
-                "properties": {
-                  "kind": {"const": "closed"},
-                  "code": {"type": "integer"},
-                  "reason": {"type": "string", "minLength": 1}
-                }
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["kind"],
-                "properties": {"kind": {"enum": ["unexpected", "silent"]}}
-              }
-            ]
-          },
+          "failure": {"$ref": "#/$defs/failure"},
           "facts": {
             "type": "object",
             "additionalProperties": false,
@@ -203,6 +205,123 @@
           "diverges": {"$ref": "#/$defs/diverges"}
         }
       }
+    },
+    "scenarios": {
+      "description": "Step transcripts of the pure core's step function. See the Behaviour fixtures section of protocol/README.md.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "steps"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "row": {"type": "string", "minLength": 1, "description": "The first cell of the Supervision table row this scenario exercises, verbatim. A step can name a row of its own."},
+          "after": {"type": "string", "minLength": 1, "description": "The name of an earlier scenario whose steps run first, from the initial state. The steps of this one continue where they ended, with the settings of this scenario or else of that one."},
+          "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "initialMs": {"type": "integer", "minimum": 1},
+              "capMs": {"type": "integer", "minimum": 1},
+              "healthyMs": {"type": "integer", "minimum": 1},
+              "giveUpMs": {"type": "integer", "minimum": 1},
+              "refreshMs": {"type": "integer", "minimum": 1},
+              "silentMs": {"type": "integer", "minimum": 1}
+            }
+          },
+          "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+          "diverges": {"$ref": "#/$defs/diverges"}
+        }
+      }
+    },
+    "step": {
+      "description": "One input to the step function, when it happens, and what must come out. out is the whole ordered list of outputs, each matched as a subset of what the core produced; state is matched as a subset too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in", "out"],
+      "properties": {
+        "atMs": {"type": "integer", "minimum": 0, "description": "Monotonic and wall time stand this many ms after the scenario's start. Absent: where the previous step left them."},
+        "wallJumpMs": {"type": "integer", "minimum": 0, "description": "From this step on, the wall clock stands this much further ahead of the monotonic one."},
+        "random": {"type": "number", "description": "A multiple of 1/8 in [0, 1]. Absent: 0.5."},
+        "row": {"type": "string", "minLength": 1},
+        "in": {
+          "oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["kind", "pop"], "properties": {"kind": {"const": "setPop"}, "pop": {"type": "object"}}},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": {"const": "setSource"},
+                "live": {"type": "boolean"},
+                "upload": {"type": "object", "additionalProperties": false, "properties": {"length": {"type": "integer", "minimum": 0}}}
+              }
+            },
+            {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "stopSource"}, "id": {"type": "string", "minLength": 1}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["ping", "quit"]}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "message"], "properties": {"kind": {"const": "message"}, "message": {"type": "object", "required": ["type"]}, "epoch": {"type": "integer", "minimum": 0}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "failure"], "properties": {"kind": {"const": "failed"}, "failure": {"$ref": "#/$defs/failure"}, "epoch": {"type": "integer", "minimum": 0}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "expiresInMs"], "properties": {"kind": {"const": "exchanged"}, "expiresInMs": {"type": "integer"}, "epoch": {"type": "integer", "minimum": 0}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["opened", "reading"]}, "epoch": {"type": "integer", "minimum": 0}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "timer"], "properties": {"kind": {"const": "elapsed"}, "timer": {"$ref": "#/$defs/timer"}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "uploadFailed"}, "id": {"type": "string", "minLength": 1}}}
+          ]
+        },
+        "out": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {"enum": ["send", "readUpload", "deliver", "closeJob", "issued", "completed", "commandFailed", "connect", "accept", "goIdle", "closeSocket", "startTimer", "cancelTimer"]},
+              "id": {"type": "string", "minLength": 1},
+              "command": {"oneOf": [{"type": "object", "required": ["type"]}, {"type": "string", "minLength": 1}]},
+              "job": {"type": "string", "minLength": 1},
+              "message": {"type": "object", "required": ["type"]},
+              "error": {"oneOf": [{"$ref": "#/$defs/cause"}, {"type": "null"}]},
+              "fromCaller": {"type": "boolean"},
+              "epoch": {"type": "integer", "minimum": 0},
+              "exchange": {"type": "boolean"},
+              "socketFailed": {"type": "boolean"},
+              "timer": {"$ref": "#/$defs/timer"},
+              "delayMs": {"type": "integer", "minimum": 0},
+              "whole": {"type": "boolean"},
+              "binary": {"enum": ["chunk", "combined"]}
+            }
+          }
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "phase": {"enum": ["idle", "connecting", "backingOff", "open", "closed"]},
+            "epoch": {"type": "integer", "minimum": 0},
+            "reconnects": {"type": "integer", "minimum": 0},
+            "timers": {"type": "array", "items": {"$ref": "#/$defs/timer"}},
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                  "id": {"type": "string", "minLength": 1},
+                  "cancelled": {"type": "boolean"},
+                  "stopping": {"type": "boolean"},
+                  "awaitingResend": {"type": "boolean"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "timer": {
+      "description": "What a timer is for: the wait before a reconnect, the liveness check, or the wait before the source with this id is sent again.",
+      "type": "string",
+      "pattern": "^(backoff|liveness|resend:.+)$"
     },
     "cause": {
       "description": "An SDK error as far as a fixture compares it.",
