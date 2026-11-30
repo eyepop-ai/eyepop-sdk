@@ -1,4 +1,5 @@
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -48,9 +49,20 @@ def test_a_decoding_case_is_well_formed(case):
 
 
 # A case cannot tell a wrong length unit apart (every schema minLength is 1), so each SDK's own unit test of
-# code-point counting covers `length`: test_a_string_length_counts_code_points (Python), TestAStringLengthCountsCodePoints (Go),
-# a_string_length_counts_code_points (Rust), A_string_length_counts_code_points (C#).
+# code-point counting covers `length`. The test names are checked, so the exemption cannot rot.
 EXEMPT = {"length"}
+LENGTH_TESTS = {
+    "python/tests/test_protocol.py": "def test_a_string_length_counts_code_points(",
+    "go/protocol_examples_test.go": "func TestAStringLengthCountsCodePoints(",
+    "rust/crates/eyepop/src/lib.rs": "fn a_string_length_counts_code_points(",
+    "cs/tests/EyePop.Tests/ProtocolDecodingTests.cs": "public void A_string_length_counts_code_points(",
+}
+# A marker that starts with this is a limit of the host JSON parser; any other reason is a divergence still to fix.
+LIMIT = "Documented limit"
+
+
+def test_each_sdk_still_tests_code_point_counting():
+    assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text()] == []
 
 
 def test_every_case_rule_is_a_wire_rule():
@@ -58,16 +70,23 @@ def test_every_case_rule_is_a_wire_rule():
 
 
 @pytest.mark.parametrize("language", sorted(TARGETS))
-def test_every_wire_rule_has_a_case_this_language_passes(language):
-    live = {case["rule"] for case in CASES if "rule" in case and language not in case.get("diverges", {})}
+def test_a_language_replays_every_wire_rule_live_or_documents_the_host_limit(language):
+    uncovered = []
+    for rule in set(WIRE_RULES) - EXEMPT:
+        markers = [case.get("diverges", {}).get(language) for case in CASES if case.get("rule") == rule]
+        limits = markers and all(reason is not None and reason.startswith(LIMIT) for reason in markers)
+        if None in markers or limits:
+            continue
+        uncovered.append(rule)
 
-    assert set(WIRE_RULES) - EXEMPT - live == set()
+    assert sorted(uncovered) == []
 
 
-def test_the_readme_names_every_wire_rule():
+def test_the_readme_lists_every_wire_rule():
     readme = (ROOT / "README.md").read_text()
+    listed = re.search(r"one of the `WIRE_RULES` keys \(([^)]*)\)", readme)
 
-    assert [key for key in WIRE_RULES if f"`{key}`" not in readme] == []
+    assert listed and re.findall(r"`([^`]+)`", listed.group(1)) == list(WIRE_RULES)
 
 
 @pytest.mark.parametrize("case", FILE_CASES, ids=lambda c: c["file"])
