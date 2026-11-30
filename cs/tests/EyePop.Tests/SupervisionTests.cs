@@ -475,16 +475,6 @@ public class SupervisionTests
     }
 
     [Fact]
-    public void A_retry_after_longer_than_the_backoff_cap_is_capped_at_it()
-    {
-        var session = WithLiveJob(out _);
-
-        session.Fail(new Failure.Upgrade(503, TimeSpan.FromHours(6)), random: 0.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(60));
-    }
-
-    [Fact]
     public void A_finite_source_the_server_keeps_refusing_as_overloaded_ends_after_the_give_up_window()
     {
         var session = Session.Opened();

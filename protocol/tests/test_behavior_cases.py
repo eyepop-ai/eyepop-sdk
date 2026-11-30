@@ -16,6 +16,7 @@ LIMIT = "Documented limit"
 REPLAYS = {
     "csharp": [
         "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",
+        "cs/tests/EyePop.Tests/BehaviorBackoffTests.cs",
     ],
 }
 

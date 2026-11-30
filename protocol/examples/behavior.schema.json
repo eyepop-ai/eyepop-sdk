@@ -26,6 +26,34 @@
           "diverges": {"$ref": "#/$defs/diverges"}
         }
       }
+    },
+    "backoff": {
+      "description": "backoff(attempt, random, floor, immediate, settings). A random value outside [0, 1] is clamped to it. Settings default to an initial delay of 1000 ms and a cap of 60000 ms.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "attempt", "random", "delayMs"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "attempt": {"type": "integer", "minimum": 0},
+          "random": {"type": "number"},
+          "floorMs": {"type": "integer", "minimum": 0},
+          "immediate": {"type": "boolean"},
+          "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["initialMs", "capMs"],
+            "properties": {
+              "initialMs": {"type": "integer", "minimum": 1},
+              "capMs": {"type": "integer", "minimum": 1}
+            }
+          },
+          "delayMs": {"type": "integer", "minimum": 0},
+          "diverges": {"$ref": "#/$defs/diverges"}
+        }
+      }
     }
   }
 }
