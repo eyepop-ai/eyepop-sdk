@@ -58,7 +58,7 @@
         "atMs": 1500,
         "in": {"kind":"opened"},
         "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}}],
-        "state": {"phase":"open"}
+        "state": {"phase":"open","reconnects":1}
       }
     ]
   },
@@ -89,7 +89,7 @@
         "atMs": 1500,
         "in": {"kind":"opened"},
         "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}}],
-        "state": {"phase":"open"}
+        "state": {"phase":"open","reconnects":1}
       }
     ]
   },
@@ -125,7 +125,7 @@
         "atMs": 1500,
         "in": {"kind":"opened"},
         "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"ping"}},{"kind":"send","command":{"id":"2","type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"}}],
-        "state": {"phase":"open","epoch":2,"sources":[{"id":"2"}]}
+        "state": {"phase":"open","epoch":2,"reconnects":1,"sources":[{"id":"2"}]}
       }
     ]
   },
@@ -137,7 +137,7 @@
         "atMs": 2000,
         "row": "The same failure for the `setPop` a reconnect sends",
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"goIdle","socketFailed":false}],
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"pop_invalid"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"goIdle","socketFailed":false}],
         "state": {"phase":"idle","sources":[]}
       },
       {
@@ -194,7 +194,7 @@
         "atMs": 2000,
         "in": {"kind":"elapsed","timer":"resend:2"},
         "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}],
-        "state": {"timers":[],"sources":[{"id":"2"}]}
+        "state": {"timers":[],"sources":[{"id":"2","awaitingResend":false}]}
       }
     ]
   },
@@ -212,7 +212,7 @@
         "atMs": 200,
         "row": "Any other `error` for a command, such as `queue_full` or `live_source_open`",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
-        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"queue_full"}}],
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
         "state": {"phase":"open","sources":[]}
       },
       {
@@ -251,7 +251,7 @@
         "atMs": 1500,
         "in": {"kind":"elapsed","timer":"resend:2"},
         "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
-        "state": {"timers":[],"sources":[{"id":"2"}]}
+        "state": {"timers":[],"sources":[{"id":"2","awaitingResend":false}]}
       },
       {
         "atMs": 1600,
@@ -269,7 +269,7 @@
       {
         "atMs": 2700,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"preempted"}},
-        "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"preempted"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"preempted"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"sources":[]}
       }
     ]
@@ -300,7 +300,7 @@
         "atMs": 300,
         "row": "`end` on a finite source",
         "in": {"kind":"message","message":{"type":"end","id":"3","reason":"eos"}},
-        "out": [{"kind":"deliver","job":"3","message":{"type":"end","id":"3","reason":"eos"}},{"kind":"closeJob","job":"3","error":null}],
+        "out": [{"kind":"deliver","job":"3","message":{"type":"end","id":"3","reason":"eos"}},{"kind":"closeJob","job":"3","error":null,"fromCaller":false}],
         "state": {"sources":[{"id":"2"}]}
       }
     ]
@@ -345,7 +345,7 @@
       {
         "atMs": 6000,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"overloaded"}}],
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"overloaded"},"fromCaller":false}],
         "state": {"timers":[],"sources":[]}
       }
     ]
@@ -379,7 +379,7 @@
         "atMs": 901000,
         "random": 0.0,
         "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
-        "out": [{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503}},{"kind":"goIdle","socketFailed":true}],
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
         "state": {"phase":"idle","reconnects":2,"sources":[]}
       },
       {
@@ -424,7 +424,7 @@
         "atMs": 901000,
         "random": 0.0,
         "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
-        "out": [{"kind":"closeSocket"},{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503}},{"kind":"deliver","job":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":3,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":4,"exchange":false}],
+        "out": [{"kind":"closeSocket"},{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"deliver","job":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":3,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":4,"exchange":false}],
         "state": {"phase":"connecting","reconnects":3,"sources":[{"id":"3"}]}
       }
     ]
@@ -468,7 +468,7 @@
         "atMs": 1200,
         "in": {"kind":"opened"},
         "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"}}],
-        "state": {"phase":"open"}
+        "state": {"phase":"open","reconnects":1}
       },
       {
         "atMs": 1250,
@@ -516,12 +516,12 @@
         "atMs": 200,
         "in": {"kind":"stopSource","id":"2"},
         "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
-        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true},{"id":"3"},{"id":"4"}]}
+        "state": {"sources":[{"id":"2","cancelled":true,"stopping":true},{"id":"3","cancelled":false,"stopping":false},{"id":"4","cancelled":false,"stopping":false}]}
       },
       {
         "atMs": 300,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"timers":[],"sources":[{"id":"3"},{"id":"4"}]}
       },
       {
@@ -533,7 +533,7 @@
       {
         "atMs": 500,
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null}],
+        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null,"fromCaller":false}],
         "state": {"timers":[],"sources":[{"id":"4"}]}
       },
       {
@@ -545,7 +545,7 @@
       {
         "atMs": 700,
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"queue_full","message":"no"}},
-        "out": [{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"4","error":null}],
+        "out": [{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"4","error":null,"fromCaller":false}],
         "state": {"sources":[]}
       }
     ]
@@ -582,13 +582,13 @@
       {
         "atMs": 1100,
         "in": {"kind":"stopSource","id":"3"},
-        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null}],
+        "out": [{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null,"fromCaller":false}],
         "state": {"sources":[{"id":"2","cancelled":true,"stopping":true}]}
       },
       {
         "atMs": 1200,
         "in": {"kind":"opened"},
-        "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"phase":"open","sources":[]}
       }
     ]
@@ -599,7 +599,7 @@
     "steps": [
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
         "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
         "state": {"phase":"open"}
       },
@@ -613,12 +613,12 @@
         "atMs": 300,
         "in": {"kind":"uploadFailed","id":"2"},
         "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
-        "state": {"sources":[{"id":"2","stopping":true}]}
+        "state": {"sources":[{"id":"2","cancelled":false,"stopping":true}]}
       },
       {
         "atMs": 400,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","fromCaller":true}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","fromCaller":true,"error":null}],
         "state": {"sources":[]}
       }
     ]
@@ -629,7 +629,7 @@
     "steps": [
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
         "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
         "state": {"phase":"open"}
       },
@@ -643,7 +643,7 @@
         "atMs": 300,
         "in": {"kind":"uploadFailed","id":"2"},
         "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}],
-        "state": {"phase":"open"}
+        "state": {"sources":[{"id":"2","cancelled":false,"stopping":true}]}
       },
       {
         "atMs": 400,
@@ -654,7 +654,7 @@
       {
         "atMs": 500,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"no_such_source","message":"gone"}},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"sources":[]}
       }
     ]
@@ -665,7 +665,7 @@
     "steps": [
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
         "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
         "state": {"phase":"open"}
       },
@@ -690,7 +690,7 @@
       {
         "atMs": 500,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"stopped"}},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"sources":[]}
       }
     ]
@@ -701,14 +701,14 @@
     "steps": [
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{"length":100}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg","length":100}},
         "out": [{"kind":"issued","id":"2"},{"kind":"readUpload","id":"2","whole":true}],
         "state": {"phase":"open"}
       },
       {
         "atMs": 200,
         "in": {"kind":"stopSource","id":"2"},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
         "state": {"sources":[]}
       }
     ]
@@ -719,14 +719,14 @@
     "steps": [
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{"length":100}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg","length":100}},
         "out": [{"kind":"issued","id":"2"},{"kind":"readUpload","id":"2","whole":true}],
         "state": {"phase":"open"}
       },
       {
         "atMs": 200,
         "in": {"kind":"uploadFailed","id":"2"},
-        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","fromCaller":true}],
+        "out": [{"kind":"deliver","job":"2","message":{"id":"2","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"2","fromCaller":true,"error":null}],
         "state": {"sources":[]}
       }
     ]
@@ -749,7 +749,7 @@
       },
       {
         "atMs": 100,
-        "in": {"kind":"setSource","upload":{}},
+        "in": {"kind":"setSource","upload":{"contentType":"image/jpeg"}},
         "out": [{"kind":"issued","id":"4"},{"kind":"send","command":{"id":"4","upload":{"contentType":"image/jpeg"},"type":"setSource"}}],
         "state": {"phase":"open"}
       },
@@ -774,7 +774,7 @@
       {
         "atMs": 500,
         "in": {"kind":"failed","failure":{"kind":"closed","code":1009,"reason":"message_too_big"}},
-        "out": [{"kind":"closeJob","job":"2","error":{"kind":"closed","closeCode":1009,"error":"message_too_big"}},{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null},{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"4","fromCaller":true},{"kind":"goIdle","socketFailed":true}],
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"closed","closeCode":1009,"error":"message_too_big"},"fromCaller":false},{"kind":"deliver","job":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"3","error":null,"fromCaller":false},{"kind":"deliver","job":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeJob","job":"4","fromCaller":true,"error":null},{"kind":"goIdle","socketFailed":true}],
         "state": {"phase":"idle","reconnects":0,"sources":[]}
       }
     ]
@@ -798,13 +798,13 @@
       {
         "atMs": 300,
         "in": {"kind":"quit"},
-        "out": [{"kind":"send","command":{"id":"4","type":"quit"}},{"kind":"closeJob","job":"2","error":null},{"kind":"commandFailed","command":"3","error":{"kind":"closed"}},{"kind":"goIdle","socketFailed":false}],
+        "out": [{"kind":"send","command":{"id":"4","type":"quit"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed"}},{"kind":"goIdle","socketFailed":false}],
         "state": {"phase":"closed","sources":[]}
       },
       {
         "atMs": 400,
         "in": {"kind":"setSource"},
-        "out": [{"kind":"issued","id":"5"},{"kind":"closeJob","job":"5","error":{"kind":"closed"}}],
+        "out": [{"kind":"issued","id":"5"},{"kind":"closeJob","job":"5","error":{"kind":"closed"},"fromCaller":false}],
         "state": {"phase":"closed"}
       },
       {
@@ -874,6 +874,154 @@
         "in": {"kind":"message","message":{"type":"pong","id":"liveness"}},
         "out": [],
         "state": {"phase":"backingOff"}
+      }
+    ]
+  },
+  {
+    "name": "the end of a finite source with reason error is delivered and its Job ends normally",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "row": "`end` on a finite source",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"error"}},{"kind":"closeJob","job":"2","error":null,"fromCaller":false}],
+        "state": {"phase":"open","sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "the give-up window of a Pipeline that never opened is counted from its first connect",
+    "settings": {"giveUpMs":900000},
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1,"reconnects":0}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "row": "The upgrade answers `429` or `5xx` (a `503` is `overloaded`, `pipeline_start_failed` or `shutting_down`)",
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket"},{"kind":"deliver","job":"1","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 899999,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket"},{"kind":"deliver","job":"1","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":3,"exchange":true}],
+        "state": {"phase":"connecting","epoch":3,"reconnects":2}
+      },
+      {
+        "atMs": 900000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeJob","job":"1","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":2,"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a command that is not a setPop opens the socket from idle and goes out alone, since no pop is held",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1}
+      },
+      {
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":1},{"kind":"send","command":{"id":"1","type":"ping"}}],
+        "state": {"phase":"open","reconnects":0}
+      },
+      {
+        "in": {"kind":"message","message":{"type":"pong","id":"1"}},
+        "out": [{"kind":"completed","command":"1"}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "quit while connecting ends the Jobs and goes idle without a quit frame, and a late opened for that connect is not accepted",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket"},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"quit"},
+        "out": [{"kind":"closeJob","job":"2","error":null,"fromCaller":false},{"kind":"goIdle","socketFailed":false}],
+        "state": {"phase":"closed","sources":[]}
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"opened"},
+        "out": [],
+        "state": {"phase":"closed","epoch":2}
+      }
+    ]
+  },
+  {
+    "name": "a silent socket with a live source is closed and the source is sent again after the reconnect",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"reading"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 30100,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"send","command":{"id":"liveness","type":"ping"}},{"kind":"startTimer","timer":"liveness","delayMs":30000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
+        "atMs": 60100,
+        "row": "No message for longer than the liveness window (default 60 s)",
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"closeSocket"},{"kind":"deliver","job":"2","message":{"cause":{"kind":"connection_failed"},"attempt":1,"delay":500,"type":"reconnecting"}},{"kind":"startTimer","timer":"backoff","delayMs":500}],
+        "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"],"sources":[{"id":"2"}]}
+      },
+      {
+        "atMs": 60600,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}],
+        "state": {"phase":"connecting","epoch":2}
+      },
+      {
+        "atMs": 60600,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2},{"kind":"send","command":{"id":"3","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"}}],
+        "state": {"phase":"open","reconnects":1,"sources":[{"id":"2"}]}
       }
     ]
   }

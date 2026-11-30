@@ -236,14 +236,14 @@
       }
     },
     "step": {
-      "description": "One input to the step function, when it happens, and what must come out. out is the whole ordered list of outputs, each matched as a subset of what the core produced; state is matched as a subset too.",
+      "description": "One input to the step function, when it happens, and what must come out. out is the whole list of outputs, each item matched as a subset of one distinct output the core produced; send items in the order written, the others in any order. state is matched as a subset too.",
       "type": "object",
       "additionalProperties": false,
       "required": ["in", "out"],
       "properties": {
         "atMs": {"type": "integer", "minimum": 0, "description": "Monotonic and wall time stand this many ms after the scenario's start. Absent: where the previous step left them."},
         "wallJumpMs": {"type": "integer", "minimum": 0, "description": "From this step on, the wall clock stands this much further ahead of the monotonic one."},
-        "random": {"type": "number", "description": "A multiple of 1/8 in [0, 1]. Absent: 0.5."},
+        "random": {"type": "number", "minimum": 0, "maximum": 1, "description": "A multiple of 1/8 in [0, 1]. Absent: 0.5."},
         "row": {"type": "string", "minLength": 1},
         "in": {
           "oneOf": [
@@ -255,7 +255,7 @@
               "properties": {
                 "kind": {"const": "setSource"},
                 "live": {"type": "boolean"},
-                "upload": {"type": "object", "additionalProperties": false, "properties": {"length": {"type": "integer", "minimum": 0}}}
+                "upload": {"type": "object", "additionalProperties": false, "required": ["contentType"], "properties": {"contentType": {"type": "string", "minLength": 1}, "length": {"type": "integer", "minimum": 0}}}
               }
             },
             {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "stopSource"}, "id": {"type": "string", "minLength": 1}}},
@@ -274,6 +274,8 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["kind"],
+            "if": {"properties": {"kind": {"const": "closeJob"}}},
+            "then": {"required": ["job", "error", "fromCaller"]},
             "properties": {
               "kind": {"enum": ["send", "readUpload", "deliver", "closeJob", "issued", "completed", "commandFailed", "connect", "accept", "goIdle", "closeSocket", "startTimer", "cancelTimer"]},
               "id": {"type": "string", "minLength": 1},

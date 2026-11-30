@@ -138,44 +138,67 @@ def test_a_language_replays_each_supervision_row_live_or_documents_the_host_limi
     assert sorted(uncovered) == []
 
 
-def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once():
+def test_a_scenario_continues_an_earlier_one_and_one_chain_has_settings_once_and_no_diverges_on_a_parent():
     scenarios = load("scenarios")
+    by_name = {s["name"]: s for s in scenarios}
     names = [s["name"] for s in scenarios]
+    parents = {s["after"] for s in scenarios if "after" in s}
     problems = []
     for index, scenario in enumerate(scenarios):
         if "after" in scenario and scenario["after"] not in names[:index]:
             problems.append(f"{scenario['name']}: after names no earlier scenario")
-        parent = next((s for s in scenarios if s["name"] == scenario.get("after")), {})
-        if "settings" in scenario and "settings" in parent:
-            problems.append(f"{scenario['name']}: settings are stated by its earlier scenario too")
+            continue
+        chain = [scenario]
+        while "after" in chain[0]:
+            chain.insert(0, by_name[chain[0]["after"]])
+        if sum("settings" in s for s in chain) > 1:
+            problems.append(f"{scenario['name']}: its chain states settings more than once")
+        if "diverges" in scenario and scenario["name"] in parents:
+            problems.append(f"{scenario['name']}: diverges, and another scenario continues it")
 
     assert problems == []
+
+
+def chain_steps(scenarios, scenario):
+    """The steps of a scenario, after those of the scenarios it continues."""
+    return (chain_steps(scenarios, scenarios[scenario["after"]]) if "after" in scenario else []) + scenario["steps"]
 
 
 def test_time_never_goes_back_in_a_chain_of_scenarios():
     scenarios = {s["name"]: s for s in load("scenarios")}
 
     def times(scenario):
-        before = times(scenarios[scenario["after"]]) if "after" in scenario else []
-        return before + [step["atMs"] for step in scenario["steps"] if "atMs" in step]
+        return [step["atMs"] for step in chain_steps(scenarios, scenario) if "atMs" in step]
 
     assert [name for name, s in scenarios.items() if times(s) != sorted(times(s))] == []
 
 
-def test_a_timer_elapses_only_when_an_earlier_step_armed_it():
+def test_a_timer_elapses_only_while_an_earlier_step_has_armed_it_and_not_cancelled_it():
     scenarios = {s["name"]: s for s in load("scenarios")}
-
-    def steps(scenario):
-        return (steps(scenarios[scenario["after"]]) if "after" in scenario else []) + scenario["steps"]
-
     problems = []
     for name, scenario in scenarios.items():
         armed = set()
-        for step in steps(scenario):
+        for step in chain_steps(scenarios, scenario):
+            if step["in"]["kind"] == "elapsed" and step["in"]["timer"] not in armed:
+                problems.append(f"{name}: elapses {step['in']['timer']}, which is not armed")
             for out in step["out"]:
                 if out["kind"] == "startTimer":
                     armed.add(out["timer"])
-            if step["in"]["kind"] == "elapsed" and step["in"]["timer"] not in armed:
-                problems.append(f"{name}: elapses {step['in']['timer']}, which no step armed")
+                if out["kind"] == "cancelTimer":
+                    armed.discard(out["timer"])
+
+    assert problems == []
+
+
+def test_a_scenario_issues_nothing_after_an_upload_source():
+    scenarios = {s["name"]: s for s in load("scenarios")}
+    problems = []
+    for name, scenario in scenarios.items():
+        uploaded = False
+        for number, step in enumerate(chain_steps(scenarios, scenario), 1):
+            issues = [o for o in step["out"] if o["kind"] == "issued" or o["kind"] == "send" and o.get("command", {}).get("type") in ("setPop", "quit")]
+            if uploaded and issues:
+                problems.append(f"{name}: step {number} issues an id after an upload source")
+            uploaded = uploaded or "upload" in step["in"]
 
     assert problems == []

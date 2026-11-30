@@ -70,7 +70,7 @@ public class BehaviorScenarioTests
 
             var got = new JsonArray(outputs.Select(Project).ToArray());
             var want = step["out"]!.AsArray();
-            if (got.Count != want.Count || want.Zip(got).Any(p => !Matches(p.First, p.Second)))
+            if (!OutMatches(want, got))
             {
                 return $"out is {got.ToJsonString()}, want {want.ToJsonString()}";
             }
@@ -104,7 +104,7 @@ public class BehaviorScenarioTests
         private static Source SourceOf(JsonNode input)
         {
             Media media = input["upload"] is { } upload
-                ? new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
+                ? new Media.Upload(upload["contentType"]!.GetValue<string>(), UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
                 : new Media.Url("https://example.com/a.jpg");
             return new Source(media, new SourceOptions(Live: input["live"]?.GetValue<bool>() ?? false));
         }
@@ -144,7 +144,7 @@ public class BehaviorScenarioTests
             Output.Send { Frame: BinaryFrame binary } => new JsonObject { ["kind"] = "send", ["binary"] = binary.Bytes.Span[0] == 1 ? "chunk" : "combined" },
             Output.ReadUpload r => new JsonObject { ["kind"] = "readUpload", ["id"] = r.Id, ["whole"] = r.Whole, ["count"] = r.Count },
             Output.Deliver d => new JsonObject { ["kind"] = "deliver", ["job"] = d.JobId, ["message"] = d.Message.ToJson() },
-            Output.CloseJob c => new JsonObject { ["kind"] = "closeJob", ["job"] = c.JobId, ["error"] = c.Error is EyePopException e ? Cause(e) : null, ["fromCaller"] = c.FromCaller },
+            Output.CloseJob c => new JsonObject { ["kind"] = "closeJob", ["job"] = c.JobId, ["error"] = ErrorOf(c), ["fromCaller"] = c.FromCaller },
             Output.Issued i => new JsonObject { ["kind"] = "issued", ["id"] = i.Id },
             Output.Completed c => new JsonObject { ["kind"] = "completed", ["command"] = c.CommandId, ["result"] = c.Result.DeepClone() },
             Output.CommandFailed f => new JsonObject { ["kind"] = "commandFailed", ["command"] = f.CommandId, ["error"] = Cause(f.Error) },
@@ -155,6 +155,16 @@ public class BehaviorScenarioTests
             Output.StartTimer t => new JsonObject { ["kind"] = "startTimer", ["timer"] = timerNames[t.Id], ["delayMs"] = (long)t.Delay.TotalMilliseconds },
             Output.CancelTimer t => new JsonObject { ["kind"] = "cancelTimer", ["timer"] = timerNames[t.Id] },
             _ => throw new InvalidOperationException($"no projection for {output.GetType().Name}"),
+        };
+
+        // fromCaller: the failure is the caller's own stream, not an SDK error, so there is no cause to compare. Any other error that is
+        // not an SDK one is a bug, and shows as a kind no fixture can write.
+        private static JsonNode? ErrorOf(Output.CloseJob c) => c.Error switch
+        {
+            _ when c.FromCaller => null,
+            null => null,
+            EyePopException e => Cause(e),
+            var other => new JsonObject { ["kind"] = $"not an SDK error: {other.GetType().Name}" },
         };
 
         private static JsonNode Cause(EyePopException e) =>
@@ -181,6 +191,30 @@ public class BehaviorScenarioTests
                 ["awaitingResend"] = s.AwaitingResend,
             }).ToArray()),
         };
+    }
+
+    // The sends are matched in the order written, since the order of the wire is the contract. Every other output is matched as a
+    // multiset, first fit in the order written: each written item takes a distinct output, and the lengths agree.
+    private static bool OutMatches(JsonArray want, JsonArray got)
+    {
+        static bool IsSend(JsonNode? o) => o!["kind"]!.GetValue<string>() == "send";
+        var wantSends = want.Where(IsSend).ToList();
+        var gotSends = got.Where(IsSend).ToList();
+        if (want.Count != got.Count || wantSends.Count != gotSends.Count || wantSends.Zip(gotSends).Any(p => !Matches(p.First, p.Second)))
+        {
+            return false;
+        }
+        var unused = got.Where(o => !IsSend(o)).ToList();
+        foreach (var w in want.Where(o => !IsSend(o)))
+        {
+            var index = unused.FindIndex(g => Matches(w, g));
+            if (index < 0)
+            {
+                return false;
+            }
+            unused.RemoveAt(index);
+        }
+        return true;
     }
 
     // The expected value is matched as a subset of the actual one: an object by the keys it writes, an array element by element (same length), a null by null or absence.
