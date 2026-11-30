@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace EyePop;
+namespace EyePop.Shell;
 
 internal static class RetryAfter
 {

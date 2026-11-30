@@ -2,7 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using EyePop.Core;
 
-namespace EyePop;
+namespace EyePop.Shell;
 
 /// <summary>Opens the pipeline socket with subprotocol eyepop.v1 and the token in the Authorization header.</summary>
 internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBytes = ClientWebSocketFactory.DefaultMaxMessageBytes) : ISocketFactory
@@ -12,7 +12,7 @@ internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBy
     // The server closes a socket silent for 40 s, so the client socket answers its pings (and sends its own) every 20 s.
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(20);
 
-    public async Task<ISocket> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct)
+    public async Task<Outcome<ISocket>> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct)
     {
         var socket = new ClientWebSocket();
         socket.Options.AddSubProtocol("eyepop.v1");
@@ -25,7 +25,7 @@ internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBy
         try
         {
             await socket.ConnectAsync(Endpoint(pipelineUrl), ct).ConfigureAwait(false);
-            return new ClientWebSocketAdapter(socket, maxMessageBytes);
+            return new Outcome<ISocket>.Ok(new ClientWebSocketAdapter(socket, maxMessageBytes));
         }
         catch (Exception e) when (e is WebSocketException or HttpRequestException or IOException)
         {
@@ -34,7 +34,7 @@ internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBy
                 ? RetryAfter.Parse(values.FirstOrDefault(), time.GetUtcNow())
                 : null;
             socket.Dispose();
-            throw new UpgradeException(status, after);
+            return new Outcome<ISocket>.Failed(new Failure.Upgrade(status, after));
         }
         catch
         {
@@ -73,7 +73,7 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
         }
     }
 
-    public async Task<Inbound> ReceiveAsync(CancellationToken ct)
+    public async Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct)
     {
         var message = new MemoryStream();
         var buffer = new byte[16 * 1024];
@@ -84,17 +84,17 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
                 var result = await socket.ReceiveAsync(buffer, ct).ConfigureAwait(false);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    return new Inbound.Closed((int?)result.CloseStatus, result.CloseStatusDescription);
+                    return new Outcome<Frame>.Failed(new Failure.SocketClosed((int?)result.CloseStatus, result.CloseStatusDescription));
                 }
                 if (message.Length + result.Count > maxMessageBytes)
                 {
                     await CloseTooBig().ConfigureAwait(false);
-                    return new Inbound.Closed((int)WebSocketCloseStatus.MessageTooBig, "message_too_big");
+                    return new Outcome<Frame>.Failed(new Failure.SocketClosed((int)WebSocketCloseStatus.MessageTooBig, "message_too_big"));
                 }
                 message.Write(buffer, 0, result.Count);
                 if (result.EndOfMessage)
                 {
-                    return new Inbound.Message(result.MessageType == WebSocketMessageType.Text
+                    return new Outcome<Frame>.Ok(result.MessageType == WebSocketMessageType.Text
                         ? new TextFrame(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length))
                         : new BinaryFrame(message.ToArray()));
                 }
@@ -102,7 +102,7 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
         }
         catch (Exception e) when (e is WebSocketException or ObjectDisposedException or IOException)
         {
-            return new Inbound.Closed(null, null);
+            return new Outcome<Frame>.Failed(new Failure.SocketClosed(null, null));
         }
     }
 

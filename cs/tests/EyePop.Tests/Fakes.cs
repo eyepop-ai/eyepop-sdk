@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using EyePop.Core;
 using EyePop.Protocol;
+using EyePop.Shell;
+using Xunit;
 
 namespace EyePop.Tests;
 
@@ -73,7 +75,7 @@ internal sealed class FakeTime : TimeProvider
 /// <summary>The server's end of a socket, driven by the test.</summary>
 internal sealed class FakeSocket : ISocket
 {
-    private readonly Channel<Inbound> _inbound = Channel.CreateUnbounded<Inbound>();
+    private readonly Channel<Outcome<Frame>> _inbound = Channel.CreateUnbounded<Outcome<Frame>>();
     private readonly List<Frame> _sent = new();
     private int _received;
     private int _disposed;
@@ -94,13 +96,13 @@ internal sealed class FakeSocket : ISocket
     public IEnumerable<JsonNode> SentJson =>
         Sent.OfType<TextFrame>().Select(f => JsonNode.Parse(f.Text)!);
 
-    public void Say(string json) => _inbound.Writer.TryWrite(new Inbound.Message(new TextFrame(json)));
+    public void Say(string json) => _inbound.Writer.TryWrite(new Outcome<Frame>.Ok(new TextFrame(json)));
 
     public void Say(object message) => Say(System.Text.Json.JsonSerializer.Serialize(message));
 
-    public void SayRaw(Frame frame) => _inbound.Writer.TryWrite(new Inbound.Message(frame));
+    public void SayRaw(Frame frame) => _inbound.Writer.TryWrite(new Outcome<Frame>.Ok(frame));
 
-    public void Close(int? code, string? reason) => _inbound.Writer.TryWrite(new Inbound.Closed(code, reason));
+    public void Close(int? code, string? reason) => _inbound.Writer.TryWrite(new Outcome<Frame>.Failed(new Failure.SocketClosed(code, reason)));
 
     public async Task SendAsync(Frame frame, CancellationToken ct)
     {
@@ -109,7 +111,7 @@ internal sealed class FakeSocket : ISocket
         lock (_sent) _sent.Add(frame);
     }
 
-    public async Task<Inbound> ReceiveAsync(CancellationToken ct)
+    public async Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct)
     {
         if (ThrowOnReceive is { } failure) throw failure;
         var inbound = await _inbound.Reader.ReadAsync(IgnoreToken ? CancellationToken.None : ct);
@@ -134,7 +136,7 @@ internal sealed class FakeSocket : ISocket
 
 internal sealed class FakeSockets : ISocketFactory
 {
-    private readonly Queue<UpgradeException> _failures = new();
+    private readonly Queue<Failure.Upgrade> _failures = new();
     public List<FakeSocket> Opened { get; } = new();
     public int Attempts;
     private readonly Queue<Func<Task<ISocket>>> _scripted = new();
@@ -149,22 +151,22 @@ internal sealed class FakeSockets : ISocketFactory
     /// <summary>When set, a connect waits for it and ignores cancellation, as a real socket that was nearly open might.</summary>
     public Task? Hold { get; set; }
 
-    public void FailNext(int? status, TimeSpan? retryAfter = null) => _failures.Enqueue(new UpgradeException(status, retryAfter));
+    public void FailNext(int? status, TimeSpan? retryAfter = null) => _failures.Enqueue(new Failure.Upgrade(status, retryAfter));
 
-    public async Task<ISocket> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct)
+    public async Task<Outcome<ISocket>> ConnectAsync(Uri pipelineUrl, string? jwt, CancellationToken ct)
     {
         Interlocked.Increment(ref Attempts);
         if (Hold is { } hold) await hold;
         if (_scripted.TryDequeue(out var script))
         {
             if (script is null) await Task.Delay(Timeout.Infinite, ct);
-            else return await script();
+            else return new Outcome<ISocket>.Ok(await script());
         }
-        if (_failures.TryDequeue(out var failure)) throw failure;
+        if (_failures.TryDequeue(out var failure)) return new Outcome<ISocket>.Failed(failure);
         var socket = new FakeSocket { Jwt = jwt, IgnoreToken = NextIgnoresToken };
         NextIgnoresToken = false;
         lock (Opened) Opened.Add(socket);
-        return socket;
+        return new Outcome<ISocket>.Ok(socket);
     }
 
     public async Task<FakeSocket> Socket(int index)
@@ -176,18 +178,27 @@ internal sealed class FakeSockets : ISocketFactory
 
 internal sealed class FakeExchange(FakeTime time) : IExchange
 {
-    private readonly Queue<ExchangeException> _failures = new();
+    private readonly Queue<Failure.Exchange> _failures = new();
     public int Calls;
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromHours(1);
 
-    public void FailNext(int? status, TimeSpan? retryAfter = null) => _failures.Enqueue(new ExchangeException(status, retryAfter));
+    public void FailNext(int? status, TimeSpan? retryAfter = null) => _failures.Enqueue(new Failure.Exchange(status, retryAfter));
 
-    public Task<Token> ExchangeAsync(CancellationToken ct)
+    public Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)
     {
         var call = Interlocked.Increment(ref Calls);
-        if (_failures.TryDequeue(out var failure)) throw failure;
-        return Task.FromResult(new Token($"jwt-{call}", time.GetUtcNow() + Lifetime));
+        if (_failures.TryDequeue(out var failure)) return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Failed(failure));
+        return Task.FromResult<Outcome<Token>>(new Outcome<Token>.Ok(new Token($"jwt-{call}", time.GetUtcNow() + Lifetime)));
     }
+}
+
+/// <summary>Unwraps what an adapter reported.</summary>
+internal static class Reported
+{
+    public static T Ok<T>(Outcome<T> outcome) => Assert.IsType<Outcome<T>.Ok>(outcome).Value;
+
+    public static TFailure Failed<T, TFailure>(Outcome<T> outcome) where TFailure : Failure =>
+        Assert.IsType<TFailure>(Assert.IsType<Outcome<T>.Failed>(outcome).Failure);
 }
 
 internal static class Eventually

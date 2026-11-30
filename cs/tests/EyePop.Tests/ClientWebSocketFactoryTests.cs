@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using EyePop.Core;
+using EyePop.Shell;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -49,15 +50,15 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             await socket.CloseAsync((WebSocketCloseStatus)1008, "credential_expired", default);
         });
 
-        var socket = await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, "the-jwt", default);
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, "the-jwt", default));
         await socket.SendAsync(new TextFrame("hello"), default);
         var text = await socket.ReceiveAsync(default);
         var binary = await socket.ReceiveAsync(default);
         var closed = await socket.ReceiveAsync(default);
 
-        Assert.Equal("Bearer the-jwt|eyepop.v1|hello", ((TextFrame)((Inbound.Message)text).Frame).Text);
-        Assert.Equal(new byte[] { 1, 2, 3 }, ((BinaryFrame)((Inbound.Message)binary).Frame).Bytes.ToArray());
-        Assert.Equal(new Inbound.Closed(1008, "credential_expired"), closed);
+        Assert.Equal("Bearer the-jwt|eyepop.v1|hello", ((TextFrame)Reported.Ok(text)).Text);
+        Assert.Equal(new byte[] { 1, 2, 3 }, ((BinaryFrame)Reported.Ok(binary)).Bytes.ToArray());
+        Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(1008, "credential_expired")), closed);
         await socket.DisposeAsync();
         await served.WaitAsync(TimeSpan.FromSeconds(5));
     }
@@ -73,7 +74,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             context.Response.Close();
         });
 
-        var failure = await Assert.ThrowsAsync<UpgradeException>(() => new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
+        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
 
         Assert.Equal(503, failure.Status);
         Assert.Equal(TimeSpan.FromSeconds(12), failure.RetryAfter);
@@ -85,7 +86,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         _listener.Close();
 
-        var failure = await Assert.ThrowsAsync<UpgradeException>(() => new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
+        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
 
         Assert.Null(failure.Status);
     }
@@ -101,10 +102,10 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             context.Response.Abort();
         });
 
-        await using var socket = await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default);
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(new Inbound.Closed(null, null), closed);
+        Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(null, null)), closed);
         await served.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
@@ -121,10 +122,10 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             return answer.CloseStatus;
         });
 
-        await using var socket = await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(_url, null, default);
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(_url, null, default));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(new Inbound.Closed(1009, "message_too_big"), closed);
+        Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(1009, "message_too_big")), closed);
         Assert.Equal((WebSocketCloseStatus)1009, await served.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
@@ -139,12 +140,12 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             await upgrade.WebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
         });
 
-        var socket = await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(_url, null, default);
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(_url, null, default));
         var message = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(100, ((BinaryFrame)((Inbound.Message)message).Frame).Bytes.Length);
-        Assert.Equal(1000, Assert.IsType<Inbound.Closed>(closed).Code);
+        Assert.Equal(100, ((BinaryFrame)Reported.Ok(message)).Bytes.Length);
+        Assert.Equal(1000, Assert.IsType<Failure.SocketClosed>(Assert.IsType<Outcome<Frame>.Failed>(closed).Failure).Code);
         await socket.DisposeAsync();
         await served.WaitAsync(TimeSpan.FromSeconds(5));
     }
