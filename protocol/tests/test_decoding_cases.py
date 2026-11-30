@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from codegen import ROOTS
+from codegen import EMITTERS, ROOTS
 from codegen.model import WIRE_RULES
 from generate import TARGETS
 from validate import UNIONS, load_registry, validator
@@ -15,6 +15,10 @@ CASES = json.loads((EXAMPLES / "decoding.json").read_text())
 FILE_CASES = [case for case in CASES if "file" in case]
 TEXT_CASES = [case for case in CASES if "text" in case]
 KEYS = {"name", "file", "union", "text", "variant", "unchanged", "keeps", "reason", "diverges", "rule"}
+
+
+def test_every_language_with_a_target_has_an_emitter():
+    assert set(TARGETS) == set(EMITTERS)
 
 
 def test_every_example_file_has_exactly_one_decoding_case():
@@ -43,8 +47,27 @@ def test_a_decoding_case_is_well_formed(case):
         assert all(isinstance(reason, str) and reason for reason in diverges.values())
 
 
-def test_every_wire_rule_has_a_decoding_case():
-    assert {case["rule"] for case in CASES if "rule" in case} == set(WIRE_RULES)
+# A case cannot tell a wrong length unit apart (every schema minLength is 1), so each SDK's own unit test of
+# code-point counting covers `length`: test_a_string_length_counts_code_points (Python), TestAStringLengthCountsCodePoints (Go),
+# a_string_length_counts_code_points (Rust), A_string_length_counts_code_points (C#).
+EXEMPT = {"length"}
+
+
+def test_every_case_rule_is_a_wire_rule():
+    assert {case["rule"] for case in CASES if "rule" in case} <= set(WIRE_RULES)
+
+
+@pytest.mark.parametrize("language", sorted(TARGETS))
+def test_every_wire_rule_has_a_case_this_language_passes(language):
+    live = {case["rule"] for case in CASES if "rule" in case and language not in case.get("diverges", {})}
+
+    assert set(WIRE_RULES) - EXEMPT - live == set()
+
+
+def test_the_readme_names_every_wire_rule():
+    readme = (ROOT / "README.md").read_text()
+
+    assert [key for key in WIRE_RULES if f"`{key}`" not in readme] == []
 
 
 @pytest.mark.parametrize("case", FILE_CASES, ids=lambda c: c["file"])
