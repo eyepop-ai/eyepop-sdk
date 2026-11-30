@@ -18,8 +18,8 @@ public class SupervisionTests
     {
         Assert.NotNull(session.ConnectDelay);
         if (delay is { } d) Assert.Equal(d, session.ConnectDelay);
-        // A connect at once carries the flag; a wait carries it in its timer, for the connect it asks for.
-        var forced = session.Of<Output.Connect>().Select(c => c.ForceExchange)
+        // A connect at once carries the flag; a wait carries it in its timer, for the connect it asks for. The token of these sessions is fresh.
+        var forced = session.Of<Output.Connect>().Select(c => c.Exchange)
             .Concat(session.State.Timers.Select(t => t.Kind).OfType<TimerKind.Backoff>().Select(b => b.Force))
             .Single();
         Assert.Equal(forceExchange, forced);

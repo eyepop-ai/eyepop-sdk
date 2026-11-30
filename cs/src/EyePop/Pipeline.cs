@@ -23,8 +23,6 @@ public sealed record PipelineStatus(string Id, PipelineState State, int Reconnec
 /// </summary>
 public sealed class Pipeline : IAsyncDisposable
 {
-    private static readonly TimeSpan TokenMargin = TimeSpan.FromSeconds(60);
-
     private readonly object _lock = new();
     private readonly Config _config;
     private readonly Dependencies _deps;
@@ -353,7 +351,7 @@ public sealed class Pipeline : IAsyncDisposable
         var ct = cts.Token;
         try
         {
-            var jwt = await CurrentJwt(connect.Epoch, connect.ForceExchange, ct).ConfigureAwait(false);
+            var jwt = await CurrentJwt(connect, ct).ConfigureAwait(false);
             if (jwt.Failed)
             {
                 return;
@@ -412,36 +410,35 @@ public sealed class Pipeline : IAsyncDisposable
         return null;
     }
 
-    private async Task<(string? Value, bool Failed)> CurrentJwt(int epoch, bool force, CancellationToken ct)
+    // Failed: the exchange failed and was reported. The core says whether to exchange; the token itself stays here.
+    private async Task<(string? Value, bool Failed)> CurrentJwt(Output.Connect connect, CancellationToken ct)
     {
         if (_deps.Exchange is not { } exchange)
         {
             return (null, false);
         }
-        Token? token;
-        lock (_lock)
+        if (!connect.Exchange)
         {
-            token = _token;
-        }
-        if (force || token is null || token.ExpiresAt - _deps.Time.GetUtcNow() < TokenMargin)
-        {
-            switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
-            {
-                case Outcome<Token>.Failed failed:
-                    Fail(epoch, failed.Failure);
-                    return (null, true);
-                case Outcome<Token>.Ok exchanged:
-                    token = exchanged.Value;
-                    break;
-                default:
-                    throw new InvalidOperationException("Outcome is a closed hierarchy");
-            }
             lock (_lock)
             {
-                _token = token;
+                return (_token!.Jwt, false);
             }
         }
-        return (token.Jwt, false);
+        switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
+        {
+            case Outcome<Token>.Failed failed:
+                Fail(connect.Epoch, failed.Failure);
+                return (null, true);
+            case Outcome<Token>.Ok exchanged:
+                lock (_lock)
+                {
+                    _token = exchanged.Value;
+                    Apply(new Input.Exchanged(connect.Epoch, exchanged.Value.ExpiresAt));
+                }
+                return (exchanged.Value.Jwt, false);
+            default:
+                throw new InvalidOperationException("Outcome is a closed hierarchy");
+        }
     }
 
     private void Fail(int epoch, Failure failure)

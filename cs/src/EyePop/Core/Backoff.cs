@@ -5,12 +5,16 @@ internal sealed record Settings(
     TimeSpan? Initial = null,
     TimeSpan? Cap = null,
     TimeSpan? HealthyAfter = null,
-    TimeSpan? GiveUpAfter = null)
+    TimeSpan? GiveUpAfter = null,
+    TimeSpan? RefreshWithin = null)
 {
     public TimeSpan InitialDelay => Initial ?? TimeSpan.FromSeconds(1);
     public TimeSpan CapDelay => Cap ?? TimeSpan.FromSeconds(60);
     public TimeSpan HealthyDuration => HealthyAfter ?? TimeSpan.FromSeconds(30);
     public TimeSpan GiveUpDuration => GiveUpAfter ?? TimeSpan.FromMinutes(15);
+
+    /// <summary>A token with less than this left is exchanged again before a connect.</summary>
+    public TimeSpan TokenMargin => RefreshWithin ?? TimeSpan.FromSeconds(60);
 }
 
 internal static class Backoff

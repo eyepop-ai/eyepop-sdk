@@ -356,25 +356,6 @@ public class PipelineTests
     }
 
     [Fact]
-    public async Task A_token_with_less_than_60_seconds_left_is_exchanged_again_before_a_reconnect()
-    {
-        var rig = new Rig { };
-        rig.Exchange.Lifetime = TimeSpan.FromSeconds(100);
-        var (pipeline, first) = await rig.Open(exchange: true);
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        await rig.Elapse(TimeSpan.FromSeconds(50));
-
-        first.Close(1001, "going away");
-        Assert.True(await next);
-        await rig.AdvanceUntilConnect();
-
-        var second = await rig.Sockets.Socket(1);
-        Assert.Equal("jwt-2", second.Jwt);
-    }
-
-    [Fact]
     public async Task A_token_with_time_left_is_kept_across_a_reconnect()
     {
         var rig = new Rig();

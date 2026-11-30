@@ -36,6 +36,7 @@ internal static class Machine
             Input.Received i when state.Phase == Phase.Open => Receive(state, i.Message, moment, outputs),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(state, i.Failure, moment, outputs),
             Input.Malformed i when state.Phase == Phase.Open => state with { Malformed = state.Malformed + 1, LastMalformed = i.Reason },
+            Input.Exchanged i when state.Phase == Phase.Connecting => state with { TokenExpiresAt = i.ExpiresAt },
             Input.Opened when state.Phase == Phase.Connecting => Open(state, moment, outputs),
             Input.Elapsed i => Elapse(state, i.TimerId, moment, outputs),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(state, i, outputs),
@@ -177,12 +178,13 @@ internal static class Machine
 
     private static State Connect(State state, Moment moment, List<Output> outputs)
     {
-        return EmitConnect(state with { ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, false, outputs);
+        return EmitConnect(state with { ReconnectingSince = moment.Now, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }, false, moment, outputs);
     }
 
-    private static State EmitConnect(State state, bool force, List<Output> outputs)
+    private static State EmitConnect(State state, bool force, Moment moment, List<Output> outputs)
     {
-        outputs.Add(new Output.Connect(state.Epoch + 1, force));
+        var exchange = force || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
+        outputs.Add(new Output.Connect(state.Epoch + 1, exchange));
         return state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 };
     }
 
@@ -453,7 +455,7 @@ internal static class Machine
         var s = state with { Timers = state.Timers.Remove(timer) };
         return timer.Kind switch
         {
-            TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, outputs),
+            TimerKind.Backoff backoff when s.Phase == Phase.BackingOff => EmitConnect(s, backoff.Force, moment, outputs),
             TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
             _ => s,
         };
@@ -612,7 +614,7 @@ internal static class Machine
         // A wait is a timer of its own, so closing, a command or a stale input meets a phase, not a half-sent connect.
         return delay > TimeSpan.Zero
             ? Arm(s with { Phase = Phase.BackingOff }, delay, new TimerKind.Backoff(retry.ForceExchange), outputs)
-            : EmitConnect(s, retry.ForceExchange, outputs);
+            : EmitConnect(s, retry.ForceExchange, moment, outputs);
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

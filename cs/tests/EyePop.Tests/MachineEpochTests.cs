@@ -15,6 +15,7 @@ public class MachineEpochTests
         new Input.Received(epoch, new Result("1")),
         new Input.Failed(epoch, Failure.Silent),
         new Input.Opened(epoch),
+        new Input.Exchanged(epoch, new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero)),
         new Input.Malformed(epoch, "not json"),
         new Input.UploadRead(epoch, uploadId, 1, null, new byte[10], false),
     ];

@@ -62,6 +62,9 @@ internal sealed record State
 
     public int NextTimer { get; init; } = 1;
 
+    /// <summary>When the token the shell holds expires, known from <see cref="Input.Exchanged"/>. The token itself never enters the core.</summary>
+    public DateTimeOffset? TokenExpiresAt { get; init; }
+
     public int Attempt { get; init; }
 
     /// <summary>
@@ -112,6 +115,9 @@ internal abstract record Input
     /// <summary>A frame the shell could not decode. The socket stays open.</summary>
     public sealed record Malformed(int Epoch, string Reason) : Bound(Epoch);
 
+    /// <summary>The shell exchanged the key for a token that expires at ExpiresAt, for the Connect with this epoch.</summary>
+    public sealed record Exchanged(int Epoch, DateTimeOffset ExpiresAt) : Bound(Epoch);
+
     /// <summary>The socket of the Connect with this epoch is open. The step answers <see cref="Output.Accept"/> if it wants it.</summary>
     public sealed record Opened(int Epoch) : Bound(Epoch);
 
@@ -145,8 +151,12 @@ internal abstract record Output
     public sealed record Completed(string CommandId, JsonNode Result) : Output;
     public sealed record CommandFailed(string CommandId, EyePopException Error) : Output;
 
-    /// <summary>Open a socket now, exchanging the key first if ForceExchange or the token is short-lived. Epoch goes on everything the attempt reports.</summary>
-    public sealed record Connect(int Epoch, bool ForceExchange) : Output;
+    /// <summary>
+    /// Open a socket now. Exchange: exchange the key first, because it is forced, there is no token or the one the shell
+    /// holds has less than <see cref="Settings.TokenMargin"/> left; otherwise the shell uses the token it holds. Epoch goes
+    /// on everything the attempt reports.
+    /// </summary>
+    public sealed record Connect(int Epoch, bool Exchange) : Output;
 
     /// <summary>
     /// First output for an <see cref="Input.Opened"/> the step wants: the shell keeps the socket. Without it the shell

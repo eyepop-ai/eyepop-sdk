@@ -15,11 +15,12 @@ internal sealed class Session
 
     public Session(State? state = null) => State = state ?? State.Initial();
 
-    /// <summary>A session whose socket is open and whose pop (an empty one) has applied. Job ids continue from "2".</summary>
+    /// <summary>A session whose socket is open, with a token that lasts an hour, and whose pop (an empty one) has applied. Job ids continue from "2".</summary>
     public static Session Opened()
     {
         var session = new Session()
             .Feed(new Input.SetPop(new Pop(Array.Empty<PopComponent>())))
+            .Exchanged(TimeSpan.FromHours(1))
             .Open()
             .Heard(new Result("1"));
         session.Out.Clear();
@@ -34,6 +35,10 @@ internal sealed class Session
         Out = outputs.ToList();
         return this;
     }
+
+    /// <summary>The shell exchanged the key for a token that lasts this long from now.</summary>
+    public Session Exchanged(TimeSpan lifetime) =>
+        Feed(new Input.Exchanged(State.Epoch, Now + lifetime));
 
     /// <summary>
     /// The socket of the latest connect opens. Like Heard and Fail, it stamps the state's epoch, as the shell stamps what its

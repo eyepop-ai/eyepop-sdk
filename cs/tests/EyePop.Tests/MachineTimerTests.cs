@@ -147,7 +147,7 @@ public class MachineTimerTests
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), advanceSeconds: 2, random: 1.0);
         session.Elapsed(new TimerKind.Backoff(true));
 
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).ForceExchange);
+        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
 
     [Fact]

@@ -108,14 +108,14 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void A_first_command_from_idle_connects_at_once_without_forcing_an_exchange()
+    public void A_first_command_from_idle_connects_at_once_and_exchanges_the_key_because_there_is_no_token()
     {
         var session = new Session();
 
         session.Feed(new Input.Ping());
 
         var connect = Assert.Single(session.Of<Output.Connect>());
-        Assert.False(connect.ForceExchange);
+        Assert.True(connect.Exchange);
     }
 
     [Fact]
