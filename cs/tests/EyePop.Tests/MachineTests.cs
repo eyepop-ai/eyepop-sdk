@@ -69,7 +69,7 @@ public class MachineTests
         session.Feed(new Input.SetPop(pop));
         var id = session.Issued();
         var before = session.State.Pop;
-        session.Feed(new Result(id));
+        session.Heard(new Result(id));
 
         Assert.NotSame(pop, before);
         Assert.Same(pop, session.State.Pop);
@@ -84,7 +84,7 @@ public class MachineTests
         session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
         var id = session.Issued();
 
-        session.Feed(new ErrorMessage("pop_invalid", "no such ability", id));
+        session.Heard(new ErrorMessage("pop_invalid", "no such ability", id));
 
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(id, failed.CommandId);
@@ -101,13 +101,13 @@ public class MachineTests
 
         session.Feed(new Input.Ping());
         var ping = session.Issued();
-        session.Feed(new Pong(ping));
+        session.Heard(new Pong(ping));
         Assert.Equal(ping, Assert.Single(session.Of<Output.Completed>()).CommandId);
 
         session.Feed(new Input.GetGraph(GetGraphFormat.Dot, true));
         var graph = session.Issued();
         Assert.Equal("getGraph", Type(session.Sent().Single()));
-        session.Feed(new Result(graph));
+        session.Heard(new Result(graph));
         Assert.Equal(graph, Assert.Single(session.Of<Output.Completed>()).CommandId);
     }
 
@@ -118,7 +118,7 @@ public class MachineTests
         var a = session.SetSource(Session.Url());
         session.SetSource(Session.Url());
 
-        session.Feed(new Dropped(a, 3));
+        session.Heard(new Dropped(a, 3));
 
         var delivered = Assert.Single(session.Of<Output.Deliver>());
         Assert.Equal(a, delivered.JobId);
@@ -130,10 +130,10 @@ public class MachineTests
     {
         var session = Session.Opened();
 
-        session.Feed(new Dropped("999", 1));
+        session.Heard(new Dropped("999", 1));
         Assert.Empty(session.Out);
 
-        session.Feed(new UnknownMessage(new JsonObject { ["type"] = "from-the-future" }));
+        session.Heard(new UnknownMessage(new JsonObject { ["type"] = "from-the-future" }));
         Assert.Empty(session.Out);
     }
 
@@ -142,7 +142,7 @@ public class MachineTests
     {
         var session = Session.Opened();
 
-        session.Feed(new ErrorMessage("internal", "boom"));
+        session.Heard(new ErrorMessage("internal", "boom"));
 
         var status = Assert.Single(session.Of<Output.Status>());
         Assert.Equal("internal", status.Error.Error);
@@ -154,7 +154,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
 
-        session.Feed(new End(id, EndReason.Error));
+        session.Heard(new End(id, EndReason.Error));
 
         Assert.IsType<End>(Assert.Single(session.Of<Output.Deliver>()).Message);
         var closed = Assert.Single(session.Of<Output.CloseJob>());
@@ -169,7 +169,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
 
-        session.Feed(new ErrorMessage("queue_full", "too many open sources", id));
+        session.Heard(new ErrorMessage("queue_full", "too many open sources", id));
 
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(ErrorKind.CommandRejected, closed.Error!.Kind);
@@ -184,7 +184,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
 
-        session.Feed(new ErrorMessage("overloaded", "busy", id), random: 1.0);
+        session.Heard(new ErrorMessage("overloaded", "busy", id), random: 1.0);
         var scheduled = Assert.Single(session.Of<Output.ScheduleResend>());
         Assert.Equal(id, scheduled.Id);
         Assert.Equal(TimeSpan.FromSeconds(1), scheduled.Delay);
@@ -199,9 +199,9 @@ public class MachineTests
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
-        session.Feed(new Failure.SocketClosed(1001, null));
-        session.Feed(new Input.Opened());
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
+        session.Fail(new Failure.SocketClosed(1001, null));
+        session.Open();
 
         session.Feed(new Input.ResendDue(id));
 
@@ -216,7 +216,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url(live: true));
 
-        session.Feed(new End(id, reason));
+        session.Heard(new End(id, reason));
 
         Assert.Equal(id, Assert.Single(session.Of<Output.ScheduleResend>()).Id);
         Assert.Empty(session.Of<Output.Deliver>());
@@ -230,7 +230,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url(live: true));
 
-        session.Feed(new End(id, EndReason.Preempted));
+        session.Heard(new End(id, EndReason.Preempted));
 
         Assert.Single(session.Of<Output.CloseJob>());
     }
@@ -246,7 +246,7 @@ public class MachineTests
         Assert.Equal("stopSource", Type(sent));
         Assert.Equal(id, sent["id"]!.GetValue<string>());
 
-        session.Feed(new End(id, EndReason.Stopped));
+        session.Heard(new End(id, EndReason.Stopped));
         Assert.Single(session.Of<Output.CloseJob>());
     }
 
@@ -255,9 +255,9 @@ public class MachineTests
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
 
-        session.Feed(new Dropped(id, 1));
+        session.Heard(new Dropped(id, 1));
 
         Assert.Empty(session.Out);
     }
@@ -271,7 +271,7 @@ public class MachineTests
         Assert.Equal(TimeSpan.Zero, Assert.Single(session.Of<Output.Connect>()).Delay);
         Assert.Empty(session.Sent());
 
-        session.Feed(new Input.Opened());
+        session.Open();
         Assert.Equal(id, Assert.Single(session.Sent())["id"]!.GetValue<string>());
     }
 
@@ -279,12 +279,12 @@ public class MachineTests
     public void A_command_while_reconnecting_waits_for_the_socket()
     {
         var session = Session.Opened();
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
 
         var id = session.SetSource(Session.Url());
 
         Assert.Empty(session.Sent());
-        session.Feed(new Input.Opened());
+        session.Open();
         Assert.Equal(id, session.Sent().Last()["id"]!.GetValue<string>());
     }
 
@@ -308,7 +308,7 @@ public class MachineTests
     {
         var session = Session.Opened();
         session.SetSource(Session.Url());
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
 
         session.Feed(new Input.Quit());
 
@@ -320,10 +320,10 @@ public class MachineTests
     public void An_open_that_arrives_after_quit_closes_the_socket()
     {
         var session = Session.Opened();
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
         session.Feed(new Input.Quit());
 
-        session.Feed(new Input.Opened());
+        session.Open();
 
         Assert.Single(session.Of<Output.CloseSocket>());
         Assert.Empty(session.Sent());
@@ -352,7 +352,7 @@ public class MachineTests
         var session = Session.Opened();
         session.SetSource(Session.Url());
 
-        session.Feed(Failure.Silent);
+        session.Fail(Failure.Silent);
 
         var close = session.Out.FindIndex(o => o is Output.CloseSocket);
         var connect = session.Out.FindIndex(o => o is Output.Connect);
@@ -364,7 +364,7 @@ public class MachineTests
     {
         var session = Session.Opened();
 
-        session.Feed(new Done());
+        session.Heard(new Done());
 
         Assert.Empty(session.Out);
     }
@@ -375,9 +375,9 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url(live: true));
         session.Feed(new Input.StopSource(id));
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
 
-        session.Feed(new Input.Opened());
+        session.Open();
 
         Assert.DoesNotContain(session.Sent(), m => m["type"]!.GetValue<string>() == "setSource");
         var end = Assert.IsType<End>(session.Of<Output.Deliver>().Single(d => d.Message is End).Message);
@@ -393,7 +393,7 @@ public class MachineTests
         var id = session.SetSource(Session.Url(live: true));
         session.Feed(new Input.StopSource(id));
 
-        session.Feed(new End(id, EndReason.Eos));
+        session.Heard(new End(id, EndReason.Eos));
 
         Assert.Empty(session.Of<Output.ScheduleResend>());
         Assert.Single(session.Of<Output.CloseJob>());
@@ -406,7 +406,7 @@ public class MachineTests
         var id = session.SetSource(Session.Url(live: true));
         session.Feed(new Input.StopSource(id));
 
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
 
         Assert.Empty(session.Of<Output.ScheduleResend>());
         Assert.Single(session.Of<Output.CloseJob>());
@@ -417,9 +417,9 @@ public class MachineTests
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
 
-        session.Feed(new Dropped(id, 1));
+        session.Heard(new Dropped(id, 1));
 
         Assert.Empty(session.Out);
     }
@@ -429,11 +429,11 @@ public class MachineTests
     {
         var session = Session.Opened();
         var pop = session.State.Pop;
-        session.Feed(new Failure.SocketClosed(1001, null));
-        session.Feed(new Input.Opened());
+        session.Fail(new Failure.SocketClosed(1001, null));
+        session.Open();
         var replay = session.Sent().Single()["id"]!.GetValue<string>();
 
-        session.Feed(new Result(replay));
+        session.Heard(new Result(replay));
 
         Assert.Empty(session.Out);
         Assert.Same(pop, session.State.Pop);
@@ -444,11 +444,11 @@ public class MachineTests
     public void A_second_reconnect_sends_one_setPop_not_the_stale_one_from_the_first()
     {
         var session = Session.Opened();
-        session.Feed(new Failure.SocketClosed(1001, null));
-        session.Feed(new Input.Opened());
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
+        session.Open();
+        session.Fail(new Failure.SocketClosed(1001, null));
 
-        session.Feed(new Input.Opened());
+        session.Open();
 
         Assert.Single(session.Sent());
     }
@@ -458,7 +458,7 @@ public class MachineTests
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
-        session.Feed(new Failure.SocketClosed(1001, null));
+        session.Fail(new Failure.SocketClosed(1001, null));
 
         session.Feed(new Input.StopSource(id));
 
@@ -474,7 +474,7 @@ public class MachineTests
         var id = session.SetSource(Session.Url());
         session.Feed(new Input.StopSource(id));
 
-        session.Feed(new ErrorMessage("queue_full", "no", id));
+        session.Heard(new ErrorMessage("queue_full", "no", id));
 
         Assert.Equal(EndReason.Stopped, ((End)Assert.Single(session.Of<Output.Deliver>()).Message).Reason);
         Assert.Null(Assert.Single(session.Of<Output.CloseJob>()).Error);
@@ -485,7 +485,7 @@ public class MachineTests
     {
         var session = Session.Opened();
 
-        session.Feed(new Input.Opened());
+        session.Open();
 
         Assert.Empty(session.Out);
     }

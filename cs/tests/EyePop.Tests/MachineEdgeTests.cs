@@ -13,8 +13,8 @@ public class MachineEdgeTests
     {
         var session = new Session().Feed(new Input.SetPop(AnotherPop));
         var refusedId = session.Issued();
-        session.Feed(new Input.Opened());
-        session.Feed(new ErrorMessage("pop_invalid", "no such ability", refusedId));
+        session.Open();
+        session.Heard(new ErrorMessage("pop_invalid", "no such ability", refusedId));
         return session;
     }
 
@@ -50,7 +50,7 @@ public class MachineEdgeTests
     {
         var session = Session.Opened();
         session.Feed(new Input.SetPop(AnotherPop));
-        session.Feed(new ErrorMessage("pop_invalid", "no", session.Issued()));
+        session.Heard(new ErrorMessage("pop_invalid", "no", session.Issued()));
 
         session.Feed(new Input.Ping());
 
@@ -79,7 +79,7 @@ public class MachineEdgeTests
         session.Feed(new Input.SetPop(AnotherPop));
         var setPop = session.Issued();
 
-        session.Feed(new Failure.SocketClosed(1011, "pipeline_stopped"));
+        session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
 
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(setPop, failed.CommandId);
@@ -95,8 +95,8 @@ public class MachineEdgeTests
     public void Quit_fails_the_commands_still_pending_except_the_setPop_a_reconnect_sent()
     {
         var session = Session.Opened();
-        session.Feed(new Failure.SocketClosed(1001, null));
-        session.Feed(new Input.Opened());
+        session.Fail(new Failure.SocketClosed(1001, null));
+        session.Open();
         Assert.Single(session.State.Pending, p => p.SentByReconnect);
         session.Feed(new Input.Ping());
         var ping = session.Issued();
@@ -124,10 +124,10 @@ public class MachineEdgeTests
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
         session.Feed(new Input.ResendDue(id));
 
-        session.Feed(new Dropped(id, 3));
+        session.Heard(new Dropped(id, 3));
 
         var delivered = Assert.Single(session.Of<Output.Deliver>());
         Assert.Equal(id, delivered.JobId);
@@ -153,11 +153,11 @@ public class MachineEdgeTests
         session.Feed(new Input.Ping());
         var before = session.State;
 
-        session.Feed(new Result("no-such-id"));
+        session.Heard(new Result("no-such-id"));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
 
-        session.Feed(new Pong("no-such-id"));
+        session.Heard(new Pong("no-such-id"));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
     }
@@ -169,11 +169,11 @@ public class MachineEdgeTests
         session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var before = session.State;
 
-        session.Feed(new Credit("no-such-id", 1000));
+        session.Heard(new Credit("no-such-id", 1000));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
 
-        session.Feed(new Send("no-such-id", 1000));
+        session.Heard(new Send("no-such-id", 1000));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
     }
@@ -184,7 +184,7 @@ public class MachineEdgeTests
         var session = Session.Opened();
         session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var id = session.State.Sources.Single().Id;
-        session.Feed(new Send(id, 1000));
+        session.Heard(new Send(id, 1000));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         var before = session.State;
         var stale = new Input.UploadRead(read.Epoch - 1, read.Id, read.Token, read.Member, new byte[1000], false);
@@ -202,7 +202,7 @@ public class MachineEdgeTests
         var session = Session.Opened();
         var id = session.SetSource(Session.UploadOf(Session.Bytes(total)));
         // More credit than there are bytes: only what is left may bound the final read, checked at the end of the loop.
-        session.Feed(new Send(id, total + 5000));
+        session.Heard(new Send(id, total + 5000));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(64 * 1024, read.Count);
 
@@ -226,14 +226,14 @@ public class MachineEdgeTests
         var session = new Session(State.Initial(settings));
         session.Feed(new Input.SetSource(Session.Url()));
         var id = session.Issued();
-        session.Feed(new Input.Opened());
-        session.Feed(new ErrorMessage("overloaded", "busy", id));
+        session.Open();
+        session.Heard(new ErrorMessage("overloaded", "busy", id));
         session.Feed(new Input.ResendDue(id));
-        session.Feed(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 99);
+        session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 99);
         Assert.Empty(session.Of<Output.CloseJob>());
         session.Feed(new Input.ResendDue(id));
 
-        session.Feed(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1);
+        session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1);
 
         Assert.Equal("overloaded", Assert.Single(session.Of<Output.CloseJob>()).Error!.Error);
     }
@@ -244,10 +244,10 @@ public class MachineEdgeTests
         var give = TimeSpan.FromSeconds(100);
         var session = new Session(State.Initial(new Settings(GiveUpAfter: give)));
         session.Feed(new Input.SetSource(Session.Url()));
-        session.Feed(new Failure.Upgrade(null), advanceSeconds: 99);
+        session.Fail(new Failure.Upgrade(null), advanceSeconds: 99);
         Assert.NotEmpty(session.Of<Output.Connect>());
 
-        session.Feed(new Failure.Upgrade(null), advanceSeconds: 1);
+        session.Fail(new Failure.Upgrade(null), advanceSeconds: 1);
 
         Assert.Empty(session.Of<Output.Connect>());
         Assert.Contains(session.Out, o => o is Output.CloseJob { Error: not null });
@@ -259,11 +259,11 @@ public class MachineEdgeTests
         var healthy = TimeSpan.FromSeconds(30);
         var session = new Session(State.Initial(new Settings(Initial: TimeSpan.FromSeconds(1), HealthyAfter: healthy)));
         session.Feed(new Input.Ping());
-        session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Input.Opened(), advanceSeconds: 5);
+        session.Fail(new Failure.Upgrade(null));
+        session.Fail(new Failure.Upgrade(null));
+        session.Open(advanceSeconds: 5);
 
-        session.Feed(new Failure.SocketClosed(1001, null), advanceSeconds: 30, random: 0.99);
+        session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 30, random: 0.99);
 
         // Attempt 0 again: the delay is drawn from the initial delay, not the doubled one.
         Assert.True(session.Of<Output.Connect>().Single().Delay <= TimeSpan.FromSeconds(1));
@@ -275,11 +275,11 @@ public class MachineEdgeTests
         var healthy = TimeSpan.FromSeconds(30);
         var session = new Session(State.Initial(new Settings(Initial: TimeSpan.FromSeconds(1), HealthyAfter: healthy)));
         session.Feed(new Input.Ping());
-        session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Failure.Upgrade(null));
-        session.Feed(new Input.Opened(), advanceSeconds: 5);
+        session.Fail(new Failure.Upgrade(null));
+        session.Fail(new Failure.Upgrade(null));
+        session.Open(advanceSeconds: 5);
 
-        session.Feed(new Failure.SocketClosed(1001, null), advanceSeconds: 29, random: 0.99);
+        session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 29, random: 0.99);
 
         Assert.True(session.Of<Output.Connect>().Single().Delay > TimeSpan.FromSeconds(1));
     }

@@ -20,8 +20,8 @@ internal sealed class Session
     {
         var session = new Session()
             .Feed(new Input.SetPop(new Pop(Array.Empty<PopComponent>())))
-            .Feed(new Input.Opened())
-            .Feed(new Input.Received(new Result("1")));
+            .Open()
+            .Heard(new Result("1"));
         session.Out.Clear();
         return session;
     }
@@ -35,10 +35,16 @@ internal sealed class Session
         return this;
     }
 
-    public Session Feed(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
+    /// <summary>The socket opens.</summary>
+    public Session Open(double advanceSeconds = 0, double random = 0.5) =>
+        Feed(new Input.Opened(), advanceSeconds, random);
+
+    /// <summary>The server says something on the current socket.</summary>
+    public Session Heard(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Received(message), advanceSeconds, random);
 
-    public Session Feed(Failure failure, double advanceSeconds = 0, double random = 0.5) =>
+    /// <summary>The shell observed a failure of the current socket or connect.</summary>
+    public Session Fail(Failure failure, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Failed(failure), advanceSeconds, random);
 
     public IEnumerable<T> Of<T>() where T : Output => Out.OfType<T>();
