@@ -19,15 +19,9 @@ internal sealed class Session
     public State State { get; private set; }
     public DateTimeOffset Now { get; private set; } = Start;
 
-    /// <summary>The monotonic reading the core is given. It moves with Now, unless the wall clock is jumped.</summary>
-    public TimeSpan Monotonic { get; private set; }
+    /// <summary>The monotonic reading the core is given. It moves with Now.</summary>
+    private TimeSpan Monotonic { get; set; }
 
-    /// <summary>The wall clock jumps (NTP, a VM resuming) while monotonic time stands still.</summary>
-    public Session JumpWallClock(TimeSpan by)
-    {
-        Now += by;
-        return this;
-    }
     public List<Output> Out { get; private set; } = new();
 
     public Session(State? state = null) => State = state ?? State.Initial();

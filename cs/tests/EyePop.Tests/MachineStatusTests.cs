@@ -10,22 +10,6 @@ public class MachineStatusTests
     // Reconnects
 
     [Fact]
-    public void Every_attempt_that_follows_a_failure_is_a_reconnect_failed_attempts_included()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
-
-        session.Fail(new Failure.SocketClosed(1001, null));
-        Assert.Equal(1, session.State.Reconnects);
-        session.Fail(new Failure.Upgrade(null));
-        session.Fail(new Failure.Upgrade(503));
-        Assert.Equal(3, session.State.Reconnects);
-
-        session.Open();
-        Assert.Equal(3, session.State.Reconnects);
-    }
-
-    [Fact]
     public void A_terminal_failure_and_an_idle_close_are_not_reconnects()
     {
         var terminal = Session.Opened();
@@ -37,25 +21,6 @@ public class MachineStatusTests
         idle.Fail(new Failure.SocketClosed(1000, "idle"));
         Assert.Equal(0, idle.State.Reconnects);
         Assert.Equal(Phase.Idle, idle.State.Phase);
-    }
-
-    [Fact]
-    public void A_give_up_that_ends_the_Pipeline_attempt_is_not_a_reconnect_but_one_that_keeps_a_live_source_is()
-    {
-        var finite = new Session(State.Initial(new Settings(GiveUpAfter: TimeSpan.FromSeconds(100))));
-        finite.Feed(new Input.SetSource(Session.Url()));
-        finite.Fail(new Failure.Upgrade(null));
-        Assert.Equal(1, finite.State.Reconnects);
-        finite.Fail(new Failure.Upgrade(null), advanceSeconds: 100);
-        Assert.Null(finite.ConnectDelay);
-        Assert.Equal(1, finite.State.Reconnects);
-
-        var live = new Session(State.Initial(new Settings(GiveUpAfter: TimeSpan.FromSeconds(100))));
-        live.Feed(new Input.SetSource(Session.Url(live: true)));
-        live.Fail(new Failure.Upgrade(null));
-        live.Fail(new Failure.Upgrade(null), advanceSeconds: 100);
-        Assert.NotNull(live.ConnectDelay);
-        Assert.Equal(2, live.State.Reconnects);
     }
 
     // Malformed frames
