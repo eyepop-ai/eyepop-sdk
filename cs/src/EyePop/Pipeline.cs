@@ -655,12 +655,14 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // Null: the read is for a socket that is gone, and nothing is opened for it.
+    // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Job ended), and
+    // nothing is opened for it: the caller's stream factory is not called.
     private UploadReader? ReaderFor(Output.ReadUpload read)
     {
         lock (_lock)
         {
-            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open)
+            if (read.Epoch != _state.Epoch || _state.Phase != Phase.Open
+                || !_state.Uploads.Any(t => t.Id == read.Id && t.Token == read.Token))
             {
                 return null;
             }

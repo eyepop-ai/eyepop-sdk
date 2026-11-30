@@ -246,4 +246,24 @@ public class MachineJobEndingTests
         AssertStopped(session, id, Broken);
         Assert.Empty(session.State.Sources);
     }
+
+    [Fact]
+    public void Cancelling_a_whole_read_before_it_is_sent_ends_the_Job_stopped_at_once_and_a_late_read_is_ignored()
+    {
+        var session = Session.Opened();
+        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10)));
+        var read = Assert.Single(session.Of<Output.ReadUpload>());
+        Assert.True(read.Whole);
+
+        Cancelled(session, id);
+
+        Assert.Empty(session.Of<Output.Send>());
+        AssertStopped(session, id, null);
+        Assert.Empty(session.State.Sources);
+
+        session.Feed(Session.Reply(read, new byte[10], last: true));
+
+        Assert.Empty(session.Of<Output.Send>());
+        Assert.Empty(session.Of<Output.CloseJob>());
+    }
 }

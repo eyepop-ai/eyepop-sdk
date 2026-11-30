@@ -75,7 +75,7 @@ No IO, no clock, no environment.
 - `predictions()`: every prediction of the source, selected ones included, each as a Prediction. A Prediction whose typed fields could not be read still arrives, with only its JSON object. Skip a selected one when counting frames. It is a filtered view of `messages()`: it ends when the Job ends, and fails after the last prediction when the Job ends with an Error or with `end` reason `error`. For `end` reason `error` the failure is `command_rejected` with the `end` message's text and the error `end_error`. That is this view's rule alone: `messages()` delivers the `end` as an ordinary message and the Job ends normally, so the core never sees it.
 
 A Job has one reader. The first call of `messages()` or `predictions()` takes it, and any later call of either fails, in the language's own way for a misuse rather than as an Error kind. Two readers of one buffer would each see only part of it.
-- `cancel()`: sends `stopSource`; the Job ends with `end` reason `stopped` (the order of endings is in "Pure core").
+- `cancel()`: sends `stopSource`; the Job ends with `end` reason `stopped` (the order of endings is in "Pure core"). A source the server has not seen yet (a whole-read upload, whose `setSource` is sent with its bytes) sends nothing and ends at once.
 
 A Job is a pure demux of the socket's messages by source `id`. The Pipeline has no public message stream, so there is no stream a caller can forget to read. A command's answer completes that command, the Pipeline's own events go to `status()` and to every open Job, and an `error` with no `id` goes to `status()`. Results are read with the language's native asynchronous iteration. There is no call that returns one result at a time until it returns nothing.
 

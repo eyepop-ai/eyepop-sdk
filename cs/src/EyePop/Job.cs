@@ -30,7 +30,10 @@ public sealed class Job : IAsyncDisposable
     /// <summary>Nobody will read this Job again: it buffers nothing more and holds nobody else up.</summary>
     internal bool Abandoned => Volatile.Read(ref _abandoned) == 1;
 
-    /// <summary>That source's start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.</summary>
+    /// <summary>
+    /// That source's start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.
+    /// The enumeration fails with the exception the caller's own upload stream threw, not an <see cref="EyePopException"/>.
+    /// </summary>
     /// <exception cref="InvalidOperationException">Messages or Predictions was already called: a Job has one reader.</exception>
     public IAsyncEnumerable<JobMessage> Messages()
     {
@@ -40,7 +43,8 @@ public sealed class Job : IAsyncDisposable
 
     /// <summary>
     /// Every prediction of the source, selected ones included. Fails after the last prediction when the Job
-    /// ends with an error or with end reason error.
+    /// ends with an error or with end reason error. When the caller's own upload stream failed, it fails with the
+    /// exception that stream threw, not an <see cref="EyePopException"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">Messages or Predictions was already called: a Job has one reader.</exception>
     public IAsyncEnumerable<Prediction> Predictions()
@@ -49,7 +53,10 @@ public sealed class Job : IAsyncDisposable
         return ReadPredictions(default);
     }
 
-    /// <summary>Sends stopSource. The Job ends with end reason stopped.</summary>
+    /// <summary>
+    /// Sends stopSource (a source not sent yet ends at once). The cancel decides the ending: end reason stopped and
+    /// no error, even if the stream fails or the server reports another reason afterwards.
+    /// </summary>
     public void Cancel() => _owner.Stop(this);
 
     public ValueTask DisposeAsync()

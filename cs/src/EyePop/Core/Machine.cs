@@ -139,12 +139,14 @@ internal static partial class Machine
     // The source is marked (cancelled, or its stream failed) in the state already.
     private static State StopOnWire(State state, OpenSource source, Moment moment, List<Output> outputs)
     {
-        if (state.Phase == Phase.Open && !source.AwaitingResend)
+        // A whole read still holds its header: its setSource was never sent, so the server does not know the source.
+        var unsent = state.Uploads.Any(t => t.Id == source.Id && t.Header is not null);
+        if (state.Phase == Phase.Open && !source.AwaitingResend && !unsent)
         {
             outputs.Add(new Output.Send(FrameCodec.Encode(new StopSource(source.Id))));
             return RemoveUploads(state, source.Id, outputs);
         }
-        // The server has no such source right now, so it will never answer with an end. A source that waited out
+        // The server has no such source right now (or has not seen it yet), so it will never answer with an end. A source that waited out
         // a resend delay left the healthy clock stopped; it was in effect sent now.
         return EndStopped(source.AwaitingResend ? state with { HealthySince = moment.Elapsed } : state, source, outputs);
     }
@@ -310,20 +312,20 @@ internal static partial class Machine
         return Pump(state with { Uploads = state.Uploads.Replace(task, spent) }, outputs);
     }
 
-    // The caller's own stream failed to open or read. If the server holds a half-sent upload, the source stops on the
-    // wire; if nothing of it was sent (a whole read, whose header goes with its bytes) its Job ends at once. Either way
+    // The caller's own stream failed to open or read. StopOnWire stops the source on the wire if the server holds a
+    // half-sent upload, and ends its Job at once if nothing of it was sent (a whole read). Either way
     // the Job ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
     // (another socket's, a send of the source that was replaced, a cancelled source) is stale.
     private static State UploadBroke(State state, Input.UploadFailed failed, Moment moment, List<Output> outputs)
     {
-        if (state.Uploads.FirstOrDefault(t => t.Id == failed.Id && t.Token == failed.Token) is not { } task
+        if (!state.Uploads.Any(t => t.Id == failed.Id && t.Token == failed.Token)
             || state.Sources.FirstOrDefault(x => x.Id == failed.Id) is not { } source)
         {
             return state;
         }
         var broken = source with { StreamFailure = failed.Cause };
         state = state with { Sources = state.Sources.Replace(source, broken) };
-        return task.Header is null ? StopOnWire(state, broken, moment, outputs) : EndStopped(state, broken, outputs);
+        return StopOnWire(state, broken, moment, outputs);
     }
 
     // What the server says
