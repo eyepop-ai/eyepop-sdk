@@ -229,6 +229,22 @@ func parseArray[T any](item func(any) (T, error)) func(any) ([]T, error) {
 	}
 }
 
+// One value that cannot be read must not fail the message that holds it: the fallback keeps the raw object.
+func tolerant[T any](parse func(any) (T, error), empty func(map[string]any) T) func(any) (T, error) {
+	return func(value any) (T, error) {
+		parsed, err := parse(value)
+		if err == nil {
+			return parsed, nil
+		}
+		obj, objErr := parseObject(value)
+		if objErr != nil {
+			var zero T
+			return zero, objErr
+		}
+		return empty(obj), nil
+	}
+}
+
 func required[T any](obj map[string]any, key string, parse func(any) (T, error)) (T, error) {
 	value, ok := obj[key]
 	if !ok {
@@ -323,32 +339,32 @@ func EndReasonFromJSON(value any) (EndReason, error) {
 	return "", fmt.Errorf("unexpected value %v", value)
 }
 
-type GetGraphFormat string
+type getGraphFormat string
 
 const (
-	GetGraphFormatDot GetGraphFormat = "dot"
-	GetGraphFormatPng GetGraphFormat = "png"
-	GetGraphFormatPdf GetGraphFormat = "pdf"
+	getGraphFormatDot getGraphFormat = "dot"
+	getGraphFormatPng getGraphFormat = "png"
+	getGraphFormatPdf getGraphFormat = "pdf"
 )
 
-func GetGraphFormatFromJSON(value any) (GetGraphFormat, error) {
-	switch parsed := GetGraphFormat(fmt.Sprint(value)); parsed {
-	case GetGraphFormatDot, GetGraphFormatPng, GetGraphFormatPdf:
+func getGraphFormatFromJSON(value any) (getGraphFormat, error) {
+	switch parsed := getGraphFormat(fmt.Sprint(value)); parsed {
+	case getGraphFormatDot, getGraphFormatPng, getGraphFormatPdf:
 		return parsed, nil
 	}
 	return "", fmt.Errorf("unexpected value %v", value)
 }
 
-type SetSourceMode string
+type setSourceMode string
 
 const (
-	SetSourceModeQueue   SetSourceMode = "queue"
-	SetSourceModePreempt SetSourceMode = "preempt"
+	setSourceModeQueue   setSourceMode = "queue"
+	setSourceModePreempt setSourceMode = "preempt"
 )
 
-func SetSourceModeFromJSON(value any) (SetSourceMode, error) {
-	switch parsed := SetSourceMode(fmt.Sprint(value)); parsed {
-	case SetSourceModeQueue, SetSourceModePreempt:
+func setSourceModeFromJSON(value any) (setSourceMode, error) {
+	switch parsed := setSourceMode(fmt.Sprint(value)); parsed {
+	case setSourceModeQueue, setSourceModePreempt:
 		return parsed, nil
 	}
 	return "", fmt.Errorf("unexpected value %v", value)
@@ -751,37 +767,37 @@ func (v Contour) ToJSON() any {
 	return out
 }
 
-type Credit struct {
+type credit struct {
 	Id     string
 	Bytes  int64
 	Member *int64
 	Raw    map[string]any
 }
 
-func CreditFromJSON(value any) (Credit, error) {
+func creditFromJSON(value any) (credit, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Credit{}, err
+		return credit{}, err
 	}
 	if _, err := required(obj, "type", parseConst("credit")); err != nil {
-		return Credit{}, err
+		return credit{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Credit{}, err
+		return credit{}, err
 	}
 	v1, err := required(obj, "bytes", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Credit{}, err
+		return credit{}, err
 	}
 	v2, err := optional(obj, "member", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Credit{}, err
+		return credit{}, err
 	}
-	return Credit{Id: v0, Bytes: v1, Member: v2, Raw: copyMap(obj)}, nil
+	return credit{Id: v0, Bytes: v1, Member: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v Credit) ToJSON() any {
+func (v credit) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["bytes"] = v.Bytes
@@ -794,7 +810,7 @@ func (v Credit) ToJSON() any {
 	return out
 }
 
-func (Credit) isMessage() {}
+func (credit) isMessage() {}
 
 type Depth struct {
 	Width    *int64
@@ -863,29 +879,29 @@ func (v Depth) ToJSON() any {
 	return out
 }
 
-type Done struct {
+type done struct {
 	Raw map[string]any
 }
 
-func DoneFromJSON(value any) (Done, error) {
+func doneFromJSON(value any) (done, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 	if _, err := required(obj, "type", parseConst("done")); err != nil {
-		return Done{}, err
+		return done{}, err
 	}
 
-	return Done{Raw: copyMap(obj)}, nil
+	return done{Raw: copyMap(obj)}, nil
 }
 
-func (v Done) ToJSON() any {
+func (v done) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["type"] = "done"
 	return out
 }
 
-func (Done) isMessage() {}
+func (done) isMessage() {}
 
 type Dropped struct {
 	Id    string
@@ -979,37 +995,37 @@ func (v End) ToJSON() any {
 func (End) isJobMessage() {}
 func (End) isMessage()    {}
 
-type ErrorMessage struct {
+type errorMessage struct {
 	Id      *string
 	Error   string
 	Message string
 	Raw     map[string]any
 }
 
-func ErrorMessageFromJSON(value any) (ErrorMessage, error) {
+func errorMessageFromJSON(value any) (errorMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return ErrorMessage{}, err
+		return errorMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("error")); err != nil {
-		return ErrorMessage{}, err
+		return errorMessage{}, err
 	}
 	v0, err := optional(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return ErrorMessage{}, err
+		return errorMessage{}, err
 	}
 	v1, err := required(obj, "error", limitString(parseString, 1))
 	if err != nil {
-		return ErrorMessage{}, err
+		return errorMessage{}, err
 	}
 	v2, err := required(obj, "message", parseString)
 	if err != nil {
-		return ErrorMessage{}, err
+		return errorMessage{}, err
 	}
-	return ErrorMessage{Id: v0, Error: v1, Message: v2, Raw: copyMap(obj)}, nil
+	return errorMessage{Id: v0, Error: v1, Message: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v ErrorMessage) ToJSON() any {
+func (v errorMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	if v.Id != nil {
 		out["id"] = (*v.Id)
@@ -1022,39 +1038,39 @@ func (v ErrorMessage) ToJSON() any {
 	return out
 }
 
-func (ErrorMessage) isMessage() {}
+func (errorMessage) isMessage() {}
 
-type GetGraph struct {
+type getGraph struct {
 	Id      string
-	Format  GetGraphFormat
+	Format  getGraphFormat
 	Verbose *bool
 	Raw     map[string]any
 }
 
-func GetGraphFromJSON(value any) (GetGraph, error) {
+func getGraphFromJSON(value any) (getGraph, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return GetGraph{}, err
+		return getGraph{}, err
 	}
 	if _, err := required(obj, "type", parseConst("getGraph")); err != nil {
-		return GetGraph{}, err
+		return getGraph{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return GetGraph{}, err
+		return getGraph{}, err
 	}
-	v1, err := required(obj, "format", GetGraphFormatFromJSON)
+	v1, err := required(obj, "format", getGraphFormatFromJSON)
 	if err != nil {
-		return GetGraph{}, err
+		return getGraph{}, err
 	}
 	v2, err := optional(obj, "verbose", parseBoolean)
 	if err != nil {
-		return GetGraph{}, err
+		return getGraph{}, err
 	}
-	return GetGraph{Id: v0, Format: v1, Verbose: v2, Raw: copyMap(obj)}, nil
+	return getGraph{Id: v0, Format: v1, Verbose: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v GetGraph) ToJSON() any {
+func (v getGraph) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["format"] = string(v.Format)
@@ -1067,7 +1083,7 @@ func (v GetGraph) ToJSON() any {
 	return out
 }
 
-func (GetGraph) isCommand() {}
+func (getGraph) isCommand() {}
 
 type InferenceComponent struct {
 	Ability     *string
@@ -1202,34 +1218,34 @@ func (v Mask) ToJSON() any {
 	return out
 }
 
-type Ping struct {
+type ping struct {
 	Id  string
 	Raw map[string]any
 }
 
-func PingFromJSON(value any) (Ping, error) {
+func pingFromJSON(value any) (ping, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Ping{}, err
+		return ping{}, err
 	}
 	if _, err := required(obj, "type", parseConst("ping")); err != nil {
-		return Ping{}, err
+		return ping{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Ping{}, err
+		return ping{}, err
 	}
-	return Ping{Id: v0, Raw: copyMap(obj)}, nil
+	return ping{Id: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v Ping) ToJSON() any {
+func (v ping) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["type"] = "ping"
 	return out
 }
 
-func (Ping) isCommand() {}
+func (ping) isCommand() {}
 
 type Point struct {
 	X      *float64
@@ -1308,34 +1324,34 @@ func (v Point) ToJSON() any {
 	return out
 }
 
-type Pong struct {
+type pong struct {
 	Id  string
 	Raw map[string]any
 }
 
-func PongFromJSON(value any) (Pong, error) {
+func pongFromJSON(value any) (pong, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Pong{}, err
+		return pong{}, err
 	}
 	if _, err := required(obj, "type", parseConst("pong")); err != nil {
-		return Pong{}, err
+		return pong{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Pong{}, err
+		return pong{}, err
 	}
-	return Pong{Id: v0, Raw: copyMap(obj)}, nil
+	return pong{Id: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v Pong) ToJSON() any {
+func (v pong) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["type"] = "pong"
 	return out
 }
 
-func (Pong) isMessage() {}
+func (pong) isMessage() {}
 
 type Pop struct {
 	Components    []PopComponent
@@ -2187,7 +2203,7 @@ func PredictionMessageFromJSON(value any) (PredictionMessage, error) {
 	if err != nil {
 		return PredictionMessage{}, err
 	}
-	v1, err := required(obj, "prediction", PredictionFromJSON)
+	v1, err := required(obj, "prediction", tolerant(PredictionFromJSON, func(raw map[string]any) Prediction { return Prediction{Raw: copyMap(raw)} }))
 	if err != nil {
 		return PredictionMessage{}, err
 	}
@@ -2205,34 +2221,34 @@ func (v PredictionMessage) ToJSON() any {
 func (PredictionMessage) isJobMessage() {}
 func (PredictionMessage) isMessage()    {}
 
-type Quit struct {
+type quit struct {
 	Id  string
 	Raw map[string]any
 }
 
-func QuitFromJSON(value any) (Quit, error) {
+func quitFromJSON(value any) (quit, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Quit{}, err
+		return quit{}, err
 	}
 	if _, err := required(obj, "type", parseConst("quit")); err != nil {
-		return Quit{}, err
+		return quit{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Quit{}, err
+		return quit{}, err
 	}
-	return Quit{Id: v0, Raw: copyMap(obj)}, nil
+	return quit{Id: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v Quit) ToJSON() any {
+func (v quit) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["type"] = "quit"
 	return out
 }
 
-func (Quit) isCommand() {}
+func (quit) isCommand() {}
 
 type RawComponent struct {
 	Type string
@@ -2259,66 +2275,66 @@ func (v RawComponent) ToJSON() any {
 
 func (RawComponent) isPopComponent() {}
 
-type Result struct {
+type result struct {
 	Id  string
 	Raw map[string]any
 }
 
-func ResultFromJSON(value any) (Result, error) {
+func resultFromJSON(value any) (result, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Result{}, err
+		return result{}, err
 	}
 	if _, err := required(obj, "type", parseConst("result")); err != nil {
-		return Result{}, err
+		return result{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Result{}, err
+		return result{}, err
 	}
-	return Result{Id: v0, Raw: copyMap(obj)}, nil
+	return result{Id: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v Result) ToJSON() any {
+func (v result) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["type"] = "result"
 	return out
 }
 
-func (Result) isMessage() {}
+func (result) isMessage() {}
 
-type Send struct {
+type send struct {
 	Id     string
 	Credit int64
 	Member *int64
 	Raw    map[string]any
 }
 
-func SendFromJSON(value any) (Send, error) {
+func sendFromJSON(value any) (send, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Send{}, err
+		return send{}, err
 	}
 	if _, err := required(obj, "type", parseConst("send")); err != nil {
-		return Send{}, err
+		return send{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Send{}, err
+		return send{}, err
 	}
 	v1, err := required(obj, "credit", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Send{}, err
+		return send{}, err
 	}
 	v2, err := optional(obj, "member", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Send{}, err
+		return send{}, err
 	}
-	return Send{Id: v0, Credit: v1, Member: v2, Raw: copyMap(obj)}, nil
+	return send{Id: v0, Credit: v1, Member: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v Send) ToJSON() any {
+func (v send) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["credit"] = v.Credit
@@ -2331,34 +2347,34 @@ func (v Send) ToJSON() any {
 	return out
 }
 
-func (Send) isMessage() {}
+func (send) isMessage() {}
 
-type SetPop struct {
+type setPop struct {
 	Id  string
 	Pop Pop
 	Raw map[string]any
 }
 
-func SetPopFromJSON(value any) (SetPop, error) {
+func setPopFromJSON(value any) (setPop, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return SetPop{}, err
+		return setPop{}, err
 	}
 	if _, err := required(obj, "type", parseConst("setPop")); err != nil {
-		return SetPop{}, err
+		return setPop{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return SetPop{}, err
+		return setPop{}, err
 	}
 	v1, err := required(obj, "pop", PopFromJSON)
 	if err != nil {
-		return SetPop{}, err
+		return setPop{}, err
 	}
-	return SetPop{Id: v0, Pop: v1, Raw: copyMap(obj)}, nil
+	return setPop{Id: v0, Pop: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v SetPop) ToJSON() any {
+func (v setPop) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["pop"] = v.Pop.ToJSON()
@@ -2366,105 +2382,105 @@ func (v SetPop) ToJSON() any {
 	return out
 }
 
-func (SetPop) isCommand() {}
+func (setPop) isCommand() {}
 
-type SetSourceUpload struct {
+type setSourceUpload struct {
 	ContentType string
 	Raw         map[string]any
 }
 
-func SetSourceUploadFromJSON(value any) (SetSourceUpload, error) {
+func setSourceUploadFromJSON(value any) (setSourceUpload, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return SetSourceUpload{}, err
+		return setSourceUpload{}, err
 	}
 	v0, err := required(obj, "contentType", parseString)
 	if err != nil {
-		return SetSourceUpload{}, err
+		return setSourceUpload{}, err
 	}
-	return SetSourceUpload{ContentType: v0, Raw: copyMap(obj)}, nil
+	return setSourceUpload{ContentType: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v SetSourceUpload) ToJSON() any {
+func (v setSourceUpload) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["contentType"] = v.ContentType
 	return out
 }
 
-type SetSource struct {
+type setSource struct {
 	Id        string
 	Url       *string
 	AssetUuid *string
-	Upload    *SetSourceUpload
-	Group     []GroupMember
+	Upload    *setSourceUpload
+	Group     []groupMember
 	Params    []ComponentParams
 	Fps       *string
 	Roi       *Roi
 	Camera    *Camera
 	Live      *bool
-	Mode      *SetSourceMode
+	Mode      *setSourceMode
 	Raw       map[string]any
 }
 
-func SetSourceFromJSON(value any) (SetSource, error) {
+func setSourceFromJSON(value any) (setSource, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	if _, err := required(obj, "type", parseConst("setSource")); err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	if err := exactlyOne(obj, "url", "assetUuid", "upload", "group"); err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v1, err := optional(obj, "url", parseString)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v2, err := optional(obj, "assetUuid", parseString)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
-	v3, err := optional(obj, "upload", SetSourceUploadFromJSON)
+	v3, err := optional(obj, "upload", setSourceUploadFromJSON)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
-	v4, err := optionalNil(obj, "group", parseArray(GroupMemberFromJSON))
+	v4, err := optionalNil(obj, "group", parseArray(groupMemberFromJSON))
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v5, err := optionalNil(obj, "params", parseArray(ComponentParamsFromJSON))
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v6, err := optional(obj, "fps", parseString)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v7, err := optional(obj, "roi", RoiFromJSON)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v8, err := optional(obj, "camera", CameraFromJSON)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
 	v9, err := optional(obj, "live", parseBoolean)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
-	v10, err := optional(obj, "mode", SetSourceModeFromJSON)
+	v10, err := optional(obj, "mode", setSourceModeFromJSON)
 	if err != nil {
-		return SetSource{}, err
+		return setSource{}, err
 	}
-	return SetSource{Id: v0, Url: v1, AssetUuid: v2, Upload: v3, Group: v4, Params: v5, Fps: v6, Roi: v7, Camera: v8, Live: v9, Mode: v10, Raw: copyMap(obj)}, nil
+	return setSource{Id: v0, Url: v1, AssetUuid: v2, Upload: v3, Group: v4, Params: v5, Fps: v6, Roi: v7, Camera: v8, Live: v9, Mode: v10, Raw: copyMap(obj)}, nil
 }
 
-func (v SetSource) ToJSON() any {
+func (v setSource) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	if v.Url != nil {
@@ -2483,7 +2499,7 @@ func (v SetSource) ToJSON() any {
 		delete(out, "upload")
 	}
 	if v.Group != nil {
-		out["group"] = mapList(v.Group, func(x GroupMember) any { return x.ToJSON() })
+		out["group"] = mapList(v.Group, func(x groupMember) any { return x.ToJSON() })
 	} else {
 		delete(out, "group")
 	}
@@ -2521,7 +2537,7 @@ func (v SetSource) ToJSON() any {
 	return out
 }
 
-func (SetSource) isCommand() {}
+func (setSource) isCommand() {}
 
 type SourceDefaults struct {
 	Camera            *Camera
@@ -2660,34 +2676,34 @@ func (v Start) ToJSON() any {
 func (Start) isJobMessage() {}
 func (Start) isMessage()    {}
 
-type StopSource struct {
+type stopSource struct {
 	Id  string
 	Raw map[string]any
 }
 
-func StopSourceFromJSON(value any) (StopSource, error) {
+func stopSourceFromJSON(value any) (stopSource, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return StopSource{}, err
+		return stopSource{}, err
 	}
 	if _, err := required(obj, "type", parseConst("stopSource")); err != nil {
-		return StopSource{}, err
+		return stopSource{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return StopSource{}, err
+		return stopSource{}, err
 	}
-	return StopSource{Id: v0, Raw: copyMap(obj)}, nil
+	return stopSource{Id: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v StopSource) ToJSON() any {
+func (v stopSource) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	out["type"] = "stopSource"
 	return out
 }
 
-func (StopSource) isCommand() {}
+func (stopSource) isCommand() {}
 
 type TrackEvent struct {
 	Track_id   *int64
@@ -2746,32 +2762,32 @@ func (v TrackEvent) ToJSON() any {
 	return out
 }
 
-type Uploaded struct {
+type uploaded struct {
 	Id     string
 	Member *int64
 	Raw    map[string]any
 }
 
-func UploadedFromJSON(value any) (Uploaded, error) {
+func uploadedFromJSON(value any) (uploaded, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Uploaded{}, err
+		return uploaded{}, err
 	}
 	if _, err := required(obj, "type", parseConst("uploaded")); err != nil {
-		return Uploaded{}, err
+		return uploaded{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Uploaded{}, err
+		return uploaded{}, err
 	}
 	v1, err := optional(obj, "member", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Uploaded{}, err
+		return uploaded{}, err
 	}
-	return Uploaded{Id: v0, Member: v1, Raw: copyMap(obj)}, nil
+	return uploaded{Id: v0, Member: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v Uploaded) ToJSON() any {
+func (v uploaded) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.Id
 	if v.Member != nil {
@@ -2783,7 +2799,7 @@ func (v Uploaded) ToJSON() any {
 	return out
 }
 
-func (Uploaded) isCommand() {}
+func (uploaded) isCommand() {}
 
 type Usage struct {
 	Id                string
@@ -2821,54 +2837,54 @@ func (v Usage) ToJSON() any {
 func (Usage) isJobMessage() {}
 func (Usage) isMessage()    {}
 
-type GroupMemberUrl struct {
+type groupMemberUrl struct {
 	Url string
 	Raw map[string]any
 }
 
-func GroupMemberUrlFromJSON(value any) (GroupMemberUrl, error) {
+func groupMemberUrlFromJSON(value any) (groupMemberUrl, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return GroupMemberUrl{}, err
+		return groupMemberUrl{}, err
 	}
 	v0, err := required(obj, "url", parseString)
 	if err != nil {
-		return GroupMemberUrl{}, err
+		return groupMemberUrl{}, err
 	}
-	return GroupMemberUrl{Url: v0, Raw: copyMap(obj)}, nil
+	return groupMemberUrl{Url: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v GroupMemberUrl) ToJSON() any {
+func (v groupMemberUrl) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["url"] = v.Url
 	return out
 }
 
-func (GroupMemberUrl) isGroupMember() {}
+func (groupMemberUrl) isGroupMember() {}
 
-type GroupMemberUploadUpload struct {
+type groupMemberUploadUpload struct {
 	ContentType string
 	Bytes       *int64
 	Raw         map[string]any
 }
 
-func GroupMemberUploadUploadFromJSON(value any) (GroupMemberUploadUpload, error) {
+func groupMemberUploadUploadFromJSON(value any) (groupMemberUploadUpload, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return GroupMemberUploadUpload{}, err
+		return groupMemberUploadUpload{}, err
 	}
 	v0, err := required(obj, "contentType", parseString)
 	if err != nil {
-		return GroupMemberUploadUpload{}, err
+		return groupMemberUploadUpload{}, err
 	}
 	v1, err := optional(obj, "bytes", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return GroupMemberUploadUpload{}, err
+		return groupMemberUploadUpload{}, err
 	}
-	return GroupMemberUploadUpload{ContentType: v0, Bytes: v1, Raw: copyMap(obj)}, nil
+	return groupMemberUploadUpload{ContentType: v0, Bytes: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v GroupMemberUploadUpload) ToJSON() any {
+func (v groupMemberUploadUpload) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["contentType"] = v.ContentType
 	if v.Bytes != nil {
@@ -2879,30 +2895,30 @@ func (v GroupMemberUploadUpload) ToJSON() any {
 	return out
 }
 
-type GroupMemberUpload struct {
-	Upload GroupMemberUploadUpload
+type groupMemberUpload struct {
+	Upload groupMemberUploadUpload
 	Raw    map[string]any
 }
 
-func GroupMemberUploadFromJSON(value any) (GroupMemberUpload, error) {
+func groupMemberUploadFromJSON(value any) (groupMemberUpload, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return GroupMemberUpload{}, err
+		return groupMemberUpload{}, err
 	}
-	v0, err := required(obj, "upload", GroupMemberUploadUploadFromJSON)
+	v0, err := required(obj, "upload", groupMemberUploadUploadFromJSON)
 	if err != nil {
-		return GroupMemberUpload{}, err
+		return groupMemberUpload{}, err
 	}
-	return GroupMemberUpload{Upload: v0, Raw: copyMap(obj)}, nil
+	return groupMemberUpload{Upload: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v GroupMemberUpload) ToJSON() any {
+func (v groupMemberUpload) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["upload"] = v.Upload.ToJSON()
 	return out
 }
 
-func (GroupMemberUpload) isGroupMember() {}
+func (groupMemberUpload) isGroupMember() {}
 
 type RoiRectangle struct {
 	X      float64
@@ -3009,60 +3025,60 @@ func (v RoiContour) ToJSON() any {
 
 func (RoiContour) isRoi() {}
 
-type Command interface {
+type command interface {
 	ToJSON() any
 	isCommand()
 }
 
-func CommandFromJSON(value any) (Command, error) {
+func commandFromJSON(value any) (command, error) {
 	obj, err := parseObject(value)
 	if err != nil {
 		return nil, err
 	}
 	if obj["type"] == "setPop" {
-		parsed, err := SetPopFromJSON(value)
+		parsed, err := setPopFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "ping" {
-		parsed, err := PingFromJSON(value)
+		parsed, err := pingFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "setSource" {
-		parsed, err := SetSourceFromJSON(value)
+		parsed, err := setSourceFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "uploaded" {
-		parsed, err := UploadedFromJSON(value)
+		parsed, err := uploadedFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "stopSource" {
-		parsed, err := StopSourceFromJSON(value)
+		parsed, err := stopSourceFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "getGraph" {
-		parsed, err := GetGraphFromJSON(value)
+		parsed, err := getGraphFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "quit" {
-		parsed, err := QuitFromJSON(value)
+		parsed, err := quitFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3071,34 +3087,34 @@ func CommandFromJSON(value any) (Command, error) {
 	return nil, fmt.Errorf("no variant matches")
 }
 
-type UnknownCommand struct {
+type unknownCommand struct {
 	Raw map[string]any
 }
 
-func (UnknownCommand) isCommand() {}
+func (unknownCommand) isCommand() {}
 
-func (u UnknownCommand) ToJSON() any {
+func (u unknownCommand) ToJSON() any {
 	return copyMap(u.Raw)
 }
 
-func DecodeCommand(value any) Command {
+func decodeCommand(value any) command {
 	if !within(value, maxDepth) {
-		return UnknownCommand{Raw: map[string]any{}}
+		return unknownCommand{Raw: map[string]any{}}
 	}
-	parsed, err := CommandFromJSON(value)
+	parsed, err := commandFromJSON(value)
 	if err != nil {
 		raw, _ := value.(map[string]any)
-		return UnknownCommand{Raw: copyMap(raw)}
+		return unknownCommand{Raw: copyMap(raw)}
 	}
 	return parsed
 }
 
-type GroupMember interface {
+type groupMember interface {
 	ToJSON() any
 	isGroupMember()
 }
 
-func GroupMemberFromJSON(value any) (GroupMember, error) {
+func groupMemberFromJSON(value any) (groupMember, error) {
 	obj, err := parseObject(value)
 	if err != nil {
 		return nil, err
@@ -3107,7 +3123,7 @@ func GroupMemberFromJSON(value any) (GroupMember, error) {
 		if err := exactlyOne(obj, "url", "upload"); err != nil {
 			return nil, err
 		}
-		parsed, err := GroupMemberUrlFromJSON(value)
+		parsed, err := groupMemberUrlFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3117,7 +3133,7 @@ func GroupMemberFromJSON(value any) (GroupMember, error) {
 		if err := exactlyOne(obj, "url", "upload"); err != nil {
 			return nil, err
 		}
-		parsed, err := GroupMemberUploadFromJSON(value)
+		parsed, err := groupMemberUploadFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3174,32 +3190,32 @@ func JobMessageFromJSON(value any) (JobMessage, error) {
 	return nil, fmt.Errorf("no variant matches")
 }
 
-type Message interface {
+type message interface {
 	ToJSON() any
 	isMessage()
 }
 
-func MessageFromJSON(value any) (Message, error) {
+func messageFromJSON(value any) (message, error) {
 	obj, err := parseObject(value)
 	if err != nil {
 		return nil, err
 	}
 	if obj["type"] == "result" {
-		parsed, err := ResultFromJSON(value)
+		parsed, err := resultFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "send" {
-		parsed, err := SendFromJSON(value)
+		parsed, err := sendFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "credit" {
-		parsed, err := CreditFromJSON(value)
+		parsed, err := creditFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3241,21 +3257,21 @@ func MessageFromJSON(value any) (Message, error) {
 		return parsed, nil
 	}
 	if obj["type"] == "done" {
-		parsed, err := DoneFromJSON(value)
+		parsed, err := doneFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "pong" {
-		parsed, err := PongFromJSON(value)
+		parsed, err := pongFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "error" {
-		parsed, err := ErrorMessageFromJSON(value)
+		parsed, err := errorMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3264,24 +3280,24 @@ func MessageFromJSON(value any) (Message, error) {
 	return nil, fmt.Errorf("no variant matches")
 }
 
-type UnknownMessage struct {
+type unknownMessage struct {
 	Raw map[string]any
 }
 
-func (UnknownMessage) isMessage() {}
+func (unknownMessage) isMessage() {}
 
-func (u UnknownMessage) ToJSON() any {
+func (u unknownMessage) ToJSON() any {
 	return copyMap(u.Raw)
 }
 
-func DecodeMessage(value any) Message {
+func decodeMessage(value any) message {
 	if !within(value, maxDepth) {
-		return UnknownMessage{Raw: map[string]any{}}
+		return unknownMessage{Raw: map[string]any{}}
 	}
-	parsed, err := MessageFromJSON(value)
+	parsed, err := messageFromJSON(value)
 	if err != nil {
 		raw, _ := value.(map[string]any)
-		return UnknownMessage{Raw: copyMap(raw)}
+		return unknownMessage{Raw: copyMap(raw)}
 	}
 	return parsed
 }

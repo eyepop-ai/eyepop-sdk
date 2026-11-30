@@ -68,15 +68,15 @@ func decodingProblem(c decodingCase, text string, read func(string) (any, error)
 	variant := "Unknown"
 	var encoded any
 	if c.Union == "command" {
-		command := DecodeCommand(data)
+		command := decodeCommand(data)
 		encoded = command.ToJSON()
-		if _, unknown := command.(UnknownCommand); !unknown {
+		if _, unknown := command.(unknownCommand); !unknown {
 			variant = fmt.Sprint(encoded.(map[string]any)["type"])
 		}
 	} else {
-		message := DecodeMessage(data)
+		message := decodeMessage(data)
 		encoded = message.ToJSON()
-		if _, unknown := message.(UnknownMessage); !unknown {
+		if _, unknown := message.(unknownMessage); !unknown {
 			variant = fmt.Sprint(encoded.(map[string]any)["type"])
 		}
 	}
@@ -171,22 +171,22 @@ func sameJSON(a, b any) bool {
 }
 
 func TestEncodedValuesDecodeWithoutATextRoundTrip(t *testing.T) {
-	values := []Message{
-		Credit{Id: "c1", Bytes: 1},
+	values := []message{
+		credit{Id: "c1", Bytes: 1},
 	}
 	for _, value := range values {
-		if _, unknown := DecodeMessage(value.ToJSON()).(UnknownMessage); unknown {
-			t.Fatalf("%T decoded to UnknownMessage", value)
+		if _, unknown := decodeMessage(value.ToJSON()).(unknownMessage); unknown {
+			t.Fatalf("%T decoded to unknownMessage", value)
 		}
 	}
-	command := SetPop{Id: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
-	if _, unknown := DecodeCommand(command.ToJSON()).(UnknownCommand); unknown {
-		t.Fatal("SetPop decoded to UnknownCommand")
+	command := setPop{Id: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
+	if _, unknown := decodeCommand(command.ToJSON()).(unknownCommand); unknown {
+		t.Fatal("SetPop decoded to unknownCommand")
 	}
 }
 
 func TestAFieldSetToNilIsRemovedFromTheRetainedJSON(t *testing.T) {
-	command := DecodeCommand(map[string]any{"type": "setSource", "id": "s1", "url": "u"}).(SetSource)
+	command := decodeCommand(map[string]any{"type": "setSource", "id": "s1", "url": "u"}).(setSource)
 	command.Url = nil
 	assetUuid := "a"
 	command.AssetUuid = &assetUuid
@@ -200,7 +200,7 @@ func TestAFieldSetToNilIsRemovedFromTheRetainedJSON(t *testing.T) {
 
 func TestDecodedJSONIsASnapshotOfTheInput(t *testing.T) {
 	input := map[string]any{"type": "result", "id": "r1", "extra": map[string]any{"status": "original"}}
-	message := DecodeMessage(input)
+	message := decodeMessage(input)
 
 	input["extra"].(map[string]any)["status"] = "changed"
 

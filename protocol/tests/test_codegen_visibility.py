@@ -33,6 +33,10 @@ def csharp(public) -> str:
     return generate(SCHEMAS, ROOTS, public)["csharp"]
 
 
+def go(public) -> str:
+    return generate(SCHEMAS, ROOTS, public)["go"]
+
+
 def test_a_public_list_names_a_schema_that_does_not_exist():
     with pytest.raises(ValueError, match="public list names 'missing', which is not a schema"):
         csharp(["shown", "missing"])
@@ -139,3 +143,47 @@ def test_a_public_python_type_refers_to_the_types_it_holds_by_their_public_names
     protocol = python(["shown", "part", "start", "jobMessage"])
 
     assert protocol.Shown.from_json({"id": "s", "level": "low", "part": {"id": "p"}}).part == protocol.Part(id="p")
+
+
+def test_go_unexports_what_the_list_does_not_name():
+    source = go(["shown", "part", "start", "jobMessage"])
+
+    assert "type Shown struct" in source
+    assert "type hidden struct" in source
+    assert "func hiddenFromJSON(" in source
+    assert "type setPop struct" in source
+    assert "type command interface" in source
+    assert "func decodeCommand(" in source
+    assert "type unknownCommand struct" in source
+    assert "type Hidden" not in source
+
+
+def test_go_unexports_the_enum_of_an_unlisted_schema_and_its_constants():
+    source = go(["start", "jobMessage"])
+
+    assert "type hiddenMode string" in source
+    assert 'hiddenModeA hiddenMode = "a"' in source
+    assert "func hiddenModeFromJSON(" in source
+
+
+def test_go_exports_the_enum_of_a_listed_schema():
+    source = go(["shown", "part"])
+
+    assert "type ShownLevel string" in source
+    assert 'ShownLevelLow ShownLevel = "low"' in source
+
+
+def test_go_variant_of_a_public_union_and_of_an_unexported_one_implements_both():
+    source = go(["start", "jobMessage"])
+
+    assert "func (Start) isJobMessage() {}" in source
+    assert "func (Start) isMessage() {}" in source
+    assert "type message interface" in source
+    assert "func decodeMessage(" in source
+
+
+def test_go_without_a_list_every_type_stays_exported():
+    source = go(None)
+
+    assert "type hidden " not in source
+    assert "type Hidden struct" in source
