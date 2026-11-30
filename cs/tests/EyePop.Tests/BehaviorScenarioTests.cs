@@ -20,8 +20,13 @@ public class BehaviorScenarioTests
     {
         var scenarios = BehaviorFixtures.Load("scenarios.json");
         var chain = new List<JsonNode> { scenario };
+        var seen = new HashSet<string> { scenario["name"]!.GetValue<string>() };
         while (chain[0]["after"]?.GetValue<string>() is { } after)
         {
+            if (!seen.Add(after))
+            {
+                return $"{scenario["name"]!.GetValue<string>()}: after leads back to {after}";
+            }
             chain.Insert(0, scenarios.Single(s => s!["name"]!.GetValue<string>() == after)!);
         }
         var settings = chain.Select(s => s["settings"]).LastOrDefault(s => s is not null);

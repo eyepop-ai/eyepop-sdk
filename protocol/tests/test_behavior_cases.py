@@ -16,6 +16,8 @@ SHARED = {"diverges", "cause", "failure", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
+# The kinds of output whose order the contract states (docs/sdk-interface.md), the only ones a scenario may mark ordered. A send is always ordered.
+ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
 # The languages that replay the fixtures, and the file that replays each fixture. A language adds itself when it has a core.
@@ -195,12 +197,12 @@ def test_a_timer_elapses_once_while_armed_and_a_stale_elapse_is_of_a_timer_that_
                 elif timer not in armed:
                     problems.append(f"{name}: step {number} elapses {timer}, which is not armed")
                 armed.discard(timer)
-            for out in step["out"]:
-                if out["kind"] == "startTimer":
-                    armed.add(out["timer"])
-                    ever.add(out["timer"])
-                if out["kind"] == "cancelTimer":
-                    armed.discard(out["timer"])
+            started = {out["timer"] for out in step["out"] if out["kind"] == "startTimer"}
+            cancelled = {out["timer"] for out in step["out"] if out["kind"] == "cancelTimer"}
+            # A timer armed and cancelled in the same step has no name the replay can elapse, unless it was armed before and is armed again.
+            started -= cancelled - armed
+            armed = (armed - cancelled) | started
+            ever |= started
 
     assert problems == []
 
@@ -224,3 +226,9 @@ def test_a_scenario_issues_nothing_after_an_upload_source():
             uploaded = uploaded or "upload" in step["in"]
 
     assert problems == []
+
+
+def test_a_scenario_marks_ordered_only_an_output_whose_order_the_contract_states():
+    marked = [(s["name"], o["kind"]) for s in load("scenarios") for step in s["steps"] for o in step["out"] if o.get("ordered")]
+
+    assert [(name, kind) for name, kind in marked if kind not in ORDERED_KINDS] == []

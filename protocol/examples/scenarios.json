@@ -337,9 +337,8 @@
       },
       {
         "atMs": 5999,
-        "random": 0.0,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":0}],
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -1113,6 +1112,12 @@
         "state": {"timers":["liveness"]}
       },
       {
+        "atMs": 55000,
+        "in": {"kind":"elapsed","timer":"liveness"},
+        "out": [{"kind":"startTimer","timer":"liveness","delayMs":5000}],
+        "state": {"timers":["liveness"]}
+      },
+      {
         "atMs": 60000,
         "in": {"kind":"elapsed","timer":"liveness"},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
@@ -1221,6 +1226,104 @@
         "in": {"kind":"elapsed","timer":"liveness","stale":true},
         "out": [],
         "state": {"phase":"idle","timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a connect from idle after a terminal failure delivers no reconnected",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":404}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"upgrade_refused","status":404},"fromCaller":false},{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":1,"sources":[]}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"connect","epoch":3,"exchange":false}],
+        "state": {"phase":"connecting","epoch":3}
+      },
+      {
+        "atMs": 2000,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":3,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "state": {"phase":"open","epoch":3,"sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "a reconnect cancels the timer of a source waiting to be sent again, and its run-out does nothing",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1100,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"cancelTimer","timer":"resend:2"},{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"timers":[]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2","stale":true},
+        "out": [],
+        "state": {"phase":"connecting","epoch":2,"timers":[]}
+      }
+    ]
+  },
+  {
+    "name": "a setPop the user sends is refused after the Pipeline forgot its pop: no pop is held, so later commands fail",
+    "after": "close 1011 pipeline_stopped while the setPop a reconnect sent is pending ends every Job and the Pipeline goes idle",
+    "steps": [
+      {
+        "atMs": 3000,
+        "in": {"kind":"setPop","pop":{"components":[]}},
+        "out": [{"kind":"issued","id":"6"},{"kind":"connect","epoch":3,"exchange":false}],
+        "state": {"phase":"connecting","epoch":3}
+      },
+      {
+        "atMs": 3000,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":3,"ordered":true},{"kind":"send","command":{"id":"6","pop":{"components":[]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 3100,
+        "in": {"kind":"message","message":{"type":"error","id":"6","error":"pop_invalid","message":"no such ability"}},
+        "out": [{"kind":"commandFailed","command":"6","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 3200,
+        "in": {"kind":"ping"},
+        "out": [{"kind":"issued","id":"7"},{"kind":"commandFailed","command":"7","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open"}
       }
     ]
   }
