@@ -25,6 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/version.test.sh
+      - run: scripts/verify-registries.test.sh
       - run: git ls-files -z '*.sh' | xargs -0 shellcheck
 
   workflows:
