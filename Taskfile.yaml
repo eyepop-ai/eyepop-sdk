@@ -38,7 +38,7 @@ tasks:
       - dotnet run --project docs/examples/cs -- {{.CLI_ARGS}}
 
   examples:cs:check:
-    desc: Format, build with warnings as errors and test the C# example; calls no network
+    desc: Format, build with warnings as errors and test the C# example; the tests call no network
     cmds:
       - dotnet format docs/examples/cs/EyePop.Examples.csproj --verify-no-changes
       - dotnet format docs/examples/cs/tests/EyePop.Examples.Tests.csproj --verify-no-changes
