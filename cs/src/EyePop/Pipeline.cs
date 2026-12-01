@@ -676,7 +676,7 @@ public sealed class Pipeline : IAsyncDisposable
             }
             if (!_uploads.TryGetValue(read.Token, out var reader))
             {
-                reader = new UploadReader(read.Id, read.Content);
+                reader = UploadReader.For(read.Id, read.Content);
                 _uploads[read.Token] = reader;
             }
             return reader;
