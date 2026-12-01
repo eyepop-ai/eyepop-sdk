@@ -25,7 +25,7 @@ internal sealed record Settings(
     public TimeSpan Liveness => SilentAfter ?? TimeSpan.FromSeconds(60);
 }
 
-internal static class Backoff
+internal static class BackoffPolicy
 {
     /// <summary>Exponential with full jitter. <paramref name="random"/> is in [0, 1) and arrives as an argument so this stays pure.</summary>
     public static TimeSpan Delay(int attempt, double random, Settings? settings = null)

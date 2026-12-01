@@ -477,7 +477,7 @@ internal static partial class Machine
     private static (State State, TimeSpan Delay) NextBackoff(State state, Moment moment)
     {
         var attempt = CurrentAttempt(state, moment);
-        var delay = Core.Backoff.Delay(attempt, moment.Random, state.Settings);
+        var delay = BackoffPolicy.Delay(attempt, moment.Random, state.Settings);
         return (state with { Attempt = attempt + 1, HealthySince = null }, delay);
     }
 
@@ -562,7 +562,7 @@ internal static partial class Machine
     {
         var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Elapsed;
         var attempt = CurrentAttempt(state, moment);
-        var delay = Core.Backoff.Reconnect(attempt, moment.Random, retry.Floor, retry.Immediate, state.Settings);
+        var delay = BackoffPolicy.Reconnect(attempt, moment.Random, retry.Floor, retry.Immediate, state.Settings);
         var s = state with
         {
             Phase = Phase.Connecting,
