@@ -14,5 +14,9 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["scripts", "tests"]
 
+[tool.ruff]
+# Target-language support code the emitters copy into the generated files, not code that runs here.
+extend-exclude = ["scripts/codegen/runtime"]
+
 [tool.ruff.lint]
 select = ["F", "B"]

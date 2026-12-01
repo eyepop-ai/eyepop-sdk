@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NoReturn
 
 
@@ -132,6 +133,11 @@ class Wire:
     @property
     def integer_digits(self) -> int:
         return max(len(str(abs(self.integer_minimum))), len(str(abs(self.integer_maximum))))
+
+
+def runtime(filename: str) -> str:
+    """The target-language support code an emitter writes ahead of the generated types, kept as a real file for its own tooling."""
+    return (Path(__file__).parent / "runtime" / filename).read_text()
 
 
 def length_code(lengths: Mapping[str, str], wire: Wire) -> str:
