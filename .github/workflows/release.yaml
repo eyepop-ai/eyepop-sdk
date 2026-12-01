@@ -39,7 +39,7 @@ jobs:
           REGISTRIES: ${{ github.event_name == 'release' && vars.PUBLISH_TO_REGISTRIES || inputs.registries }}
         run: |
           scripts/verify-tag.sh "$TAG"
-          [[ $REGISTRIES =~ ^[a-z,]*$ ]] || { echo "registries must be true or a comma list like cs,node" >&2; exit 1; }
+          scripts/verify-registries.sh "$REGISTRIES"
           if [[ $GITHUB_EVENT_NAME == workflow_dispatch && -n $REGISTRIES ]]; then
             [[ $REGISTRIES != true ]] || { echo "dispatch needs a comma list of registries, not true" >&2; exit 1; }
             [[ $TAG =~ -(dev|alpha)\.[0-9]+$ ]] || { echo "dispatch publishes only -dev.N or -alpha.N tags" >&2; exit 1; }
