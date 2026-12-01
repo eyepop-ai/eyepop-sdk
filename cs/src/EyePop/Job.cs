@@ -20,10 +20,14 @@ public sealed class Job : IAsyncDisposable
     private int _taken;
     private int _abandoned;
 
-    internal Job(Pipeline owner) => _owner = owner;
+    internal Job(Pipeline owner, string id)
+    {
+        _owner = owner;
+        Id = id;
+    }
 
     /// <summary>Chosen by the SDK, numbered per Pipeline, unique for the Pipeline's life.</summary>
-    public string Id { get; internal set; } = "";
+    public string Id { get; }
 
     internal int Buffered => Volatile.Read(ref _buffered);
 

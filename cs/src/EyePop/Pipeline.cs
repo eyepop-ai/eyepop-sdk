@@ -82,16 +82,13 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Returns the Job at once, without waiting for the server. Every outcome of the source goes through the Job.</summary>
     public Job SetSource(Source source)
     {
-        var job = new Job(this);
+        Job? job = null;
         lock (_lock)
         {
-            Apply(new Input.SetSource(source), id =>
-            {
-                job.Id = id;
-                _jobs[id] = job;
-            });
+            Apply(new Input.SetSource(source), id => _jobs[id] = job = new Job(this, id));
         }
-        return job;
+        // The core issues an id for every SetSource, so the callback has run.
+        return job!;
     }
 
     /// <summary>Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
