@@ -280,8 +280,14 @@ public class PipelineHardeningTests
         await Eventually.Settle();
         Assert.Equal(calls, socket.ReceiveCalls);
 
+        // A second command makes the reader run again, so the old answer is actually read.
+        var second = pipeline.PingAsync();
+        var secondFrame = await socket.SentOfType("ping", 1);
         socket.Say(new { type = "pong", id = Rig.Id(frame) });
-        await Eventually.Settle();
+        socket.Say(new { type = "pong", id = Rig.Id(secondFrame) });
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(ping.IsCanceled);
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 
