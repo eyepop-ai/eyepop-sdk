@@ -59,7 +59,7 @@ public sealed class RealSocketTests : LoopbackServer
 
         await finished.WaitAsync(TimeSpan.FromSeconds(20));
 
-        Assert.True(finished.IsCompletedSuccessfully);
+        Assert.Equal(PipelineState.Closed, pipeline.Status().State);
     }
 
     [Theory]

@@ -15,7 +15,7 @@ internal abstract class UploadReader : IDisposable
     public static UploadReader For(string jobId, UploadContent content) => content switch
     {
         UploadContent.BytesContent bytes => new BytesReader(jobId, bytes.Bytes),
-        UploadContent.StreamContent stream => new StreamReader(jobId, stream.Open),
+        UploadContent.StreamContent stream => new UploadStreamReader(jobId, stream.Open),
         _ => throw new InvalidOperationException("UploadContent is a closed hierarchy"),
     };
 
@@ -41,7 +41,7 @@ internal abstract class UploadReader : IDisposable
         public override void Dispose() => _disposed = true;
     }
 
-    private sealed class StreamReader(string jobId, Func<Stream> open) : UploadReader(jobId)
+    private sealed class UploadStreamReader(string jobId, Func<Stream> open) : UploadReader(jobId)
     {
         private readonly object _gate = new();
         private Stream? _stream;
@@ -84,15 +84,19 @@ internal abstract class UploadReader : IDisposable
                 }
             }
             var opened = open();
+            bool disposed;
             lock (_gate)
             {
-                if (!_disposed)
+                disposed = _disposed;
+                if (!disposed && _stream is null)
                 {
                     return _stream = opened;
                 }
             }
             Close(opened);
-            throw new ObjectDisposedException(nameof(StreamReader));
+            ObjectDisposedException.ThrowIf(disposed, this);
+            // The core asks for one read at a time; a second open would overwrite the stream and leak the first.
+            throw new InvalidOperationException("An upload is read one read at a time.");
         }
 
         public override void Dispose()
