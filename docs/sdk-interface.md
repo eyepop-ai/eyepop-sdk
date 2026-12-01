@@ -55,7 +55,9 @@ For any other deployment, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`: with only
 - `getGraph(format, verbose?) → graph`: the server's answer, as raw JSON.
 - `ping()`: completes when the server answers `pong`.
 - `status()`: the Pipeline `id`, `state` (`connecting`, `open`, `backingOff`, `idle`, `closed`), the number of reconnects (every attempt that followed a failure, failed attempts included), the last Error, and the number of malformed frames with the last one.
-- `close()`: ends the Pipeline; see "Backpressure and closing".
+- `close()`: ends the Pipeline; see "Backpressure and closing". After it, every later command fails with `closed`, and every command still pending fails with `closed` too.
+- A command given while no socket is open is kept and sent when one opens. After a refused `setPop` while no pop is held, later commands fail at once with that error until a `setPop` succeeds.
+- A message whose `type` the SDK does not know is ignored, so a newer server does not break an older SDK. A frame that is not JSON, or a known message missing required fields, is skipped, logged and counted as a malformed frame in `status()`; the socket stays open.
 
 **Job**: the handle of one Source.
 - `id`: chosen by the SDK, numbered per Pipeline, and unique for the Pipeline's life. A caller never passes one.
@@ -101,7 +103,7 @@ A reconnect:
 
 Every Job in flight receives `reconnecting` after the old socket is closed and before the attempt, and `reconnected` after the frames the reconnect sends. A connect the Pipeline starts from idle (the first one, or the one a command opens after a terminal failure, a give-up or a `1000 idle` close) delivers no `reconnected`: only a reconnect does. A resent `Url` or `Asset` source starts again at its first frame, and its Job delivers those frames' predictions again. The SDK does not filter them.
 
-Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, and resets after 30 s without a failure. A `Retry-After` (delta-seconds or an HTTP date; any other value is ignored) is a floor, capped at the backoff cap so a hostile or mistaken header cannot stall a Pipeline. The series of failures that backoff and the give-up limit count ends only after the socket has stayed healthy for 30 s: a socket that opens and fails again within that time continues it. A reconnect at once (`credential_expired`, the first `401` on an upgrade) is for the first failure of a series; later ones back off. All three values are settings with these defaults. Durations are measured on a monotonic clock, so a jump of the wall clock cannot fail a healthy socket. On some platforms a monotonic clock stops while the machine sleeps, so the liveness window counts only time awake: a socket that died during a sleep is found dead up to one window after the machine wakes.
+Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, and resets after 30 s without a failure. A `Retry-After` (delta-seconds or an RFC 9110 IMF-fixdate such as `Thu, 01 Jan 2026 00:01:30 GMT`; any other value, other date formats included, is ignored) is a floor, capped at the backoff cap so a hostile or mistaken header cannot stall a Pipeline. The series of failures that backoff and the give-up limit count ends only after the socket has stayed healthy for 30 s: a socket that opens and fails again within that time continues it. A reconnect at once (`credential_expired`, the first `401` on an upgrade) is for the first failure of a series; later ones back off. All three values are settings with these defaults. Durations are measured on a monotonic clock, so a jump of the wall clock cannot fail a healthy socket. On some platforms a monotonic clock stops while the machine sleeps, so the liveness window counts only time awake: a socket that died during a sleep is found dead up to one window after the machine wakes.
 
 | Failure | What the Pipeline does |
 |---|---|
