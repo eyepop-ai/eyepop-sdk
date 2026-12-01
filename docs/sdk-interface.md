@@ -26,7 +26,7 @@ Construction refuses what cannot work: an `Exchange` without an API key, an API 
 | `production` (default) | `https://pipeline.eyepop.ai` | `https://compute.eyepop.ai` |
 | `local` | `http://127.0.0.1:9002` | none, so `Anonymous` |
 
-Any other deployment is reached with `EYEPOP_URL` and `EYEPOP_AUTH_URL`.
+For any other deployment, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`: with only `EYEPOP_URL`, the key is still exchanged at the production auth URL.
 
 **Ability**: a name or alias (`eyepop.person:latest`) or a uuid, plus `params`.
 

@@ -12,7 +12,7 @@ public sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? AuthUr
     {
         "production" => Production,
         "local" => Local,
-        _ => throw Refusal("unknown environment: use production or local"),
+        _ => throw Refusal("unknown environment: use production or local, or set EYEPOP_URL and EYEPOP_AUTH_URL"),
     };
 
     private static EyePopException Refusal(string message) => new(ErrorKind.InvalidConfig, message);
