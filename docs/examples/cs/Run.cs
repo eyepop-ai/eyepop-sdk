@@ -42,7 +42,7 @@ public sealed class Run(Config config, Source source, Options options, Cancellat
     {
         if (options.Url is { } url) return new Source(new Media.Url(url));
 
-        var path = options.File ?? Path.Combine(AppContext.BaseDirectory, "media", "people-1.jpg");
+        var path = options.File ?? Path.Combine(AppContext.BaseDirectory, "media", "sample.jpg");
         if (!File.Exists(path)) throw new ExampleFailure($"file not found: {path}");
 
         var contentType = Path.GetExtension(path).ToLowerInvariant() switch

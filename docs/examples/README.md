@@ -33,7 +33,7 @@ PASS caption
 
 ## Scenarios
 
-All three run on the bundled `docs/examples/media/people-1.jpg`, which shows nine people.
+All three run on the bundled `docs/examples/media/sample.jpg`, which shows nine people.
 
 | Scenario | Pop | Prints |
 |----------|-----|--------|

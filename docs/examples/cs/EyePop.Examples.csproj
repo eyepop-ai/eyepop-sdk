@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <!-- The sample the bare run uses, found next to the executable so the working directory does not matter. -->
-    <Content Include="../media/people-1.jpg" Link="media/people-1.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../media/sample.jpg" Link="media/sample.jpg" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="EyePop.Examples.Tests" />
     <!-- The test project lives below this one; its sources are not part of the example. -->
     <Compile Remove="tests/**" />
