@@ -6,15 +6,13 @@ namespace EyePop;
 public sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? AuthUrl)
 {
     public static readonly EyePopEnvironment Production = new("production", new("https://pipeline.eyepop.ai"), new("https://compute.eyepop.ai"));
-    public static readonly EyePopEnvironment Staging = new("staging", new("https://pipeline.staging.eyepop.xyz"), new("https://compute.staging.eyepop.xyz"));
     public static readonly EyePopEnvironment Local = new("local", new("http://127.0.0.1:9002"), null);
 
     public static EyePopEnvironment Named(string name) => name switch
     {
         "production" => Production,
-        "staging" => Staging,
         "local" => Local,
-        _ => throw Refusal("unknown environment: use production, staging or local"),
+        _ => throw Refusal("unknown environment: use production or local"),
     };
 
     private static EyePopException Refusal(string message) => new(ErrorKind.InvalidConfig, message);
