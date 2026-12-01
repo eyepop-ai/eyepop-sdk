@@ -26,8 +26,6 @@ public class PipelineHardeningTests
 
     private static Source Chunked(Func<Stream> open) => new(new Media.Upload("video/mp4", UploadContent.FromStream(open)));
 
-    // Uploads across sockets
-
     [Fact]
     public async Task A_read_that_outlives_its_socket_does_not_cost_the_new_socket_a_second_open_of_the_stream()
     {
@@ -213,8 +211,6 @@ public class PipelineHardeningTests
         Assert.True(stream.Closed);
     }
 
-    // A replaced socket
-
     [Fact]
     public async Task A_message_a_replaced_socket_still_delivers_is_dropped()
     {
@@ -271,8 +267,6 @@ public class PipelineHardeningTests
         Assert.True(await messages.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
         return messages.Current;
     }
-
-    // Supervising the shell's own work
 
     [Fact]
     public async Task An_upgrade_that_never_answers_times_out_and_is_retried_with_backoff()
@@ -351,8 +345,6 @@ public class PipelineHardeningTests
         Assert.IsType<PredictionMessage>(messages.Current);
         Assert.IsType<Reconnecting>(await Take(messages));
     }
-
-    // Closing
 
     [Fact]
     public async Task Close_cannot_hang_on_a_socket_that_never_finishes_sending()
@@ -449,8 +441,6 @@ public class PipelineHardeningTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
     }
 
-    // Jobs nobody reads
-
     [Fact]
     public async Task A_disposed_Job_does_not_stall_the_Jobs_that_are_read()
     {
@@ -533,8 +523,6 @@ public class PipelineHardeningTests
 
         Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(5)));
     }
-
-    // Work that must not run under the Pipeline's lock, and what Close cancels
 
     [Fact]
     public async Task The_callers_stream_is_opened_outside_the_Pipelines_lock()

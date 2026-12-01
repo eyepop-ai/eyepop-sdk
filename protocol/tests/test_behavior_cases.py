@@ -30,7 +30,6 @@ REPLAYS = {
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
     },
 }
-# The call a language's replay makes to load a fixture file.
 LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)

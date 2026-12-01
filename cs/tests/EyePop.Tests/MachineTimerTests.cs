@@ -95,8 +95,6 @@ public class MachineTimerTests
         Assert.Same(before, session.State);
     }
 
-    // Backing off
-
     private static Session BackingOff(double random = 1.0)
     {
         var session = Session.Opened();

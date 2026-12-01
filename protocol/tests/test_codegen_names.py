@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from codegen import csharp, generate, go, python, rust
+from codegen import csharp, generate, go, rust
 from codegen.model import parse
 from conftest import load_python, schema
 

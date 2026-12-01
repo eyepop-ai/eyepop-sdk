@@ -1,27 +1,41 @@
 version: '3'
 
 tasks:
-  build:
+  default:
+    desc: List every task
+    silent: true
     cmds:
-      - npm install --no-audit --no-fund
+      - task --list-all
+
+  install:
+    desc: Install the locked dependencies
+    run: once
+    cmds:
+      - npm ci --no-audit --no-fund
+
+  build:
+    desc: Build every workspace
+    deps: [install]
+    cmds:
       - npm run build --workspaces
 
   test:
+    desc: Build, then run the unit tests
+    deps: [install]
     cmds:
-      - task: build
       - npm test --workspaces
 
   lint:
     desc: ESLint and Prettier check
+    deps: [install]
     cmds:
-      - npm install --no-audit --no-fund
       - npx eslint .
       - npx prettier --check .
 
   typecheck:
     desc: tsc --noEmit in every workspace
+    deps: [install]
     cmds:
-      - npm install --no-audit --no-fund
       - npm run typecheck --workspaces
 
   check:
@@ -38,6 +52,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of uploading; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

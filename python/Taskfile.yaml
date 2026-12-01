@@ -1,12 +1,19 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
     desc: Build sdist and wheel into dist/ (TAG optional)
     cmds:
       - TAG="{{.TAG}}" scripts/build.sh
 
   test:
+    desc: Run the unit tests
     cmds:
       - uv run pytest
 
@@ -17,6 +24,7 @@ tasks:
       - uv run ruff format --check .
 
   typecheck:
+    desc: pyright
     cmds:
       - uv run pyright
 
@@ -34,6 +42,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of uploading; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

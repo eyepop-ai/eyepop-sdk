@@ -2,12 +2,12 @@
 
 Client SDKs for the EyePop pipeline API. 4.x is a prerelease.
 
-| Language | Package | Install |
-|----------|---------|---------|
-| Node / TypeScript | `@eyepop.ai/pipeline` (npm) | [docs/node/INSTALL.md](docs/node/INSTALL.md) |
-| Python | `eyepop` (PyPI) | [docs/python/INSTALL.md](docs/python/INSTALL.md) |
-| Go | `github.com/eyepop-ai/eyepop-sdk/go/v4` | [docs/go/INSTALL.md](docs/go/INSTALL.md) |
-| Rust | `eyepop` (crates.io) | [docs/rust/INSTALL.md](docs/rust/INSTALL.md) |
-| C# | `EyePop.Sdk` (NuGet) | [docs/cs/INSTALL.md](docs/cs/INSTALL.md), [guide](docs/cs/README.md) |
+| Language | Package | Docs |
+|----------|---------|------|
+| C# | `EyePop.Sdk` (NuGet) | [guide](docs/cs/README.md) |
+| Node / TypeScript | `@eyepop.ai/pipeline` (npm) | not released yet |
+| Python | `eyepop` (PyPI) | not released yet |
+| Go | `github.com/eyepop-ai/eyepop-sdk/go/v4` | not released yet |
+| Rust | `eyepop` (crates.io) | not released yet |
 
-[Demos](demo/README.md) run each scenario against a real environment, starting with C#.
+[Examples](docs/examples/README.md) run real pops against a real environment, starting with C#. [The SDK interface](docs/sdk-interface.md) is the contract every language implements. To work on the SDKs, see [CONTRIBUTING.md](CONTRIBUTING.md).

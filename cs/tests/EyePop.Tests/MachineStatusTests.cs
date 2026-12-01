@@ -7,8 +7,6 @@ namespace EyePop.Tests;
 /// <summary>What the state keeps for Status(): reconnects, malformed frames and the last error.</summary>
 public class MachineStatusTests
 {
-    // Reconnects
-
     [Fact]
     public void A_terminal_failure_and_an_idle_close_are_not_reconnects()
     {
@@ -22,8 +20,6 @@ public class MachineStatusTests
         Assert.Equal(0, idle.State.Reconnects);
         Assert.Equal(Phase.Idle, idle.State.Phase);
     }
-
-    // Malformed frames
 
     [Fact]
     public void A_malformed_frame_is_counted_with_its_reason_and_the_socket_stays_open()
@@ -50,8 +46,6 @@ public class MachineStatusTests
 
         Assert.Equal(0, session.State.Malformed);
     }
-
-    // The last error is one fold over what the step outputs
 
     [Fact]
     public void The_cause_of_a_reconnecting_message_is_the_last_error()

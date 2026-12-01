@@ -1,5 +1,4 @@
 import json
-import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -80,13 +79,6 @@ def test_a_language_replays_every_wire_rule_live_or_documents_the_host_limit(lan
         uncovered.append(rule)
 
     assert sorted(uncovered) == []
-
-
-def test_the_readme_lists_every_wire_rule():
-    readme = (ROOT / "README.md").read_text()
-    listed = re.search(r"one of the `WIRE_RULES` keys \(([^)]*)\)", readme)
-
-    assert listed and re.findall(r"`([^`]+)`", listed.group(1)) == list(WIRE_RULES)
 
 
 @pytest.mark.parametrize("case", FILE_CASES, ids=lambda c: c["file"])

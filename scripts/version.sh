@@ -7,9 +7,9 @@ ecosystem=${2:?ecosystem required}
 
 pattern='^v([0-9]+\.[0-9]+\.[0-9]+)(-(dev|alpha|beta|rc)\.([0-9]+))?$'
 [[ $tag =~ $pattern ]] || { echo "invalid release tag: $tag" >&2; exit 1; }
-core=${BASH_REMATCH[1]}     # 4.0.0
-stage=${BASH_REMATCH[3]:-}  # dev, alpha, beta, rc, or empty for a stable release
-number=${BASH_REMATCH[4]:-} # 1
+core=${BASH_REMATCH[1]}
+stage=${BASH_REMATCH[3]:-} # dev, alpha, beta, rc, or empty for a stable release
+number=${BASH_REMATCH[4]:-}
 
 leading_zero='(^|\.)0[0-9]'
 if [[ $core =~ $leading_zero || $number =~ $leading_zero ]]; then

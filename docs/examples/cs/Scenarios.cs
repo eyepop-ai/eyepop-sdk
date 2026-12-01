@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using EyePop.Protocol;
 
-namespace EyePop.Demo;
+namespace EyePop.Examples;
 
 // One scenario is one block: its pop, then the same few lines every time. Copy a block, change the pop.
 // A pop is plain JSON: the typed Pop and InferenceComponent hold only id, ability and params, and every other
@@ -108,7 +108,7 @@ public static class Scenarios
     public static async Task Custom(Run run)
     {
         var path = run.Options.PopFile!;
-        if (!File.Exists(path)) throw new DemoFailure($"file not found: {path}");
+        if (!File.Exists(path)) throw new ExampleFailure($"file not found: {path}");
         var pop = Pop.FromJson(JsonNode.Parse(File.ReadAllText(path)));
 
         await using var pipeline = await Pipeline.ConnectAsync(run.Config, pop, run.Ct);

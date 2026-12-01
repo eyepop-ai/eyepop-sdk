@@ -11,6 +11,13 @@ on:
       - 'rust/crates/eyepop/src/protocol.rs'
       - 'go/protocol.go'
       - 'cs/src/EyePop/Protocol.g.cs'
+      - 'docs/sdk-interface.md'
+      - 'cs/tests/EyePop.Tests/Behavior*Tests.cs'
+      - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
+      - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
+      - 'python/tests/test_protocol.py'
+      - 'go/protocol_examples_test.go'
+      - 'rust/crates/eyepop/src/lib.rs'
   push:
     branches: [main]
     paths: *paths

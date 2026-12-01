@@ -1,4 +1,4 @@
-namespace EyePop.Demo;
+namespace EyePop.Examples;
 
 /// <summary>The command line was wrong. The message says how to fix it.</summary>
 public sealed class UsageException(string message) : Exception(message);
@@ -9,7 +9,6 @@ public sealed record Options(string Command, string? File, string? Url, string? 
     public const int DefaultTimeoutSeconds = 60;
     public const string DefaultCommand = "objects";
 
-    // The README's options table repeats these words.
     private static readonly (string Name, string Meaning)[] Documented =
     [
         ("list", "Print the scenario names and exit."),
@@ -24,7 +23,7 @@ public sealed record Options(string Command, string? File, string? Url, string? 
     ];
 
     public static string Usage =>
-        "Usage: dotnet run --project demo/cs -- [command] [options]\n\n"
+        "Usage: dotnet run --project docs/examples/cs -- [command] [options]\n\n"
         + string.Join("\n", Documented.Select(d => $"  {d.Name,-20} {d.Meaning}"))
         + "\n\nNeeds EYEPOP_API_KEY in the environment, except with EYEPOP_ENV=local.";
 
@@ -55,7 +54,7 @@ public sealed record Options(string Command, string? File, string? Url, string? 
                         : throw new UsageException($"--timeout needs a number of seconds above 0, not '{text}'");
                     break;
                 case var flag when flag.StartsWith("--"):
-                    throw new UsageException($"unknown option {flag}; see demo/README.md for the options");
+                    throw new UsageException($"unknown option {flag}; run with --help for the options");
                 case var word when command is null:
                     command = word;
                     break;

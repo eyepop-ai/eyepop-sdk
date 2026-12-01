@@ -22,8 +22,6 @@ public class PipelineTests
 
     private static string Type(JsonNode node) => node["type"]!.GetValue<string>();
 
-    // Connect
-
     [Fact]
     public async Task Connect_sets_the_pop_and_returns_when_the_server_answers()
     {
@@ -97,8 +95,6 @@ public class PipelineTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
         await Eventually.True(() => socket.Disposed);
     }
-
-    // Jobs
 
     [Fact]
     public async Task SetSource_returns_a_Job_at_once_and_the_Job_delivers_its_messages_in_order_until_end()
@@ -239,8 +235,6 @@ public class PipelineTests
         Assert.Equal("dot", graphFrame["format"]!.GetValue<string>());
     }
 
-    // Backpressure
-
     [Fact]
     public async Task The_reader_does_not_read_while_nothing_is_pulled_and_no_command_waits()
     {
@@ -286,8 +280,6 @@ public class PipelineTests
         socket.Say(Rig.Prediction(pulled.Id, 1));
         Assert.True(await pulling);
     }
-
-    // Supervision
 
     [Fact]
     public async Task A_reconnect_replays_the_pop_then_every_unended_source_with_its_id_and_the_Job_sees_reconnecting_and_reconnected()
@@ -488,8 +480,6 @@ public class PipelineTests
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 
-    // Closing
-
     [Fact]
     public async Task Close_sends_quit_ends_every_Job_normally_closes_the_socket_and_refuses_later_commands()
     {
@@ -549,8 +539,6 @@ public class PipelineTests
         Assert.Empty(late.Sent);
     }
 
-    // Uploads
-
     [Fact]
     public async Task An_upload_stream_of_known_length_within_8_MiB_goes_as_one_combined_frame()
     {
@@ -589,8 +577,6 @@ public class PipelineTests
         Assert.All(socket.Sent.OfType<BinaryFrame>(), f => Assert.Equal(0x01, f.Bytes.Span[0]));
         Assert.Equal("uploaded", Type(socket.SentJson.Last()));
     }
-
-    // Soak
 
     [Fact]
     public async Task Many_reconnects_leave_one_open_socket_and_a_flat_number_of_background_tasks()

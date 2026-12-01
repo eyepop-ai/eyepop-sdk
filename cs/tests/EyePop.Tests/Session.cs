@@ -91,7 +91,6 @@ internal sealed class Session
             ? TimeSpan.Zero
             : Of<Output.StartTimer>().Where(t => State.Timers.Any(x => x.Id == t.Id && x.Kind is TimerKind.Backoff)).Select(t => (TimeSpan?)t.Delay).SingleOrDefault();
 
-    /// <summary>The delay of the timer of this kind runs out.</summary>
     public Session Elapsed(TimerKind kind, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Elapsed(State.Timers.Single(t => t.Kind == kind).Id), advanceSeconds, random);
 

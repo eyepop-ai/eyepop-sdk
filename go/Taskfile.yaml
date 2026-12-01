@@ -1,23 +1,32 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
+    desc: Build every package
+    run: once
     cmds:
       - go build ./...
 
   test:
+    desc: Run the unit tests
     cmds:
       - go test ./...
 
   lint:
     desc: gofmt check and go vet
     cmds:
-      - TAG="{{.TAG}}" scripts/lint.sh
+      - scripts/lint.sh
 
   typecheck:
     desc: The Go compiler is the type checker
     cmds:
-      - go build ./...
+      - task: build
 
   check:
     desc: The CI gate. lint, typecheck, test
@@ -33,6 +42,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of pushing the tag; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

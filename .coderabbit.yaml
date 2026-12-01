@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 inheritance: true
 language: en-US
-tone_instructions: "Be direct and concise. Prioritize correctness, regressions, security, and missing tests over style nits. Flag any violation of the repository rules."
+tone_instructions: "Be direct and concise."
 
 reviews:
   profile: chill
@@ -14,7 +14,7 @@ reviews:
   poem: false
 
   auto_review:
-    enabled: false
+    enabled: true
     auto_incremental_review: false
     drafts: false
     labels:
@@ -34,14 +34,16 @@ reviews:
     - path: "**"
       instructions: |
         Repository rules. Flag every violation.
-        - Comments: no explanatory or rationale comments, and no comments that restate the code. A comment is allowed only for a constraint a reader cannot see in the code. Shebangs, linter directives and public API doc comments are fine.
-        - Docs: keep READMEs short. Do not document what changes often: file lists, line numbers, counts, step-by-step of the code.
+        - **IMPORTANT** No explanatory or rationale comments, and no comments that restate the code. A comment is allowed only for a constraint a reader cannot see in the code. Shebangs, linter directives and public API doc comments are fine.
+        - Docs: keep READMEs short. Do not document what changes often: file lists, line numbers, counts, step-by-step of the code. Ensure that any stale documentation was updated.
         - Pure core, IO in a thin shell. Values are immutable. No module-level mutable state. Dependencies are passed in, not created.
         - Parse, don't validate: turn input into a type that cannot hold an invalid value, and do not re-check downstream.
         - Tests: written first, at the public interface. Assert on concrete types and values, never on message strings. Unit and integration suites stay separate.
-        - Simplicity: no speculative features, flags or abstractions for a single use. Remove code the change makes unused.
+        - Simplicity: If it can be simplified, it should be. If it can be removed, it should be. No speculative features, flags or abstractions for a single use.
+        - Remove code the change makes unused.
         - This repository is public. No internal service, customer or private repository names. No token or API key in code, logs, errors, fixtures or URLs.
         - Names are the wire names. The JSON Schema in protocol/ is the single source for the pipeline socket types.
+        - Global variables should be avoided at all cost.
 
   tools:
     actionlint:
@@ -58,8 +60,6 @@ knowledge_base:
     enabled: true
     filePatterns:
       - "CONTRIBUTING.md"
-      - "GLOSSARY.md"
-      - "docs/adr/**/*.md"
 
 chat:
   auto_reply: false

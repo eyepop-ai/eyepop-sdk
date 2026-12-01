@@ -231,7 +231,6 @@ internal sealed class FakeExchange(FakeTime time) : IExchange
     }
 }
 
-/// <summary>Unwraps what an adapter reported.</summary>
 internal static class Reported
 {
     public static T Ok<T>(Outcome<T> outcome) => Assert.IsType<Outcome<T>.Ok>(outcome).Value;

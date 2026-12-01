@@ -1,18 +1,5 @@
 version: "3"
 
-# Every language dir has its own Taskfile.yaml implementing this contract, and tasks only call that
-# language's scripts/. Run one from the root as `task node:check`, or from inside the dir as `task check`.
-# CI calls only these tasks.
-#   build           compile / package into the language's standard output
-#   test            run unit tests
-#   lint            formatting and static checks
-#   typecheck       type checking
-#   check           the CI gate: lint, typecheck, test
-#   package         TAG=vX.Y.Z OUT=dir  write the release artifact(s) at the tag's version into OUT; leaves the tree unchanged
-#   publish:dry-run TAG=vX.Y.Z  everything short of uploading; leaves the tree unchanged
-#   publish         TAG=vX.Y.Z  upload; safe to re-run, a version already published is skipped
-#   verify          TAG=vX.Y.Z  install the PUBLISHED artifact in a scratch project and assert eyepop version() == the tag's version
-
 includes:
   node: { taskfile: node/Taskfile.yaml, dir: node }
   python: { taskfile: python/Taskfile.yaml, dir: python }
@@ -22,6 +9,12 @@ includes:
   protocol: { taskfile: protocol/Taskfile.yaml, dir: protocol }
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
     desc: Build every Language SDK
     deps: [node:build, python:build, go:build, rust:build, cs:build]
@@ -40,15 +33,15 @@ tasks:
       - scripts/version.test.sh
       - scripts/verify-registries.test.sh
 
-  demo:cs:
-    desc: "Run the C# demo against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task demo:cs -- keypoints"
+  examples:cs:
+    desc: "Run the C# example against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task examples:cs -- keypoints"
     cmds:
-      - dotnet run --project demo/cs -- {{.CLI_ARGS}}
+      - dotnet run --project docs/examples/cs -- {{.CLI_ARGS}}
 
-  demo:cs:check:
-    desc: Format, build with warnings as errors and test the C# demo; calls no network
+  examples:cs:check:
+    desc: Format, build with warnings as errors and test the C# example; the tests call no network
     cmds:
-      - dotnet format demo/cs/EyePop.Demo.csproj --verify-no-changes
-      - dotnet format demo/cs/tests/EyePop.Demo.Tests.csproj --verify-no-changes
-      - dotnet build demo/cs/tests/EyePop.Demo.Tests.csproj -c Release -warnaserror
-      - dotnet test demo/cs/tests/EyePop.Demo.Tests.csproj -c Release --no-build
+      - dotnet format docs/examples/cs/EyePop.Examples.csproj --verify-no-changes
+      - dotnet format docs/examples/cs/tests/EyePop.Examples.Tests.csproj --verify-no-changes
+      - dotnet build docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release -warnaserror
+      - dotnet test docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release --no-build

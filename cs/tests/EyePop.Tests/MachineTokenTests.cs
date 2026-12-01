@@ -99,7 +99,6 @@ public class MachineTokenTests
         var session = Session.Opened();
         session.SetSource(Session.Url(live: true));
 
-        // The upgrade is refused: exchange again at once.
         session.Fail(new Failure.Upgrade(401));
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
 

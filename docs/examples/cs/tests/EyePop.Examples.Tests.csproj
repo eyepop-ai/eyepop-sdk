@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../EyePop.Demo.csproj" />
+    <ProjectReference Include="../EyePop.Examples.csproj" />
   </ItemGroup>
 
 </Project>

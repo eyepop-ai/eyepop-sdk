@@ -89,7 +89,7 @@ def test_a_decoding_case_has_its_stated_outcome(case: dict[str, Any]):
 def test_a_string_length_counts_code_points():
     length = protocol._LENGTH  # pyright: ignore[reportPrivateUsage]
 
-    assert (length("\U0001f600"), length("é")) == (1, 2)
+    assert (length("\U0001f600"), length("e\u0301")) == (1, 2)
 
 
 @pytest.mark.parametrize("bad", ["NaN", "sNaN", "Infinity"])

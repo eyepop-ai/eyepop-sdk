@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace EyePop.Demo.Tests;
+namespace EyePop.Examples.Tests;
 
 public class OptionsTests
 {

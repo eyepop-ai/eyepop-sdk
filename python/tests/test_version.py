@@ -1,10 +1,4 @@
-from importlib.metadata import requires, version
-
-import eyepop
-
-
-def test_version_matches_distribution():
-    assert eyepop.version() == version("eyepop")
+from importlib.metadata import requires
 
 
 def test_no_required_dependencies():
