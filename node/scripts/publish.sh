@@ -8,7 +8,7 @@ want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v4.0.0}" npm)
 # shellcheck source=node/scripts/stamped-build.sh
 source scripts/stamped-build.sh
 
-workspaces=$(node scripts/workspaces.mjs list) # "dir name version" lines, dependencies first
+workspaces=$(node scripts/workspaces.mjs) # "dir name version" lines
 [ -n "$workspaces" ] || { echo "no workspaces found" >&2; exit 1; }
 
 case $want in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac

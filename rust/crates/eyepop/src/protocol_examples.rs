@@ -37,6 +37,7 @@ fn parse_raw(text: &str, at: &mut usize) -> Raw {
                         skip_space(bytes, at);
                         *at += 1;
                         let item = parse_raw(text, at);
+                        // Last wins, as the wire rules require for a repeated key.
                         items.retain(|(existing, _)| *existing != key);
                         items.push((key, item));
                     }
@@ -74,7 +75,9 @@ fn parse_raw(text: &str, at: &mut usize) -> Raw {
     }
 }
 
-fn canonical(token: &str) -> String {
+// serde_json reads numbers as f64, which would hide digit loss; compare the
+// written tokens by value (1.0, 1e0 and 1 are one number) instead.
+fn normalized_number(token: &str) -> String {
     let (mantissa, exponent) = token.split_once(['e', 'E']).unwrap_or((token, "0"));
     let mut exponent: i64 = exponent.parse().unwrap();
     let (sign, mantissa) = mantissa
@@ -93,7 +96,9 @@ fn canonical(token: &str) -> String {
 
 fn same(a: &Value, b: &Raw) -> bool {
     match (a, b) {
-        (Value::Number(x), Raw::Number(y)) => canonical(&x.to_string()) == canonical(y),
+        (Value::Number(x), Raw::Number(y)) => {
+            normalized_number(&x.to_string()) == normalized_number(y)
+        }
         (Value::Array(x), Raw::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
         }
@@ -144,6 +149,8 @@ fn problem(case: &Value, text: &str) -> Option<String> {
     None
 }
 
+// One test replays every case so a failure lists all of them; fixtures nest
+// arrays thousands of levels deep, which overflows a test thread's default stack.
 #[test]
 fn every_decoding_case_has_its_stated_outcome() {
     std::thread::Builder::new()
@@ -155,10 +162,11 @@ fn every_decoding_case_has_its_stated_outcome() {
 }
 
 fn replay_every_case() {
-    let cases: Vec<Value> =
-        serde_json::from_str(&fs::read_to_string(format!("{EXAMPLES}/decoding.json")).unwrap())
-            .unwrap();
-    assert!(cases.len() > 60);
+    let listing = fs::read_to_string(format!("{EXAMPLES}/decoding.json")).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(&listing).unwrap();
+    // An independent count catches a dropped case; the floor catches cases deleted from the file.
+    assert_eq!(cases.len(), listing.matches("\"union\"").count());
+    assert!(cases.len() >= 100, "found only {} cases", cases.len());
     let mut failures = Vec::new();
     for case in &cases {
         let (name, text) = match case["file"].as_str() {

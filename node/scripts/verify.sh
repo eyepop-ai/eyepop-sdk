@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v4.0.0}" npm)
-names=$(node scripts/workspaces.mjs list | cut -d' ' -f2)
+names=$(node scripts/workspaces.mjs | cut -d' ' -f2)
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

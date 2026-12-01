@@ -31,8 +31,9 @@ func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 60 {
-		t.Fatalf("found %d cases", len(cases))
+	// An independent count catches a case the struct dropped; the floor catches cases deleted from the file.
+	if want := strings.Count(string(raw), `"union"`); len(cases) != want || len(cases) < 100 {
+		t.Fatalf("found %d cases, want %d", len(cases), want)
 	}
 	for _, c := range cases {
 		name, text := c.Name, c.Text
@@ -56,6 +57,8 @@ func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
 			if !diverges && problem != "" {
 				t.Fatal(rule + problem)
 			}
+			// Callers often hand the decoders what json.Unmarshal made, with float64
+			// numbers; wherever float64 can hold the input, that must decode the same.
 			if c.Keeps == "" && len(c.Diverges) == 0 && float64Holds(text) {
 				if problem := decodingProblem(c, text, plainJSON); problem != "" {
 					t.Fatal(rule + "float64 input: " + problem)
@@ -70,21 +73,7 @@ func decodingProblem(c decodingCase, text string, read func(string) (any, error)
 	if err != nil {
 		return err.Error()
 	}
-	variant := "Unknown"
-	var encoded any
-	if c.Union == "command" {
-		command := decodeCommand(data)
-		encoded = command.ToJSON()
-		if _, unknown := command.(unknownCommand); !unknown {
-			variant = fmt.Sprint(encoded.(map[string]any)["type"])
-		}
-	} else {
-		message := decodeMessage(data)
-		encoded = message.ToJSON()
-		if _, unknown := message.(unknownMessage); !unknown {
-			variant = fmt.Sprint(encoded.(map[string]any)["type"])
-		}
-	}
+	variant, encoded := decodedVariant(c, data)
 	if variant != c.Variant {
 		return fmt.Sprintf("decoded to %s, want %s", variant, c.Variant)
 	}
@@ -107,6 +96,25 @@ func decodingProblem(c decodingCase, text string, read func(string) (any, error)
 		return fmt.Sprintf("encoded %s, want it to contain %s", bytes, c.Keeps)
 	}
 	return ""
+}
+
+func decodedVariant(c decodingCase, data any) (string, any) {
+	variant := "Unknown"
+	var encoded any
+	if c.Union == "command" {
+		command := decodeCommand(data)
+		encoded = command.ToJSON()
+		if _, unknown := command.(unknownCommand); !unknown {
+			variant = fmt.Sprint(encoded.(map[string]any)["type"])
+		}
+	} else {
+		message := decodeMessage(data)
+		encoded = message.ToJSON()
+		if _, unknown := message.(unknownMessage); !unknown {
+			variant = fmt.Sprint(encoded.(map[string]any)["type"])
+		}
+	}
+	return variant, encoded
 }
 
 func exactJSON(text string) (any, error) {
@@ -176,13 +184,8 @@ func sameJSON(a, b any) bool {
 }
 
 func TestEncodedValuesDecodeWithoutATextRoundTrip(t *testing.T) {
-	values := []message{
-		credit{Id: "c1", Bytes: 1},
-	}
-	for _, value := range values {
-		if _, unknown := decodeMessage(value.ToJSON()).(unknownMessage); unknown {
-			t.Fatalf("%T decoded to unknownMessage", value)
-		}
+	if _, unknown := decodeMessage(credit{Id: "c1", Bytes: 1}.ToJSON()).(unknownMessage); unknown {
+		t.Fatal("credit decoded to unknownMessage")
 	}
 	command := setPop{Id: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
 	if _, unknown := decodeCommand(command.ToJSON()).(unknownCommand); unknown {
