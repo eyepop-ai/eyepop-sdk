@@ -43,5 +43,4 @@ jobs:
         run: task examples:cs:check
       - name: Release dry-run
         run: |
-          task package TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out"
           task publish:dry-run TAG="$RELEASE_TAG"
