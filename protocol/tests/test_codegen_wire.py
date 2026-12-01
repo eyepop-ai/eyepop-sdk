@@ -2,11 +2,9 @@ import dataclasses
 
 import pytest
 
-from codegen import csharp, go, python, rust
+from codegen import EMITTERS
 from codegen.model import WIRE, WIRE_RULES, parse
 from conftest import load_python, ping, schema, schema_error
-
-EMITTERS = {"python": python.emit, "rust": rust.emit, "go": go.emit, "csharp": csharp.emit}
 
 
 def schemas() -> dict:
@@ -28,7 +26,7 @@ def schemas() -> dict:
 
 def protocol(**wire):
     model = parse(schemas(), ("message",))
-    return load_python(python.emit(dataclasses.replace(model, wire=dataclasses.replace(model.wire, **wire))))
+    return load_python(EMITTERS["python"].emit(dataclasses.replace(model, wire=dataclasses.replace(model.wire, **wire))))
 
 
 def test_the_wire_rules_are_data_on_the_model():
@@ -70,7 +68,7 @@ def test_every_emitter_takes_the_bounds_from_the_model(language):
     model = parse(schemas(), ("message",))
     changed = dataclasses.replace(model, wire=dataclasses.replace(model.wire, integer_minimum=-12345, integer_maximum=6789, max_depth=97))
 
-    default, mutated = EMITTERS[language](model), EMITTERS[language](changed)
+    default, mutated = EMITTERS[language].emit(model), EMITTERS[language].emit(changed)
 
     assert all(literal in default for literal in ("9223372036854775807", "-9223372036854775808"))
     assert all(literal not in mutated for literal in ("9223372036854775807", "9223372036854775808", "9.2e18", "19"))
@@ -82,4 +80,4 @@ def test_a_length_unit_an_emitter_cannot_adapt_fails_generation(language):
     model = parse(schemas(), ("message",))
 
     with schema_error("unsupported_length_unit"):
-        EMITTERS[language](dataclasses.replace(model, wire=dataclasses.replace(model.wire, length_unit="byte")))
+        EMITTERS[language].emit(dataclasses.replace(model, wire=dataclasses.replace(model.wire, length_unit="byte")))

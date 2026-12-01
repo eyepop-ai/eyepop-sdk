@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import repo_validator
+from conftest import LIMIT, repo_validator
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
@@ -14,8 +14,6 @@ NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
 SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
-# A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
-LIMIT = "Documented limit"
 # The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.

@@ -9,6 +9,8 @@ from codegen.model import SchemaError
 from validate import load_registry, validator
 
 BASE = "https://schemas.example/v1/"
+# A divergence reason that starts with this is a limit of the host; any other reason is a bug still to fix.
+LIMIT = "Documented limit"
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
 
 

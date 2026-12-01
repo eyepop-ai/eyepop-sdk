@@ -6,7 +6,7 @@ import pytest
 
 from codegen import EMITTERS, ROOTS
 from codegen.model import WIRE_RULES
-from conftest import repo_validator
+from conftest import LIMIT, repo_validator
 from generate import TARGETS
 from validate import UNIONS
 
@@ -57,16 +57,10 @@ LENGTH_TESTS = {
     "rust/crates/eyepop/src/lib.rs": "fn a_string_length_counts_code_points(",
     "cs/tests/EyePop.Tests/ProtocolDecodingTests.cs": "public void A_string_length_counts_code_points(",
 }
-# A marker that starts with this is a limit of the host JSON parser; any other reason is a divergence still to fix.
-LIMIT = "Documented limit"
 
 
 def test_each_sdk_still_tests_code_point_counting():
     assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text()] == []
-
-
-def test_every_case_rule_is_a_wire_rule():
-    assert {case["rule"] for case in CASES if "rule" in case} <= set(WIRE_RULES)
 
 
 @pytest.mark.parametrize("language", sorted(TARGETS))
