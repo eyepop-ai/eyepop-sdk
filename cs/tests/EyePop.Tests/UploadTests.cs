@@ -106,6 +106,17 @@ public class UploadTests
     }
 
     [Fact]
+    public void A_credit_for_a_member_outside_the_int_range_matches_no_upload()
+    {
+        var (session, id) = GroupOfTen();
+
+        // 2^32 truncates to member 0 under an unchecked int cast.
+        session.Heard(new Credit(id, 20, Member: 4294967296));
+
+        Assert.Empty(session.Of<Output.ReadUpload>());
+    }
+
+    [Fact]
     public void A_final_empty_read_sends_uploaded_without_an_empty_chunk()
     {
         var (session, id) = Chunked();
