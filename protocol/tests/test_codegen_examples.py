@@ -18,7 +18,7 @@ def protocol():
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda p: p.stem)
 def test_a_valid_example_decodes_to_a_known_variant_and_encodes_back_unchanged(protocol, example):
-    data = json.loads(example.read_text())
+    data = json.loads(example.read_text(encoding="utf-8"))
     decode = getattr(protocol, f"decode_{example.name.split('-')[0]}")
 
     value = decode(data)

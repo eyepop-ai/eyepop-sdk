@@ -5,7 +5,7 @@ import pytest
 from conftest import repo_validator
 
 ROOT = Path(__file__).parent.parent
-CASES = json.loads((ROOT / "examples" / "uploadFrames.json").read_text())
+CASES = json.loads((ROOT / "examples" / "uploadFrames.json").read_text(encoding="utf-8"))
 KINDS = {"chunk": 0x01, "combined": 0x02}
 
 

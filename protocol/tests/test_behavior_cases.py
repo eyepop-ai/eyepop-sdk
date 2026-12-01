@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
-SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
+SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text(encoding="utf-8"))
 # The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
 NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
@@ -39,7 +39,7 @@ def supervision_rows():
 
 
 def load(fixture):
-    return json.loads((EXAMPLES / f"{fixture}.json").read_text())
+    return json.loads((EXAMPLES / f"{fixture}.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("fixture", FIXTURES)
@@ -74,7 +74,7 @@ def test_a_language_replays_every_fixture_file_in_its_own_file(language):
         fixture
         for fixture in FIXTURES
         if fixture not in files
-        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text())
+        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text(encoding="utf-8"))
     ]
 
     assert unloaded == []
@@ -118,7 +118,7 @@ def named_rows():
 
 
 def test_the_row_ids_are_the_rows_of_the_doc_table_in_order():
-    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text().split("\n## Supervision\n")[1].split("\n## ")[0]
+    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text(encoding="utf-8").split("\n## Supervision\n")[1].split("\n## ")[0]
     cells = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
     doc_rows = [cell for cell in cells if cell and not cell.startswith("-") and cell != "Failure"]
     ids = supervision_rows()

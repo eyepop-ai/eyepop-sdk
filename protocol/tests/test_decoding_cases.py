@@ -12,7 +12,7 @@ from validate import UNIONS
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
-CASES = json.loads((EXAMPLES / "decoding.json").read_text())
+CASES = json.loads((EXAMPLES / "decoding.json").read_text(encoding="utf-8"))
 FILE_CASES = [case for case in CASES if "file" in case]
 TEXT_CASES = [case for case in CASES if "text" in case]
 KEYS = {"name", "file", "union", "text", "variant", "unchanged", "keeps", "reason", "diverges", "rule"}
@@ -60,7 +60,7 @@ LENGTH_TESTS = {
 
 
 def test_each_sdk_still_tests_code_point_counting():
-    assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text()] == []
+    assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text(encoding="utf-8")] == []
 
 
 @pytest.mark.parametrize("language", sorted(TARGETS))
@@ -83,7 +83,7 @@ def test_a_file_case_is_checked_against_the_union_its_name_starts_with(case):
 
 @pytest.mark.parametrize("case", [c for c in FILE_CASES if c["file"].startswith("valid/")], ids=lambda c: c["file"])
 def test_a_valid_example_decodes_to_its_variant_and_encodes_back_unchanged(case):
-    data = json.loads((EXAMPLES / case["file"]).read_text())
+    data = json.loads((EXAMPLES / case["file"]).read_text(encoding="utf-8"))
 
     assert (case["variant"], case["unchanged"]) == (data["type"], True)
 

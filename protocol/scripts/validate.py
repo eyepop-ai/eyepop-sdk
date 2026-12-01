@@ -93,7 +93,7 @@ def is_schema(document: dict) -> bool:
 
 def check_examples(root: Path, schemas: Schemas, base: Path, kinds: Mapping[str, str], registry: Registry) -> tuple[int, list[Failure]]:
     manifest = base / "invalid" / EXPECTED
-    expected = json.loads(manifest.read_text()) if manifest.exists() else {}
+    expected = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
     label = base.relative_to(root / "examples")
     failures = []
     count = 0
@@ -110,7 +110,7 @@ def check_examples(root: Path, schemas: Schemas, base: Path, kinds: Mapping[str,
             if Path(union).stem not in schemas:
                 failures.append(Failure(name, "missing_schema"))
                 continue
-            instance = json.loads(example.read_text())
+            instance = json.loads(example.read_text(encoding="utf-8"))
             if validator(schemas, registry, union).is_valid(instance) != accepted:
                 failures.append(Failure(name, "rejected" if accepted else "accepted"))
             elif not accepted and example.name not in expected:
