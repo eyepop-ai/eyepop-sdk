@@ -181,6 +181,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     private Task<JsonNode> CommandAsync(Input command, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var answer = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
         string? issued = null;
         lock (_lock)

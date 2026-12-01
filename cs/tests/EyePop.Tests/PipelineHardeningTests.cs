@@ -291,6 +291,20 @@ public class PipelineHardeningTests
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 
+    [Fact]
+    public async Task A_command_whose_token_is_already_cancelled_sends_nothing()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pipeline.PingAsync(cancel.Token));
+        await Eventually.Settle();
+
+        Assert.DoesNotContain(socket.SentJson, j => j["type"]!.GetValue<string>() == "ping");
+    }
+
     private static async Task<JobMessage> Take(IAsyncEnumerator<JobMessage> messages)
     {
         Assert.True(await messages.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
