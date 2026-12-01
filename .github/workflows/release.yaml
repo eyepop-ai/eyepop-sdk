@@ -27,7 +27,6 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.release.outputs.tag }}
-      registries: ${{ steps.release.outputs.registries }}
       publish_node: ${{ steps.release.outputs.publish_node }}
       publish_python: ${{ steps.release.outputs.publish_python }}
       publish_go: ${{ steps.release.outputs.publish_go }}
@@ -50,7 +49,6 @@ jobs:
             [[ $TAG =~ -(dev|alpha)\.[0-9]+$ ]] || { echo "dispatch publishes only -dev.N or -alpha.N tags" >&2; exit 1; }
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "registries=$REGISTRIES" >> "$GITHUB_OUTPUT"
           # `true` publishes to every registry; otherwise only the ones in the list.
           for registry in node python go rust cs; do
             if [[ $REGISTRIES == true || ",$REGISTRIES," == *",$registry,"* ]]; then publish=true; else publish=false; fi
