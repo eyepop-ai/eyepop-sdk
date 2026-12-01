@@ -3,12 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 dry_run=false
-case "${1:-}" in
-  "") ;;
-  --dry-run) dry_run=true ;;
-  *) echo "usage: publish.sh [--dry-run]" >&2; exit 2 ;;
-esac
-[ "$#" -le 1 ] || { echo "usage: publish.sh [--dry-run]" >&2; exit 2; }
+if [ "$#" -eq 1 ] && [ "$1" = --dry-run ]; then
+  dry_run=true
+elif [ "$#" -ne 0 ]; then
+  echo "usage: publish.sh [--dry-run]" >&2
+  exit 2
+fi
 
 rm -rf artifacts
 OUT=artifacts scripts/package.sh

@@ -2,7 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dry_run=${1:-}
+dry_run=false
+if [ "$#" -eq 1 ] && [ "$1" = --dry-run ]; then
+  dry_run=true
+elif [ "$#" -ne 0 ]; then
+  echo "usage: publish.sh [--dry-run]" >&2
+  exit 2
+fi
 want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v4.0.0}" npm)
 
 # shellcheck source=node/scripts/stamped-build.sh
@@ -14,7 +20,7 @@ workspaces=$(node scripts/workspaces.mjs) # "dir name version" lines
 case $want in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
 
 while read -r dir name version; do
-  if [ -n "$dry_run" ]; then
+  if [ "$dry_run" = true ]; then
     npm publish --workspace "$dir" --tag "$dist_tag" --dry-run </dev/null
   elif [ -n "$(npm view "$name@$version" version 2>/dev/null </dev/null)" ]; then
     echo "$name@$version is already published, skipping"
