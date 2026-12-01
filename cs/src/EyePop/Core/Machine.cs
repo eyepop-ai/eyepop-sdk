@@ -204,13 +204,6 @@ internal static partial class Machine
     {
         var header = ToCommand(open.Id, open.Source);
         var s = state with { Sources = state.Sources.Replace(open, open with { AwaitingResend = false }) };
-        // Each task gets its own token, so an answer to a read of an earlier send of this source finds no task.
-        UploadTask Task(int? member, UploadContent content, bool requested = false, SetSource? head = null)
-        {
-            var task = new UploadTask(open.Id, s.NextId, member, content, Requested: requested, Header: head);
-            s = s with { NextId = s.NextId + 1 };
-            return task;
-        }
         switch (open.Source.Media)
         {
             case Media.Upload upload when upload.Content.Length is <= CombinedLimit and { } length:
@@ -219,25 +212,33 @@ internal static partial class Machine
                     outputs.Add(new Output.Send(FrameCodec.Combined(header, bytes.Bytes)));
                     return s;
                 }
-                var whole = Task(null, upload.Content, requested: true, head: header);
-                outputs.Add(new Output.ReadUpload(s.Epoch, open.Id, whole.Token, null, upload.Content, length, true));
-                return s with { Uploads = s.Uploads.Add(whole) };
+                var token = s.NextId; // the one AddUpload gives the task
+                outputs.Add(new Output.ReadUpload(s.Epoch, open.Id, token, null, upload.Content, length, true));
+                return AddUpload(s, open.Id, null, upload.Content, requested: true, header: header);
             case Media.Upload upload:
                 outputs.Add(new Output.Send(FrameCodec.Encode(header)));
-                var chunked = Task(null, upload.Content);
-                return s with { Uploads = s.Uploads.Add(chunked) };
+                return AddUpload(s, open.Id, null, upload.Content);
             case Media.Group group:
                 outputs.Add(new Output.Send(FrameCodec.Encode(header)));
-                var tasks = group.Members
-                    .Select((member, index) => (member, index))
-                    .Where(m => m.member is Media.Upload)
-                    .Select(m => Task(m.index, ((Media.Upload)m.member).Content))
-                    .ToList();
-                return s with { Uploads = s.Uploads.AddRange(tasks) };
+                for (var index = 0; index < group.Members.Count; index++)
+                {
+                    if (group.Members[index] is Media.Upload member)
+                    {
+                        s = AddUpload(s, open.Id, index, member.Content);
+                    }
+                }
+                return s;
             default:
                 outputs.Add(new Output.Send(FrameCodec.Encode(header)));
                 return s;
         }
+    }
+
+    // Each task gets its own token (the state's next id), so an answer to a read of an earlier send of this source finds no task.
+    private static State AddUpload(State state, string id, int? member, UploadContent content, bool requested = false, SetSource? header = null)
+    {
+        var task = new UploadTask(id, state.NextId, member, content, Requested: requested, Header: header);
+        return state with { NextId = state.NextId + 1, Uploads = state.Uploads.Add(task) };
     }
 
     private static SetSource ToCommand(string id, Source source)
