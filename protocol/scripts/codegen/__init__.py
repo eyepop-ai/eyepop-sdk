@@ -32,7 +32,7 @@ def load_schemas(directory: Path) -> dict[str, dict]:
     schemas = {}
     for path in sorted(directory.glob("*.json")):
         try:
-            schemas[path.stem] = json.loads(path.read_text())
+            schemas[path.stem] = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as error:
             raise SchemaError("unreadable", str(error), path.name) from error
     return schemas

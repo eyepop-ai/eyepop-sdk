@@ -26,20 +26,20 @@ def main(argv: list[str]) -> int:
         print("usage: generate.py [--check]", file=sys.stderr)
         return 2
     try:
-        generated = generate(load_schemas(ROOT / "schema"), ROOTS, json.loads((ROOT / "public.json").read_text()))
+        generated = generate(load_schemas(ROOT / "schema"), ROOTS, json.loads((ROOT / "public.json").read_text(encoding="utf-8")))
     except SchemaError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     outputs = {language: render(language, source) for language, source in generated.items()}
     if "--check" in argv:
-        stale = [path for language, path in TARGETS.items() if not path.exists() or path.read_text() != outputs[language]]
+        stale = [path for language, path in TARGETS.items() if not path.exists() or path.read_text(encoding="utf-8") != outputs[language]]
         for path in stale:
             print(f"stale: {path.relative_to(ROOT.parent)}", file=sys.stderr)
         if stale:
             print("run `task protocol:generate` and commit the result", file=sys.stderr)
         return 1 if stale else 0
     for language, path in TARGETS.items():
-        path.write_text(outputs[language])
+        path.write_text(outputs[language], encoding="utf-8")
     return 0
 
 

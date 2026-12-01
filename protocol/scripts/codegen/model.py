@@ -137,7 +137,7 @@ class Wire:
 
 def runtime(filename: str) -> str:
     """The target-language support code an emitter writes ahead of the generated types, kept as a real file for its own tooling."""
-    return (Path(__file__).parent / "runtime" / filename).read_text()
+    return (Path(__file__).parent / "runtime" / filename).read_text(encoding="utf-8")
 
 
 def length_code(lengths: Mapping[str, str], wire: Wire) -> str:
