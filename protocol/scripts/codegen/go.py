@@ -422,7 +422,7 @@ def dump(type_: Type, expr: str, ident: Callable[[str], str]) -> str:
 def emit_enum(enum: Enum, ident: Callable[[str], str]) -> str:
     name = ident(enum.name)
     names = [name + n for n in enum.value_names]
-    consts = "\n".join(f'\t{n} {name} = "{v}"' for n, v in zip(names, enum.values))
+    consts = "\n".join(f'\t{n} {name} = "{v}"' for n, v in zip(names, enum.values, strict=True))
     cases = ", ".join(names)
     return f"""
 type {name} string

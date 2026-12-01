@@ -27,9 +27,15 @@ tasks:
     cmds:
       - uv run pytest -q
 
-  check:
-    desc: The CI gate. test, validate, generate:check
+  lint:
+    desc: Lint the Python tooling with ruff
     cmds:
+      - uv run ruff check .
+
+  check:
+    desc: The CI gate. lint, test, validate, generate:check
+    cmds:
+      - task: lint
       - task: test
       - task: validate
       - task: generate:check

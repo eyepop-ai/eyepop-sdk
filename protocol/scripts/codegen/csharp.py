@@ -534,8 +534,8 @@ NAMING = Naming(field=prop_name, reserved=reserved, value=value_name)
 
 def emit_enum(enum: Enum, access: str) -> str:
     names = enum.value_names
-    reads = "\n".join(f'            "{v}" => {enum.name}.{n},' for v, n in zip(enum.values, names))
-    writes = "\n".join(f'            {enum.name}.{n} => "{v}",' for v, n in zip(enum.values, names))
+    reads = "\n".join(f'            "{v}" => {enum.name}.{n},' for v, n in zip(enum.values, names, strict=True))
+    writes = "\n".join(f'            {enum.name}.{n} => "{v}",' for v, n in zip(enum.values, names, strict=True))
     return f"""
 {access} enum {enum.name}
 {{

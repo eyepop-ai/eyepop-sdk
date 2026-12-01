@@ -19,7 +19,7 @@ def rejects(schemas: dict, kind: str, location: str | None = None) -> None:
     [("maximum", 10), ("pattern", "^a"), ("maxLength", 3), ("format", "uuid"), ("multipleOf", 2), ("minItems", 1)],
 )
 def test_an_unknown_keyword_on_a_value_is_rejected(keyword, value):
-    rejects({"thing": thing(count={"type": "integer", keyword: value})}, "unsupported_keyword", f"thing.json#/properties/count")
+    rejects({"thing": thing(count={"type": "integer", keyword: value})}, "unsupported_keyword", "thing.json#/properties/count")
 
 
 def test_an_unknown_keyword_on_an_object_is_rejected():
@@ -235,7 +235,7 @@ def test_an_open_type_that_accepts_a_sibling_tag_is_rejected(type_, tag):
     a = variant({"type": {"const": "a"}, "x": None}, ["type", "x"])
     b = variant({"type": {"const": "b"}}, ["type"])
 
-    rejects(either(a=a, b=b, raw=variant({"type": type_}, ["type"])), "open_type_accepts_tag", f"either.json#/oneOf/2")
+    rejects(either(a=a, b=b, raw=variant({"type": type_}, ["type"])), "open_type_accepts_tag", "either.json#/oneOf/2")
 
 
 def test_an_open_type_listed_before_a_tag_it_accepts_is_rejected():

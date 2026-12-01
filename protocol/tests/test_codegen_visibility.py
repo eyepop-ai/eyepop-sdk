@@ -1,4 +1,3 @@
-import pytest
 
 from codegen import generate
 from conftest import load_python, schema, schema_error

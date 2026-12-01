@@ -260,8 +260,8 @@ def dump(type_: Type, ref: str) -> str:
 def emit_enum(enum: Enum, access: str) -> str:
     names = [field_name(n) for n in enum.value_names]
     variants = "\n".join(f"    {n}," for n in names)
-    reads = "\n".join(f'            Some("{v}") => Ok({enum.name}::{n}),' for v, n in zip(enum.values, names))
-    writes = "\n".join(f'            {enum.name}::{n} => Value::from("{v}"),' for v, n in zip(enum.values, names))
+    reads = "\n".join(f'            Some("{v}") => Ok({enum.name}::{n}),' for v, n in zip(enum.values, names, strict=True))
+    writes = "\n".join(f'            {enum.name}::{n} => Value::from("{v}"),' for v, n in zip(enum.values, names, strict=True))
     return f"""
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 {access} enum {enum.name} {{
