@@ -169,7 +169,7 @@ class Model:
     objects: tuple[Object, ...]
     unions: tuple[Union, ...]
     wire: Wire = WIRE
-    # Type names callers may see; None means the schemas set no visibility and every type is public.
+    # Type names callers may see: everything reachable from the public roots. None means the schemas set no visibility and every type is public.
     # Each emitter turns "not public" into its own language's marker.
     public: frozenset[str] | None = None
 
@@ -437,35 +437,19 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
     {"object": object_, "union": union, "scalar": value}[kind(body)](body, [])
 
 
-def public_types(objects: Mapping[str, Object], unions: Sequence[Union], sources: Mapping[str, str], listed: Sequence[str]) -> frozenset[str]:
-    """Every type defined in a listed schema file: the file's own type, its inline variants and the enums it declares.
-
-    Nothing is added for the caller, so a public type that holds or contains a type from an unlisted file fails here
-    instead of leaking it.
-    """
-    public = frozenset(name for name, origin in sources.items() if origin.split(".json#")[0] in listed)
-    for file in listed:
-        if not any(origin.split(".json#")[0] == file for origin in sources.values()):
-            raise SchemaError("public_no_type", f"the public list names {file!r}, which defines no type")
-
-    def holds(type_: Type) -> list[str]:
-        match type_:
-            case Ref(name):
-                return [name]
-            case Array(item):
-                return holds(item)
-            case _:
-                return []
-
-    for obj in objects.values():
-        for name in (n for f in obj.fields for n in holds(f.type)) if obj.name in public else ():
-            if name not in public:
-                raise SchemaError("public_leak", f"public type {obj.name} holds {name}, which is not on the public list")
-    for union in unions:
-        for variant in union.variants if union.name in public else ():
-            if variant.name not in public:
-                raise SchemaError("public_leak", f"public type {union.name} has the variant {variant.name}, which is not on the public list")
-    return public
+def public_types(schemas: Mapping[str, dict], sources: Mapping[str, str], roots: Sequence[str]) -> frozenset[str]:
+    """Every type defined in a schema file a root reaches by `$ref`: the file's own type, its inline variants and the enums it declares."""
+    for root in roots:
+        if not any(origin.split(".json#")[0] == root for origin in sources.values()):
+            raise SchemaError("public_no_type", f"the public roots name {root!r}, which defines no type")
+    reached: set[str] = set()
+    pending = list(roots)
+    while pending:
+        name = pending.pop()
+        if name not in reached:
+            reached.add(name)
+            pending.extend(refs(schemas, schemas[name]))
+    return frozenset(name for name, origin in sources.items() if origin.split(".json#")[0] in reached)
 
 
 def flatten(schemas: Mapping[str, dict], body: dict, where: str) -> tuple[dict, set, tuple[str, ...], dict]:
@@ -553,15 +537,15 @@ class Builder:
 
 
 def parse(
-    schemas: Mapping[str, dict], roots: Sequence[str], namings: Mapping[str, Naming] | None = None, public: Sequence[str] | None = None
+    schemas: Mapping[str, dict], roots: Sequence[str], namings: Mapping[str, Naming] | None = None, public_roots: Sequence[str] | None = None
 ) -> Model:
     for name in schemas:
         check(schemas, name)
-    if public is not None and not public:
-        raise SchemaError("public_empty", "the public list is empty")
-    for name in public or ():
+    if public_roots is not None and not public_roots:
+        raise SchemaError("public_empty", "the public roots are empty")
+    for name in public_roots or ():
         if name not in schemas:
-            raise SchemaError("public_unknown", f"the public list names {name!r}, which is not a schema")
+            raise SchemaError("public_unknown", f"the public roots name {name!r}, which is not a schema")
     builder = Builder(schemas, namings or {})
     for name, body in schemas.items():
         if kind(body) == "union":
@@ -573,7 +557,7 @@ def parse(
     missing = [root for root in roots if pascal(root) not in {u.name for u in unions}]
     if missing:
         raise SchemaError("root_not_union", f"requested roots that are not unions: {', '.join(missing)}")
-    visible = None if public is None else public_types(builder.objects, unions, builder.sources, public)
+    visible = None if public_roots is None else public_types(schemas, builder.sources, public_roots)
     return Model(tuple(builder.objects.values()), unions, public=visible)
 
 

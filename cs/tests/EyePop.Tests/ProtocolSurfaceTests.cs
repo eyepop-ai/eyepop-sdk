@@ -21,9 +21,9 @@ public class ProtocolSurfaceTests
         Assert.Equal(PublicTypes.Names.Order(StringComparer.Ordinal), Exported());
     }
 
-    // The generator reads `public.json`, so this also fails if the list and the generated code part ways.
+    // The generator reads the roots from `public.json`, so this also fails if a root and the generated code part ways.
     [Fact]
-    public void Every_type_on_the_public_list_is_generated_public()
+    public void Every_public_root_is_generated_public()
     {
         var listed = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol", "public.json")))!
             .AsArray()
