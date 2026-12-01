@@ -12,12 +12,26 @@ LENGTHS = {"code point": "len([]rune(text))"}
 FEATURES = frozenset(
     {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
 )
-# Go writes initialisms in one case: TrackID, not TrackId.
-INITIALISMS = frozenset({"api", "http", "id", "ip", "json", "uri", "url", "uuid"})
+# Go writes initialisms in one case: TrackID, not TrackId. The list is golint's.
+INITIALISMS = frozenset(
+    {
+        *("acl", "api", "ascii", "cpu", "css", "dns", "eof", "guid", "html", "http", "https", "id", "ip", "json", "lhs"),
+        *("qps", "ram", "rhs", "rpc", "sla", "smtp", "sql", "ssh", "tcp", "tls", "ttl", "udp", "ui", "uid", "uuid"),
+        *("uri", "url", "utf8", "vm", "xml", "xmpp", "xsrf", "xss"),
+    }
+)
+
+
+def go_word(word: str) -> str:
+    if word in INITIALISMS:
+        return word.upper()
+    if word.endswith("s") and word[:-1] in INITIALISMS:
+        return word[:-1].upper() + "s"
+    return word.capitalize()
 
 
 def field_name(wire: str) -> str:
-    return "".join(w.upper() if w in INITIALISMS else w.capitalize() for w in words(wire))
+    return "".join(go_word(w) for w in words(wire))
 
 
 NAMING = Naming(

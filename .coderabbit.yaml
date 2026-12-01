@@ -42,7 +42,7 @@ reviews:
         - Simplicity: If it can be simplified, it should be. If it can be removed, it should be. No speculative features, flags or abstractions for a single use.
         - Remove code the change makes unused.
         - This repository is public. No internal service, customer or private repository names. No token or API key in code, logs, errors, fixtures or URLs.
-        - Names are the wire names. The JSON Schema in protocol/ is the single source for the pipeline socket types.
+        - Names are the wire names, written in each language's own convention (docs/sdk-interface.md, Naming). The JSON Schema in protocol/ is the single source for the pipeline socket types.
         - Global variables should be avoided at all cost.
 
   tools:

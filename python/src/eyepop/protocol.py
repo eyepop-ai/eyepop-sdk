@@ -266,38 +266,38 @@ class CameraIntrinsics:
 
 @dataclass(frozen=True)
 class CameraDistortion:
-    k_1: float | None = None
-    k_2: float | None = None
-    p_1: float | None = None
-    p_2: float | None = None
-    k_3: float | None = None
+    k1: float | None = None
+    k2: float | None = None
+    p1: float | None = None
+    p2: float | None = None
+    k3: float | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> CameraDistortion:
         obj = _object(value)
-        return CameraDistortion(k_1=_optional(obj, 'k1', _number), k_2=_optional(obj, 'k2', _number), p_1=_optional(obj, 'p1', _number), p_2=_optional(obj, 'p2', _number), k_3=_optional(obj, 'k3', _number), raw=copy.deepcopy(obj))
+        return CameraDistortion(k1=_optional(obj, 'k1', _number), k2=_optional(obj, 'k2', _number), p1=_optional(obj, 'p1', _number), p2=_optional(obj, 'p2', _number), k3=_optional(obj, 'k3', _number), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        if self.k_1 is not None:
-            _put_number(out, 'k1', self.k_1)
+        if self.k1 is not None:
+            _put_number(out, 'k1', self.k1)
         else:
             out.pop('k1', None)
-        if self.k_2 is not None:
-            _put_number(out, 'k2', self.k_2)
+        if self.k2 is not None:
+            _put_number(out, 'k2', self.k2)
         else:
             out.pop('k2', None)
-        if self.p_1 is not None:
-            _put_number(out, 'p1', self.p_1)
+        if self.p1 is not None:
+            _put_number(out, 'p1', self.p1)
         else:
             out.pop('p1', None)
-        if self.p_2 is not None:
-            _put_number(out, 'p2', self.p_2)
+        if self.p2 is not None:
+            _put_number(out, 'p2', self.p2)
         else:
             out.pop('p2', None)
-        if self.k_3 is not None:
-            _put_number(out, 'k3', self.k_3)
+        if self.k3 is not None:
+            _put_number(out, 'k3', self.k3)
         else:
             out.pop('k3', None)
         return out

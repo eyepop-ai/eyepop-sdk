@@ -315,11 +315,11 @@ impl CameraIntrinsics {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CameraDistortion {
-    pub k_1: Option<f64>,
-    pub k_2: Option<f64>,
-    pub p_1: Option<f64>,
-    pub p_2: Option<f64>,
-    pub k_3: Option<f64>,
+    pub k1: Option<f64>,
+    pub k2: Option<f64>,
+    pub p1: Option<f64>,
+    pub p2: Option<f64>,
+    pub k3: Option<f64>,
     pub raw: Map<String, Value>,
 }
 
@@ -327,38 +327,38 @@ impl CameraDistortion {
     pub fn from_json(value: &Value) -> std::result::Result<CameraDistortion, DecodeError> {
         let obj = parse_object(value)?;
         Ok(CameraDistortion {
-            k_1: optional(obj, "k1", parse_number)?,
-            k_2: optional(obj, "k2", parse_number)?,
-            p_1: optional(obj, "p1", parse_number)?,
-            p_2: optional(obj, "p2", parse_number)?,
-            k_3: optional(obj, "k3", parse_number)?,
+            k1: optional(obj, "k1", parse_number)?,
+            k2: optional(obj, "k2", parse_number)?,
+            p1: optional(obj, "p1", parse_number)?,
+            p2: optional(obj, "p2", parse_number)?,
+            k3: optional(obj, "k3", parse_number)?,
             raw: obj.clone(),
         })
     }
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        if let Some(x) = &self.k_1 {
+        if let Some(x) = &self.k1 {
             put_number(&mut out, "k1", *x);
         } else {
             out.remove("k1");
         }
-        if let Some(x) = &self.k_2 {
+        if let Some(x) = &self.k2 {
             put_number(&mut out, "k2", *x);
         } else {
             out.remove("k2");
         }
-        if let Some(x) = &self.p_1 {
+        if let Some(x) = &self.p1 {
             put_number(&mut out, "p1", *x);
         } else {
             out.remove("p1");
         }
-        if let Some(x) = &self.p_2 {
+        if let Some(x) = &self.p2 {
             put_number(&mut out, "p2", *x);
         } else {
             out.remove("p2");
         }
-        if let Some(x) = &self.k_3 {
+        if let Some(x) = &self.k3 {
             put_number(&mut out, "k3", *x);
         } else {
             out.remove("k3");
