@@ -161,3 +161,17 @@ def test_an_sdk_example_the_schema_rejects_fails(make_root):
     write(root / "examples" / "sdk" / "valid" / "wave-no-times.json", {"type": "wave"})
 
     assert check(root, sdk={"wave": "waveMessage.json"}) == [Failure("sdk/valid/wave-no-times.json", "rejected")]
+
+
+def test_an_example_named_for_no_known_kind_fails(make_root):
+    root = make_root(valid=valid_ping())
+    write(root / "examples" / "valid" / "bogus-ping.json", {"type": "ping", "id": "p1"})
+
+    assert check(root) == [Failure("valid/bogus-ping.json", "unknown_kind")]
+
+
+def test_an_example_for_a_kind_whose_schema_file_is_missing_fails(make_root):
+    root = make_root(valid=valid_ping())
+    write(root / "examples" / "sdk" / "valid" / "wave-twice.json", {"type": "wave", "times": 2})
+
+    assert check(root, sdk={"wave": "waveMessage.json"}) == [Failure("sdk/valid/wave-twice.json", "missing_schema")]
