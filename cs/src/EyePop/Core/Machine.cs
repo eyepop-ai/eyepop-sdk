@@ -164,12 +164,12 @@ internal static partial class Machine
             state = s;
         }
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
-        foreach (var source in state.Sources) CloseJob(source, null, outputs);
-        foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, closed));
-        state = CancelTimers(state, outputs);
-        // Also abandons a connect that is waiting out its delay.
-        outputs.Add(new Output.GoIdle());
-        return state with { Phase = Phase.Closed, Sources = ImmutableList<OpenSource>.Empty, Pending = ImmutableList<PendingCommand>.Empty, Uploads = ImmutableList<UploadTask>.Empty };
+        foreach (var source in state.Sources)
+        {
+            CloseJob(source, null, outputs);
+        }
+        FailPending(state, closed, outputs);
+        return GoIdle(state, Phase.Closed, socketFailed: false, outputs);
     }
 
     private static State Dispatch(State state, Command command, Moment moment, List<Output> outputs)
@@ -339,9 +339,10 @@ internal static partial class Machine
             case End end:
                 return Ended(state, end, moment, outputs);
             case JobMessage job:
-                if (OpenJob(state, JobId(job)) is not null)
+                var jobId = JobId(job);
+                if (OpenJob(state, jobId) is not null)
                 {
-                    outputs.Add(new Output.Deliver(JobId(job)!, job));
+                    outputs.Add(new Output.Deliver(jobId, job));
                 }
                 return state;
             case ErrorMessage error:
@@ -351,14 +352,14 @@ internal static partial class Machine
         }
     }
 
-    private static string? JobId(JobMessage message) => message switch
+    private static string JobId(JobMessage message) => message switch
     {
         Start m => m.Id,
         PredictionMessage m => m.Id,
         Dropped m => m.Id,
         Usage m => m.Id,
         End m => m.Id,
-        _ => null,
+        _ => throw new InvalidOperationException($"JobMessage {message.GetType().Name} has no source id"),
     };
 
     private static OpenSource? OpenJob(State state, string? id) =>
@@ -546,12 +547,27 @@ internal static partial class Machine
         {
             EndJob(source, cause, outputs);
         }
-        foreach (var pending in state.Pending.Where(p => !p.SentByReconnect)) outputs.Add(new Output.CommandFailed(pending.Id, cause));
+        FailPending(state, cause, outputs);
+        return GoIdle(state, Phase.Idle, socketFailed, outputs);
+    }
+
+    // A command a reconnect sent for the pop has no caller waiting for it.
+    private static void FailPending(State state, EyePopException cause, List<Output> outputs)
+    {
+        foreach (var pending in state.Pending.Where(p => !p.SentByReconnect))
+        {
+            outputs.Add(new Output.CommandFailed(pending.Id, cause));
+        }
+    }
+
+    // Drops everything the state holds for a socket and the work queued on it. Also abandons a connect that is waiting out its delay.
+    private static State GoIdle(State state, Phase phase, bool socketFailed, List<Output> outputs)
+    {
         state = CancelTimers(state, outputs);
         outputs.Add(new Output.GoIdle(socketFailed));
         return state with
         {
-            Phase = Phase.Idle,
+            Phase = phase,
             Sources = ImmutableList<OpenSource>.Empty,
             Pending = ImmutableList<PendingCommand>.Empty,
             Uploads = ImmutableList<UploadTask>.Empty,
