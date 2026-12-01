@@ -33,6 +33,16 @@ tasks:
       - scripts/version.test.sh
       - scripts/verify-registries.test.sh
 
+  lint:scripts:
+    desc: shellcheck every shell script
+    cmds:
+      - git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  lint:workflows:
+    desc: actionlint every workflow, in the same pinned image CI uses
+    cmds:
+      - docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
   examples:cs:
     desc: "Run the C# example against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task examples:cs -- keypoints"
     cmds:

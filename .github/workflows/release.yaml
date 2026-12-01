@@ -28,6 +28,11 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       registries: ${{ steps.release.outputs.registries }}
+      publish_node: ${{ steps.release.outputs.publish_node }}
+      publish_python: ${{ steps.release.outputs.publish_python }}
+      publish_go: ${{ steps.release.outputs.publish_go }}
+      publish_rust: ${{ steps.release.outputs.publish_rust }}
+      publish_cs: ${{ steps.release.outputs.publish_cs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +51,11 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "registries=$REGISTRIES" >> "$GITHUB_OUTPUT"
+          # `true` publishes to every registry; otherwise only the ones in the list.
+          for registry in node python go rust cs; do
+            if [[ $REGISTRIES == true || ",$REGISTRIES," == *",$registry,"* ]]; then publish=true; else publish=false; fi
+            echo "publish_$registry=$publish" >> "$GITHUB_OUTPUT"
+          done
 
   node:
     needs: verify-tag
@@ -55,7 +65,7 @@ jobs:
     uses: ./.github/workflows/_release-node.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.registries == 'true' || contains(format(',{0},', needs.verify-tag.outputs.registries), ',node,') }}
+      publish: ${{ needs.verify-tag.outputs.publish_node == 'true' }}
 
   python:
     needs: verify-tag
@@ -65,7 +75,7 @@ jobs:
     uses: ./.github/workflows/_release-python.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.registries == 'true' || contains(format(',{0},', needs.verify-tag.outputs.registries), ',python,') }}
+      publish: ${{ needs.verify-tag.outputs.publish_python == 'true' }}
 
   go:
     needs: verify-tag
@@ -74,7 +84,7 @@ jobs:
     uses: ./.github/workflows/_release-go.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.registries == 'true' || contains(format(',{0},', needs.verify-tag.outputs.registries), ',go,') }}
+      publish: ${{ needs.verify-tag.outputs.publish_go == 'true' }}
 
   rust:
     needs: verify-tag
@@ -84,7 +94,7 @@ jobs:
     uses: ./.github/workflows/_release-rust.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.registries == 'true' || contains(format(',{0},', needs.verify-tag.outputs.registries), ',rust,') }}
+      publish: ${{ needs.verify-tag.outputs.publish_rust == 'true' }}
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
@@ -96,7 +106,7 @@ jobs:
     uses: ./.github/workflows/_release-cs.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.registries == 'true' || contains(format(',{0},', needs.verify-tag.outputs.registries), ',cs,') }}
+      publish: ${{ needs.verify-tag.outputs.publish_cs == 'true' }}
 
   release-summary:
     if: always()
