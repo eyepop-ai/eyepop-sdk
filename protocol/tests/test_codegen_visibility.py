@@ -1,4 +1,3 @@
-
 from codegen import generate
 from conftest import load_python, schema, schema_error
 
@@ -37,7 +36,7 @@ def go(public) -> str:
 
 
 def test_a_public_list_names_a_schema_that_does_not_exist():
-    with schema_error("public_unknown"):
+    with schema_error("public_unknown", ""):
         csharp(["shown", "missing"])
 
 
@@ -76,12 +75,12 @@ def test_an_enum_is_public_with_the_schema_that_defines_it():
 
 
 def test_a_public_type_that_holds_an_internal_one_fails():
-    with schema_error("public_leak"):
+    with schema_error("public_holds_internal", ""):
         csharp(["shown"])
 
 
 def test_a_public_union_with_an_internal_variant_fails():
-    with schema_error("public_leak"):
+    with schema_error("public_variant_internal", ""):
         csharp(["start", "message"])
 
 
@@ -113,7 +112,7 @@ def test_an_enum_of_an_unlisted_schema_is_internal():
 def test_a_public_type_holding_a_list_of_an_internal_one_fails():
     bag = obj("bag", parts={"type": "array", "items": {"$ref": "hidden.json"}})
 
-    with schema_error("public_leak"):
+    with schema_error("public_holds_internal", ""):
         generate({**SCHEMAS, "bag": bag}, ROOTS, ["bag"])
 
 
@@ -122,14 +121,14 @@ def test_without_a_list_every_type_stays_public():
 
 
 def test_an_empty_public_list_fails():
-    with schema_error("public_empty"):
+    with schema_error("public_empty", ""):
         csharp([])
 
 
 def test_a_listed_schema_that_defines_no_type_fails():
     scalar = schema("code", {"type": "string"})
 
-    with schema_error("public_no_type"):
+    with schema_error("public_no_type", ""):
         generate({**SCHEMAS, "code": scalar}, ROOTS, ["start", "jobMessage", "code"])
 
 

@@ -1,3 +1,4 @@
+import functools
 import json
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,6 +15,7 @@ LIMIT = "Documented limit"
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
 
 
+@functools.cache
 def repo_validator(schema_file: str):
     """A validator for one of the repository's real schema files."""
     schemas = load_schemas(SCHEMA_DIR)
@@ -82,13 +84,13 @@ def load_python(source: str):
 
 
 @contextmanager
-def schema_error(kind: str, location: str | None = None):
-    """Expect a SchemaError of this kind, at this location when given. The human message is not the contract."""
+def schema_error(kind: str, location: str, message: str | None = None):
+    """Expect a SchemaError of this kind at this location ("" when the error has none). The message is checked only when given."""
     with pytest.raises(SchemaError) as caught:
         yield
-    assert caught.value.kind == kind
-    if location is not None:
-        assert caught.value.location == location
+    assert (caught.value.kind, caught.value.location) == (kind, location)
+    if message is not None:
+        assert message in str(caught.value)
 
 
 def holder(ref: dict) -> dict:

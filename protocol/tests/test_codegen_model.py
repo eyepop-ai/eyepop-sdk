@@ -9,8 +9,8 @@ def thing(**properties) -> dict:
     return schema("thing", {"type": "object", "properties": {"id": {"type": "string"}, **properties}, "required": ["id"]})
 
 
-def rejects(schemas: dict, kind: str, location: str | None = None) -> None:
-    with schema_error(kind, location):
+def rejects(schemas: dict, kind: str, location: str, message: str | None = None) -> None:
+    with schema_error(kind, location, message):
         parse(schemas, ())
 
 
@@ -72,7 +72,7 @@ def test_a_value_without_a_type_is_rejected():
 
 
 def test_an_inline_object_without_a_type_is_rejected():
-    rejects({"thing": thing(detail={"properties": {"x": {"type": "number"}}})}, "bad_type", 'thing.json#/properties/detail')
+    rejects({"thing": thing(detail={"properties": {"x": {"type": "number"}}})}, "missing_object_type", 'thing.json#/properties/detail')
 
 
 @pytest.mark.parametrize(
@@ -100,13 +100,13 @@ def test_an_all_of_cycle_is_rejected():
     body["allOf"] = [{"$ref": "base.json"}]
     base = schema("base", {"type": "object", "properties": {"x": {"type": "number"}}, "allOf": [{"$ref": "thing.json"}]})
 
-    rejects({"thing": body, "base": base}, "cycle", "thing.json#/allOf")
+    rejects({"thing": body, "base": base}, "all_of_cycle", "thing.json#/allOf")
 
 
 def test_a_ref_cycle_used_from_a_property_is_rejected():
     tree = schema("tree", {"type": "array", "items": {"$ref": "tree.json"}})
 
-    rejects({"thing": thing(tree={"$ref": "tree.json"}), "tree": tree}, "cycle", "thing.json#/properties/tree")
+    rejects({"thing": thing(tree={"$ref": "tree.json"}), "tree": tree}, "ref_cycle", "thing.json#/properties/tree")
 
 
 def test_an_array_without_items_is_rejected():
@@ -121,7 +121,7 @@ def test_a_type_other_than_object_beside_properties_is_rejected():
     body = thing()
     body["type"] = "string"
 
-    rejects({"thing": body}, "bad_type", "thing.json#")
+    rejects({"thing": body}, "bad_object_type", "thing.json#")
 
 
 def test_properties_that_are_not_an_object_are_rejected():
@@ -175,7 +175,7 @@ def test_all_of_a_schema_that_is_not_an_object_is_rejected():
 def test_a_union_variant_that_is_not_an_object_is_rejected():
     union = schema("either", {"oneOf": [{"$ref": "name.json"}]})
 
-    rejects({"either": union, "name": schema("name", {"type": "string"})}, "bad_variant", "either.json#/oneOf/0")
+    rejects({"either": union, "name": schema("name", {"type": "string"})}, "variant_not_object", "either.json#/oneOf/0")
 
 
 def test_an_inline_union_variant_without_a_name_is_rejected():
@@ -290,18 +290,18 @@ def test_a_union_lists_the_selectors_of_its_keyed_variants_in_schema_order():
 
 
 @pytest.mark.parametrize(
-    "others",
+    "others, unclosed",
     [
-        {"k2": variant({"k2": None}, ["k2"], closed=False)},
-        {"t": variant({"type": {"const": "t"}}, ["type"], closed=False)},
-        {"raw": variant({"type": None}, ["type"], closed=False)},
+        ({"k2": variant({"k2": None}, ["k2"], closed=False)}, "K2"),
+        ({"t": variant({"type": {"const": "t"}}, ["type"], closed=False)}, "T"),
+        ({"raw": variant({"type": None}, ["type"], closed=False)}, "Raw"),
     ],
     ids=["key", "tag", "open-type"],
 )
-def test_a_key_selector_needs_every_other_variant_closed(others):
+def test_a_key_selector_needs_every_other_variant_closed(others, unclosed):
     k1 = variant({"k1": None, "z": None}, ["k1", "z"])
 
-    rejects(either(k1=k1, **others), "unclosed_variant", "either.json#/oneOf/0")
+    rejects(either(k1=k1, **others), "unclosed_variant", "either.json#/oneOf/0", f"and {unclosed} does not")
 
 
 def test_a_key_selector_needs_its_own_variant_closed():
@@ -501,14 +501,14 @@ def test_x_tolerant_that_is_not_true_is_rejected():
 
 
 def test_x_tolerant_beside_a_ref_to_a_scalar_is_rejected():
-    rejects({"holder": holder({"$ref": "name.json", "x-tolerant": True}), "name": schema("name", {"type": "string"})}, "bad_tolerant")
+    rejects({"holder": holder({"$ref": "name.json", "x-tolerant": True}), "name": schema("name", {"type": "string"})}, "bad_tolerant", "holder.json#/properties/part")
 
 
 def test_x_tolerant_beside_a_ref_to_an_object_with_a_required_member_is_rejected():
-    rejects({"holder": holder({"$ref": "thing.json", "x-tolerant": True}), "thing": thing()}, "bad_tolerant", "holder.json#/properties/part")
+    rejects({"holder": holder({"$ref": "thing.json", "x-tolerant": True}), "thing": thing()}, "tolerant_required", "holder.json#/properties/part")
 
 
 def test_x_tolerant_beside_a_ref_to_an_object_whose_base_requires_a_member_is_rejected():
     child = schema("child", {"allOf": [{"$ref": "thing.json"}], "type": "object", "properties": {"note": {"type": "string"}}})
 
-    rejects({"holder": holder({"$ref": "child.json", "x-tolerant": True}), "child": child, "thing": thing()}, "bad_tolerant")
+    rejects({"holder": holder({"$ref": "child.json", "x-tolerant": True}), "child": child, "thing": thing()}, "tolerant_required", "holder.json#/properties/part")

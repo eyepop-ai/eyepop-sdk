@@ -225,15 +225,15 @@ class Naming:
 def check_fields(owner: str, where: str, fields: Sequence[Field], places: Mapping[str, str], namings: Mapping[str, Naming]) -> None:
     for f in fields:
         if not IDENTIFIER.fullmatch(f.name):
-            raise SchemaError("not_identifier", f"property {f.name!r} of {owner} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", places[f.name])
+            raise SchemaError("property_not_identifier", f"property {f.name!r} of {owner} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", places[f.name])
     for language, naming in namings.items():
         taken: dict[str, str] = {}
         for f in fields:
             name = naming.field(owner, f.name)
             if name in naming.reserved(f, fields):
-                raise SchemaError("reserved_name", f"property {f.name!r} of {owner} becomes the {language} name {name}, which the generated code already uses", places[f.name])
+                raise SchemaError("property_reserved", f"property {f.name!r} of {owner} becomes the {language} name {name}, which the generated code already uses", places[f.name])
             if name in taken:
-                raise SchemaError("name_collision", f"properties {taken[name]!r} and {f.name!r} of {owner} both become the {language} name {name}", where)
+                raise SchemaError("property_collision", f"properties {taken[name]!r} and {f.name!r} of {owner} both become the {language} name {name}", where)
             taken[name] = f.name
 
 
@@ -246,7 +246,7 @@ def check_values(enum: Enum, where: str, namings: Mapping[str, Naming]) -> None:
     for v in enum.values:
         check_literal(where, f"enum value {v!r} of {enum.name}", v)
         if not IDENTIFIER.fullmatch(value_name(v)):
-            raise SchemaError("not_identifier", f"enum value {v!r} of {enum.name} does not start with a letter, so it has no identifier", where)
+            raise SchemaError("enum_value_not_identifier", f"enum value {v!r} of {enum.name} does not start with a letter, so it has no identifier", where)
     for language, naming in namings.items():
         if naming.value is None:
             continue
@@ -254,9 +254,9 @@ def check_values(enum: Enum, where: str, namings: Mapping[str, Naming]) -> None:
         for v in enum.values:
             name = naming.value(v)
             if name in naming.values:
-                raise SchemaError("reserved_name", f"enum value {v!r} of {enum.name} becomes the {language} name {name}, which the generated code already uses", where)
+                raise SchemaError("enum_value_reserved", f"enum value {v!r} of {enum.name} becomes the {language} name {name}, which the generated code already uses", where)
             if name in taken:
-                raise SchemaError("name_collision", f"enum values {taken[name]!r} and {v!r} of {enum.name} both become the {language} name {name}", where)
+                raise SchemaError("enum_value_collision", f"enum values {taken[name]!r} and {v!r} of {enum.name} both become the {language} name {name}", where)
             taken[name] = v
 
 
@@ -350,11 +350,11 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
         if not isinstance(node, dict):
             fail(path, "not_a_schema", f"a schema here must be an object, not {node!r}")
 
-    def acyclic(start: str, path: list[str], keyword: str, via: Callable[[str], list[str]], seen: tuple[str, ...] = ()) -> None:
+    def acyclic(start: str, path: list[str], kind: str, keyword: str, via: Callable[[str], list[str]], seen: tuple[str, ...] = ()) -> None:
         if start in seen:
-            fail(path, "cycle", f"`{keyword}` cycle: {' -> '.join(seen + (start,))}")
+            fail(path, kind, f"`{keyword}` cycle: {' -> '.join(seen + (start,))}")
         for following in via(start):
-            acyclic(following, path, keyword, via, seen + (start,))
+            acyclic(following, path, kind, keyword, via, seen + (start,))
 
     def target(node: object, path: list[str]) -> dict:
         a_schema(node, path)
@@ -368,14 +368,14 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
         a_schema(node, path)
         allow(node, path, {"type", "properties", "required", "allOf", "oneOf"})
         if node.get("type", "object") != "object":
-            fail(path, "bad_type", "`type` beside `properties` must be 'object'")
+            fail(path, "bad_object_type", "`type` beside `properties` must be 'object'")
         if not isinstance(node["properties"], dict):
             fail(path + ["properties"], "bad_properties", "`properties` must be an object")
         for i, part in enumerate(node.get("allOf", ())):
             if kind(target(part, path + ["allOf", str(i)])) != "object":
                 fail(path + ["allOf", str(i)], "bad_all_of", "`allOf` must reference an object schema")
         for base in bases(schemas, node):
-            acyclic(base, path + ["allOf"], "allOf", lambda n: bases(schemas, schemas[n]))
+            acyclic(base, path + ["allOf"], "all_of_cycle", "allOf", lambda n: bases(schemas, schemas[n]))
         for i, entry in enumerate(node.get("oneOf", ())):
             if not isinstance(entry, dict) or set(entry) != {"required"} or len(entry["required"]) != 1:
                 fail(path + ["oneOf", str(i)], "bad_one_of", "`oneOf` beside `properties` must list one `required` key per entry")
@@ -394,9 +394,9 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
                 if node["x-tolerant"] is not True or kind(tolerated) != "object":
                     fail(path, "bad_tolerant", "`x-tolerant` must be true and beside a `$ref` to an object schema")
                 if required_names(schemas, tolerated):
-                    fail(path, "bad_tolerant", "`x-tolerant` needs an object with no required member, because the fallback is that object built empty")
+                    fail(path, "tolerant_required", "`x-tolerant` needs an object with no required member, because the fallback is that object built empty")
             if kind(target(node, path)) == "scalar":
-                acyclic(ref_name(node), path, "$ref", lambda n: [r for r in refs(schemas, schemas[n]) if kind(schemas[r]) == "scalar"])
+                acyclic(ref_name(node), path, "ref_cycle", "$ref", lambda n: [r for r in refs(schemas, schemas[n]) if kind(schemas[r]) == "scalar"])
         elif "const" in node:
             allow(node, path, {"const", "type"})
             if not isinstance(node["const"], str) or node.get("type", "string") != "string":
@@ -417,7 +417,7 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
         elif isinstance(node.get("type"), str) and node["type"] in SCALARS:
             allow(node, path, {"type", *SCALARS[node["type"]]})
         elif "properties" in node and "type" not in node:
-            fail(path, "bad_type", "an object with `properties` needs `\"type\": \"object\"`")
+            fail(path, "missing_object_type", "an object with `properties` needs `\"type\": \"object\"`")
         else:
             if "type" not in node:
                 allow(node, path, set())
@@ -430,7 +430,7 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
             a_schema(item, at)
             if "$ref" in item:
                 if kind(target(item, at)) != "object":
-                    fail(at, "bad_variant", "a union variant must reference an object schema")
+                    fail(at, "variant_not_object", "a union variant must reference an object schema")
             elif "properties" in item:
                 object_(item, at)
                 if not item["properties"].get("type", {}).get("const") and not item.get("required"):
@@ -466,11 +466,11 @@ def public_types(objects: Mapping[str, Object], unions: Sequence[Union], sources
     for obj in objects.values():
         for name in (n for f in obj.fields for n in holds(f.type)) if obj.name in public else ():
             if name not in public:
-                raise SchemaError("public_leak", f"public type {obj.name} holds {name}, which is not on the public list")
+                raise SchemaError("public_holds_internal", f"public type {obj.name} holds {name}, which is not on the public list")
     for union in unions:
         for variant in union.variants if union.name in public else ():
             if variant.name not in public:
-                raise SchemaError("public_leak", f"public type {union.name} has the variant {variant.name}, which is not on the public list")
+                raise SchemaError("public_variant_internal", f"public type {union.name} has the variant {variant.name}, which is not on the public list")
     return public
 
 
@@ -549,7 +549,7 @@ class Builder:
                 continue
             type_name = pascal(name) + variant_suffix(item)
             if not IDENTIFIER.fullmatch(type_name):
-                raise SchemaError("not_identifier", f"the inline variant's type name {type_name} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", origin)
+                raise SchemaError("variant_name_not_identifier", f"the inline variant's type name {type_name} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", origin)
             names.append(self.add_object(type_name, item, origin, origin))
         return names
 

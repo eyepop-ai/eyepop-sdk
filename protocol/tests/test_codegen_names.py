@@ -21,7 +21,7 @@ def text() -> dict:
     return {"type": "string"}
 
 
-def rejects(schemas: dict, kind: str, location: str | None = None, language: str | None = None) -> None:
+def rejects(schemas: dict, kind: str, location: str, language: str | None = None) -> None:
     emitters = EMITTERS if language is None else {language: EMITTERS[language]}
     with schema_error(kind, location):
         generate(schemas, (), None, emitters)
@@ -29,7 +29,7 @@ def rejects(schemas: dict, kind: str, location: str | None = None, language: str
 
 @pytest.mark.parametrize("name", ["foo-bar", "foo bar", "1st", "_id", "café"])
 def test_a_property_that_is_not_a_plain_identifier_is_rejected(name):
-    rejects(thing(**{name: text()}), "not_identifier", f"thing.json#/properties/{name}")
+    rejects(thing(**{name: text()}), "property_not_identifier", f"thing.json#/properties/{name}")
 
 
 @pytest.mark.parametrize(
@@ -37,7 +37,7 @@ def test_a_property_that_is_not_a_plain_identifier_is_rejected(name):
     [("fooBar", "FooBar", "go"), ("from", "from_", "python"), ("self", "self_", "rust")],
 )
 def test_two_properties_that_become_one_identifier_in_a_language_are_rejected(first, second, language):
-    rejects(thing(**{first: text(), second: text()}), "name_collision", "thing.json#", language)
+    rejects(thing(**{first: text(), second: text()}), "property_collision", "thing.json#", language)
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ def test_two_properties_that_become_one_identifier_in_a_language_are_rejected(fi
     ],
 )
 def test_a_property_that_becomes_a_generated_member_is_rejected(property, language):
-    rejects(thing(**{property: text()}), "reserved_name", f"thing.json#/properties/{property}", language)
+    rejects(thing(**{property: text()}), "property_reserved", f"thing.json#/properties/{property}", language)
 
 
 @pytest.mark.parametrize(
@@ -64,7 +64,7 @@ def test_a_property_that_becomes_a_generated_member_is_rejected(property, langua
 def test_each_language_rejects_its_own_generated_members(emitter, property):
     language = emitter.__name__.rsplit(".", 1)[1]
 
-    with schema_error("reserved_name", f"thing.json#/properties/{property}"):
+    with schema_error("property_reserved", f"thing.json#/properties/{property}"):
         parse(thing(**{property: text()}), (), {language: emitter.NAMING})
 
 
@@ -76,7 +76,7 @@ def test_a_csharp_variant_property_named_like_the_open_union_decoder_is_rejected
         "other": schema("other", {"type": "object", "properties": other, "required": ["type"], "additionalProperties": False}),
     }
 
-    with schema_error("reserved_name", "other.json#/properties/decode"):
+    with schema_error("property_reserved", "other.json#/properties/decode"):
         generate(schemas, ("command",), None)
 
 
@@ -87,18 +87,18 @@ def test_a_csharp_property_named_like_the_owner_gets_a_value_suffix():
 def test_a_csharp_property_named_like_a_type_another_field_reads_is_rejected():
     schemas = {"camera": schema("camera", {"type": "object", "properties": {"x": text()}})} | thing(Camera=text(), lens={"$ref": "camera.json"})
 
-    rejects(schemas, "reserved_name", "thing.json#/properties/Camera", "csharp")
+    rejects(schemas, "property_reserved", "thing.json#/properties/Camera", "csharp")
 
 
 def test_a_csharp_property_named_like_a_type_an_array_field_reads_is_rejected():
     schemas = {"camera": schema("camera", {"type": "object", "properties": {"x": text()}})}
     schemas |= thing(Camera=text(), lenses={"type": "array", "items": {"$ref": "camera.json"}})
 
-    rejects(schemas, "reserved_name", "thing.json#/properties/Camera", "csharp")
+    rejects(schemas, "property_reserved", "thing.json#/properties/Camera", "csharp")
 
 
 def test_a_csharp_property_named_like_an_enum_decoder_is_rejected():
-    rejects(thing(mode={"enum": ["on"]}, thingModeWire=text()), "reserved_name", "thing.json#/properties/thingModeWire", "csharp")
+    rejects(thing(mode={"enum": ["on"]}, thingModeWire=text()), "property_reserved", "thing.json#/properties/thingModeWire", "csharp")
 
 
 def test_a_property_from_an_all_of_base_is_reported_at_the_base():
@@ -106,11 +106,11 @@ def test_a_property_from_an_all_of_base_is_reported_at_the_base():
     schemas["base"] = schema("base", {"type": "object", "properties": {"Camera": text()}})
     schemas["thing"] = schema("thing", {"type": "object", "properties": {"lens": {"$ref": "camera.json"}}, "allOf": [{"$ref": "base.json"}]})
 
-    rejects(schemas, "reserved_name", "base.json#/properties/Camera", "csharp")
+    rejects(schemas, "property_reserved", "base.json#/properties/Camera", "csharp")
 
 
 def test_an_enum_in_array_items_is_reported_at_the_items():
-    rejects(thing(modes={"type": "array", "items": {"enum": ["1x"]}}), "not_identifier", "thing.json#/properties/modes/items")
+    rejects(thing(modes={"type": "array", "items": {"enum": ["1x"]}}), "enum_value_not_identifier", "thing.json#/properties/modes/items")
 
 
 def test_a_csharp_property_named_like_its_own_type_is_accepted():
@@ -122,16 +122,16 @@ def test_a_csharp_property_named_like_its_own_type_is_accepted():
 
 @pytest.mark.parametrize("value", ["1x", "-", ""])
 def test_an_enum_value_whose_name_does_not_start_with_a_letter_is_rejected(value):
-    rejects(thing(mode={"enum": ["on", value]}), "not_identifier", "thing.json#/properties/mode")
+    rejects(thing(mode={"enum": ["on", value]}), "enum_value_not_identifier", "thing.json#/properties/mode")
 
 
 @pytest.mark.parametrize("values", [["a-b", "a_b"], ["A", "a"]])
 def test_two_enum_values_that_become_one_identifier_are_rejected(values):
-    rejects(thing(mode={"enum": values}), "name_collision", "thing.json#/properties/mode", "rust")
+    rejects(thing(mode={"enum": values}), "enum_value_collision", "thing.json#/properties/mode", "rust")
 
 
 def test_two_enum_values_that_become_one_escaped_rust_name_are_reported_with_that_name():
-    rejects(thing(mode={"enum": ["self", "Self"]}), "name_collision", "thing.json#/properties/mode", "rust")
+    rejects(thing(mode={"enum": ["self", "Self"]}), "enum_value_collision", "thing.json#/properties/mode", "rust")
 
 
 UNWRITABLE = ["a\\tb", 'a"b', "a'b", "a\tb", "a\nb"]
@@ -161,11 +161,11 @@ def test_const_property_keys_need_not_be_identifiers():
 def test_an_inline_variant_tag_that_cannot_form_a_type_name_is_rejected():
     variant = {"type": "object", "properties": {"type": {"const": "get-graph"}}, "required": ["type"]}
 
-    rejects({"command": schema("command", {"oneOf": [variant]})}, "not_identifier", "command.json#/oneOf/0")
+    rejects({"command": schema("command", {"oneOf": [variant]})}, "variant_name_not_identifier", "command.json#/oneOf/0")
 
 
 def test_an_enum_value_that_becomes_a_generated_name_is_rejected():
-    rejects(thing(mode={"enum": ["fromJSON"]}), "reserved_name", "thing.json#/properties/mode", "go")
+    rejects(thing(mode={"enum": ["fromJSON"]}), "enum_value_reserved", "thing.json#/properties/mode", "go")
 
 
 def test_a_python_keyword_property_is_renamed_and_keeps_its_wire_key():
