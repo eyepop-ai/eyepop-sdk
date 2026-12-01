@@ -38,18 +38,8 @@ def load_registry(root: Path) -> Registry:
     return registry
 
 
-def schema_for(example: Path, unions: Mapping[str, str]) -> str:
-    kind = example.name.split("-", 1)[0]
-    if kind not in unions:
-        raise SystemExit(f"{example.name}: file name must start with one of {sorted(unions)} followed by '-'")
-    return unions[kind]
-
-
 def validator(root: Path, registry: Registry, schema_file: str) -> Draft202012Validator:
-    path = root / "schema" / schema_file
-    if not path.exists():
-        raise SystemExit(f"missing schema/{schema_file}")
-    return Draft202012Validator(json.loads(path.read_text()), registry=registry)
+    return Draft202012Validator(json.loads((root / "schema" / schema_file).read_text()), registry=registry)
 
 
 def rejection(root: Path, registry: Registry, union: str, instance: object) -> tuple[str, str]:
@@ -116,9 +106,15 @@ def check_examples(root: Path, base: Path, kinds: Mapping[str, str], registry: R
             if example.name == EXPECTED:
                 continue
             count += 1
-            union = schema_for(example, kinds)
-            instance = json.loads(example.read_text())
             name = str(label / folder / example.name)
+            union = kinds.get(example.name.split("-", 1)[0])
+            if union is None:
+                failures.append(Failure(name, "unknown_kind"))
+                continue
+            if not (root / "schema" / union).exists():
+                failures.append(Failure(name, "missing_schema"))
+                continue
+            instance = json.loads(example.read_text())
             if validator(root, registry, union).is_valid(instance) != accepted:
                 failures.append(Failure(name, "rejected" if accepted else "accepted"))
             elif not accepted and example.name not in expected:

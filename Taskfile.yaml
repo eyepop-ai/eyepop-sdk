@@ -35,9 +35,10 @@ tasks:
     deps: [node:check, python:check, go:check, rust:check, cs:check]
 
   test:scripts:
-    desc: Self-check the tag-to-version mapping
+    desc: Self-check the tag-to-version mapping and the registries check
     cmds:
       - scripts/version.test.sh
+      - scripts/verify-registries.test.sh
 
   demo:cs:
     desc: "Run the C# demo against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task demo:cs -- keypoints"
