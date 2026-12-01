@@ -54,5 +54,4 @@ public class SourceTests
 
         Assert.Equal(members, new Media.Group(members).Members);
     }
-
 }

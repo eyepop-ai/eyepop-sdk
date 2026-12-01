@@ -41,7 +41,7 @@ public sealed class RealSocketTests : LoopbackServer
     [Fact]
     public async Task A_read_cancelled_while_the_pipeline_is_down_returns_and_Close_returns()
     {
-        var served = ServeOneThenRefuse();
+        _ = ServeOneThenRefuse();
         var config = Config.Create(ServerUrl, Auth.Anonymous);
         var pipeline = await Pipeline.ConnectAsync(config, new Pop(Array.Empty<PopComponent>()), new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -58,6 +58,8 @@ public sealed class RealSocketTests : LoopbackServer
         });
 
         await finished.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(finished.IsCompletedSuccessfully);
     }
 
     [Theory]

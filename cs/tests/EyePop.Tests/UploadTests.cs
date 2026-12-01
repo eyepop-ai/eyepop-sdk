@@ -41,7 +41,7 @@ public class UploadTests
         var session = Session.Opened();
         var content = UploadContent.FromStream(() => new MemoryStream(), 10);
 
-        var id = session.SetSource(Session.UploadOf(content));
+        session.SetSource(Session.UploadOf(content));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Empty(session.Sent());
         Assert.Equal(10, read.Count);

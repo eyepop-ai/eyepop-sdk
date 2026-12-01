@@ -405,7 +405,7 @@ public class PipelineTests
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
         var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await Eventually.True(() => first.ReceiveCalls > first.Received);
 
         rig.Time.JumpWallClock(TimeSpan.FromMinutes(2));

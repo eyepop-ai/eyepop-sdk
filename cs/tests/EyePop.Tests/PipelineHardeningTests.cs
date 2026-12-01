@@ -161,7 +161,7 @@ public class PipelineHardeningTests
         var stream = new TrackedStream(10_000);
         var job = pipeline.SetSource(Chunked(() => stream));
         var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
+        _ = messages.MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
@@ -198,7 +198,7 @@ public class PipelineHardeningTests
         var (pipeline, socket) = await rig.Open();
         var stream = new TrackedStream(10_000);
         var job = pipeline.SetSource(Chunked(() => stream));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
@@ -609,12 +609,14 @@ public class PipelineHardeningTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var job = pipeline.SetSource(Chunked(() => new HangingStream()));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await Eventually.Settle();
 
         await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(PipelineState.Closed, pipeline.Status().State);
     }
 
     private sealed class BrokenStream : TrackedStream
@@ -634,7 +636,7 @@ public class PipelineHardeningTests
         var (pipeline, socket) = await rig.Open();
         var stream = new BrokenStream();
         var job = pipeline.SetSource(Chunked(() => stream));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
 
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
@@ -682,6 +684,7 @@ public class PipelineHardeningTests
         socket.Say(new { type = "end", id = job.Id, reason = "error" });
 
         await read;
+        Assert.True(read.IsCompletedSuccessfully);
     }
 
     private static Task Drain(Job job, string view) => view == "messages"
