@@ -245,7 +245,8 @@ internal static partial class Machine
         }
     }
 
-    private static string JobId(JobMessage message) => message switch
+    // The throw is for a variant added to the schema and not here; MachineTests checks every generated one is handled, so it fails the tests, not a Pipeline.
+    internal static string JobId(JobMessage message) => message switch
     {
         Start m => m.Id,
         PredictionMessage m => m.Id,
@@ -255,7 +256,7 @@ internal static partial class Machine
         _ => throw new InvalidOperationException($"JobMessage {message.GetType().Name} has no source id"),
     };
 
-    private static OpenSource? OpenJob(State state, string? id) =>
+    private static OpenSource? OpenJob(State state, string id) =>
         state.Sources.FirstOrDefault(s => s.Id == id && !s.AwaitingResend);
 
     private static State Answer(State state, string id, JsonNode answer, List<Output> outputs)
@@ -310,7 +311,7 @@ internal static partial class Machine
             outputs.Add(new Output.CommandFailed(pending.Id, rejected));
             return pending.Command is SetPop ? NoPopApplied(s, rejected) : s;
         }
-        if (OpenJob(state, error.Id) is { } source)
+        if (error.Id is { } errorId && OpenJob(state, errorId) is { } source)
         {
             if (source.Stopping)
             {
