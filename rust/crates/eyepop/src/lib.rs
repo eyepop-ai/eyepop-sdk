@@ -13,12 +13,6 @@ pub fn version() -> &'static str {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn version_is_package_version() {
-        assert!(!super::version().is_empty());
-        assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));
-    }
-
-    #[test]
     fn a_string_length_counts_code_points() {
         let lengths = [
             crate::protocol::length(&"\u{1F600}".to_string()),

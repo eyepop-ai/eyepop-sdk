@@ -215,7 +215,7 @@ func TestDecodedJSONIsASnapshotOfTheInput(t *testing.T) {
 }
 
 func TestAStringLengthCountsCodePoints(t *testing.T) {
-	if got := []int{length("\U0001F600"), length("é")}; !reflect.DeepEqual(got, []int{1, 2}) {
+	if got := []int{length("\U0001F600"), length("e\u0301")}; !reflect.DeepEqual(got, []int{1, 2}) {
 		t.Fatalf("lengths = %v, want [1 2]", got)
 	}
 }
