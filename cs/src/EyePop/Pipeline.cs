@@ -187,6 +187,10 @@ public sealed class Pipeline : IAsyncDisposable
         {
             Apply(command, id => _commands[issued = id] = answer);
         }
+        if (!ct.CanBeCanceled)
+        {
+            return answer.Task;
+        }
         // A cancelled command stops counting as demand for the reader; a late answer for its id is then ignored.
         var forget = ct.Register(() =>
         {
