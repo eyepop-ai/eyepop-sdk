@@ -64,7 +64,7 @@ internal sealed class HttpExchange : IExchange
         {
             if (JsonNode.Parse(body) is JsonObject obj
                 && obj["access_token"] is JsonValue jwt && jwt.TryGetValue<string>(out var text) && text.Length > 0
-                && obj["expires_in"] is JsonValue expires && expires.TryGetValue<double>(out var seconds) && seconds > 0)
+                && obj["expires_in"] is JsonValue expires && expires.TryGetValue<double>(out var seconds) && seconds >= 1)
             {
                 return new Outcome<Token>.Ok(new Token(text, _time.GetUtcNow() + TimeSpan.FromSeconds(seconds)));
             }
