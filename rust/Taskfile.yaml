@@ -1,11 +1,19 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
+    desc: cargo build
     cmds:
       - cargo build
 
   test:
+    desc: Run the unit tests
     cmds:
       - cargo test
 
@@ -16,6 +24,7 @@ tasks:
       - cargo clippy --all-targets -- -D warnings
 
   typecheck:
+    desc: cargo check on every target
     cmds:
       - cargo check --all-targets
 
@@ -33,6 +42,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of uploading; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

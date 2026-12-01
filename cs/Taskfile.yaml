@@ -1,11 +1,19 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
+    desc: Build EyePop.sln (Release)
     cmds:
       - dotnet build EyePop.sln -c Release
 
   test:
+    desc: Run the unit tests
     cmds:
       - dotnet test EyePop.sln -c Release
 

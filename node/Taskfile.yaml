@@ -1,12 +1,20 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
+    desc: Install and build every workspace
     cmds:
       - npm install --no-audit --no-fund
       - npm run build --workspaces
 
   test:
+    desc: Build, then run the unit tests
     cmds:
       - task: build
       - npm test --workspaces
@@ -38,6 +46,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of uploading; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

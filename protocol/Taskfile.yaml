@@ -1,6 +1,12 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   validate:
     desc: Check the examples and the unions against the schemas
     cmds:

@@ -1,11 +1,19 @@
 version: '3'
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
+    desc: Build every package
     cmds:
       - go build ./...
 
   test:
+    desc: Run the unit tests
     cmds:
       - go test ./...
 
@@ -33,6 +41,7 @@ tasks:
       - TAG="{{.TAG}}" OUT="{{.OUT}}" scripts/package.sh
 
   publish:dry-run:
+    desc: Everything short of pushing the tag; leaves the tree unchanged
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/publish.sh --dry-run

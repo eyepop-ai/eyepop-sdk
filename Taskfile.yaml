@@ -1,17 +1,7 @@
 version: "3"
 
-# Every language dir has its own Taskfile.yaml implementing this contract, and tasks only call that
-# language's scripts/. Run one from the root as `task node:check`, or from inside the dir as `task check`.
-# CI calls only these tasks.
-#   build           compile / package into the language's standard output
-#   test            run unit tests
-#   lint            formatting and static checks
-#   typecheck       type checking
-#   check           the CI gate: lint, typecheck, test
-#   package         TAG=vX.Y.Z OUT=dir  write the release artifact(s) at the tag's version into OUT; leaves the tree unchanged
-#   publish:dry-run TAG=vX.Y.Z  everything short of uploading; leaves the tree unchanged
-#   publish         TAG=vX.Y.Z  upload; safe to re-run, a version already published is skipped
-#   verify          TAG=vX.Y.Z  install the PUBLISHED artifact in a scratch project and assert eyepop version() == the tag's version
+# Every language Taskfile implements build, test, lint, typecheck, check, package, publish:dry-run, publish and verify,
+# and CI calls only these. package and publish:dry-run leave the tree unchanged; publish skips a version already published.
 
 includes:
   node: { taskfile: node/Taskfile.yaml, dir: node }
@@ -22,6 +12,12 @@ includes:
   protocol: { taskfile: protocol/Taskfile.yaml, dir: protocol }
 
 tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - task --list-all
+
   build:
     desc: Build every Language SDK
     deps: [node:build, python:build, go:build, rust:build, cs:build]

@@ -20,8 +20,6 @@ dotnet run --project docs/examples/cs -- keypoints --file ./team.jpg
 dotnet run --project docs/examples/cs -- all          # every scenario in turn
 ```
 
-Inside the repo with Devbox: `devbox run -- task examples:cs -- keypoints`.
-
 Output of `all` on the sample image, from a live run:
 
 ```
@@ -74,13 +72,7 @@ Exit codes: `0` every scenario passed, `1` a scenario failed, `2` the command li
 
 ## Tests
 
-The argument parsing and the summary lines have unit tests that call no network:
-
-```sh
-devbox run -- task examples:cs:check
-```
-
-CI runs the same task. Running a scenario needs a real environment and is not part of CI.
+The argument parsing and the summary lines have unit tests that call no network, and CI runs them. Running a scenario needs a real environment and is not part of CI.
 
 ## Porting to another language
 
