@@ -5,7 +5,7 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core. See the Scenarios subsection of protocol/README.md.
+// Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core.
 public class BehaviorScenarioTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

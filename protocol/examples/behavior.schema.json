@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Behaviour fixtures",
-  "description": "The format of the behaviour fixtures next to this file, one $defs entry per file named for it. Not generated code: the files in schema/ are, this one is written by hand. See the Behaviour fixtures section of protocol/README.md.",
+  "description": "The format of the behaviour fixtures next to this file, one $defs entry per file named for it. Not generated code: the files in schema/ are, this one is written by hand. See docs/adr/0007-behaviour-of-the-pure-core-is-authored-fixtures-every-sdk-replays.md.",
   "$defs": {
     "diverges": {
       "description": "Why a language does not give the stated outcome. A reason that starts with 'Documented limit' is a limit of the host; any other reason is a divergence still to fix.",
@@ -207,7 +207,7 @@
       }
     },
     "scenarios": {
-      "description": "Step transcripts of the pure core's step function. See the Scenarios subsection of protocol/README.md.",
+      "description": "Step transcripts of the pure core's step function.",
       "type": "array",
       "minItems": 1,
       "items": {
