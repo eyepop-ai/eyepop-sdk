@@ -16,7 +16,8 @@ def generate(
     schemas: Mapping[str, dict], roots: Sequence[str], public_roots: Sequence[str] | None, emitters: Mapping[str, ModuleType] = EMITTERS
 ) -> dict[str, str]:
     model = parse(schemas, roots, {language: emitter.NAMING for language, emitter in emitters.items()}, public_roots)
-    # A feature an emitter does not declare would be dropped without a sign, so no emitter runs until every one declares what is in use.
+    # An emitter's FEATURES lists the model features it implements. A feature it does not declare would be dropped without a sign,
+    # so no emitter runs until every one declares what is in use.
     gaps = [
         f"emitter {language!r} does not implement: {', '.join(sorted(model.features - emitter.FEATURES))}"
         for language, emitter in emitters.items()

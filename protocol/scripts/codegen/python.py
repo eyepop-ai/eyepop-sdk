@@ -218,7 +218,6 @@ def field_name(name: str) -> str:
     return name + "_" if keyword.iskeyword(name) else name
 
 
-# The model features this emitter implements; `generate` refuses to run it for schemas that use one it does not list.
 FEATURES = frozenset(
     {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
 )
