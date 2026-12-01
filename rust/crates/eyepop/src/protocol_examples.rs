@@ -164,8 +164,9 @@ fn every_decoding_case_has_its_stated_outcome() {
 fn replay_every_case() {
     let listing = fs::read_to_string(format!("{EXAMPLES}/decoding.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_str(&listing).unwrap();
-    // An independent count, so a truncated file or a dropped case fails.
+    // An independent count catches a dropped case; the floor catches cases deleted from the file.
     assert_eq!(cases.len(), listing.matches("\"union\"").count());
+    assert!(cases.len() >= 100, "found only {} cases", cases.len());
     let mut failures = Vec::new();
     for case in &cases {
         let (name, text) = match case["file"].as_str() {

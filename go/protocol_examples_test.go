@@ -31,8 +31,8 @@ func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	// An independent count, so a case the struct silently dropped or a truncated file fails.
-	if want := strings.Count(string(raw), `"union"`); len(cases) != want {
+	// An independent count catches a case the struct dropped; the floor catches cases deleted from the file.
+	if want := strings.Count(string(raw), `"union"`); len(cases) != want || len(cases) < 100 {
 		t.Fatalf("found %d cases, want %d", len(cases), want)
 	}
 	for _, c := range cases {

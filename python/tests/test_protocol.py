@@ -83,8 +83,9 @@ def problem(case: Case) -> str | None:
 
 
 def test_every_decoding_case_is_found():
-    # An independent count, so a truncated file or a dropped case fails.
+    # An independent count catches a dropped case; the floor catches cases deleted from the file.
     assert len(CASES) == (EXAMPLES / "decoding.json").read_text().count('"union"')
+    assert len(CASES) >= 100
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
