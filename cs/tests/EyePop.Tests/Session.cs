@@ -24,7 +24,7 @@ internal sealed class Session
 
     public List<Output> Out { get; private set; } = new();
 
-    public Session(State? state = null) => State = state ?? State.Initial();
+    public Session(State? state = null) => State = state ?? State.Initial(new Settings());
 
     /// <summary>A session whose socket is open, with a token that lasts an hour, and whose pop (an empty one) has applied. Job ids continue from "2".</summary>
     public static Session Opened()

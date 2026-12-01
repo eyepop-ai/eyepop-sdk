@@ -48,8 +48,17 @@ public class BehaviorScenarioTests
 
     private static Settings SettingsOf(JsonNode s)
     {
-        TimeSpan? Ms(string key) => s[key] is { } v ? TimeSpan.FromMilliseconds(v.GetValue<long>()) : null;
-        return new Settings(Ms("initialMs"), Ms("capMs"), Ms("healthyMs"), Ms("giveUpMs"), Ms("refreshMs"), Ms("silentMs"));
+        var defaults = new Settings();
+        TimeSpan Ms(string key, TimeSpan fallback) => s[key] is { } v ? TimeSpan.FromMilliseconds(v.GetValue<long>()) : fallback;
+        return new Settings
+        {
+            InitialDelay = Ms("initialMs", defaults.InitialDelay),
+            CapDelay = Ms("capMs", defaults.CapDelay),
+            HealthyDuration = Ms("healthyMs", defaults.HealthyDuration),
+            GiveUpDuration = Ms("giveUpMs", defaults.GiveUpDuration),
+            TokenMargin = Ms("refreshMs", defaults.TokenMargin),
+            Liveness = Ms("silentMs", defaults.Liveness),
+        };
     }
 
     // One replay of a chain of scenarios: the state, the clocks and what the shell would remember (timer ids, the latest read of each upload).

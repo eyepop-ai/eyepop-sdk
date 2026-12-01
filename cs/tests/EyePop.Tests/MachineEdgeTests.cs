@@ -210,7 +210,7 @@ public class MachineEdgeTests
     public void A_socket_that_stayed_open_for_exactly_the_healthy_window_starts_the_backoff_again()
     {
         var healthy = TimeSpan.FromSeconds(30);
-        var session = new Session(State.Initial(new Settings(Initial: TimeSpan.FromSeconds(1), HealthyAfter: healthy)));
+        var session = new Session(State.Initial(new Settings { InitialDelay = TimeSpan.FromSeconds(1), HealthyDuration = healthy }));
         session.Feed(new Input.Ping());
         session.Fail(new Failure.Upgrade(null));
         session.Fail(new Failure.Upgrade(null));
@@ -226,7 +226,7 @@ public class MachineEdgeTests
     public void A_socket_that_stayed_open_a_moment_less_than_the_healthy_window_keeps_its_backoff()
     {
         var healthy = TimeSpan.FromSeconds(30);
-        var session = new Session(State.Initial(new Settings(Initial: TimeSpan.FromSeconds(1), HealthyAfter: healthy)));
+        var session = new Session(State.Initial(new Settings { InitialDelay = TimeSpan.FromSeconds(1), HealthyDuration = healthy }));
         session.Feed(new Input.Ping());
         session.Fail(new Failure.Upgrade(null));
         session.Fail(new Failure.Upgrade(null));

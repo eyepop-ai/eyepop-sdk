@@ -15,9 +15,12 @@ public class BehaviorBackoffTests
 
     private static string? Problem(JsonNode c)
     {
-        var settings = c["settings"] is { } s
-            ? new Settings(Initial: s["initialMs"] is { } i ? Ms(i) : null, Cap: s["capMs"] is { } cap ? Ms(cap) : null)
-            : null;
+        var s = c["settings"];
+        var settings = new Settings
+        {
+            InitialDelay = s?["initialMs"] is { } i ? Ms(i) : new Settings().InitialDelay,
+            CapDelay = s?["capMs"] is { } cap ? Ms(cap) : new Settings().CapDelay,
+        };
         TimeSpan? floor = c["floorMs"] is { } f ? Ms(f) : null;
 
         var got = BackoffPolicy.Reconnect(c["attempt"]!.GetValue<int>(), c["random"]!.GetValue<double>(), floor, c["immediate"]?.GetValue<bool>() ?? false, settings);
