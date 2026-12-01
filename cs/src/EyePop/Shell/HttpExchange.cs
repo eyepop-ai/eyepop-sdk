@@ -8,12 +8,6 @@ namespace EyePop.Shell;
 /// <summary>Trades the API key for a short-lived token. Nothing it reports holds the key or the token.</summary>
 internal sealed class HttpExchange : IExchange
 {
-    // One client for the process, as HttpClient is meant to be used. Pooled connections are recycled, so a
-    // long-running process notices a changed DNS record of the auth service.
-    private static readonly HttpClient Shared = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
-    {
-        Timeout = Timeout.InfiniteTimeSpan,
-    };
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     private readonly HttpClient _http;
@@ -21,12 +15,12 @@ internal sealed class HttpExchange : IExchange
     private readonly Guid? _accountUuid;
     private readonly TimeProvider _time;
 
-    public HttpExchange(Auth.Exchange auth, Guid? accountUuid, TimeProvider time, HttpClient? http = null)
+    public HttpExchange(Auth.Exchange auth, Guid? accountUuid, TimeProvider time, HttpClient http)
     {
         _auth = auth;
         _accountUuid = accountUuid;
         _time = time;
-        _http = http ?? Shared;
+        _http = http;
     }
 
     public async Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)

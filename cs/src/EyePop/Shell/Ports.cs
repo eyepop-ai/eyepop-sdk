@@ -63,8 +63,15 @@ internal sealed record Dependencies(
     TimeSpan UpgradeTimeout,
     TimeSpan DrainLimit)
 {
+    // One client for the process, as HttpClient is meant to be used. Pooled connections are recycled, so a
+    // long-running process notices a changed DNS record of the auth service.
+    private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    {
+        Timeout = Timeout.InfiniteTimeSpan,
+    };
+
     public static Dependencies For(Config config) => new(
-        config.Auth is Auth.Exchange exchange ? new HttpExchange(exchange, config.AccountUuid, TimeProvider.System) : null,
+        config.Auth is Auth.Exchange exchange ? new HttpExchange(exchange, config.AccountUuid, TimeProvider.System, SharedHttp) : null,
         new ClientWebSocketFactory(TimeProvider.System),
         TimeProvider.System,
         System.Random.Shared.NextDouble,
