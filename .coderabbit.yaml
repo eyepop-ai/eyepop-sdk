@@ -58,7 +58,6 @@ knowledge_base:
     enabled: true
     filePatterns:
       - "CONTRIBUTING.md"
-      - "docs/adr/**/*.md"
 
 chat:
   auto_reply: false
