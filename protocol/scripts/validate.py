@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["jsonschema>=4.23", "referencing>=0.35"]
-# ///
 import json
 import sys
 from pathlib import Path

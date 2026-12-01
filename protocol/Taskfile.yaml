@@ -25,7 +25,7 @@ tasks:
   test:
     desc: Test the validator and the generator
     cmds:
-      - uv run --with pytest --with jsonschema --with referencing pytest -q
+      - uv run pytest -q
 
   check:
     desc: The CI gate. test, validate, generate:check
