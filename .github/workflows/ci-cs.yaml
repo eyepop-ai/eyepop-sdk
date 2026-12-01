@@ -21,6 +21,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Any version works for a dry run; the tag only has to parse.
+  RELEASE_TAG: v4.1.2-alpha.0
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -37,5 +41,6 @@ jobs:
       - name: Examples
         working-directory: ${{ github.workspace }}
         run: task examples:cs:check
-      - name: Release package
-        run: task package TAG=v4.1.2-alpha.0 OUT="$RUNNER_TEMP/out"
+      - name: Release dry-run
+        run: |
+          task publish:dry-run TAG="$RELEASE_TAG"

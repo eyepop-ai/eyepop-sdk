@@ -1,9 +1,25 @@
+import functools
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
+from codegen import load_schemas
+from codegen.model import SchemaError
+from validate import load_registry, validator
+
 BASE = "https://schemas.example/v1/"
+# A divergence reason that starts with this is a limit of the host; any other reason is a bug still to fix.
+LIMIT = "Documented limit"
+SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
+
+
+@functools.cache
+def repo_validator(schema_file: str):
+    """A validator for one of the repository's real schema files."""
+    schemas = load_schemas(SCHEMA_DIR)
+    return validator(schemas, load_registry(schemas), schema_file)
 
 
 def schema(name: str, body: dict) -> dict:
@@ -65,3 +81,23 @@ def load_python(source: str):
     sys.modules[module.__name__] = module
     exec(compile(source, "generated_protocol.py", "exec"), module.__dict__)
     return module
+
+
+@contextmanager
+def schema_error(kind: str, location: str, message: str | None = None):
+    """Expect a SchemaError of this kind at this location ("" when the error has none). The message is checked only when given."""
+    with pytest.raises(SchemaError) as caught:
+        yield
+    assert (caught.value.kind, caught.value.location) == (kind, location)
+    if message is not None:
+        assert message in str(caught.value)
+
+
+def holder(ref: dict) -> dict:
+    return schema(
+        "holder", {"type": "object", "properties": {"type": {"const": "holder"}, "part": ref}, "required": ["type", "part"]}
+    )
+
+
+def loose() -> dict:
+    return schema("loose", {"type": "object", "properties": {"note": {"type": "string"}}})

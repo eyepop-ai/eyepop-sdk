@@ -6,12 +6,13 @@ import pytest
 
 from codegen import EMITTERS, ROOTS
 from codegen.model import WIRE_RULES
+from conftest import LIMIT, repo_validator
 from generate import TARGETS
-from validate import UNIONS, load_registry, validator
+from validate import UNIONS
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
-CASES = json.loads((EXAMPLES / "decoding.json").read_text())
+CASES = json.loads((EXAMPLES / "decoding.json").read_text(encoding="utf-8"))
 FILE_CASES = [case for case in CASES if "file" in case]
 TEXT_CASES = [case for case in CASES if "text" in case]
 KEYS = {"name", "file", "union", "text", "variant", "unchanged", "keeps", "reason", "diverges", "rule"}
@@ -56,16 +57,10 @@ LENGTH_TESTS = {
     "rust/crates/eyepop/src/lib.rs": "fn a_string_length_counts_code_points(",
     "cs/tests/EyePop.Tests/ProtocolDecodingTests.cs": "public void A_string_length_counts_code_points(",
 }
-# A marker that starts with this is a limit of the host JSON parser; any other reason is a divergence still to fix.
-LIMIT = "Documented limit"
 
 
 def test_each_sdk_still_tests_code_point_counting():
-    assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text()] == []
-
-
-def test_every_case_rule_is_a_wire_rule():
-    assert {case["rule"] for case in CASES if "rule" in case} <= set(WIRE_RULES)
+    assert [path for path, test in LENGTH_TESTS.items() if test not in (ROOT.parent / path).read_text(encoding="utf-8")] == []
 
 
 @pytest.mark.parametrize("language", sorted(TARGETS))
@@ -88,7 +83,7 @@ def test_a_file_case_is_checked_against_the_union_its_name_starts_with(case):
 
 @pytest.mark.parametrize("case", [c for c in FILE_CASES if c["file"].startswith("valid/")], ids=lambda c: c["file"])
 def test_a_valid_example_decodes_to_its_variant_and_encodes_back_unchanged(case):
-    data = json.loads((EXAMPLES / case["file"]).read_text())
+    data = json.loads((EXAMPLES / case["file"]).read_text(encoding="utf-8"))
 
     assert (case["variant"], case["unchanged"]) == (data["type"], True)
 
@@ -112,7 +107,7 @@ def exact(token: str):
 def test_a_text_case_matches_the_schema_unless_it_says_why(case):
     instance = json.loads(case["text"], parse_float=exact)
 
-    valid = validator(ROOT, load_registry(ROOT), UNIONS[case["union"]]).is_valid(instance)
+    valid = repo_validator(UNIONS[case["union"]]).is_valid(instance)
 
     if case["variant"] == "Unknown":
         assert not valid or "reason" in case

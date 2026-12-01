@@ -1,7 +1,7 @@
 import generate
 import pytest
-from codegen import SchemaError, load_schemas
-from conftest import ping
+from codegen import load_schemas
+from conftest import ping, schema_error
 
 
 def test_a_schema_the_generator_rejects_fails_with_one_error_line(monkeypatch, capsys):
@@ -17,7 +17,7 @@ def test_a_schema_the_generator_rejects_fails_with_one_error_line(monkeypatch, c
 def test_a_schema_file_that_is_not_json_is_named_in_the_error(tmp_path):
     (tmp_path / "broken.json").write_text('{"title": ')
 
-    with pytest.raises(SchemaError, match="^broken.json: Expecting value"):
+    with schema_error("unreadable", "broken.json"):
         load_schemas(tmp_path)
 
 

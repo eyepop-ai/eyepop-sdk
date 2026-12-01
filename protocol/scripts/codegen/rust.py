@@ -1,157 +1,6 @@
-from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, value_name
+from .model import runtime, length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, value_name
 
-HEADER = """// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
-#![allow(dead_code, non_snake_case, clippy::all)]
-
-use serde_json::{Map, Value};
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct DecodeError(pub String);
-
-fn fail<T>(message: String) -> std::result::Result<T, DecodeError> {
-    Err(DecodeError(message))
-}
-
-fn parse_object(value: &Value) -> std::result::Result<&Map<String, Value>, DecodeError> {
-    match value {
-        Value::Object(map) => Ok(map),
-        _ => fail(format!("expected an object, got {value}")),
-    }
-}
-
-fn parse_string(value: &Value) -> std::result::Result<String, DecodeError> {
-    match value {
-        Value::String(text) => Ok(text.clone()),
-        _ => fail(format!("expected a string, got {value}")),
-    }
-}
-
-fn parse_integer(value: &Value) -> std::result::Result<i64, DecodeError> {
-    let whole = match value {
-        Value::Number(number) => number
-            .as_i64()
-            .map(i128::from)
-            .or_else(|| number.as_u64().map(i128::from))
-            .or_else(|| number.as_f64().filter(|f| f.is_finite() && f.fract() == 0.0).map(|f| f as i128)),
-        _ => None,
-    };
-    match whole {
-        Some(whole) if (INTEGER_MINIMUM..=INTEGER_MAXIMUM).contains(&whole) => Ok(whole as i64),
-        _ => fail(format!("expected an integer from {INTEGER_MINIMUM} to {INTEGER_MAXIMUM}, got {value}")),
-    }
-}
-
-fn parse_number(value: &Value) -> std::result::Result<f64, DecodeError> {
-    match value.as_f64() {
-        Some(number) if number.is_finite() => Ok(number),
-        _ => fail(format!("expected a finite number, got {value}")),
-    }
-}
-
-fn parse_boolean(value: &Value) -> std::result::Result<bool, DecodeError> {
-    match value {
-        Value::Bool(flag) => Ok(*flag),
-        _ => fail(format!("expected a boolean, got {value}")),
-    }
-}
-
-fn limit<T>(
-    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-    measure: impl Fn(&T) -> f64,
-    minimum: Option<f64>,
-    exclusive_minimum: Option<f64>,
-    exclusive_maximum: Option<f64>,
-) -> impl Fn(&Value) -> std::result::Result<T, DecodeError> {
-    move |value| {
-        let parsed = parse(value)?;
-        let size = measure(&parsed);
-        if minimum.is_some_and(|bound| size < bound)
-            || exclusive_minimum.is_some_and(|bound| size <= bound)
-            || exclusive_maximum.is_some_and(|bound| size >= bound)
-        {
-            return fail(format!("{value} is out of range"));
-        }
-        Ok(parsed)
-    }
-}
-
-fn exactly_one(obj: &Map<String, Value>, keys: &[&str]) -> std::result::Result<(), DecodeError> {
-    let present = keys.iter().filter(|key| obj.contains_key(**key)).count();
-    if present == 1 {
-        Ok(())
-    } else {
-        fail(format!("expected exactly one of {keys:?}, got {present}"))
-    }
-}
-
-fn within(value: &Value, levels: usize) -> bool {
-    match value {
-        Value::Object(map) => levels > 0 && map.values().all(|item| within(item, levels - 1)),
-        Value::Array(items) => levels > 0 && items.iter().all(|item| within(item, levels - 1)),
-        _ => true,
-    }
-}
-
-fn put_number(out: &mut Map<String, Value>, key: &str, number: f64) {
-    if out.get(key).and_then(Value::as_f64) != Some(number) {
-        out.insert(key.to_string(), number_to_json(number));
-    }
-}
-
-fn parse_free(value: &Value) -> std::result::Result<Map<String, Value>, DecodeError> {
-    parse_object(value).cloned()
-}
-
-fn parse_const(expected: &'static str) -> impl Fn(&Value) -> std::result::Result<(), DecodeError> {
-    move |value| match value {
-        Value::String(text) if text == expected => Ok(()),
-        _ => fail(format!("expected {expected:?}, got {value}")),
-    }
-}
-
-fn parse_array<T>(
-    item: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-) -> impl Fn(&Value) -> std::result::Result<Vec<T>, DecodeError> {
-    move |value| match value {
-        Value::Array(elements) => elements.iter().map(&item).collect(),
-        _ => fail(format!("expected an array, got {value}")),
-    }
-}
-
-fn tolerant<T>(
-    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-    empty: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-) -> impl Fn(&Value) -> std::result::Result<T, DecodeError> {
-    move |value| parse(value).or_else(|_| empty(value))
-}
-
-fn required<T>(
-    obj: &Map<String, Value>,
-    key: &str,
-    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-) -> std::result::Result<T, DecodeError> {
-    match obj.get(key) {
-        Some(value) => parse(value),
-        None => fail(format!("missing {key}")),
-    }
-}
-
-fn optional<T>(
-    obj: &Map<String, Value>,
-    key: &str,
-    parse: impl Fn(&Value) -> std::result::Result<T, DecodeError>,
-) -> std::result::Result<Option<T>, DecodeError> {
-    obj.get(key).map(parse).transpose()
-}
-
-fn number_to_json(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 9.0e15 {
-        Value::from(number as i64)
-    } else {
-        Value::from(number)
-    }
-}
-"""
+HEADER = '// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.\n' + runtime("runtime.rs")
 
 KEYWORDS = {
     *("as", "break", "const", "continue", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop"),
@@ -179,7 +28,7 @@ def emit(model: Model) -> str:
 def constants(wire: Wire) -> str:
     return (
         f"const INTEGER_MINIMUM: i128 = {wire.integer_minimum};\nconst INTEGER_MAXIMUM: i128 = {wire.integer_maximum};\n"
-        f"const MAX_DEPTH: usize = {wire.max_depth};\n\npub(crate) fn length(text: &String) -> f64 {{\n    {LENGTHS[wire.length_unit]}\n}}\n"
+        f"const MAX_DEPTH: usize = {wire.max_depth};\n\npub(crate) fn length(text: &String) -> f64 {{\n    {length_code(LENGTHS, wire)}\n}}\n"
     )
 
 
@@ -189,7 +38,6 @@ def field_name(name: str) -> str:
     return f"r#{name}" if name in KEYWORDS else name
 
 
-# The model features this emitter implements; `generate` refuses to run it for schemas that use one it does not list.
 FEATURES = frozenset(
     {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
 )
@@ -261,8 +109,8 @@ def dump(type_: Type, ref: str) -> str:
 def emit_enum(enum: Enum, access: str) -> str:
     names = [field_name(n) for n in enum.value_names]
     variants = "\n".join(f"    {n}," for n in names)
-    reads = "\n".join(f'            Some("{v}") => Ok({enum.name}::{n}),' for v, n in zip(enum.values, names))
-    writes = "\n".join(f'            {enum.name}::{n} => Value::from("{v}"),' for v, n in zip(enum.values, names))
+    reads = "\n".join(f'            Some("{v}") => Ok({enum.name}::{n}),' for v, n in zip(enum.values, names, strict=True))
+    writes = "\n".join(f'            {enum.name}::{n} => Value::from("{v}"),' for v, n in zip(enum.values, names, strict=True))
     return f"""
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 {access} enum {enum.name} {{

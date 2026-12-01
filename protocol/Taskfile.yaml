@@ -10,26 +10,32 @@ tasks:
   validate:
     desc: Check the examples and the unions against the schemas
     cmds:
-      - uv run scripts/validate.py
+      - uv run --locked scripts/validate.py
 
   generate:
     desc: Regenerate the types in every Language SDK from the schemas
     cmds:
-      - uv run scripts/generate.py
+      - uv run --locked scripts/generate.py
 
   generate:check:
     desc: Fail when a generated file differs from what the schemas produce
     cmds:
-      - uv run scripts/generate.py --check
+      - uv run --locked scripts/generate.py --check
 
   test:
     desc: Test the validator and the generator
     cmds:
-      - uv run --with pytest --with jsonschema --with referencing pytest -q
+      - uv run --locked pytest -q
+
+  lint:
+    desc: Lint the Python tooling with ruff
+    cmds:
+      - uv run --locked ruff check .
 
   check:
-    desc: The CI gate. test, validate, generate:check
+    desc: The CI gate. lint, test, validate, generate:check
     cmds:
+      - task: lint
       - task: test
       - task: validate
       - task: generate:check

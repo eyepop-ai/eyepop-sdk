@@ -1,18 +1,16 @@
-import re
-
 import pytest
 
 from codegen import generate
 from codegen.model import Always, Key, Tag, Variant, is_number, parse
-from conftest import schema
+from conftest import holder, loose, schema, schema_error
 
 
 def thing(**properties) -> dict:
     return schema("thing", {"type": "object", "properties": {"id": {"type": "string"}, **properties}, "required": ["id"]})
 
 
-def rejects(schemas: dict, where: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(where)):
+def rejects(schemas: dict, kind: str, location: str, message: str | None = None) -> None:
+    with schema_error(kind, location, message):
         parse(schemas, ())
 
 
@@ -21,24 +19,24 @@ def rejects(schemas: dict, where: str) -> None:
     [("maximum", 10), ("pattern", "^a"), ("maxLength", 3), ("format", "uuid"), ("multipleOf", 2), ("minItems", 1)],
 )
 def test_an_unknown_keyword_on_a_value_is_rejected(keyword, value):
-    rejects({"thing": thing(count={"type": "integer", keyword: value})}, f"thing.json#/properties/count: `{keyword}`")
+    rejects({"thing": thing(count={"type": "integer", keyword: value})}, "unsupported_keyword", "thing.json#/properties/count")
 
 
 def test_an_unknown_keyword_on_an_object_is_rejected():
     body = thing()
     body["patternProperties"] = {}
 
-    rejects({"thing": body}, "thing.json#: `patternProperties`")
+    rejects({"thing": body}, "unsupported_keyword", "thing.json#")
 
 
 def test_an_unknown_keyword_on_a_union_is_rejected():
     union = schema("either", {"oneOf": [{"$ref": "thing.json"}], "discriminator": {}})
 
-    rejects({"either": union, "thing": thing()}, "either.json#: `discriminator`")
+    rejects({"either": union, "thing": thing()}, "unsupported_keyword", "either.json#")
 
 
 def test_a_limit_that_does_not_fit_the_type_is_rejected():
-    rejects({"thing": thing(count={"type": "integer", "minLength": 1})}, "thing.json#/properties/count: `minLength`")
+    rejects({"thing": thing(count={"type": "integer", "minLength": 1})}, "unsupported_keyword", "thing.json#/properties/count")
 
 
 @pytest.mark.parametrize(
@@ -52,49 +50,49 @@ def test_a_limit_that_does_not_fit_the_type_is_rejected():
     ids=["const", "enum", "array", "inline-object"],
 )
 def test_a_stray_keyword_beside_each_value_form_is_rejected(prop):
-    rejects({"thing": thing(other=prop)}, "thing.json#/properties/other: `minItems`")
+    rejects({"thing": thing(other=prop)}, "unsupported_keyword", "thing.json#/properties/other")
 
 
 def test_a_keyword_beside_a_ref_is_rejected():
-    rejects({"thing": thing(other={"$ref": "thing.json", "minimum": 1})}, "thing.json#/properties/other: `minimum`")
+    rejects({"thing": thing(other={"$ref": "thing.json", "minimum": 1})}, "unsupported_keyword", "thing.json#/properties/other")
 
 
 def test_a_type_array_is_rejected():
-    rejects({"thing": thing(count={"type": ["integer", "null"]})}, "thing.json#/properties/count: `type` must be one of")
+    rejects({"thing": thing(count={"type": ["integer", "null"]})}, "bad_type", "thing.json#/properties/count")
 
 
 def test_an_inline_one_of_on_a_property_is_rejected():
     count = {"oneOf": [{"type": "integer"}, {"type": "string"}]}
 
-    rejects({"thing": thing(count=count)}, "thing.json#/properties/count: `oneOf`")
+    rejects({"thing": thing(count=count)}, "unsupported_keyword", "thing.json#/properties/count")
 
 
 def test_a_value_without_a_type_is_rejected():
-    rejects({"thing": thing(count={})}, "thing.json#/properties/count: `type` must be one of")
+    rejects({"thing": thing(count={})}, "bad_type", "thing.json#/properties/count")
 
 
 def test_an_inline_object_without_a_type_is_rejected():
-    rejects({"thing": thing(detail={"properties": {"x": {"type": "number"}}})}, 'thing.json#/properties/detail: an object with `properties` needs `"type": "object"`')
+    rejects({"thing": thing(detail={"properties": {"x": {"type": "number"}}})}, "missing_object_type", 'thing.json#/properties/detail')
 
 
 @pytest.mark.parametrize(
     "prop, where",
     [
-        (True, "thing.json#/properties/other: a schema here must be an object"),
-        ({"type": "array", "items": True}, "thing.json#/properties/other/items: a schema here must be an object"),
-        ({"type": "array", "items": [{"type": "string"}]}, "thing.json#/properties/other/items: a schema here must be an object"),
+        (True, "thing.json#/properties/other"),
+        ({"type": "array", "items": True}, "thing.json#/properties/other/items"),
+        ({"type": "array", "items": [{"type": "string"}]}, "thing.json#/properties/other/items"),
     ],
     ids=["boolean-property", "boolean-items", "tuple-items"],
 )
 def test_a_schema_that_is_not_an_object_is_rejected(prop, where):
-    rejects({"thing": thing(other=prop)}, where)
+    rejects({"thing": thing(other=prop)}, "not_a_schema", where)
 
 
 def test_all_of_without_a_ref_is_rejected():
     body = thing()
     body["allOf"] = [{}]
 
-    rejects({"thing": body}, "thing.json#/allOf/0: `$ref` None")
+    rejects({"thing": body}, "bad_ref", "thing.json#/allOf/0")
 
 
 def test_an_all_of_cycle_is_rejected():
@@ -102,88 +100,88 @@ def test_an_all_of_cycle_is_rejected():
     body["allOf"] = [{"$ref": "base.json"}]
     base = schema("base", {"type": "object", "properties": {"x": {"type": "number"}}, "allOf": [{"$ref": "thing.json"}]})
 
-    rejects({"thing": body, "base": base}, "thing.json#/allOf: `allOf` cycle: base -> thing -> base")
+    rejects({"thing": body, "base": base}, "all_of_cycle", "thing.json#/allOf")
 
 
 def test_a_ref_cycle_used_from_a_property_is_rejected():
     tree = schema("tree", {"type": "array", "items": {"$ref": "tree.json"}})
 
-    rejects({"thing": thing(tree={"$ref": "tree.json"}), "tree": tree}, "thing.json#/properties/tree: `$ref` cycle: tree -> tree")
+    rejects({"thing": thing(tree={"$ref": "tree.json"}), "tree": tree}, "ref_cycle", "thing.json#/properties/tree")
 
 
 def test_an_array_without_items_is_rejected():
-    rejects({"thing": thing(tags={"type": "array"})}, "thing.json#/properties/tags: an array needs `items`")
+    rejects({"thing": thing(tags={"type": "array"})}, "missing_items", "thing.json#/properties/tags")
 
 
 def test_a_ref_that_does_not_end_in_json_is_rejected():
-    rejects({"thing": thing(other={"$ref": "thing"})}, "thing.json#/properties/other: `$ref` 'thing' does not name a schema file")
+    rejects({"thing": thing(other={"$ref": "thing"})}, "bad_ref", "thing.json#/properties/other")
 
 
 def test_a_type_other_than_object_beside_properties_is_rejected():
     body = thing()
     body["type"] = "string"
 
-    rejects({"thing": body}, "thing.json#: `type` beside `properties` must be 'object'")
+    rejects({"thing": body}, "bad_object_type", "thing.json#")
 
 
 def test_properties_that_are_not_an_object_are_rejected():
-    rejects({"thing": schema("thing", {"type": "object", "properties": []})}, "thing.json#/properties: `properties` must be an object")
+    rejects({"thing": schema("thing", {"type": "object", "properties": []})}, "bad_properties", "thing.json#/properties")
 
 
 def test_a_one_of_selector_key_that_is_not_a_property_is_rejected():
     body = thing()
     body["oneOf"] = [{"required": ["id"]}, {"required": ["url"]}]
 
-    rejects({"thing": body}, "thing.json#: `required` names url")
+    rejects({"thing": body}, "unknown_required", "thing.json#")
 
 
 def test_a_ref_to_a_missing_schema_is_rejected():
-    rejects({"thing": thing(other={"$ref": "missing.json"})}, "thing.json#/properties/other: `$ref` 'missing.json'")
+    rejects({"thing": thing(other={"$ref": "missing.json"})}, "bad_ref", "thing.json#/properties/other")
 
 
 def test_a_const_that_is_not_a_string_is_rejected():
-    rejects({"thing": thing(version={"const": 1})}, "thing.json#/properties/version: `const` must be a string")
+    rejects({"thing": thing(version={"const": 1})}, "bad_const", "thing.json#/properties/version")
 
 
 def test_an_enum_that_is_not_strings_is_rejected():
-    rejects({"thing": thing(level={"enum": [1, 2]})}, "thing.json#/properties/level: `enum` must list one or more strings")
+    rejects({"thing": thing(level={"enum": [1, 2]})}, "bad_enum", "thing.json#/properties/level")
 
 
 def test_an_empty_enum_is_rejected():
-    rejects({"thing": thing(level={"enum": []})}, "thing.json#/properties/level: `enum` must list one or more strings")
+    rejects({"thing": thing(level={"enum": []})}, "bad_enum", "thing.json#/properties/level")
 
 
 def test_a_one_of_beside_properties_that_is_not_a_required_key_selector_is_rejected():
     body = thing()
     body["oneOf"] = [{"required": ["id"]}, {"properties": {"id": {"const": "x"}}}]
 
-    rejects({"thing": body}, "thing.json#/oneOf/1: `oneOf` beside `properties`")
+    rejects({"thing": body}, "bad_one_of", "thing.json#/oneOf/1")
 
 
 def test_a_required_key_that_is_not_a_property_is_rejected():
     body = thing()
     body["required"] = ["id", "idd"]
 
-    rejects({"thing": body}, "thing.json#: `required` names idd")
+    rejects({"thing": body}, "unknown_required", "thing.json#")
 
 
 def test_all_of_a_schema_that_is_not_an_object_is_rejected():
     body = thing()
     body["allOf"] = [{"$ref": "name.json"}]
 
-    rejects({"thing": body, "name": schema("name", {"type": "string"})}, "thing.json#/allOf/0: `allOf` must reference")
+    rejects({"thing": body, "name": schema("name", {"type": "string"})}, "bad_all_of", "thing.json#/allOf/0")
 
 
 def test_a_union_variant_that_is_not_an_object_is_rejected():
     union = schema("either", {"oneOf": [{"$ref": "name.json"}]})
 
-    rejects({"either": union, "name": schema("name", {"type": "string"})}, "either.json#/oneOf/0: a union variant must")
+    rejects({"either": union, "name": schema("name", {"type": "string"})}, "variant_not_object", "either.json#/oneOf/0")
 
 
 def test_an_inline_union_variant_without_a_name_is_rejected():
     union = schema("either", {"oneOf": [{"type": "object", "properties": {"x": {"type": "number"}}}]})
 
-    rejects({"either": union}, "either.json#/oneOf/0: an inline union variant needs")
+    rejects({"either": union}, "unnamed_variant", "either.json#/oneOf/0")
 
 
 def variant(properties: dict, required: list[str], closed: bool = True) -> dict:
@@ -214,18 +212,18 @@ def test_two_variants_with_one_tag_are_rejected():
     a = variant({"type": {"const": "x"}}, ["type"])
     b = variant({"type": {"const": "x"}, "q": None}, ["type", "q"])
 
-    rejects(either(a=a, b=b), "either.json#/oneOf/1: variants A and B both have the `type` const 'x'")
+    rejects(either(a=a, b=b), "duplicate_tag", "either.json#/oneOf/1")
 
 
 def test_a_tag_that_is_not_required_is_rejected():
     a = variant({"type": {"const": "a"}, "x": None}, ["x"])
     b = variant({"type": {"const": "b"}}, ["type"])
 
-    rejects(either(a=a, b=b), "either.json#/oneOf/0: variant A has the `type` const 'a' but does not require `type`")
+    rejects(either(a=a, b=b), "tag_not_required", "either.json#/oneOf/0")
 
 
 def test_two_variants_with_an_open_type_are_rejected():
-    rejects(either(a=raw("x"), b=raw("y")), "either.json#/oneOf/1: variants A and B both have an open `type`")
+    rejects(either(a=raw("x"), b=raw("y")), "duplicate_open_type", "either.json#/oneOf/1")
 
 
 @pytest.mark.parametrize(
@@ -237,14 +235,14 @@ def test_an_open_type_that_accepts_a_sibling_tag_is_rejected(type_, tag):
     a = variant({"type": {"const": "a"}, "x": None}, ["type", "x"])
     b = variant({"type": {"const": "b"}}, ["type"])
 
-    rejects(either(a=a, b=b, raw=variant({"type": type_}, ["type"])), f"either.json#/oneOf/2: variant Raw has an open `type` that accepts the `type` const {tag!r} of variant")
+    rejects(either(a=a, b=b, raw=variant({"type": type_}, ["type"])), "open_type_accepts_tag", "either.json#/oneOf/2")
 
 
 def test_an_open_type_listed_before_a_tag_it_accepts_is_rejected():
     o = variant({"type": {"type": "string"}}, ["type"])
     a = variant({"type": {"const": "a"}}, ["type"])
 
-    rejects(either(o=o, a=a), "either.json#/oneOf/0: variant O has an open `type` that accepts the `type` const 'a' of variant A")
+    rejects(either(o=o, a=a), "open_type_accepts_tag", "either.json#/oneOf/0")
 
 
 def test_an_enum_type_without_a_sibling_tag_is_the_open_type():
@@ -256,28 +254,24 @@ def test_an_enum_type_without_a_sibling_tag_is_the_open_type():
 def test_a_variant_listed_twice_is_rejected():
     union = schema("either", {"oneOf": [{"$ref": "k.json"}, {"$ref": "k.json"}]})
 
-    rejects({"either": union, "k": variant({"k": None}, ["k"])}, "either.json#/oneOf/1: variant K is listed twice")
+    rejects({"either": union, "k": variant({"k": None}, ["k"])}, "duplicate_variant", "either.json#/oneOf/1")
 
 
 def test_a_key_required_by_another_variant_is_not_a_selector():
-    rejects(either(a=variant({"id": None}, ["id"]), b=variant({"id": None}, ["id"])), "either.json#/oneOf/0: variant A has no `type` const")
+    rejects(either(a=variant({"id": None}, ["id"]), b=variant({"id": None}, ["id"])), "no_own_key", "either.json#/oneOf/0")
 
 
 def test_a_key_that_is_only_a_property_of_another_variant_is_not_a_selector():
     a = variant({"x": None}, ["x"])
     b = variant({"x": None, "y": None}, ["y"])
 
-    rejects(
-        either(a=a, b=b),
-        "either.json#/oneOf/0: variant A has no `type` const and no required key that is not a property of another variant: x (a property of B)",
-    )
+    rejects(either(a=a, b=b), "no_own_key", "either.json#/oneOf/0")
 
 
 def test_a_variant_with_no_required_key_is_rejected():
     union = either(a=variant({"x": None}, []), b=variant({"y": None}, ["y"]))
 
-    with pytest.raises(ValueError, match=re.escape("either.json#/oneOf/0: variant A has no `type` const and no required key") + "$"):
-        parse(union, ())
+    rejects(union, "no_required_key", "either.json#/oneOf/0")
 
 
 def test_the_selector_is_the_first_required_key_by_name_that_no_other_variant_has():
@@ -307,27 +301,27 @@ def test_a_union_lists_the_selectors_of_its_keyed_variants_in_schema_order():
 def test_a_key_selector_needs_every_other_variant_closed(others, unclosed):
     k1 = variant({"k1": None, "z": None}, ["k1", "z"])
 
-    rejects(either(k1=k1, **others), f"variant K1 is picked by its key k1, so every variant must set `additionalProperties: false`, and {unclosed} does not")
+    rejects(either(k1=k1, **others), "unclosed_variant", "either.json#/oneOf/0", f"and {unclosed} does not")
 
 
 def test_a_key_selector_needs_its_own_variant_closed():
     t = variant({"type": {"const": "t"}}, ["type"])
     k = variant({"k": None}, ["k"], closed=False)
 
-    rejects(either(t=t, k=k), "either.json#/oneOf/1: variant K is picked by its key k, so every variant must set `additionalProperties: false`, and K does not")
+    rejects(either(t=t, k=k), "unclosed_variant", "either.json#/oneOf/1")
 
 
 def test_two_object_types_with_one_name_are_rejected():
     body = thing(detail={"type": "object", "properties": {"x": {"type": "number"}}})
     detail = schema("thingDetail", {"type": "object", "properties": {"y": {"type": "number"}}})
 
-    rejects({"thing": body, "thingDetail": detail}, "thingDetail.json#: two types are named ThingDetail; the other comes from thing.json#")
+    rejects({"thing": body, "thingDetail": detail}, "duplicate_type", "thingDetail.json#")
 
 
 def test_two_enums_with_one_name_are_rejected():
     body = thing(level={"enum": ["a"]}, levels={"type": "array", "items": {"enum": ["b"]}})
 
-    rejects({"thing": body}, "thing.json#: two types are named ThingLevel; the other comes from thing.json#")
+    rejects({"thing": body}, "duplicate_type", "thing.json#")
 
 
 def test_an_object_named_like_a_union_is_rejected():
@@ -335,41 +329,41 @@ def test_an_object_named_like_a_union_is_rejected():
     union = schema("thingEither", {"oneOf": [{"$ref": "other.json"}]})
     other = schema("other", {"type": "object", "properties": {"type": {"const": "other"}}})
 
-    rejects({"thing": body, "thingEither": union, "other": other}, "thing.json#: two types are named ThingEither; the other comes from thingEither.json#")
+    rejects({"thing": body, "thingEither": union, "other": other}, "duplicate_type", "thing.json#")
 
 
 def test_an_enum_named_like_an_object_is_rejected():
     level = schema("thingLevel", {"type": "object", "properties": {"x": {"type": "number"}}})
 
-    rejects({"thing": thing(level={"enum": ["a"]}), "thingLevel": level}, "thingLevel.json#: two types are named ThingLevel; the other comes from thing.json#")
+    rejects({"thing": thing(level={"enum": ["a"]}), "thingLevel": level}, "duplicate_type", "thingLevel.json#")
 
 
 def test_an_inline_union_variant_named_like_another_object_is_rejected():
     union = schema("either", {"oneOf": [{"type": "object", "properties": {"type": {"const": "thing"}}}]})
     clash = schema("eitherThing", {"type": "object", "properties": {"y": {"type": "number"}}})
 
-    rejects({"either": union, "eitherThing": clash}, "either.json#/oneOf/0: two types are named EitherThing")
+    rejects({"either": union, "eitherThing": clash}, "duplicate_type", "either.json#/oneOf/0")
 
 
 @pytest.mark.parametrize(
-    "prop, where",
+    "prop",
     [
-        ({"type": "object", "additionalProperties": {"type": "integer"}}, "`additionalProperties` is only accepted as true or false"),
-        ({"type": "integer", "not": {"const": "x"}}, "`not` is only accepted as"),
-        ({"type": "string", "not": {"enum": ["x"]}}, "`not` is only accepted as"),
-        ({"type": "string", "not": {"const": 1}}, "`not` is only accepted as"),
+        {"type": "object", "additionalProperties": {"type": "integer"}},
+        {"type": "integer", "not": {"const": "x"}},
+        {"type": "string", "not": {"enum": ["x"]}},
+        {"type": "string", "not": {"const": 1}},
     ],
     ids=["typed-map", "not-on-integer", "not-enum", "not-const-number"],
 )
-def test_an_ignored_keyword_in_another_form_is_rejected(prop, where):
-    rejects({"thing": thing(other=prop)}, f"thing.json#/properties/other: {where}")
+def test_an_ignored_keyword_in_another_form_is_rejected(prop):
+    rejects({"thing": thing(other=prop)}, "restricted_keyword", "thing.json#/properties/other")
 
 
 def test_not_beside_properties_is_rejected():
     body = thing()
     body["not"] = {"const": "x"}
 
-    rejects({"thing": body}, "thing.json#: `not` is only accepted as")
+    rejects({"thing": body}, "restricted_keyword", "thing.json#")
 
 
 @pytest.mark.parametrize("keyword", ["const", "enum"])
@@ -465,16 +459,6 @@ def test_an_object_knows_every_union_that_lists_it_in_schema_order():
     assert {o.name: model.unions_of(o) for o in model.objects} == {"A": ["First", "Second"], "B": ["First"], "C": []}
 
 
-def holder(ref: dict) -> dict:
-    return schema(
-        "holder", {"type": "object", "properties": {"type": {"const": "holder"}, "part": ref}, "required": ["type", "part"]}
-    )
-
-
-def loose() -> dict:
-    return schema("loose", {"type": "object", "properties": {"note": {"type": "string"}}})
-
-
 def test_x_tolerant_beside_a_ref_to_an_object_makes_the_csharp_read_tolerant():
     schemas = {
         "holder": holder({"$ref": "loose.json", "x-tolerant": True}),
@@ -513,18 +497,18 @@ def test_x_tolerant_beside_a_ref_to_an_object_makes_the_rust_read_tolerant():
 
 
 def test_x_tolerant_that_is_not_true_is_rejected():
-    rejects({"holder": holder({"$ref": "loose.json", "x-tolerant": False}), "loose": loose()}, "holder.json#/properties/part: `x-tolerant`")
+    rejects({"holder": holder({"$ref": "loose.json", "x-tolerant": False}), "loose": loose()}, "bad_tolerant", "holder.json#/properties/part")
 
 
 def test_x_tolerant_beside_a_ref_to_a_scalar_is_rejected():
-    rejects({"holder": holder({"$ref": "name.json", "x-tolerant": True}), "name": schema("name", {"type": "string"})}, "`x-tolerant`")
+    rejects({"holder": holder({"$ref": "name.json", "x-tolerant": True}), "name": schema("name", {"type": "string"})}, "bad_tolerant", "holder.json#/properties/part")
 
 
 def test_x_tolerant_beside_a_ref_to_an_object_with_a_required_member_is_rejected():
-    rejects({"holder": holder({"$ref": "thing.json", "x-tolerant": True}), "thing": thing()}, "holder.json#/properties/part: `x-tolerant` needs")
+    rejects({"holder": holder({"$ref": "thing.json", "x-tolerant": True}), "thing": thing()}, "tolerant_required", "holder.json#/properties/part")
 
 
 def test_x_tolerant_beside_a_ref_to_an_object_whose_base_requires_a_member_is_rejected():
     child = schema("child", {"allOf": [{"$ref": "thing.json"}], "type": "object", "properties": {"note": {"type": "string"}}})
 
-    rejects({"holder": holder({"$ref": "child.json", "x-tolerant": True}), "child": child, "thing": thing()}, "`x-tolerant` needs")
+    rejects({"holder": holder({"$ref": "child.json", "x-tolerant": True}), "child": child, "thing": thing()}, "tolerant_required", "holder.json#/properties/part")

@@ -1,11 +1,17 @@
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NoReturn
 
 
 class SchemaError(ValueError):
-    pass
+    """A schema the generator refuses. `kind` names the rule broken and `location` the schema pointer, so callers need not read the message."""
+
+    def __init__(self, kind: str, message: str, location: str = ""):
+        super().__init__(f"{location}: {message}" if location else message)
+        self.kind = kind
+        self.location = location
 
 
 @dataclass(frozen=True)
@@ -129,6 +135,18 @@ class Wire:
         return max(len(str(abs(self.integer_minimum))), len(str(abs(self.integer_maximum))))
 
 
+def runtime(filename: str) -> str:
+    """The target-language support code an emitter writes ahead of the generated types, kept as a real file for its own tooling."""
+    return (Path(__file__).parent / "runtime" / filename).read_text(encoding="utf-8")
+
+
+def length_code(lengths: Mapping[str, str], wire: Wire) -> str:
+    """The target-language expression an emitter keeps for the wire's length unit."""
+    if wire.length_unit not in lengths:
+        raise SchemaError("unsupported_length_unit", f"the length unit {wire.length_unit!r} has no implementation; known: {', '.join(lengths)}")
+    return lengths[wire.length_unit]
+
+
 WIRE = Wire(integer_minimum=-(2**63), integer_maximum=2**63 - 1, length_unit="code point", max_depth=64)
 
 WIRE_RULES = {
@@ -207,28 +225,28 @@ class Naming:
 def check_fields(owner: str, where: str, fields: Sequence[Field], places: Mapping[str, str], namings: Mapping[str, Naming]) -> None:
     for f in fields:
         if not IDENTIFIER.fullmatch(f.name):
-            raise SchemaError(f"{places[f.name]}: property {f.name!r} of {owner} is not an identifier ([A-Za-z][A-Za-z0-9_]*)")
+            raise SchemaError("property_not_identifier", f"property {f.name!r} of {owner} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", places[f.name])
     for language, naming in namings.items():
         taken: dict[str, str] = {}
         for f in fields:
             name = naming.field(owner, f.name)
             if name in naming.reserved(f, fields):
-                raise SchemaError(f"{places[f.name]}: property {f.name!r} of {owner} becomes the {language} name {name}, which the generated code already uses")
+                raise SchemaError("property_reserved", f"property {f.name!r} of {owner} becomes the {language} name {name}, which the generated code already uses", places[f.name])
             if name in taken:
-                raise SchemaError(f"{where}: properties {taken[name]!r} and {f.name!r} of {owner} both become the {language} name {name}")
+                raise SchemaError("property_collision", f"properties {taken[name]!r} and {f.name!r} of {owner} both become the {language} name {name}", where)
             taken[name] = f.name
 
 
 def check_literal(where: str, what: str, text: str) -> None:
     if not text.isprintable() or any(c in text for c in "\\\"'"):
-        raise SchemaError(f"{where}: {what} holds a quote, a backslash or a character that is not printable, which a generated string literal cannot hold")
+        raise SchemaError("bad_literal", f"{what} holds a quote, a backslash or a character that is not printable, which a generated string literal cannot hold", where)
 
 
 def check_values(enum: Enum, where: str, namings: Mapping[str, Naming]) -> None:
     for v in enum.values:
         check_literal(where, f"enum value {v!r} of {enum.name}", v)
         if not IDENTIFIER.fullmatch(value_name(v)):
-            raise SchemaError(f"{where}: enum value {v!r} of {enum.name} does not start with a letter, so it has no identifier")
+            raise SchemaError("enum_value_not_identifier", f"enum value {v!r} of {enum.name} does not start with a letter, so it has no identifier", where)
     for language, naming in namings.items():
         if naming.value is None:
             continue
@@ -236,9 +254,9 @@ def check_values(enum: Enum, where: str, namings: Mapping[str, Naming]) -> None:
         for v in enum.values:
             name = naming.value(v)
             if name in naming.values:
-                raise SchemaError(f"{where}: enum value {v!r} of {enum.name} becomes the {language} name {name}, which the generated code already uses")
+                raise SchemaError("enum_value_reserved", f"enum value {v!r} of {enum.name} becomes the {language} name {name}, which the generated code already uses", where)
             if name in taken:
-                raise SchemaError(f"{where}: enum values {taken[name]!r} and {v!r} of {enum.name} both become the {language} name {name}")
+                raise SchemaError("enum_value_collision", f"enum values {taken[name]!r} and {v!r} of {enum.name} both become the {language} name {name}", where)
             taken[name] = v
 
 
@@ -309,8 +327,8 @@ def property_names(schemas: Mapping[str, dict], body: dict) -> set[str]:
 
 
 def check(schemas: Mapping[str, dict], name: str) -> None:
-    def fail(path: list[str], message: str) -> NoReturn:
-        raise SchemaError(f"{name}.json#{''.join('/' + p for p in path)}: {message}")
+    def fail(path: list[str], kind: str, message: str) -> NoReturn:
+        raise SchemaError(kind, message, f"{name}.json#{''.join('/' + p for p in path)}")
 
     def ignored(node: dict, key: str) -> bool:
         if key == "additionalProperties":
@@ -325,46 +343,46 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
             if key in keywords or key in ANNOTATIONS or (key in IGNORED and ignored(node, key)):
                 continue
             if key in IGNORED:
-                fail(path, f"`{key}` is only accepted as {IGNORED[key][0]}")
-            fail(path, f"`{key}` is not supported here")
+                fail(path, "restricted_keyword", f"`{key}` is only accepted as {IGNORED[key][0]}")
+            fail(path, "unsupported_keyword", f"`{key}` is not supported here")
 
     def a_schema(node: object, path: list[str]) -> None:
         if not isinstance(node, dict):
-            fail(path, f"a schema here must be an object, not {node!r}")
+            fail(path, "not_a_schema", f"a schema here must be an object, not {node!r}")
 
-    def acyclic(start: str, path: list[str], keyword: str, via: Callable[[str], list[str]], seen: tuple[str, ...] = ()) -> None:
+    def acyclic(start: str, path: list[str], kind: str, keyword: str, via: Callable[[str], list[str]], seen: tuple[str, ...] = ()) -> None:
         if start in seen:
-            fail(path, f"`{keyword}` cycle: {' -> '.join(seen + (start,))}")
+            fail(path, kind, f"`{keyword}` cycle: {' -> '.join(seen + (start,))}")
         for following in via(start):
-            acyclic(following, path, keyword, via, seen + (start,))
+            acyclic(following, path, kind, keyword, via, seen + (start,))
 
     def target(node: object, path: list[str]) -> dict:
         a_schema(node, path)
         allow(node, path, {"$ref", "x-tolerant"})
         ref = node.get("$ref")
         if not isinstance(ref, str) or not ref.endswith(".json") or not isinstance(schemas.get(ref_name(node)), dict):
-            fail(path, f"`$ref` {ref!r} does not name a schema file")
+            fail(path, "bad_ref", f"`$ref` {ref!r} does not name a schema file")
         return schemas[ref_name(node)]
 
     def object_(node: object, path: list[str]) -> None:
         a_schema(node, path)
         allow(node, path, {"type", "properties", "required", "allOf", "oneOf"})
         if node.get("type", "object") != "object":
-            fail(path, "`type` beside `properties` must be 'object'")
+            fail(path, "bad_object_type", "`type` beside `properties` must be 'object'")
         if not isinstance(node["properties"], dict):
-            fail(path + ["properties"], "`properties` must be an object")
+            fail(path + ["properties"], "bad_properties", "`properties` must be an object")
         for i, part in enumerate(node.get("allOf", ())):
             if kind(target(part, path + ["allOf", str(i)])) != "object":
-                fail(path + ["allOf", str(i)], "`allOf` must reference an object schema")
+                fail(path + ["allOf", str(i)], "bad_all_of", "`allOf` must reference an object schema")
         for base in bases(schemas, node):
-            acyclic(base, path + ["allOf"], "allOf", lambda n: bases(schemas, schemas[n]))
+            acyclic(base, path + ["allOf"], "all_of_cycle", "allOf", lambda n: bases(schemas, schemas[n]))
         for i, entry in enumerate(node.get("oneOf", ())):
             if not isinstance(entry, dict) or set(entry) != {"required"} or len(entry["required"]) != 1:
-                fail(path + ["oneOf", str(i)], "`oneOf` beside `properties` must list one `required` key per entry")
+                fail(path + ["oneOf", str(i)], "bad_one_of", "`oneOf` beside `properties` must list one `required` key per entry")
         required = set(node.get("required", ())) | {entry["required"][0] for entry in node.get("oneOf", ())}
         missing = sorted(required - property_names(schemas, node))
         if missing:
-            fail(path, f"`required` names {', '.join(missing)}, which is not a property")
+            fail(path, "unknown_required", f"`required` names {', '.join(missing)}, which is not a property")
         for key, prop in node["properties"].items():
             value(prop, path + ["properties", key])
 
@@ -374,23 +392,23 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
             if "x-tolerant" in node:
                 tolerated = target(node, path)
                 if node["x-tolerant"] is not True or kind(tolerated) != "object":
-                    fail(path, "`x-tolerant` must be true and beside a `$ref` to an object schema")
+                    fail(path, "bad_tolerant", "`x-tolerant` must be true and beside a `$ref` to an object schema")
                 if required_names(schemas, tolerated):
-                    fail(path, "`x-tolerant` needs an object with no required member, because the fallback is that object built empty")
+                    fail(path, "tolerant_required", "`x-tolerant` needs an object with no required member, because the fallback is that object built empty")
             if kind(target(node, path)) == "scalar":
-                acyclic(ref_name(node), path, "$ref", lambda n: [r for r in refs(schemas, schemas[n]) if kind(schemas[r]) == "scalar"])
+                acyclic(ref_name(node), path, "ref_cycle", "$ref", lambda n: [r for r in refs(schemas, schemas[n]) if kind(schemas[r]) == "scalar"])
         elif "const" in node:
             allow(node, path, {"const", "type"})
             if not isinstance(node["const"], str) or node.get("type", "string") != "string":
-                fail(path, "`const` must be a string")
+                fail(path, "bad_const", "`const` must be a string")
         elif "enum" in node:
             allow(node, path, {"enum", "type"})
             if not node["enum"] or not all(isinstance(v, str) for v in node["enum"]) or node.get("type", "string") != "string":
-                fail(path, "`enum` must list one or more strings")
+                fail(path, "bad_enum", "`enum` must list one or more strings")
         elif node.get("type") == "array":
             allow(node, path, {"type", "items"})
             if "items" not in node:
-                fail(path, "an array needs `items`")
+                fail(path, "missing_items", "an array needs `items`")
             value(node["items"], path + ["items"])
         elif node.get("type") == "object" and "properties" in node:
             object_(node, path)
@@ -399,11 +417,11 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
         elif isinstance(node.get("type"), str) and node["type"] in SCALARS:
             allow(node, path, {"type", *SCALARS[node["type"]]})
         elif "properties" in node and "type" not in node:
-            fail(path, "an object with `properties` needs `\"type\": \"object\"`")
+            fail(path, "missing_object_type", "an object with `properties` needs `\"type\": \"object\"`")
         else:
             if "type" not in node:
                 allow(node, path, set())
-            fail(path, f"`type` must be one of object, array, {', '.join(SCALARS)}, not {node.get('type')!r}")
+            fail(path, "bad_type", f"`type` must be one of object, array, {', '.join(SCALARS)}, not {node.get('type')!r}")
 
     def union(node: dict, path: list[str]) -> None:
         allow(node, path, {"oneOf"})
@@ -412,13 +430,13 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
             a_schema(item, at)
             if "$ref" in item:
                 if kind(target(item, at)) != "object":
-                    fail(at, "a union variant must reference an object schema")
+                    fail(at, "variant_not_object", "a union variant must reference an object schema")
             elif "properties" in item:
                 object_(item, at)
                 if not item["properties"].get("type", {}).get("const") and not item.get("required"):
-                    fail(at, "an inline union variant needs a `type` const or a `required` key to name it")
+                    fail(at, "unnamed_variant", "an inline union variant needs a `type` const or a `required` key to name it")
             else:
-                fail(at, "a union variant must be a `$ref` or an object with `properties`")
+                fail(at, "bad_variant", "a union variant must be a `$ref` or an object with `properties`")
 
     body = schemas[name]
     a_schema(body, [])
@@ -434,7 +452,7 @@ def public_types(objects: Mapping[str, Object], unions: Sequence[Union], sources
     public = frozenset(name for name, origin in sources.items() if origin.split(".json#")[0] in listed)
     for file in listed:
         if not any(origin.split(".json#")[0] == file for origin in sources.values()):
-            raise SchemaError(f"the public list names {file!r}, which defines no type")
+            raise SchemaError("public_no_type", f"the public list names {file!r}, which defines no type")
 
     def holds(type_: Type) -> list[str]:
         match type_:
@@ -448,85 +466,81 @@ def public_types(objects: Mapping[str, Object], unions: Sequence[Union], sources
     for obj in objects.values():
         for name in (n for f in obj.fields for n in holds(f.type)) if obj.name in public else ():
             if name not in public:
-                raise SchemaError(f"public type {obj.name} holds {name}, which is not on the public list")
+                raise SchemaError("public_holds_internal", f"public type {obj.name} holds {name}, which is not on the public list")
     for union in unions:
         for variant in union.variants if union.name in public else ():
             if variant.name not in public:
-                raise SchemaError(f"public type {union.name} has the variant {variant.name}, which is not on the public list")
+                raise SchemaError("public_variant_internal", f"public type {union.name} has the variant {variant.name}, which is not on the public list")
     return public
 
 
-def parse(
-    schemas: Mapping[str, dict], roots: Sequence[str], namings: Mapping[str, Naming] = {}, public: Sequence[str] | None = None
-) -> Model:
-    for name in schemas:
-        check(schemas, name)
-    if public is not None and not public:
-        raise SchemaError("the public list is empty")
-    for name in public or ():
-        if name not in schemas:
-            raise SchemaError(f"the public list names {name!r}, which is not a schema")
-    objects: dict[str, Object] = {}
-    sources: dict[str, str] = {}
-    origin = ""
+def flatten(schemas: Mapping[str, dict], body: dict, where: str) -> tuple[dict, set, tuple[str, ...], dict]:
+    """An object's properties, required names, selector and property locations, with its `allOf` bases folded in."""
+    properties: dict = {}
+    required: set = set()
+    places: dict = {}
+    exactly_one = selector(body)
+    for part in body.get("allOf", ()):
+        base_properties, base_required, base_selector, base_places = flatten(schemas, schemas[ref_name(part)], f"{ref_name(part)}.json#")
+        properties |= base_properties
+        required |= base_required
+        places |= base_places
+        exactly_one = exactly_one or base_selector
+    own = body.get("properties", {})
+    places |= {key: f"{where}/properties/{key}" for key in own}
+    return properties | own, required | set(body.get("required", ())), exactly_one, places
 
-    def claim(name: str) -> str:
-        if name in sources:
-            raise SchemaError(f"{origin}: two types are named {name}; the other comes from {sources[name]}")
-        sources[name] = origin
+
+class Builder:
+    """Collects the types found in the schemas. `origin` is the schema location a type is claimed from, passed down so a clash names it."""
+
+    def __init__(self, schemas: Mapping[str, dict], namings: Mapping[str, Naming]):
+        self.schemas = schemas
+        self.namings = namings
+        self.objects: dict[str, Object] = {}
+        self.sources: dict[str, str] = {}
+
+    def claim(self, name: str, origin: str) -> str:
+        if name in self.sources:
+            raise SchemaError("duplicate_type", f"two types are named {name}; the other comes from {self.sources[name]}", origin)
+        self.sources[name] = origin
         return name
 
-    def flatten(body: dict, where: str) -> tuple[dict, set, tuple[str, ...], dict]:
-        properties: dict = {}
-        required: set = set()
-        places: dict = {}
-        exactly_one = selector(body)
-        for part in body.get("allOf", ()):
-            base_properties, base_required, base_selector, base_places = flatten(schemas[ref_name(part)], f"{ref_name(part)}.json#")
-            properties |= base_properties
-            required |= base_required
-            places |= base_places
-            exactly_one = exactly_one or base_selector
-        own = body.get("properties", {})
-        places |= {key: f"{where}/properties/{key}" for key in own}
-        return properties | own, required | set(body.get("required", ())), exactly_one, places
-
-    def add_object(name: str, body: dict, where: str) -> str:
-        properties, required, exactly_one, places = flatten(body, where)
+    def add_object(self, name: str, body: dict, where: str, origin: str) -> str:
+        properties, required, exactly_one, places = flatten(self.schemas, body, where)
         fields = tuple(
-            Field(key, type_of(prop, name + pascal(key), places[key]), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True)
+            Field(key, self.type_of(prop, name + pascal(key), places[key], origin), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True)
             for key, prop in properties.items()
         )
         for f in fields:
             if isinstance(f.type, Const):
                 check_literal(places[f.name], f"const property key {f.name!r} of {name}", f.name)
-        check_fields(name, where, [f for f in fields if not isinstance(f.type, Const)], places, namings)
-        objects[claim(name)] = Object(name, fields, exactly_one, body.get("additionalProperties") is False)
+        check_fields(name, where, [f for f in fields if not isinstance(f.type, Const)], places, self.namings)
+        self.objects[self.claim(name, origin)] = Object(name, fields, exactly_one, body.get("additionalProperties") is False)
         return name
 
-    def type_of(prop: dict, hint: str, where: str) -> Type:
+    def type_of(self, prop: dict, hint: str, where: str, origin: str) -> Type:
         if "$ref" in prop:
-            target = schemas[ref_name(prop)]
-            return type_of(target, hint, f"{ref_name(prop)}.json#") if kind(target) == "scalar" else Ref(pascal(ref_name(prop)))
+            target = self.schemas[ref_name(prop)]
+            return self.type_of(target, hint, f"{ref_name(prop)}.json#", origin) if kind(target) == "scalar" else Ref(pascal(ref_name(prop)))
         if "const" in prop:
             check_literal(where, f"const value {prop['const']!r}", prop["const"])
             return Const(prop["const"])
         if "enum" in prop:
-            enum = Enum(tuple(prop["enum"]), claim(hint))
-            check_values(enum, where, namings)
+            enum = Enum(tuple(prop["enum"]), self.claim(hint, origin))
+            check_values(enum, where, self.namings)
             return enum
         if prop["type"] == "array":
-            return Array(type_of(prop["items"], singular(hint), f"{where}/items"))
+            return Array(self.type_of(prop["items"], singular(hint), f"{where}/items", origin))
         if prop["type"] == "object":
-            return Ref(add_object(hint, prop, where)) if "properties" in prop else Free()
+            return Ref(self.add_object(hint, prop, where, origin)) if "properties" in prop else Free()
         if any(key in prop for key in LIMITS):
             return Constrained(
                 prop["type"], prop.get("minimum"), prop.get("exclusiveMinimum"), prop.get("exclusiveMaximum"), prop.get("minLength")
             )
         return prop["type"]
 
-    def variant_names(name: str, body: dict) -> list[str]:
-        nonlocal origin
+    def variant_names(self, name: str, body: dict) -> list[str]:
         names = []
         for i, item in enumerate(body["oneOf"]):
             origin = f"{name}.json#/oneOf/{i}"
@@ -535,30 +549,38 @@ def parse(
                 continue
             type_name = pascal(name) + variant_suffix(item)
             if not IDENTIFIER.fullmatch(type_name):
-                raise SchemaError(f"{origin}: the inline variant's type name {type_name} is not an identifier ([A-Za-z][A-Za-z0-9_]*)")
-            names.append(add_object(type_name, item, origin))
+                raise SchemaError("variant_name_not_identifier", f"the inline variant's type name {type_name} is not an identifier ([A-Za-z][A-Za-z0-9_]*)", origin)
+            names.append(self.add_object(type_name, item, origin, origin))
         return names
 
-    for name, body in schemas.items():
-        origin = f"{name}.json#"
-        if kind(body) == "union":
-            claim(pascal(name))
-
-    for name, body in schemas.items():
-        if kind(body) == "object":
-            origin = f"{name}.json#"
-            add_object(pascal(name), body, origin)
-
-    def union_of(name: str, body: dict) -> Union:
-        variants = variants_of(name, [objects[n] for n in variant_names(name, body)])
+    def union_of(self, name: str, body: dict, roots: Sequence[str]) -> Union:
+        variants = variants_of(name, [self.objects[n] for n in self.variant_names(name, body)])
         return Union(pascal(name), variants, name in roots, tuple(v.match.name for v in variants if isinstance(v.match, Key)))
 
-    unions = tuple(union_of(name, body) for name, body in schemas.items() if kind(body) == "union")
+
+def parse(
+    schemas: Mapping[str, dict], roots: Sequence[str], namings: Mapping[str, Naming] | None = None, public: Sequence[str] | None = None
+) -> Model:
+    for name in schemas:
+        check(schemas, name)
+    if public is not None and not public:
+        raise SchemaError("public_empty", "the public list is empty")
+    for name in public or ():
+        if name not in schemas:
+            raise SchemaError("public_unknown", f"the public list names {name!r}, which is not a schema")
+    builder = Builder(schemas, namings or {})
+    for name, body in schemas.items():
+        if kind(body) == "union":
+            builder.claim(pascal(name), f"{name}.json#")
+    for name, body in schemas.items():
+        if kind(body) == "object":
+            builder.add_object(pascal(name), body, f"{name}.json#", f"{name}.json#")
+    unions = tuple(builder.union_of(name, body, roots) for name, body in schemas.items() if kind(body) == "union")
     missing = [root for root in roots if pascal(root) not in {u.name for u in unions}]
     if missing:
-        raise SchemaError(f"requested roots that are not unions: {', '.join(missing)}")
-    visible = None if public is None else public_types(objects, unions, sources, public)
-    return Model(tuple(objects.values()), unions, public=visible)
+        raise SchemaError("root_not_union", f"requested roots that are not unions: {', '.join(missing)}")
+    visible = None if public is None else public_types(builder.objects, unions, builder.sources, public)
+    return Model(tuple(builder.objects.values()), unions, public=visible)
 
 
 def variant_suffix(item: dict) -> str:
@@ -591,41 +613,38 @@ def variants_of(name: str, objects: list[Object]) -> tuple[Variant, ...]:
     names = [o.name for o in objects]
     for i, obj in enumerate(objects):
         if obj.name in names[:i]:
-            raise SchemaError(f"{name}.json#/oneOf/{i}: variant {obj.name} is listed twice")
-    variants = []
-    for i, obj in enumerate(objects):
-        def fail(message: str) -> NoReturn:
-            raise SchemaError(f"{name}.json#/oneOf/{i}: {message}")
-
-        others = objects[:i] + objects[i + 1 :]
-        tag = tag_of(obj)
-        if tag is not None:
-            twin = next((o for o in objects[:i] if tag_of(o) == tag), None)
-            if twin:
-                fail(f"variants {twin.name} and {obj.name} both have the `type` const {tag!r}")
-            if not type_field(obj).required:
-                fail(f"variant {obj.name} has the `type` const {tag!r} but does not require `type`")
-            match: Match = Tag(tag)
-        elif open_type(obj):
-            twin = next((o for o in objects[:i] if open_type(o)), None)
-            if twin:
-                fail(f"variants {twin.name} and {obj.name} both have an open `type`")
-            taken = next((o for o in others if tag_of(o) is not None and accepts(type_field(obj), tag_of(o))), None)
-            if taken:
-                fail(f"variant {obj.name} has an open `type` that accepts the `type` const {tag_of(taken)!r} of variant {taken.name}")
-            match = Always()
-        else:
-            holders = {f.name: o.name for o in reversed(others) for f in o.fields}
-            required = sorted(f.name for f in obj.fields if f.required)
-            own = [key for key in required if key not in holders]
-            if not required:
-                fail(f"variant {obj.name} has no `type` const and no required key")
-            if not own:
-                taken = ", ".join(f"{key} (a property of {holders[key]})" for key in required)
-                fail(f"variant {obj.name} has no `type` const and no required key that is not a property of another variant: {taken}")
-            unclosed = next((o for o in objects if not o.closed), None)
-            if unclosed:
-                fail(f"variant {obj.name} is picked by its key {own[0]}, so every variant must set `additionalProperties: false`, and {unclosed.name} does not")
-            match = Key(own[0])
-        variants.append(Variant(obj.name, match))
+            raise SchemaError("duplicate_variant", f"variant {obj.name} is listed twice", f"{name}.json#/oneOf/{i}")
+    variants = [Variant(obj.name, match_of(f"{name}.json#/oneOf/{i}", obj, objects[:i], objects[:i] + objects[i + 1 :], objects)) for i, obj in enumerate(objects)]
     return tuple(sorted(variants, key=lambda v: isinstance(v.match, Always)))
+
+
+def match_of(where: str, obj: Object, earlier: Sequence[Object], others: Sequence[Object], objects: Sequence[Object]) -> Match:
+    """How a union decoder recognises `obj`: by its `type` const, by being the one open `type`, or by a key no other variant has."""
+    tag = tag_of(obj)
+    if tag is not None:
+        twin = next((o for o in earlier if tag_of(o) == tag), None)
+        if twin:
+            raise SchemaError("duplicate_tag", f"variants {twin.name} and {obj.name} both have the `type` const {tag!r}", where)
+        if not type_field(obj).required:
+            raise SchemaError("tag_not_required", f"variant {obj.name} has the `type` const {tag!r} but does not require `type`", where)
+        return Tag(tag)
+    if open_type(obj):
+        twin = next((o for o in earlier if open_type(o)), None)
+        if twin:
+            raise SchemaError("duplicate_open_type", f"variants {twin.name} and {obj.name} both have an open `type`", where)
+        taken = next((o for o in others if tag_of(o) is not None and accepts(type_field(obj), tag_of(o))), None)
+        if taken:
+            raise SchemaError("open_type_accepts_tag", f"variant {obj.name} has an open `type` that accepts the `type` const {tag_of(taken)!r} of variant {taken.name}", where)
+        return Always()
+    holders = {f.name: o.name for o in reversed(others) for f in o.fields}
+    required = sorted(f.name for f in obj.fields if f.required)
+    own = [key for key in required if key not in holders]
+    if not required:
+        raise SchemaError("no_required_key", f"variant {obj.name} has no `type` const and no required key", where)
+    if not own:
+        taken = ", ".join(f"{key} (a property of {holders[key]})" for key in required)
+        raise SchemaError("no_own_key", f"variant {obj.name} has no `type` const and no required key that is not a property of another variant: {taken}", where)
+    unclosed = next((o for o in objects if not o.closed), None)
+    if unclosed:
+        raise SchemaError("unclosed_variant", f"variant {obj.name} is picked by its key {own[0]}, so every variant must set `additionalProperties: false`, and {unclosed.name} does not", where)
+    return Key(own[0])

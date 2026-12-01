@@ -2,7 +2,7 @@ import dataclasses
 
 import pytest
 
-from conftest import load_python, ping, schema
+from conftest import load_python, ping, schema, schema_error
 from codegen import generate
 
 
@@ -123,7 +123,7 @@ def test_a_field_set_to_none_is_removed_from_the_retained_json():
 
 
 def test_a_requested_root_that_is_not_a_union_is_rejected():
-    with pytest.raises(ValueError, match="message"):
+    with schema_error("root_not_union", ""):
         generate({"ping": ping()}, ("message",), None)
 
 

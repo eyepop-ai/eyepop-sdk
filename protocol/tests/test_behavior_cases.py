@@ -3,19 +3,17 @@ import re
 from pathlib import Path
 
 import pytest
-import validate
+from conftest import LIMIT, repo_validator
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
-SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
+SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text(encoding="utf-8"))
 # The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
 NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
 SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
-# A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
-LIMIT = "Documented limit"
 # The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
@@ -41,7 +39,7 @@ def supervision_rows():
 
 
 def load(fixture):
-    return json.loads((EXAMPLES / f"{fixture}.json").read_text())
+    return json.loads((EXAMPLES / f"{fixture}.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("fixture", FIXTURES)
@@ -76,7 +74,7 @@ def test_a_language_replays_every_fixture_file_in_its_own_file(language):
         fixture
         for fixture in FIXTURES
         if fixture not in files
-        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text())
+        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text(encoding="utf-8"))
     ]
 
     assert unloaded == []
@@ -120,7 +118,7 @@ def named_rows():
 
 
 def test_the_row_ids_are_the_rows_of_the_doc_table_in_order():
-    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text().split("\n## Supervision\n")[1].split("\n## ")[0]
+    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text(encoding="utf-8").split("\n## Supervision\n")[1].split("\n## ")[0]
     cells = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
     doc_rows = [cell for cell in cells if cell and not cell.startswith("-") and cell != "Failure"]
     ids = supervision_rows()
@@ -211,7 +209,7 @@ def test_a_timer_elapses_once_while_armed_and_a_stale_elapse_is_of_a_timer_that_
 
 
 def test_a_message_a_scenario_feeds_in_follows_the_message_schema_so_a_malformed_one_cannot_pass_a_step_vacuously():
-    check = validate.validator(ROOT, validate.load_registry(ROOT), "message.json")
+    check = repo_validator("message.json")
     given = [(s["name"], step["in"]["message"]) for s in load("scenarios") for step in s["steps"] if step["in"]["kind"] == "message"]
 
     assert [(name, e.message) for name, message in given for e in check.iter_errors(message)] == []

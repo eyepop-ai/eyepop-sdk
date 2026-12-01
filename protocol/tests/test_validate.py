@@ -175,3 +175,10 @@ def test_an_example_for_a_kind_whose_schema_file_is_missing_fails(make_root):
     write(root / "examples" / "sdk" / "valid" / "wave-twice.json", {"type": "wave", "times": 2})
 
     assert check(root, sdk={"wave": "waveMessage.json"}) == [Failure("sdk/valid/wave-twice.json", "missing_schema")]
+
+
+def test_a_schema_file_that_is_not_json_fails_instead_of_raising(make_root):
+    root = make_root(valid=valid_ping())
+    (root / "schema" / "broken.json").write_text('{"title": ')
+
+    assert check(root) == [Failure("schema/broken.json", "unreadable_schema")]

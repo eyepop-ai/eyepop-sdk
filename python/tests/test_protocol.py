@@ -36,7 +36,8 @@ class Case:
         return self.file or self.name
 
 
-CASES = [Case(**case) for case in json.loads((EXAMPLES / "decoding.json").read_text())]
+DECODING = (EXAMPLES / "decoding.json").read_text(encoding="utf-8")
+CASES = [Case(**case) for case in json.loads(DECODING)]
 
 
 def exact(text: str) -> Any:
@@ -67,7 +68,7 @@ def same(a: Any, b: Any) -> bool:
 
 
 def problem(case: Case) -> str | None:
-    text = (EXAMPLES / case.file).read_text() if case.file else case.text
+    text = (EXAMPLES / case.file).read_text(encoding="utf-8") if case.file else case.text
     decode = decode_command if case.union == "command" else decode_message
     value = decode(exact(text))
     encoded = dumps(value.to_json())
@@ -84,7 +85,7 @@ def problem(case: Case) -> str | None:
 
 def test_every_decoding_case_is_found():
     # An independent count catches a dropped case; the floor catches cases deleted from the file.
-    assert len(CASES) == (EXAMPLES / "decoding.json").read_text().count('"union"')
+    assert len(CASES) == DECODING.count('"union"')
     assert len(CASES) >= 100
 
 
