@@ -21,4 +21,6 @@ check ,cs ERROR
 check cs,,node ERROR
 check CS ERROR
 check "cs, node" ERROR
+check $'cs\nregistries=true' ERROR
+check $'cs\n' ERROR
 exit $fail
