@@ -10,7 +10,7 @@ public class MachineTokenTests
     // A live source whose socket opened with a token that has secondsLeft left, then dropped, with no backoff.
     private static Session DroppedWithTokenLeft(double secondsLeft, Settings? settings = null)
     {
-        var session = new Session(State.Initial(settings));
+        var session = new Session(State.Initial(settings ?? new Settings()));
         session.Feed(new Input.SetSource(Session.Url(live: true)));
         session.Exchanged(TimeSpan.FromSeconds(secondsLeft));
         session.Open();
@@ -34,7 +34,7 @@ public class MachineTokenTests
     [Fact]
     public void The_margin_is_a_setting()
     {
-        var settings = new Settings(RefreshWithin: TimeSpan.FromSeconds(10));
+        var settings = new Settings { TokenMargin = TimeSpan.FromSeconds(10) };
 
         Assert.False(Assert.Single(DroppedWithTokenLeft(11, settings).Of<Output.Connect>()).Exchange);
         Assert.True(Assert.Single(DroppedWithTokenLeft(9, settings).Of<Output.Connect>()).Exchange);

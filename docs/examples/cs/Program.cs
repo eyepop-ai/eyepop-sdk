@@ -15,13 +15,13 @@ catch (UsageException e)
     return 2;
 }
 
-if (options.Command == "help")
+if (options.Command is Command.Help)
 {
     Console.WriteLine(Options.Usage);
     return 0;
 }
 
-if (options.Command == "list")
+if (options.Command is Command.List)
 {
     foreach (var (name, _) in Scenarios.All) Console.WriteLine(name);
     return 0;
@@ -47,9 +47,10 @@ switch (ConfigSetup.Load(environment))
 
 (string Name, Func<Run, Task> Execute)[] scenarios = options.Command switch
 {
-    "all" => Scenarios.All,
-    "pop" => [("pop", Scenarios.Custom)],
-    var name => Scenarios.All.Where(s => s.Name == name).ToArray(),
+    Command.All => Scenarios.All,
+    Command.Pop pop => [("pop", run => Scenarios.Custom(run, pop.File))],
+    Command.Scenario scenario => Scenarios.All.Where(s => s.Name == scenario.Name).ToArray(),
+    _ => throw new InvalidOperationException("Command is a closed hierarchy"),
 };
 
 var failed = false;

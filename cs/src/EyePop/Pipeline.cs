@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using System.Threading.Channels;
 using EyePop.Core;
 using EyePop.Protocol;
 using EyePop.Shell;
@@ -31,7 +30,7 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly HashSet<Task> _tasks = new();
     private readonly Dictionary<string, TaskCompletionSource<JsonNode>> _commands = new();
     private readonly Dictionary<string, Job> _jobs = new();
-    private readonly Dictionary<int, UploadReader> _uploads = new();
+    private readonly UploadReaders _uploads = new();
 
     private readonly long _origin;
     private State _state;
@@ -82,16 +81,13 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Returns the Job at once, without waiting for the server. Every outcome of the source goes through the Job.</summary>
     public Job SetSource(Source source)
     {
-        var job = new Job(this);
+        Job? job = null;
         lock (_lock)
         {
-            Apply(new Input.SetSource(source), id =>
-            {
-                job.Id = id;
-                _jobs[id] = job;
-            });
+            Apply(new Input.SetSource(source), id => _jobs[id] = job = new Job(this, id));
         }
-        return job;
+        // The core issues an id for every SetSource, so the callback has run.
+        return job!;
     }
 
     /// <summary>Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
@@ -215,11 +211,20 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    internal void Pull(bool pulling)
+    internal void BeginPull()
     {
         lock (_lock)
         {
-            _pulling += pulling ? 1 : -1;
+            _pulling++;
+            Signal();
+        }
+    }
+
+    internal void EndPull()
+    {
+        lock (_lock)
+        {
+            _pulling--;
             Signal();
         }
     }
@@ -266,7 +271,7 @@ public sealed class Pipeline : IAsyncDisposable
                 {
                     closed.Complete(close.Error);
                 }
-                DisposeUploads(close.JobId);
+                _uploads.Dispose(close.JobId);
                 break;
             case Output.Completed completed:
                 if (_commands.Remove(completed.CommandId, out var answer))
@@ -477,6 +482,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
+    // The core drops a failure from an epoch that was replaced, so a late report from an old socket is harmless.
     private void Fail(int epoch, Failure failure)
     {
         lock (_lock)
@@ -504,7 +510,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void RetireLink(bool graceful)
     {
-        DisposeUploads();
+        _uploads.Dispose();
         if (_link is not { } link)
         {
             return;
@@ -524,15 +530,6 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // The core drops what the socket reports after it was replaced.
-    private void Report(Link link, Failure failure)
-    {
-        lock (_lock)
-        {
-            Apply(new Input.Failed(link.Epoch, failure));
-        }
-    }
-
     private async Task ReadLoop(Link link)
     {
         var ct = link.ReadCts.Token;
@@ -549,7 +546,7 @@ public sealed class Pipeline : IAsyncDisposable
                 switch (inbound)
                 {
                     case Outcome<Frame>.Failed failed:
-                        Report(link, failed.Failure);
+                        Fail(link.Epoch, failed.Failure);
                         return;
                     case Outcome<Frame>.Ok message:
                         Receive(link, message.Value);
@@ -597,7 +594,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
         catch (IOException)
         {
-            Report(link, new Failure.SocketClosed(null, null));
+            Fail(link.Epoch, new Failure.SocketClosed(null, null));
         }
         finally
         {
@@ -642,7 +639,7 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 if (last || read.Whole)
                 {
-                    Forget(read.Token, reader);
+                    _uploads.Forget(read.Token, reader);
                 }
                 // The core drops the answer to a read for a socket that has been replaced.
                 Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
@@ -658,7 +655,7 @@ public sealed class Pipeline : IAsyncDisposable
             // the report when the read is stale; the stream closes either way.
             lock (_lock)
             {
-                Forget(read.Token, reader);
+                _uploads.Forget(read.Token, reader);
                 Apply(new Input.UploadFailed(read.Epoch, read.Id, read.Token, e));
             }
         }
@@ -676,30 +673,7 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 return null;
             }
-            if (!_uploads.TryGetValue(read.Token, out var reader))
-            {
-                reader = new UploadReader(read.Id, read.Content);
-                _uploads[read.Token] = reader;
-            }
-            return reader;
-        }
-    }
-
-    // Only the reader that was stored under the token may remove and dispose it: one that was forgotten already was disposed then.
-    private void Forget(int token, UploadReader reader)
-    {
-        if (_uploads.TryGetValue(token, out var stored) && ReferenceEquals(stored, reader))
-        {
-            _uploads.Remove(token);
-            reader.Dispose();
-        }
-    }
-
-    private void DisposeUploads(string? jobId = null)
-    {
-        foreach (var (token, reader) in _uploads.Where(u => jobId is null || u.Value.JobId == jobId).ToList())
-        {
-            Forget(token, reader);
+            return _uploads.For(read);
         }
     }
 
@@ -739,57 +713,5 @@ public sealed class Pipeline : IAsyncDisposable
         });
         _tasks.Add(task);
         start.SetResult();
-    }
-
-    private sealed class Link(ISocket socket, int epoch)
-    {
-        private int _live = 2;
-        private bool _released;
-        private ITimer? _drain;
-
-        public ISocket Socket { get; } = socket;
-
-        /// <summary>The core accepted this link, so its loops own the socket. Under the Pipeline's lock.</summary>
-        public bool Accepted { get; set; }
-
-        /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
-        public int Epoch { get; } = epoch;
-        public Channel<Frame> Outbox { get; } = Channel.CreateUnbounded<Frame>(new UnboundedChannelOptions { SingleReader = true });
-        public CancellationTokenSource ReadCts { get; } = new();
-        public CancellationTokenSource WriteCts { get; } = new();
-
-        public void CancelRead() => Guarded(ReadCts.Cancel);
-
-        public void CancelWrite() => Guarded(WriteCts.Cancel);
-
-        public void StartDrain(TimeProvider time, TimeSpan limit) =>
-            Guarded(() => _drain = time.CreateTimer(_ => CancelWrite(), null, limit, Timeout.InfiniteTimeSpan));
-
-        // The reader and the writer each release the link when they end; the last one disposes what it owns.
-        public void Release()
-        {
-            if (Interlocked.Decrement(ref _live) == 0)
-            {
-                Guarded(() =>
-                {
-                    _released = true;
-                    _drain?.Dispose();
-                    ReadCts.Dispose();
-                    WriteCts.Dispose();
-                });
-            }
-        }
-
-        // A late cancel or timer can meet a link that has ended and been disposed.
-        private void Guarded(Action action)
-        {
-            lock (this)
-            {
-                if (!_released)
-                {
-                    action();
-                }
-            }
-        }
     }
 }

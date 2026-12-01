@@ -2,14 +2,13 @@ using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Rig;
+using static EyePop.Tests.Frames;
 
 namespace EyePop.Tests;
 
 public class PipelineTests
 {
-    private static readonly Source Url = new(new Media.Url("https://example.com/a.jpg"));
-    private static readonly Source LiveUrl = new(new Media.Url("rtsp://example.com/cam"), new SourceOptions(Live: true));
-
     private static async Task<List<JobMessage>> Take(IAsyncEnumerator<JobMessage> messages, int count)
     {
         var taken = new List<JobMessage>();
@@ -19,8 +18,6 @@ public class PipelineTests
         }
         return taken;
     }
-
-    private static string Type(JsonNode node) => node["type"]!.GetValue<string>();
 
     [Fact]
     public async Task Connect_sets_the_pop_and_returns_when_the_server_answers()
@@ -408,7 +405,7 @@ public class PipelineTests
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
         var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await Eventually.True(() => first.ReceiveCalls > first.Received);
 
         rig.Time.JumpWallClock(TimeSpan.FromMinutes(2));
@@ -594,7 +591,7 @@ public class PipelineTests
             await Rig.Answer(socket, "setPop");
         }
 
-        await Eventually.Settle();
+        await Eventually.True(() => rig.Sockets.Opened.Count(s => s.Disposed) == 25 && pipeline.BackgroundTasks <= 4);
         Assert.Equal(26, rig.Sockets.Opened.Count);
         Assert.Equal(25, rig.Sockets.Opened.Count(s => s.Disposed));
         Assert.InRange(pipeline.BackgroundTasks, 0, 4);

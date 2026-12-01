@@ -2,17 +2,14 @@ using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Rig;
+using static EyePop.Tests.Frames;
 
 namespace EyePop.Tests;
 
 /// <summary>Races between a socket, its replacement and the Pipeline's own background work.</summary>
 public class PipelineHardeningTests
 {
-    private static readonly Source Url = new(new Media.Url("https://example.com/a.jpg"));
-    private static readonly Source LiveUrl = new(new Media.Url("rtsp://example.com/cam"), new SourceOptions(Live: true));
-
-    private static string Type(JsonNode node) => node["type"]!.GetValue<string>();
-
     private class TrackedStream(int length) : MemoryStream(new byte[length])
     {
         public volatile bool Closed;
@@ -164,7 +161,7 @@ public class PipelineHardeningTests
         var stream = new TrackedStream(10_000);
         var job = pipeline.SetSource(Chunked(() => stream));
         var messages = job.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
+        _ = messages.MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
@@ -201,7 +198,7 @@ public class PipelineHardeningTests
         var (pipeline, socket) = await rig.Open();
         var stream = new TrackedStream(10_000);
         var job = pipeline.SetSource(Chunked(() => stream));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
@@ -588,8 +585,11 @@ public class PipelineHardeningTests
 
     private sealed class HangingStream : Stream
     {
+        public volatile bool Reading;
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
+            Reading = true;
             await Task.Delay(Timeout.Infinite, ct);
             return 0;
         }
@@ -611,13 +611,16 @@ public class PipelineHardeningTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(Chunked(() => new HangingStream()));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var stream = new HangingStream();
+        var job = pipeline.SetSource(Chunked(() => stream));
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
-        await Eventually.Settle();
+        await Eventually.True(() => stream.Reading);
 
         await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(PipelineState.Closed, pipeline.Status().State);
     }
 
     private sealed class BrokenStream : TrackedStream
@@ -637,7 +640,7 @@ public class PipelineHardeningTests
         var (pipeline, socket) = await rig.Open();
         var stream = new BrokenStream();
         var job = pipeline.SetSource(Chunked(() => stream));
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
 
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
@@ -685,6 +688,7 @@ public class PipelineHardeningTests
         socket.Say(new { type = "end", id = job.Id, reason = "error" });
 
         await read;
+        Assert.True(read.IsCompletedSuccessfully);
     }
 
     private static Task Drain(Job job, string view) => view == "messages"
@@ -694,10 +698,12 @@ public class PipelineHardeningTests
     private sealed class CountedStream : MemoryStream
     {
         public readonly ManualResetEventSlim Gate = new();
+        public volatile bool Reading;
         public int Disposals;
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
+            Reading = true;
             await Task.Run(Gate.Wait);
             throw new IOException("read failed late");
         }
@@ -719,7 +725,7 @@ public class PipelineHardeningTests
         var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
         first.Say(new { type = "send", id = job.Id, credit = 100 });
-        await Task.Delay(50);
+        await Eventually.True(() => stream.Reading);
         first.Close(1001, "going away");
         Assert.True(await next);
         await Eventually.True(() => stream.Disposals == 1);

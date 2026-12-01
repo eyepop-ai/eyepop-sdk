@@ -7,24 +7,29 @@ namespace EyePop.Tests;
 /// <summary>Loads the behaviour fixtures of protocol/examples and replays one case, honouring its `csharp` marker.</summary>
 internal static class BehaviorFixtures
 {
-    public static JsonArray Load(string file) =>
-        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", file)))!.AsArray();
+    public static string Raw(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", file));
 
-    public static IEnumerable<object[]> Names(string file) => Load(file).Select(c => new object[] { c!["name"]!.GetValue<string>() });
+    public static JsonArray Load(string file) => JsonNode.Parse(Raw(file))!.AsArray();
+
+    /// <summary>A case is named by its `name`; a decoding case read from a file is named by that file.</summary>
+    public static string NameOf(JsonNode c) => (c["file"] ?? c["name"])!.GetValue<string>();
+
+    public static IEnumerable<object[]> Names(string file) => Load(file).Select(c => new object[] { NameOf(c!) });
 
     /// <summary>Fails when the case does not hold, and also when it holds but is marked as a C# divergence.</summary>
     public static void Replay(string file, string name, Func<JsonNode, string?> problem)
     {
-        var c = Load(file).Single(x => x!["name"]!.GetValue<string>() == name)!;
+        var c = Load(file).Single(x => NameOf(x!) == name)!;
         var found = problem(c);
+        var rule = c["rule"] is { } named ? $"wire rule {named}: " : "";
 
         if (c["diverges"]?["csharp"] is { } reason)
         {
-            Assert.True(found is not null, $"passes but is marked as a known C# divergence ({reason}); remove the marker");
+            Assert.True(found is not null, $"{rule}passes but is marked as a known C# divergence ({reason}); remove the marker");
         }
         else
         {
-            Assert.True(found is null, found);
+            Assert.True(found is null, rule + found);
         }
     }
 

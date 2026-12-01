@@ -8,7 +8,6 @@ namespace EyePop.Tests;
 // Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core.
 public class BehaviorScenarioTests
 {
-    private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("scenarios.json");
 
@@ -48,8 +47,17 @@ public class BehaviorScenarioTests
 
     private static Settings SettingsOf(JsonNode s)
     {
-        TimeSpan? Ms(string key) => s[key] is { } v ? TimeSpan.FromMilliseconds(v.GetValue<long>()) : null;
-        return new Settings(Ms("initialMs"), Ms("capMs"), Ms("healthyMs"), Ms("giveUpMs"), Ms("refreshMs"), Ms("silentMs"));
+        var defaults = new Settings();
+        TimeSpan Ms(string key, TimeSpan fallback) => s[key] is { } v ? TimeSpan.FromMilliseconds(v.GetValue<long>()) : fallback;
+        return new Settings
+        {
+            InitialDelay = Ms("initialMs", defaults.InitialDelay),
+            CapDelay = Ms("capMs", defaults.CapDelay),
+            HealthyDuration = Ms("healthyMs", defaults.HealthyDuration),
+            GiveUpDuration = Ms("giveUpMs", defaults.GiveUpDuration),
+            TokenMargin = Ms("refreshMs", defaults.TokenMargin),
+            Liveness = Ms("silentMs", defaults.Liveness),
+        };
     }
 
     // One replay of a chain of scenarios: the state, the clocks and what the shell would remember (timer ids, the latest read of each upload).
@@ -67,7 +75,7 @@ public class BehaviorScenarioTests
         {
             atMs = step["atMs"]?.GetValue<long>() ?? atMs;
             wallJumpMs += step["wallJumpMs"]?.GetValue<long>() ?? 0;
-            var moment = new Moment(Start + TimeSpan.FromMilliseconds(atMs + wallJumpMs), step["random"]?.GetValue<double>() ?? 0.5, TimeSpan.FromMilliseconds(atMs));
+            var moment = new Moment(FakeTime.Start + TimeSpan.FromMilliseconds(atMs + wallJumpMs), step["random"]?.GetValue<double>() ?? 0.5, TimeSpan.FromMilliseconds(atMs));
 
             var (next, outputs) = Machine.Step(state, InputOf(step["in"]!, moment), moment);
             state = next;

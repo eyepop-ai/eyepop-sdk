@@ -68,7 +68,7 @@ public class MachineLivenessTests
     [Fact]
     public void The_window_is_a_setting()
     {
-        var session = new Session(State.Initial(new Settings(SilentAfter: TimeSpan.FromSeconds(10))));
+        var session = new Session(State.Initial(new Settings { Liveness = TimeSpan.FromSeconds(10) }));
         session.Feed(new Input.Ping()).Open();
 
         session.Reading();

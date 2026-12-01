@@ -20,10 +20,14 @@ public sealed class Job : IAsyncDisposable
     private int _taken;
     private int _abandoned;
 
-    internal Job(Pipeline owner) => _owner = owner;
+    internal Job(Pipeline owner, string id)
+    {
+        _owner = owner;
+        Id = id;
+    }
 
     /// <summary>Chosen by the SDK, numbered per Pipeline, unique for the Pipeline's life.</summary>
-    public string Id { get; internal set; } = "";
+    public string Id { get; }
 
     internal int Buffered => Volatile.Read(ref _buffered);
 
@@ -85,7 +89,7 @@ public sealed class Job : IAsyncDisposable
 
     private async IAsyncEnumerable<JobMessage> Read([EnumeratorCancellation] CancellationToken ct)
     {
-        _owner.Pull(true);
+        _owner.BeginPull();
         try
         {
             while (await _queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
@@ -102,7 +106,7 @@ public sealed class Job : IAsyncDisposable
         }
         finally
         {
-            _owner.Pull(false);
+            _owner.EndPull();
             Abandon();
         }
     }

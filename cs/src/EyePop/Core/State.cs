@@ -44,7 +44,7 @@ internal sealed record UploadTask(string Id, int Token, int? Member, UploadConte
 
 internal sealed record State
 {
-    public Settings Settings { get; init; } = new();
+    public required Settings Settings { get; init; }
     public Phase Phase { get; init; } = Phase.Idle;
 
     /// <summary>The last pop that applied.</summary>
@@ -109,7 +109,7 @@ internal sealed record State
     /// <summary>The last error the step reported to a Job or a command, or the server sent that belongs to neither.</summary>
     public EyePopException? LastError { get; init; }
 
-    public static State Initial(Settings? settings = null) => new() { Settings = settings ?? new Settings() };
+    public static State Initial(Settings settings) => new() { Settings = settings };
 }
 
 internal abstract record Input

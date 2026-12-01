@@ -1,6 +1,8 @@
 using EyePop;
 using Xunit;
 
+namespace EyePop.Tests;
+
 public class ClientTests
 {
     [Fact]

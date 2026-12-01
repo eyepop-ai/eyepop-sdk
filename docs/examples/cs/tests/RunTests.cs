@@ -40,16 +40,23 @@ public class RunTests
     }
 
     [Fact]
-    public void Reconnects_print_as_progress_lines()
+    public void A_reconnecting_message_prints_its_attempt_and_why()
     {
         var (run, output) = NewRun(Plain);
 
         run.Report(new Reconnecting(new EyePopException(ErrorKind.ConnectionFailed, "x"), 2, TimeSpan.FromSeconds(1)));
+
+        Assert.Equal("reconnecting (attempt 2): cannot reach EyePop; check your network connection" + Environment.NewLine, output.ToString());
+    }
+
+    [Fact]
+    public void A_reconnected_message_prints_a_progress_line()
+    {
+        var (run, output) = NewRun(Plain);
+
         run.Report(new Reconnected());
 
-        Assert.Equal(
-            "reconnecting (attempt 2): cannot reach EyePop; check your network connection" + Environment.NewLine + "reconnected" + Environment.NewLine,
-            output.ToString());
+        Assert.Equal("reconnected" + Environment.NewLine, output.ToString());
     }
 
     [Theory]
@@ -72,7 +79,7 @@ public class RunTests
     {
         var (run, _) = NewRun(Plain);
 
-        run.Report(new End("s1", reason));
+        Assert.Null(Record.Exception(() => run.Report(new End("s1", reason))));
     }
 
     [Theory]

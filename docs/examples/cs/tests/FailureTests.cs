@@ -30,11 +30,12 @@ public class FailureTests
             Failure.Describe(new OperationCanceledException(), 7, false));
 
     [Fact]
-    public void Bad_pop_json_and_bad_pops_say_so()
-    {
+    public void Bad_pop_json_says_so() =>
         Assert.Equal("the pop is not valid JSON", Failure.Describe(new System.Text.Json.JsonException(), 60, true));
+
+    [Fact]
+    public void A_bad_pop_says_so() =>
         Assert.StartsWith("the pop is not a valid pop", Failure.Describe(new FormatException("x"), 60, true));
-    }
 
     [Fact]
     public void An_example_failure_keeps_its_own_message() =>

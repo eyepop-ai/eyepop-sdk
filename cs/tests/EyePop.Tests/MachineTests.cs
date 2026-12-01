@@ -2,12 +2,26 @@ using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Frames;
 
 namespace EyePop.Tests;
 
 public class MachineTests
 {
-    private static string Type(JsonNode n) => n["type"]!.GetValue<string>();
+    [Fact]
+    public void Every_generated_job_message_has_a_source_id_the_core_can_read()
+    {
+        var variants = typeof(JobMessage).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(JobMessage)) && typeof(IMessage).IsAssignableFrom(t))
+            .ToList();
+
+        Assert.NotEmpty(variants);
+        foreach (var variant in variants)
+        {
+            var message = (JobMessage)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(variant);
+            Machine.JobId(message);
+        }
+    }
 
     [Fact]
     public void A_url_source_sends_a_setSource_with_the_id_the_state_assigned()

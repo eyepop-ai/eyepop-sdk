@@ -11,36 +11,22 @@ public class ProtocolDecodingTests
 {
     private static readonly string Examples = Path.Combine(AppContext.BaseDirectory, "protocol-examples");
 
-    private static JsonArray LoadCases() => JsonNode.Parse(File.ReadAllText(Path.Combine(Examples, "decoding.json")))!.AsArray();
+    private const string Cases = "decoding.json";
 
-    private static string NameOf(JsonNode c) => (c["file"] ?? c["name"])!.GetValue<string>();
-
-    public static IEnumerable<object[]> Cases() => LoadCases().Select(c => new object[] { NameOf(c!) });
+    public static IEnumerable<object[]> CaseNames() => BehaviorFixtures.Names(Cases);
 
     [Fact]
     public void The_decoding_cases_are_found()
     {
-        Assert.True(LoadCases().Count > 60);
+        // An independent count catches a case the loader dropped; the floor catches cases deleted from the file.
+        var listed = BehaviorFixtures.Raw(Cases).Split("\"union\"").Length - 1;
+        Assert.Equal(listed, BehaviorFixtures.Load(Cases).Count);
+        Assert.True(listed >= 100, $"found only {listed} cases");
     }
 
     [Theory]
-    [MemberData(nameof(Cases))]
-    public void A_decoding_case_has_its_stated_outcome(string name)
-    {
-        var c = LoadCases().Single(x => NameOf(x!) == name)!;
-
-        var problem = Problem(c);
-        var rule = c["rule"] is { } named ? $"wire rule {named}: " : "";
-
-        if (c["diverges"]?["csharp"] is { } reason)
-        {
-            Assert.True(problem is not null, $"{rule}passes but is marked as a known C# divergence ({reason}); remove the marker");
-        }
-        else
-        {
-            Assert.True(problem is null, rule + problem);
-        }
-    }
+    [MemberData(nameof(CaseNames))]
+    public void A_decoding_case_has_its_stated_outcome(string name) => BehaviorFixtures.Replay(Cases, name, Problem);
 
     private static string? Problem(JsonNode c)
     {

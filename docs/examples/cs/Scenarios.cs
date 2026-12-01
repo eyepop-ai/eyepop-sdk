@@ -105,10 +105,12 @@ public static class Scenarios
     }
 
     // Any pop you have: --pop pop.json. The file holds the same JSON as the blocks above.
-    public static async Task Custom(Run run)
+    public static async Task Custom(Run run, string path)
     {
-        var path = run.Options.PopFile!;
-        if (!File.Exists(path)) throw new ExampleFailure($"file not found: {path}");
+        if (!File.Exists(path))
+        {
+            throw new ExampleFailure($"file not found: {path}");
+        }
         var pop = Pop.FromJson(JsonNode.Parse(File.ReadAllText(path)));
 
         await using var pipeline = await Pipeline.ConnectAsync(run.Config, pop, run.Ct);

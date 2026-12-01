@@ -84,28 +84,6 @@ public class SupervisionTests
     }
 
     [Fact]
-    public void Close_1011_while_a_setPop_is_pending_fails_that_setPop_with_closed_keeps_the_last_pop_and_reconnects()
-    {
-        var session = WithLiveJob(out _);
-        var applied = session.State.Pop;
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
-        var pending = session.Issued();
-
-        session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
-
-        var failed = Assert.Single(session.Of<Output.CommandFailed>());
-        Assert.Equal(pending, failed.CommandId);
-        Assert.Equal(ErrorKind.Closed, failed.Error.Kind);
-        Assert.Equal(1011, failed.Error.CloseCode);
-        Assert.Same(applied, session.State.Pop);
-        AssertRetries(session);
-
-        session.Open();
-        Assert.Equal("setPop", session.Sent().First()["type"]!.GetValue<string>());
-        Assert.DoesNotContain(session.Sent(), m => m["id"]!.GetValue<string>() == pending);
-    }
-
-    [Fact]
     public void The_same_failure_for_the_setPop_a_reconnect_sends_ends_every_job_and_goes_idle()
     {
         var session = Session.Opened();
@@ -121,18 +99,6 @@ public class SupervisionTests
         Assert.All(session.Of<Output.CloseJob>(), c => Assert.Equal(ErrorKind.CommandRejected, c.Cause().Kind));
         Assert.Single(session.Of<Output.GoIdle>());
         Assert.Null(session.State.Pop);
-    }
-
-    [Fact]
-    public void Close_1011_while_the_reconnect_setPop_is_pending_ends_every_job_and_goes_idle()
-    {
-        var session = WithLiveJob(out var id);
-        session.Fail(new Failure.SocketClosed(1001, null));
-        session.Open();
-
-        session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
-
-        AssertTerminal(session, id, ErrorKind.Closed);
     }
 
     [Fact]
@@ -242,50 +208,6 @@ public class SupervisionTests
         session.Open();
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 31, random: 1.0);
         Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
-    }
-
-    [Fact]
-    public void After_15_minutes_of_failing_a_finite_job_ends_with_the_last_error_and_a_live_job_keeps_going()
-    {
-        var session = Session.Opened();
-        var finite = session.SetSource(Session.Url());
-        var live = session.SetSource(Session.Url(live: true));
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        session.Fail(new Failure.Upgrade(503), advanceSeconds: 15 * 60);
-
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(finite, closed.JobId);
-        Assert.Equal(ErrorKind.UpgradeRefused, closed.Cause().Kind);
-        Assert.NotNull(session.ConnectDelay);
-        Assert.Equal(live, Assert.Single(session.State.Sources).Id);
-    }
-
-    [Fact]
-    public void After_15_minutes_of_failing_with_no_live_source_left_the_pipeline_goes_idle()
-    {
-        var session = Session.Opened();
-        var finite = session.SetSource(Session.Url());
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
-
-        Assert.Equal(finite, Assert.Single(session.Of<Output.CloseJob>()).JobId);
-        Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Null(session.ConnectDelay);
-    }
-
-    [Fact]
-    public void Just_under_15_minutes_keeps_every_job()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url());
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60 - 1);
-
-        Assert.Empty(session.Of<Output.CloseJob>());
-        Assert.NotNull(session.ConnectDelay);
     }
 
     [Fact]
@@ -448,7 +370,7 @@ public class SupervisionTests
 
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
 
-        Assert.Equal(EndReason.Stopped, ((End)session.Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason);
+        Assert.Equal(EndReason.Stopped, session.EndReason());
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(cancelled, closed.JobId);
         Assert.Null(closed.Error);
