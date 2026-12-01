@@ -215,11 +215,20 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    internal void Pull(bool pulling)
+    internal void BeginPull()
     {
         lock (_lock)
         {
-            _pulling += pulling ? 1 : -1;
+            _pulling++;
+            Signal();
+        }
+    }
+
+    internal void EndPull()
+    {
+        lock (_lock)
+        {
+            _pulling--;
             Signal();
         }
     }
@@ -477,6 +486,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
+    // The core drops a failure from an epoch that was replaced, so a late report from an old socket is harmless.
     private void Fail(int epoch, Failure failure)
     {
         lock (_lock)
@@ -524,15 +534,6 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // The core drops what the socket reports after it was replaced.
-    private void Report(Link link, Failure failure)
-    {
-        lock (_lock)
-        {
-            Apply(new Input.Failed(link.Epoch, failure));
-        }
-    }
-
     private async Task ReadLoop(Link link)
     {
         var ct = link.ReadCts.Token;
@@ -549,7 +550,7 @@ public sealed class Pipeline : IAsyncDisposable
                 switch (inbound)
                 {
                     case Outcome<Frame>.Failed failed:
-                        Report(link, failed.Failure);
+                        Fail(link.Epoch, failed.Failure);
                         return;
                     case Outcome<Frame>.Ok message:
                         Receive(link, message.Value);
@@ -597,7 +598,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
         catch (IOException)
         {
-            Report(link, new Failure.SocketClosed(null, null));
+            Fail(link.Epoch, new Failure.SocketClosed(null, null));
         }
         finally
         {

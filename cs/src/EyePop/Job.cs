@@ -85,7 +85,7 @@ public sealed class Job : IAsyncDisposable
 
     private async IAsyncEnumerable<JobMessage> Read([EnumeratorCancellation] CancellationToken ct)
     {
-        _owner.Pull(true);
+        _owner.BeginPull();
         try
         {
             while (await _queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
@@ -102,7 +102,7 @@ public sealed class Job : IAsyncDisposable
         }
         finally
         {
-            _owner.Pull(false);
+            _owner.EndPull();
             Abandon();
         }
     }
