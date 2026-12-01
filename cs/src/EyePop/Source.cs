@@ -85,8 +85,8 @@ public abstract record Media
 
         public Group(IReadOnlyList<Member> members)
         {
-            Members = members is null || members.Count == 0
-                ? throw new EyePopException(ErrorKind.InvalidConfig, "a group needs members")
+            Members = members is null || members.Count == 0 || members.Any(m => m is null)
+                ? throw new EyePopException(ErrorKind.InvalidConfig, "a group needs members, none of them null")
                 : members.ToArray();
         }
     }
@@ -106,7 +106,7 @@ public sealed record Source
 
     public Source(Media media, SourceOptions? options = null)
     {
-        Media = media;
+        Media = media ?? throw new EyePopException(ErrorKind.InvalidConfig, "a source needs media");
         Options = options ?? new SourceOptions();
     }
 }
