@@ -1170,7 +1170,7 @@ public sealed record PredictedText(string? Text = null, double? Confidence = nul
 }
 
 
-public sealed record Prediction(long? Timestamp = null, double? Seconds = null, long? Offset = null, long? Duration = null, long? Captured_at = null, string? Source_id = null, long? Source_width = null, long? Source_height = null, double? Compute_units = null, long? Milli_compute_units = null, bool? Selected = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, Depth? Depth = null, JsonObject? Tokens = null, IReadOnlyList<JsonObject>? Details = null, IReadOnlyList<TrackEvent>? Track_events = null, JsonObject? Raw = null)
+public sealed record Prediction(long? Timestamp = null, double? Seconds = null, long? Offset = null, long? Duration = null, long? CapturedAt = null, string? SourceId = null, long? SourceWidth = null, long? SourceHeight = null, double? ComputeUnits = null, long? MilliComputeUnits = null, bool? Selected = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, Depth? Depth = null, JsonObject? Tokens = null, IReadOnlyList<JsonObject>? Details = null, IReadOnlyList<TrackEvent>? TrackEvents = null, JsonObject? Raw = null)
 {
     public static Prediction FromJson(JsonNode? value)
     {
@@ -1189,17 +1189,17 @@ public sealed record Prediction(long? Timestamp = null, double? Seconds = null, 
         else result.Remove("offset");
         if (Duration is not null) result["duration"] = JsonValue.Create(Duration!.Value);
         else result.Remove("duration");
-        if (Captured_at is not null) result["captured_at"] = JsonValue.Create(Captured_at!.Value);
+        if (CapturedAt is not null) result["captured_at"] = JsonValue.Create(CapturedAt!.Value);
         else result.Remove("captured_at");
-        if (Source_id is not null) result["source_id"] = JsonValue.Create(Source_id!);
+        if (SourceId is not null) result["source_id"] = JsonValue.Create(SourceId!);
         else result.Remove("source_id");
-        if (Source_width is not null) result["source_width"] = JsonValue.Create(Source_width!.Value);
+        if (SourceWidth is not null) result["source_width"] = JsonValue.Create(SourceWidth!.Value);
         else result.Remove("source_width");
-        if (Source_height is not null) result["source_height"] = JsonValue.Create(Source_height!.Value);
+        if (SourceHeight is not null) result["source_height"] = JsonValue.Create(SourceHeight!.Value);
         else result.Remove("source_height");
-        if (Compute_units is not null) Wire.PutNumber(result, "compute_units", Compute_units!.Value);
+        if (ComputeUnits is not null) Wire.PutNumber(result, "compute_units", ComputeUnits!.Value);
         else result.Remove("compute_units");
-        if (Milli_compute_units is not null) result["milli_compute_units"] = JsonValue.Create(Milli_compute_units!.Value);
+        if (MilliComputeUnits is not null) result["milli_compute_units"] = JsonValue.Create(MilliComputeUnits!.Value);
         else result.Remove("milli_compute_units");
         if (Selected is not null) result["selected"] = JsonValue.Create(Selected!.Value);
         else result.Remove("selected");
@@ -1219,7 +1219,7 @@ public sealed record Prediction(long? Timestamp = null, double? Seconds = null, 
         else result.Remove("tokens");
         if (Details is not null) result["details"] = new JsonArray(Details!.Select(x => (JsonNode?)x.DeepClone()).ToArray());
         else result.Remove("details");
-        if (Track_events is not null) result["track_events"] = new JsonArray(Track_events!.Select(x => (JsonNode?)x.ToJson()).ToArray());
+        if (TrackEvents is not null) result["track_events"] = new JsonArray(TrackEvents!.Select(x => (JsonNode?)x.ToJson()).ToArray());
         else result.Remove("track_events");
         return result;
     }
@@ -1534,7 +1534,7 @@ internal sealed record StopSource(string Id, JsonObject? Raw = null) : Command
 }
 
 
-public sealed record TrackEvent(long? Track_id = null, bool? Is_ended = null, long? Started_at = null, long? Ended_at = null, JsonObject? Raw = null)
+public sealed record TrackEvent(long? TrackId = null, bool? IsEnded = null, long? StartedAt = null, long? EndedAt = null, JsonObject? Raw = null)
 {
     public static TrackEvent FromJson(JsonNode? value)
     {
@@ -1545,13 +1545,13 @@ public sealed record TrackEvent(long? Track_id = null, bool? Is_ended = null, lo
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
-        if (Track_id is not null) result["track_id"] = JsonValue.Create(Track_id!.Value);
+        if (TrackId is not null) result["track_id"] = JsonValue.Create(TrackId!.Value);
         else result.Remove("track_id");
-        if (Is_ended is not null) result["is_ended"] = JsonValue.Create(Is_ended!.Value);
+        if (IsEnded is not null) result["is_ended"] = JsonValue.Create(IsEnded!.Value);
         else result.Remove("is_ended");
-        if (Started_at is not null) result["started_at"] = JsonValue.Create(Started_at!.Value);
+        if (StartedAt is not null) result["started_at"] = JsonValue.Create(StartedAt!.Value);
         else result.Remove("started_at");
-        if (Ended_at is not null) result["ended_at"] = JsonValue.Create(Ended_at!.Value);
+        if (EndedAt is not null) result["ended_at"] = JsonValue.Create(EndedAt!.Value);
         else result.Remove("ended_at");
         return result;
     }

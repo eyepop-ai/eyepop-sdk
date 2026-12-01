@@ -200,7 +200,7 @@ fn a_field_set_to_none_is_removed_from_the_retained_json() {
         panic!("not a setSource");
     };
     source.url = None;
-    source.assetUuid = Some("a".to_string());
+    source.asset_uuid = Some("a".to_string());
 
     let expected: Value =
         serde_json::from_str(r#"{"type":"setSource","id":"s1","assetUuid":"a"}"#).unwrap();

@@ -134,7 +134,7 @@ Backoff is exponential with full jitter. It starts at 1 s, is capped at 60 s, an
 
 ## Naming
 
-Names are the wire names (above). A language changes casing only. Two types are renamed: the `prediction` message is `PredictionMessage` because `Prediction` names the typed value, and the `error` message is `ErrorMessage` because Error names the SDK's own failure. Types that carry a discriminator are unions in the language's own way.
+Names are the wire names (above), written in each language's own convention. The wire mixes `classLabel` and `source_width`; both become `ClassLabel` and `SourceWidth` in C# and Go, and `class_label` and `source_width` in Python and Rust. Go writes initialisms in capitals (`TrackID`, `AssetUUID`, `URL`). Two types are renamed: the `prediction` message is `PredictionMessage` because `Prediction` names the typed value, and the `error` message is `ErrorMessage` because Error names the SDK's own failure. Types that carry a discriminator are unions in the language's own way.
 
 ## Protocol schema and tests
 

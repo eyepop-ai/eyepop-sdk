@@ -1,4 +1,4 @@
-#![allow(dead_code, non_snake_case, clippy::all)]
+#![allow(dead_code, clippy::all)]
 
 use serde_json::{Map, Value};
 
