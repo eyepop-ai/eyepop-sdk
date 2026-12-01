@@ -69,7 +69,8 @@ internal sealed class HttpExchange : IExchange
                 return new Outcome<Token>.Ok(new Token(text, _time.GetUtcNow() + TimeSpan.FromSeconds(seconds)));
             }
         }
-        catch (JsonException)
+        // An expires_in beyond what a TimeSpan or DateTimeOffset holds is as unusable as a missing one.
+        catch (Exception e) when (e is JsonException or OverflowException or ArgumentOutOfRangeException)
         {
         }
         return new Outcome<Token>.Failed(new Failure.Exchange(status));

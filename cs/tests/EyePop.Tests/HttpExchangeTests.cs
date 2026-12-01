@@ -99,6 +99,9 @@ public class HttpExchangeTests
     [InlineData("""{"access_token":"","expires_in":60}""")]
     [InlineData("""{"access_token":"j"}""")]
     [InlineData("""{"access_token":"j","expires_in":0}""")]
+    [InlineData("""{"access_token":"j","expires_in":-5}""")]
+    [InlineData("""{"access_token":"j","expires_in":1e300}""")]
+    [InlineData("""{"access_token":"j","expires_in":1e12}""")]
     public async Task A_200_that_is_not_a_token_fails_with_its_status(string body)
     {
         var (exchange, _, _) = Exchange(_ => Json(HttpStatusCode.OK, body));
