@@ -23,7 +23,7 @@ def generate(
         if model.features - emitter.FEATURES
     ]
     if gaps:
-        raise SchemaError("; ".join(gaps))
+        raise SchemaError("missing_feature", "; ".join(gaps))
     return {language: emitter.emit(model) for language, emitter in emitters.items()}
 
 
@@ -33,5 +33,5 @@ def load_schemas(directory: Path) -> dict[str, dict]:
         try:
             schemas[path.stem] = json.loads(path.read_text())
         except ValueError as error:
-            raise SchemaError(f"{path.name}: {error}") from error
+            raise SchemaError("unreadable", str(error), path.name) from error
     return schemas

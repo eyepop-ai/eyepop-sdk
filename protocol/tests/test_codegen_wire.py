@@ -4,7 +4,7 @@ import pytest
 
 from codegen import csharp, go, python, rust
 from codegen.model import WIRE, WIRE_RULES, parse
-from conftest import load_python, ping, schema
+from conftest import load_python, ping, schema, schema_error
 
 EMITTERS = {"python": python.emit, "rust": rust.emit, "go": go.emit, "csharp": csharp.emit}
 
@@ -81,5 +81,5 @@ def test_every_emitter_takes_the_bounds_from_the_model(language):
 def test_a_length_unit_an_emitter_cannot_adapt_fails_generation(language):
     model = parse(schemas(), ("message",))
 
-    with pytest.raises(KeyError, match="byte"):
+    with schema_error("unsupported_length_unit"):
         EMITTERS[language](dataclasses.replace(model, wire=dataclasses.replace(model.wire, length_unit="byte")))

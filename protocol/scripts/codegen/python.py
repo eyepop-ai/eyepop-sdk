@@ -1,7 +1,7 @@
 import keyword
 from dataclasses import dataclass
 
-from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number
+from .model import length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number
 
 HEADER = '''# Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
 # An internal type's decoder is named with a leading underscore and used by the SDK's other modules, not here.
@@ -255,7 +255,7 @@ def emit(model: Model) -> str:
 def constants(wire: Wire) -> str:
     return (
         f"_INTEGER_MINIMUM = {wire.integer_minimum}\n_INTEGER_MAXIMUM = {wire.integer_maximum}\n"
-        f"_MAX_DEPTH = {wire.max_depth}\n_LENGTH = {LENGTHS[wire.length_unit]}\n"
+        f"_MAX_DEPTH = {wire.max_depth}\n_LENGTH = {length_code(LENGTHS, wire)}\n"
     )
 
 

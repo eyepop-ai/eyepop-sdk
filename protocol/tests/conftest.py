@@ -1,7 +1,10 @@
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+
+from codegen.model import SchemaError
 
 BASE = "https://schemas.example/v1/"
 
@@ -65,3 +68,23 @@ def load_python(source: str):
     sys.modules[module.__name__] = module
     exec(compile(source, "generated_protocol.py", "exec"), module.__dict__)
     return module
+
+
+@contextmanager
+def schema_error(kind: str, location: str | None = None):
+    """Expect a SchemaError of this kind, at this location when given. The human message is not the contract."""
+    with pytest.raises(SchemaError) as caught:
+        yield
+    assert caught.value.kind == kind
+    if location is not None:
+        assert caught.value.location == location
+
+
+def holder(ref: dict) -> dict:
+    return schema(
+        "holder", {"type": "object", "properties": {"type": {"const": "holder"}, "part": ref}, "required": ["type", "part"]}
+    )
+
+
+def loose() -> dict:
+    return schema("loose", {"type": "object", "properties": {"note": {"type": "string"}}})

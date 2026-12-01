@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from .model import Always, Array, Const, Constrained, Enum, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, pascal, value_name
+from .model import length_code, Always, Array, Const, Constrained, Enum, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, pascal, value_name
 
 HEADER = """// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
 
@@ -343,7 +343,7 @@ const (
 )
 
 func length(text string) int {{
-\treturn {LENGTHS[wire.length_unit]}
+\treturn {length_code(LENGTHS, wire)}
 }}
 """
 

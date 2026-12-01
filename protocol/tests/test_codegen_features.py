@@ -4,8 +4,7 @@ import pytest
 
 from codegen import csharp, generate, go, python, rust
 from codegen.model import WIRE_RULES, Naming, SchemaError
-from conftest import ping, schema
-from test_codegen_model import holder, loose
+from conftest import holder, loose, ping, schema
 
 ROOTS = ("message",)
 PLAIN_NAMING = Naming(field=lambda owner, name: name, reserved=lambda field, fields: ())
@@ -27,18 +26,24 @@ def fake(*features: str, written: list | None = None) -> SimpleNamespace:
 
 
 def test_an_emitter_missing_a_wire_rule_fails_generation_naming_it_and_the_rule():
-    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: duplicate keys"):
+    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: duplicate keys") as caught:
         generate(PLAIN, ROOTS, None, {"node": fake(*WIRE_RULES.keys() - {"duplicate keys"})})
+
+    assert caught.value.kind == "missing_feature"
 
 
 def test_an_emitter_missing_tolerant_fails_when_a_field_is_tolerant():
-    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: tolerant"):
+    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: tolerant") as caught:
         generate(TOLERANT, ROOTS, None, {"node": fake(*WIRE_RULES)})
+
+    assert caught.value.kind == "missing_feature"
 
 
 def test_an_emitter_missing_visibility_fails_when_a_public_list_is_given():
-    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: visibility"):
+    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: visibility") as caught:
         generate(PLAIN, ROOTS, ["message", "ping"], {"node": fake(*WIRE_RULES)})
+
+    assert caught.value.kind == "missing_feature"
 
 
 def test_an_emitter_need_not_declare_a_feature_the_schemas_do_not_use():
@@ -48,13 +53,15 @@ def test_an_emitter_need_not_declare_a_feature_the_schemas_do_not_use():
 def test_the_missing_features_of_every_emitter_are_named_and_no_emitter_writes_first():
     written: list = []
 
-    with pytest.raises(SchemaError, match=r"emitter 'a' does not implement: tolerant.*emitter 'b' does not implement: tolerant, visibility"):
+    with pytest.raises(SchemaError, match=r"emitter 'a' does not implement: tolerant.*emitter 'b' does not implement: tolerant, visibility") as caught:
         generate(
             {**TOLERANT, "message": schema("message", {"oneOf": [{"$ref": "holder.json"}]})},
             ROOTS,
             ["message", "holder", "loose"],
             {"a": fake(*WIRE_RULES, "visibility", written=written), "b": fake(*WIRE_RULES, written=written)},
         )
+
+    assert caught.value.kind == "missing_feature"
 
     assert written == []
 

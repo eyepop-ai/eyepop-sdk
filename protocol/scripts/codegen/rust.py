@@ -1,4 +1,4 @@
-from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, value_name
+from .model import length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, value_name
 
 HEADER = """// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
 #![allow(dead_code, non_snake_case, clippy::all)]
@@ -179,7 +179,7 @@ def emit(model: Model) -> str:
 def constants(wire: Wire) -> str:
     return (
         f"const INTEGER_MINIMUM: i128 = {wire.integer_minimum};\nconst INTEGER_MAXIMUM: i128 = {wire.integer_maximum};\n"
-        f"const MAX_DEPTH: usize = {wire.max_depth};\n\npub(crate) fn length(text: &String) -> f64 {{\n    {LENGTHS[wire.length_unit]}\n}}\n"
+        f"const MAX_DEPTH: usize = {wire.max_depth};\n\npub(crate) fn length(text: &String) -> f64 {{\n    {length_code(LENGTHS, wire)}\n}}\n"
     )
 
 
