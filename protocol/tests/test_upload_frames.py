@@ -2,8 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-
-from validate import load_registry, validator
+from conftest import repo_validator
 
 ROOT = Path(__file__).parent.parent
 CASES = json.loads((ROOT / "examples" / "uploadFrames.json").read_text())
@@ -32,7 +31,7 @@ def test_a_frame_splits_into_the_kind_header_and_media_the_case_states(case):
 
 @pytest.mark.parametrize("case", [c for c in CASES if c["kind"] == "combined"], ids=lambda c: c["name"])
 def test_a_combined_header_is_a_valid_command(case):
-    assert validator(ROOT, load_registry(ROOT), "command.json").is_valid(case["header"])
+    assert repo_validator("command.json").is_valid(case["header"])
 
 
 def test_a_header_holds_raw_utf_8_so_a_length_in_characters_is_wrong():

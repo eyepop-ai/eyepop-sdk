@@ -6,8 +6,9 @@ import pytest
 
 from codegen import EMITTERS, ROOTS
 from codegen.model import WIRE_RULES
+from conftest import repo_validator
 from generate import TARGETS
-from validate import UNIONS, load_registry, validator
+from validate import UNIONS
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
@@ -112,7 +113,7 @@ def exact(token: str):
 def test_a_text_case_matches_the_schema_unless_it_says_why(case):
     instance = json.loads(case["text"], parse_float=exact)
 
-    valid = validator(ROOT, load_registry(ROOT), UNIONS[case["union"]]).is_valid(instance)
+    valid = repo_validator(UNIONS[case["union"]]).is_valid(instance)
 
     if case["variant"] == "Unknown":
         assert not valid or "reason" in case

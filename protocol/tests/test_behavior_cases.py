@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-import validate
+from conftest import repo_validator
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent.parent
@@ -211,7 +211,7 @@ def test_a_timer_elapses_once_while_armed_and_a_stale_elapse_is_of_a_timer_that_
 
 
 def test_a_message_a_scenario_feeds_in_follows_the_message_schema_so_a_malformed_one_cannot_pass_a_step_vacuously():
-    check = validate.validator(ROOT, validate.load_registry(ROOT), "message.json")
+    check = repo_validator("message.json")
     given = [(s["name"], step["in"]["message"]) for s in load("scenarios") for step in s["steps"] if step["in"]["kind"] == "message"]
 
     assert [(name, e.message) for name, message in given for e in check.iter_errors(message)] == []

@@ -4,9 +4,18 @@ from pathlib import Path
 
 import pytest
 
+from codegen import load_schemas
 from codegen.model import SchemaError
+from validate import load_registry, validator
 
 BASE = "https://schemas.example/v1/"
+SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
+
+
+def repo_validator(schema_file: str):
+    """A validator for one of the repository's real schema files."""
+    schemas = load_schemas(SCHEMA_DIR)
+    return validator(schemas, load_registry(schemas), schema_file)
 
 
 def schema(name: str, body: dict) -> dict:
