@@ -31,6 +31,18 @@ public class HttpExchangeTests
         return (new HttpExchange(Auth, account, time, new HttpClient(stub)), stub, time);
     }
 
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("2e11", 2e11)]
+    public async Task The_smallest_and_a_very_large_expires_in_are_accepted(string expiresIn, double seconds)
+    {
+        var (exchange, _, time) = Exchange(_ => Json(HttpStatusCode.OK, $$"""{"access_token":"j","expires_in":{{expiresIn}}}"""));
+
+        var token = Reported.Ok(await exchange.ExchangeAsync(default));
+
+        Assert.Equal(time.GetUtcNow() + TimeSpan.FromSeconds(seconds), token.ExpiresAt);
+    }
+
     [Fact]
     public async Task Posts_the_key_as_a_bearer_credential_and_returns_the_token_with_its_expiry()
     {
