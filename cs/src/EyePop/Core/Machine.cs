@@ -465,7 +465,6 @@ internal static partial class Machine
         return Start(state with { HealthySince = moment.Elapsed }, source, outputs);
     }
 
-    // A socket that stayed open past the healthy limit starts the backoff series again.
     private static int CurrentAttempt(State state, Moment moment) =>
         state.Phase == Phase.Open && state.HealthySince is { } since && moment.Elapsed - since >= state.Settings.HealthyDuration
             ? 0

@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from .model import Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, pascal, value_name
+from .model import Always, Array, Const, Constrained, Enum, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, pascal, value_name
 
 HEADER = """// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
 
