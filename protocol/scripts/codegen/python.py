@@ -1,7 +1,7 @@
 import keyword
 from dataclasses import dataclass
 
-from .model import runtime, length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number
+from .model import runtime, length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, snake
 
 HEADER = '# Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.\n' + runtime("runtime.py")
 
@@ -10,6 +10,7 @@ LENGTHS = {"code point": "len"}
 
 
 def field_name(name: str) -> str:
+    name = snake(name)
     return name + "_" if keyword.iskeyword(name) else name
 
 

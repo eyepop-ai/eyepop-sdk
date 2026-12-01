@@ -1,5 +1,5 @@
 // Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
-#![allow(dead_code, non_snake_case, clippy::all)]
+#![allow(dead_code, clippy::all)]
 
 use serde_json::{Map, Value};
 
@@ -242,7 +242,7 @@ impl SetSourceMode {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ability {
     pub ability: Option<String>,
-    pub abilityUuid: Option<String>,
+    pub ability_uuid: Option<String>,
     pub params: Option<Map<String, Value>>,
     pub raw: Map<String, Value>,
 }
@@ -253,7 +253,7 @@ impl Ability {
         exactly_one(obj, &["ability", "abilityUuid"])?;
         Ok(Ability {
             ability: optional(obj, "ability", parse_string)?,
-            abilityUuid: optional(obj, "abilityUuid", parse_string)?,
+            ability_uuid: optional(obj, "abilityUuid", parse_string)?,
             params: optional(obj, "params", parse_free)?,
             raw: obj.clone(),
         })
@@ -266,7 +266,7 @@ impl Ability {
         } else {
             out.remove("ability");
         }
-        if let Some(x) = &self.abilityUuid {
+        if let Some(x) = &self.ability_uuid {
             out.insert("abilityUuid".to_string(), Value::String(x.clone()));
         } else {
             out.remove("abilityUuid");
@@ -466,7 +466,7 @@ impl CameraExtrinsics {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Camera {
     pub intrinsics: Option<CameraIntrinsics>,
-    pub hfovDegrees: Option<f64>,
+    pub hfov_degrees: Option<f64>,
     pub distortion: Option<CameraDistortion>,
     pub extrinsics: Option<CameraExtrinsics>,
     pub raw: Map<String, Value>,
@@ -478,7 +478,7 @@ impl Camera {
         exactly_one(obj, &["intrinsics", "hfovDegrees"])?;
         Ok(Camera {
             intrinsics: optional(obj, "intrinsics", CameraIntrinsics::from_json)?,
-            hfovDegrees: optional(obj, "hfovDegrees", limit(parse_number, |n| *n as f64, None, Some(0.0), Some(180.0)))?,
+            hfov_degrees: optional(obj, "hfovDegrees", limit(parse_number, |n| *n as f64, None, Some(0.0), Some(180.0)))?,
             distortion: optional(obj, "distortion", CameraDistortion::from_json)?,
             extrinsics: optional(obj, "extrinsics", CameraExtrinsics::from_json)?,
             raw: obj.clone(),
@@ -492,7 +492,7 @@ impl Camera {
         } else {
             out.remove("intrinsics");
         }
-        if let Some(x) = &self.hfovDegrees {
+        if let Some(x) = &self.hfov_degrees {
             put_number(&mut out, "hfovDegrees", *x);
         } else {
             out.remove("hfovDegrees");
@@ -514,7 +514,7 @@ impl Camera {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComponentParams {
-    pub componentId: i64,
+    pub component_id: i64,
     pub values: Map<String, Value>,
     pub raw: Map<String, Value>,
 }
@@ -523,7 +523,7 @@ impl ComponentParams {
     pub fn from_json(value: &Value) -> std::result::Result<ComponentParams, DecodeError> {
         let obj = parse_object(value)?;
         Ok(ComponentParams {
-            componentId: required(obj, "componentId", parse_integer)?,
+            component_id: required(obj, "componentId", parse_integer)?,
             values: required(obj, "values", parse_free)?,
             raw: obj.clone(),
         })
@@ -531,7 +531,7 @@ impl ComponentParams {
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        out.insert("componentId".to_string(), Value::from(*(&self.componentId)));
+        out.insert("componentId".to_string(), Value::from(*(&self.component_id)));
         out.insert("values".to_string(), Value::Object((&self.values).clone()));
         Value::Object(out)
     }
@@ -719,7 +719,7 @@ pub struct End {
     pub id: String,
     pub reason: EndReason,
     pub message: Option<String>,
-    pub milliComputeUnits: Option<i64>,
+    pub milli_compute_units: Option<i64>,
     pub raw: Map<String, Value>,
 }
 
@@ -731,7 +731,7 @@ impl End {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
             reason: required(obj, "reason", EndReason::from_json)?,
             message: optional(obj, "message", parse_string)?,
-            milliComputeUnits: optional(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
+            milli_compute_units: optional(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
         })
     }
@@ -745,7 +745,7 @@ impl End {
         } else {
             out.remove("message");
         }
-        if let Some(x) = &self.milliComputeUnits {
+        if let Some(x) = &self.milli_compute_units {
             out.insert("milliComputeUnits".to_string(), Value::from(*x));
         } else {
             out.remove("milliComputeUnits");
@@ -829,7 +829,7 @@ impl GetGraph {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InferenceComponent {
     pub ability: Option<String>,
-    pub abilityUuid: Option<String>,
+    pub ability_uuid: Option<String>,
     pub params: Option<Map<String, Value>>,
     pub id: Option<i64>,
     pub raw: Map<String, Value>,
@@ -842,7 +842,7 @@ impl InferenceComponent {
         exactly_one(obj, &["ability", "abilityUuid"])?;
         Ok(InferenceComponent {
             ability: optional(obj, "ability", parse_string)?,
-            abilityUuid: optional(obj, "abilityUuid", parse_string)?,
+            ability_uuid: optional(obj, "abilityUuid", parse_string)?,
             params: optional(obj, "params", parse_free)?,
             id: optional(obj, "id", parse_integer)?,
             raw: obj.clone(),
@@ -856,7 +856,7 @@ impl InferenceComponent {
         } else {
             out.remove("ability");
         }
-        if let Some(x) = &self.abilityUuid {
+        if let Some(x) = &self.ability_uuid {
             out.insert("abilityUuid".to_string(), Value::String(x.clone()));
         } else {
             out.remove("abilityUuid");
@@ -962,9 +962,9 @@ pub struct Point {
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub z: Option<f64>,
-    pub worldX: Option<f64>,
-    pub worldY: Option<f64>,
-    pub worldZ: Option<f64>,
+    pub world_x: Option<f64>,
+    pub world_y: Option<f64>,
+    pub world_z: Option<f64>,
     pub raw: Map<String, Value>,
 }
 
@@ -975,9 +975,9 @@ impl Point {
             x: optional(obj, "x", parse_number)?,
             y: optional(obj, "y", parse_number)?,
             z: optional(obj, "z", parse_number)?,
-            worldX: optional(obj, "worldX", parse_number)?,
-            worldY: optional(obj, "worldY", parse_number)?,
-            worldZ: optional(obj, "worldZ", parse_number)?,
+            world_x: optional(obj, "worldX", parse_number)?,
+            world_y: optional(obj, "worldY", parse_number)?,
+            world_z: optional(obj, "worldZ", parse_number)?,
             raw: obj.clone(),
         })
     }
@@ -999,17 +999,17 @@ impl Point {
         } else {
             out.remove("z");
         }
-        if let Some(x) = &self.worldX {
+        if let Some(x) = &self.world_x {
             put_number(&mut out, "worldX", *x);
         } else {
             out.remove("worldX");
         }
-        if let Some(x) = &self.worldY {
+        if let Some(x) = &self.world_y {
             put_number(&mut out, "worldY", *x);
         } else {
             out.remove("worldY");
         }
-        if let Some(x) = &self.worldZ {
+        if let Some(x) = &self.world_z {
             put_number(&mut out, "worldZ", *x);
         } else {
             out.remove("worldZ");
@@ -1047,9 +1047,9 @@ impl Pong {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pop {
     pub components: Vec<PopComponent>,
-    pub postTransform: Option<String>,
+    pub post_transform: Option<String>,
     pub defaults: Option<SourceDefaults>,
-    pub depthMap: Option<PopDepthMap>,
+    pub depth_map: Option<PopDepthMap>,
     pub raw: Map<String, Value>,
 }
 
@@ -1058,9 +1058,9 @@ impl Pop {
         let obj = parse_object(value)?;
         Ok(Pop {
             components: required(obj, "components", parse_array(PopComponent::from_json))?,
-            postTransform: optional(obj, "postTransform", parse_string)?,
+            post_transform: optional(obj, "postTransform", parse_string)?,
             defaults: optional(obj, "defaults", SourceDefaults::from_json)?,
-            depthMap: optional(obj, "depthMap", PopDepthMap::from_json)?,
+            depth_map: optional(obj, "depthMap", PopDepthMap::from_json)?,
             raw: obj.clone(),
         })
     }
@@ -1068,7 +1068,7 @@ impl Pop {
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
         out.insert("components".to_string(), Value::Array((&self.components).iter().map(|x| x.to_json()).collect()));
-        if let Some(x) = &self.postTransform {
+        if let Some(x) = &self.post_transform {
             out.insert("postTransform".to_string(), Value::String(x.clone()));
         } else {
             out.remove("postTransform");
@@ -1078,7 +1078,7 @@ impl Pop {
         } else {
             out.remove("defaults");
         }
-        if let Some(x) = &self.depthMap {
+        if let Some(x) = &self.depth_map {
             out.insert("depthMap".to_string(), x.to_json());
         } else {
             out.remove("depthMap");
@@ -1091,8 +1091,8 @@ impl Pop {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PopDepthMap {
     pub ability: Option<String>,
-    pub abilityUuid: Option<String>,
-    pub toWorld: Option<bool>,
+    pub ability_uuid: Option<String>,
+    pub to_world: Option<bool>,
     pub raw: Map<String, Value>,
 }
 
@@ -1102,8 +1102,8 @@ impl PopDepthMap {
         exactly_one(obj, &["ability", "abilityUuid"])?;
         Ok(PopDepthMap {
             ability: optional(obj, "ability", parse_string)?,
-            abilityUuid: optional(obj, "abilityUuid", parse_string)?,
-            toWorld: optional(obj, "toWorld", parse_boolean)?,
+            ability_uuid: optional(obj, "abilityUuid", parse_string)?,
+            to_world: optional(obj, "toWorld", parse_boolean)?,
             raw: obj.clone(),
         })
     }
@@ -1115,12 +1115,12 @@ impl PopDepthMap {
         } else {
             out.remove("ability");
         }
-        if let Some(x) = &self.abilityUuid {
+        if let Some(x) = &self.ability_uuid {
             out.insert("abilityUuid".to_string(), Value::String(x.clone()));
         } else {
             out.remove("abilityUuid");
         }
-        if let Some(x) = &self.toWorld {
+        if let Some(x) = &self.to_world {
             out.insert("toWorld".to_string(), Value::Bool(*x));
         } else {
             out.remove("toWorld");
@@ -1132,7 +1132,7 @@ impl PopDepthMap {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PredictedClass {
-    pub classLabel: Option<String>,
+    pub class_label: Option<String>,
     pub confidence: Option<f64>,
     pub category: Option<String>,
     pub raw: Map<String, Value>,
@@ -1142,7 +1142,7 @@ impl PredictedClass {
     pub fn from_json(value: &Value) -> std::result::Result<PredictedClass, DecodeError> {
         let obj = parse_object(value)?;
         Ok(PredictedClass {
-            classLabel: optional(obj, "classLabel", parse_string)?,
+            class_label: optional(obj, "classLabel", parse_string)?,
             confidence: optional(obj, "confidence", parse_number)?,
             category: optional(obj, "category", parse_string)?,
             raw: obj.clone(),
@@ -1151,7 +1151,7 @@ impl PredictedClass {
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        if let Some(x) = &self.classLabel {
+        if let Some(x) = &self.class_label {
             out.insert("classLabel".to_string(), Value::String(x.clone()));
         } else {
             out.remove("classLabel");
@@ -1176,10 +1176,10 @@ pub struct PredictedKeyPoint {
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub z: Option<f64>,
-    pub worldX: Option<f64>,
-    pub worldY: Option<f64>,
-    pub worldZ: Option<f64>,
-    pub classLabel: Option<String>,
+    pub world_x: Option<f64>,
+    pub world_y: Option<f64>,
+    pub world_z: Option<f64>,
+    pub class_label: Option<String>,
     pub confidence: Option<f64>,
     pub category: Option<String>,
     pub visible: Option<bool>,
@@ -1193,10 +1193,10 @@ impl PredictedKeyPoint {
             x: optional(obj, "x", parse_number)?,
             y: optional(obj, "y", parse_number)?,
             z: optional(obj, "z", parse_number)?,
-            worldX: optional(obj, "worldX", parse_number)?,
-            worldY: optional(obj, "worldY", parse_number)?,
-            worldZ: optional(obj, "worldZ", parse_number)?,
-            classLabel: optional(obj, "classLabel", parse_string)?,
+            world_x: optional(obj, "worldX", parse_number)?,
+            world_y: optional(obj, "worldY", parse_number)?,
+            world_z: optional(obj, "worldZ", parse_number)?,
+            class_label: optional(obj, "classLabel", parse_string)?,
             confidence: optional(obj, "confidence", parse_number)?,
             category: optional(obj, "category", parse_string)?,
             visible: optional(obj, "visible", parse_boolean)?,
@@ -1221,22 +1221,22 @@ impl PredictedKeyPoint {
         } else {
             out.remove("z");
         }
-        if let Some(x) = &self.worldX {
+        if let Some(x) = &self.world_x {
             put_number(&mut out, "worldX", *x);
         } else {
             out.remove("worldX");
         }
-        if let Some(x) = &self.worldY {
+        if let Some(x) = &self.world_y {
             put_number(&mut out, "worldY", *x);
         } else {
             out.remove("worldY");
         }
-        if let Some(x) = &self.worldZ {
+        if let Some(x) = &self.world_z {
             put_number(&mut out, "worldZ", *x);
         } else {
             out.remove("worldZ");
         }
-        if let Some(x) = &self.classLabel {
+        if let Some(x) = &self.class_label {
             out.insert("classLabel".to_string(), Value::String(x.clone()));
         } else {
             out.remove("classLabel");
@@ -1345,7 +1345,7 @@ impl PredictedMesh {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PredictedObject {
-    pub classLabel: Option<String>,
+    pub class_label: Option<String>,
     pub confidence: Option<f64>,
     pub category: Option<String>,
     pub x: Option<f64>,
@@ -1353,15 +1353,15 @@ pub struct PredictedObject {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub orientation: Option<f64>,
-    pub trackId: Option<i64>,
-    pub globalObjectId: Option<i64>,
+    pub track_id: Option<i64>,
+    pub global_object_id: Option<i64>,
     pub outline: Option<Vec<Point>>,
     pub contours: Option<Vec<Contour>>,
     pub mask: Option<Mask>,
     pub objects: Option<Vec<PredictedObject>>,
     pub classes: Option<Vec<PredictedClass>>,
     pub texts: Option<Vec<PredictedText>>,
-    pub keyPoints: Option<Vec<PredictedKeyPoints>>,
+    pub key_points: Option<Vec<PredictedKeyPoints>>,
     pub meshes: Option<Vec<PredictedMesh>>,
     pub details: Option<Vec<Map<String, Value>>>,
     pub raw: Map<String, Value>,
@@ -1371,7 +1371,7 @@ impl PredictedObject {
     pub fn from_json(value: &Value) -> std::result::Result<PredictedObject, DecodeError> {
         let obj = parse_object(value)?;
         Ok(PredictedObject {
-            classLabel: optional(obj, "classLabel", parse_string)?,
+            class_label: optional(obj, "classLabel", parse_string)?,
             confidence: optional(obj, "confidence", parse_number)?,
             category: optional(obj, "category", parse_string)?,
             x: optional(obj, "x", parse_number)?,
@@ -1379,15 +1379,15 @@ impl PredictedObject {
             width: optional(obj, "width", parse_number)?,
             height: optional(obj, "height", parse_number)?,
             orientation: optional(obj, "orientation", parse_number)?,
-            trackId: optional(obj, "trackId", parse_integer)?,
-            globalObjectId: optional(obj, "globalObjectId", parse_integer)?,
+            track_id: optional(obj, "trackId", parse_integer)?,
+            global_object_id: optional(obj, "globalObjectId", parse_integer)?,
             outline: optional(obj, "outline", parse_array(Point::from_json))?,
             contours: optional(obj, "contours", parse_array(Contour::from_json))?,
             mask: optional(obj, "mask", Mask::from_json)?,
             objects: optional(obj, "objects", parse_array(PredictedObject::from_json))?,
             classes: optional(obj, "classes", parse_array(PredictedClass::from_json))?,
             texts: optional(obj, "texts", parse_array(PredictedText::from_json))?,
-            keyPoints: optional(obj, "keyPoints", parse_array(PredictedKeyPoints::from_json))?,
+            key_points: optional(obj, "keyPoints", parse_array(PredictedKeyPoints::from_json))?,
             meshes: optional(obj, "meshes", parse_array(PredictedMesh::from_json))?,
             details: optional(obj, "details", parse_array(parse_free))?,
             raw: obj.clone(),
@@ -1396,7 +1396,7 @@ impl PredictedObject {
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        if let Some(x) = &self.classLabel {
+        if let Some(x) = &self.class_label {
             out.insert("classLabel".to_string(), Value::String(x.clone()));
         } else {
             out.remove("classLabel");
@@ -1436,12 +1436,12 @@ impl PredictedObject {
         } else {
             out.remove("orientation");
         }
-        if let Some(x) = &self.trackId {
+        if let Some(x) = &self.track_id {
             out.insert("trackId".to_string(), Value::from(*x));
         } else {
             out.remove("trackId");
         }
-        if let Some(x) = &self.globalObjectId {
+        if let Some(x) = &self.global_object_id {
             out.insert("globalObjectId".to_string(), Value::from(*x));
         } else {
             out.remove("globalObjectId");
@@ -1476,7 +1476,7 @@ impl PredictedObject {
         } else {
             out.remove("texts");
         }
-        if let Some(x) = &self.keyPoints {
+        if let Some(x) = &self.key_points {
             out.insert("keyPoints".to_string(), Value::Array(x.iter().map(|x| x.to_json()).collect()));
         } else {
             out.remove("keyPoints");
@@ -1553,7 +1553,7 @@ pub struct Prediction {
     pub objects: Option<Vec<PredictedObject>>,
     pub classes: Option<Vec<PredictedClass>>,
     pub texts: Option<Vec<PredictedText>>,
-    pub keyPoints: Option<Vec<PredictedKeyPoints>>,
+    pub key_points: Option<Vec<PredictedKeyPoints>>,
     pub meshes: Option<Vec<PredictedMesh>>,
     pub depth: Option<Depth>,
     pub tokens: Option<Map<String, Value>>,
@@ -1580,7 +1580,7 @@ impl Prediction {
             objects: optional(obj, "objects", parse_array(PredictedObject::from_json))?,
             classes: optional(obj, "classes", parse_array(PredictedClass::from_json))?,
             texts: optional(obj, "texts", parse_array(PredictedText::from_json))?,
-            keyPoints: optional(obj, "keyPoints", parse_array(PredictedKeyPoints::from_json))?,
+            key_points: optional(obj, "keyPoints", parse_array(PredictedKeyPoints::from_json))?,
             meshes: optional(obj, "meshes", parse_array(PredictedMesh::from_json))?,
             depth: optional(obj, "depth", Depth::from_json)?,
             tokens: optional(obj, "tokens", parse_free)?,
@@ -1662,7 +1662,7 @@ impl Prediction {
         } else {
             out.remove("texts");
         }
-        if let Some(x) = &self.keyPoints {
+        if let Some(x) = &self.key_points {
             out.insert("keyPoints".to_string(), Value::Array(x.iter().map(|x| x.to_json()).collect()));
         } else {
             out.remove("keyPoints");
@@ -1801,7 +1801,7 @@ impl ReconnectedMessage {
 pub(crate) struct ReconnectingMessageCause {
     pub kind: String,
     pub status: Option<i64>,
-    pub closeCode: Option<i64>,
+    pub close_code: Option<i64>,
     pub error: Option<String>,
     pub raw: Map<String, Value>,
 }
@@ -1812,7 +1812,7 @@ impl ReconnectingMessageCause {
         Ok(ReconnectingMessageCause {
             kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
             status: optional(obj, "status", parse_integer)?,
-            closeCode: optional(obj, "closeCode", parse_integer)?,
+            close_code: optional(obj, "closeCode", parse_integer)?,
             error: optional(obj, "error", parse_string)?,
             raw: obj.clone(),
         })
@@ -1826,7 +1826,7 @@ impl ReconnectingMessageCause {
         } else {
             out.remove("status");
         }
-        if let Some(x) = &self.closeCode {
+        if let Some(x) = &self.close_code {
             out.insert("closeCode".to_string(), Value::from(*x));
         } else {
             out.remove("closeCode");
@@ -1962,7 +1962,7 @@ impl SetPop {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SetSourceUpload {
-    pub contentType: String,
+    pub content_type: String,
     pub raw: Map<String, Value>,
 }
 
@@ -1970,14 +1970,14 @@ impl SetSourceUpload {
     pub fn from_json(value: &Value) -> std::result::Result<SetSourceUpload, DecodeError> {
         let obj = parse_object(value)?;
         Ok(SetSourceUpload {
-            contentType: required(obj, "contentType", parse_string)?,
+            content_type: required(obj, "contentType", parse_string)?,
             raw: obj.clone(),
         })
     }
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        out.insert("contentType".to_string(), Value::String((&self.contentType).clone()));
+        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
         Value::Object(out)
     }
 }
@@ -1987,7 +1987,7 @@ impl SetSourceUpload {
 pub(crate) struct SetSource {
     pub id: String,
     pub url: Option<String>,
-    pub assetUuid: Option<String>,
+    pub asset_uuid: Option<String>,
     pub upload: Option<SetSourceUpload>,
     pub group: Option<Vec<GroupMember>>,
     pub params: Option<Vec<ComponentParams>>,
@@ -2007,7 +2007,7 @@ impl SetSource {
         Ok(SetSource {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
             url: optional(obj, "url", parse_string)?,
-            assetUuid: optional(obj, "assetUuid", parse_string)?,
+            asset_uuid: optional(obj, "assetUuid", parse_string)?,
             upload: optional(obj, "upload", SetSourceUpload::from_json)?,
             group: optional(obj, "group", parse_array(GroupMember::from_json))?,
             params: optional(obj, "params", parse_array(ComponentParams::from_json))?,
@@ -2028,7 +2028,7 @@ impl SetSource {
         } else {
             out.remove("url");
         }
-        if let Some(x) = &self.assetUuid {
+        if let Some(x) = &self.asset_uuid {
             out.insert("assetUuid".to_string(), Value::String(x.clone()));
         } else {
             out.remove("assetUuid");
@@ -2084,12 +2084,12 @@ pub struct SourceDefaults {
     pub camera: Option<Camera>,
     pub fps: Option<String>,
     pub roi: Option<Roi>,
-    pub motionDetect: Option<bool>,
-    pub motionSensitivity: Option<f64>,
-    pub motionThreshold: Option<f64>,
-    pub motionGap: Option<i64>,
-    pub motionGridX: Option<i64>,
-    pub motionGridY: Option<i64>,
+    pub motion_detect: Option<bool>,
+    pub motion_sensitivity: Option<f64>,
+    pub motion_threshold: Option<f64>,
+    pub motion_gap: Option<i64>,
+    pub motion_grid_x: Option<i64>,
+    pub motion_grid_y: Option<i64>,
     pub raw: Map<String, Value>,
 }
 
@@ -2100,12 +2100,12 @@ impl SourceDefaults {
             camera: optional(obj, "camera", Camera::from_json)?,
             fps: optional(obj, "fps", parse_string)?,
             roi: optional(obj, "roi", Roi::from_json)?,
-            motionDetect: optional(obj, "motionDetect", parse_boolean)?,
-            motionSensitivity: optional(obj, "motionSensitivity", parse_number)?,
-            motionThreshold: optional(obj, "motionThreshold", parse_number)?,
-            motionGap: optional(obj, "motionGap", parse_integer)?,
-            motionGridX: optional(obj, "motionGridX", parse_integer)?,
-            motionGridY: optional(obj, "motionGridY", parse_integer)?,
+            motion_detect: optional(obj, "motionDetect", parse_boolean)?,
+            motion_sensitivity: optional(obj, "motionSensitivity", parse_number)?,
+            motion_threshold: optional(obj, "motionThreshold", parse_number)?,
+            motion_gap: optional(obj, "motionGap", parse_integer)?,
+            motion_grid_x: optional(obj, "motionGridX", parse_integer)?,
+            motion_grid_y: optional(obj, "motionGridY", parse_integer)?,
             raw: obj.clone(),
         })
     }
@@ -2127,32 +2127,32 @@ impl SourceDefaults {
         } else {
             out.remove("roi");
         }
-        if let Some(x) = &self.motionDetect {
+        if let Some(x) = &self.motion_detect {
             out.insert("motionDetect".to_string(), Value::Bool(*x));
         } else {
             out.remove("motionDetect");
         }
-        if let Some(x) = &self.motionSensitivity {
+        if let Some(x) = &self.motion_sensitivity {
             put_number(&mut out, "motionSensitivity", *x);
         } else {
             out.remove("motionSensitivity");
         }
-        if let Some(x) = &self.motionThreshold {
+        if let Some(x) = &self.motion_threshold {
             put_number(&mut out, "motionThreshold", *x);
         } else {
             out.remove("motionThreshold");
         }
-        if let Some(x) = &self.motionGap {
+        if let Some(x) = &self.motion_gap {
             out.insert("motionGap".to_string(), Value::from(*x));
         } else {
             out.remove("motionGap");
         }
-        if let Some(x) = &self.motionGridX {
+        if let Some(x) = &self.motion_grid_x {
             out.insert("motionGridX".to_string(), Value::from(*x));
         } else {
             out.remove("motionGridX");
         }
-        if let Some(x) = &self.motionGridY {
+        if let Some(x) = &self.motion_grid_y {
             out.insert("motionGridY".to_string(), Value::from(*x));
         } else {
             out.remove("motionGridY");
@@ -2295,7 +2295,7 @@ impl Uploaded {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Usage {
     pub id: String,
-    pub milliComputeUnits: i64,
+    pub milli_compute_units: i64,
     pub raw: Map<String, Value>,
 }
 
@@ -2305,7 +2305,7 @@ impl Usage {
         required(obj, "type", parse_const("usage"))?;
         Ok(Usage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
-            milliComputeUnits: required(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
+            milli_compute_units: required(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
         })
     }
@@ -2313,7 +2313,7 @@ impl Usage {
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
         out.insert("id".to_string(), Value::String((&self.id).clone()));
-        out.insert("milliComputeUnits".to_string(), Value::from(*(&self.milliComputeUnits)));
+        out.insert("milliComputeUnits".to_string(), Value::from(*(&self.milli_compute_units)));
         out.insert("type".to_string(), Value::from("usage"));
         Value::Object(out)
     }
@@ -2345,7 +2345,7 @@ impl GroupMemberUrl {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct GroupMemberUploadUpload {
-    pub contentType: String,
+    pub content_type: String,
     pub bytes: Option<i64>,
     pub raw: Map<String, Value>,
 }
@@ -2354,7 +2354,7 @@ impl GroupMemberUploadUpload {
     pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUploadUpload, DecodeError> {
         let obj = parse_object(value)?;
         Ok(GroupMemberUploadUpload {
-            contentType: required(obj, "contentType", parse_string)?,
+            content_type: required(obj, "contentType", parse_string)?,
             bytes: optional(obj, "bytes", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
         })
@@ -2362,7 +2362,7 @@ impl GroupMemberUploadUpload {
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        out.insert("contentType".to_string(), Value::String((&self.contentType).clone()));
+        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
         if let Some(x) = &self.bytes {
             out.insert("bytes".to_string(), Value::from(*x));
         } else {

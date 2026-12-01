@@ -1,4 +1,4 @@
-from .model import runtime, length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, value_name
+from .model import runtime, length_code, Always, Array, Const, Constrained, Enum, Field, Free, Key, Model, Naming, Object, Ref, Tag, Type, Union, Variant, Wire, is_number, snake, value_name
 
 HEADER = '// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.\n' + runtime("runtime.rs")
 
@@ -38,11 +38,15 @@ def field_name(name: str) -> str:
     return f"r#{name}" if name in KEYWORDS else name
 
 
+def member(wire: str) -> str:
+    return field_name(snake(wire))
+
+
 FEATURES = frozenset(
     {"tolerant", "visibility", "integer", "number", "length", "exactly one", "depth", "duplicate keys", "unicode"}
 )
 NAMING = Naming(
-    field=lambda owner, name: field_name(name), reserved=lambda field, fields: {"raw"}, value=lambda value: field_name(value_name(value))
+    field=lambda owner, name: member(name), reserved=lambda field, fields: {"raw"}, value=lambda value: field_name(value_name(value))
 )
 
 
@@ -136,7 +140,7 @@ impl {enum.name} {{
 
 def emit_object(obj: Object, access: str, tolerated: bool) -> str:
     fields = "\n".join(
-        f"    pub {field_name(f.name)}: {rust_type(f.type) if f.required else f'Option<{rust_type(f.type)}>'},"
+        f"    pub {member(f.name)}: {rust_type(f.type) if f.required else f'Option<{rust_type(f.type)}>'},"
         for f in obj.typed
     )
     checks = "".join(f'        required(obj, "{f.name}", {parser(f.type)})?;\n' for f in obj.consts)
@@ -144,11 +148,11 @@ def emit_object(obj: Object, access: str, tolerated: bool) -> str:
         keys = ", ".join(f'"{k}"' for k in obj.exactly_one)
         checks += f"        exactly_one(obj, &[{keys}])?;\n"
     reads = "\n".join(
-        f'            {field_name(f.name)}: {"required" if f.required else "optional"}(obj, "{f.name}", {read(f)})?,' for f in obj.typed
+        f'            {member(f.name)}: {"required" if f.required else "optional"}(obj, "{f.name}", {read(f)})?,' for f in obj.typed
     )
     writes = []
     for f in obj.typed:
-        name = f"self.{field_name(f.name)}"
+        name = f"self.{member(f.name)}"
         if f.required:
             if is_number(f.type):
                 writes.append(f'        put_number(&mut out, "{f.name}", {name});')

@@ -184,10 +184,10 @@ func sameJSON(a, b any) bool {
 }
 
 func TestEncodedValuesDecodeWithoutATextRoundTrip(t *testing.T) {
-	if _, unknown := decodeMessage(credit{Id: "c1", Bytes: 1}.ToJSON()).(unknownMessage); unknown {
+	if _, unknown := decodeMessage(credit{ID: "c1", Bytes: 1}.ToJSON()).(unknownMessage); unknown {
 		t.Fatal("credit decoded to unknownMessage")
 	}
-	command := setPop{Id: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
+	command := setPop{ID: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
 	if _, unknown := decodeCommand(command.ToJSON()).(unknownCommand); unknown {
 		t.Fatal("SetPop decoded to unknownCommand")
 	}
@@ -195,9 +195,9 @@ func TestEncodedValuesDecodeWithoutATextRoundTrip(t *testing.T) {
 
 func TestAFieldSetToNilIsRemovedFromTheRetainedJSON(t *testing.T) {
 	command := decodeCommand(map[string]any{"type": "setSource", "id": "s1", "url": "u"}).(setSource)
-	command.Url = nil
-	assetUuid := "a"
-	command.AssetUuid = &assetUuid
+	command.URL = nil
+	assetUUID := "a"
+	command.AssetUUID = &assetUUID
 
 	out := command.ToJSON().(map[string]any)
 

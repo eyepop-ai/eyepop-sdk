@@ -213,7 +213,7 @@ _LENGTH = len
 @dataclass(frozen=True)
 class Ability:
     ability: str | None = None
-    abilityUuid: str | None = None
+    ability_uuid: str | None = None
     params: Mapping[str, Any] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
@@ -221,7 +221,7 @@ class Ability:
     def from_json(value: Any) -> Ability:
         obj = _object(value)
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return Ability(ability=_optional(obj, 'ability', _string), abilityUuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), raw=copy.deepcopy(obj))
+        return Ability(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -229,8 +229,8 @@ class Ability:
             out['ability'] = _dump(self.ability)
         else:
             out.pop('ability', None)
-        if self.abilityUuid is not None:
-            out['abilityUuid'] = _dump(self.abilityUuid)
+        if self.ability_uuid is not None:
+            out['abilityUuid'] = _dump(self.ability_uuid)
         else:
             out.pop('abilityUuid', None)
         if self.params is not None:
@@ -376,7 +376,7 @@ class CameraExtrinsics:
 @dataclass(frozen=True)
 class Camera:
     intrinsics: CameraIntrinsics | None = None
-    hfovDegrees: float | None = None
+    hfov_degrees: float | None = None
     distortion: CameraDistortion | None = None
     extrinsics: CameraExtrinsics | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -385,7 +385,7 @@ class Camera:
     def from_json(value: Any) -> Camera:
         obj = _object(value)
         _exactly_one(obj, ('intrinsics', 'hfovDegrees'))
-        return Camera(intrinsics=_optional(obj, 'intrinsics', CameraIntrinsics.from_json), hfovDegrees=_optional(obj, 'hfovDegrees', _limit(_number, exclusive_minimum=0, exclusive_maximum=180)), distortion=_optional(obj, 'distortion', CameraDistortion.from_json), extrinsics=_optional(obj, 'extrinsics', CameraExtrinsics.from_json), raw=copy.deepcopy(obj))
+        return Camera(intrinsics=_optional(obj, 'intrinsics', CameraIntrinsics.from_json), hfov_degrees=_optional(obj, 'hfovDegrees', _limit(_number, exclusive_minimum=0, exclusive_maximum=180)), distortion=_optional(obj, 'distortion', CameraDistortion.from_json), extrinsics=_optional(obj, 'extrinsics', CameraExtrinsics.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -393,8 +393,8 @@ class Camera:
             out['intrinsics'] = _dump(self.intrinsics)
         else:
             out.pop('intrinsics', None)
-        if self.hfovDegrees is not None:
-            _put_number(out, 'hfovDegrees', self.hfovDegrees)
+        if self.hfov_degrees is not None:
+            _put_number(out, 'hfovDegrees', self.hfov_degrees)
         else:
             out.pop('hfovDegrees', None)
         if self.distortion is not None:
@@ -411,18 +411,18 @@ class Camera:
 
 @dataclass(frozen=True)
 class ComponentParams:
-    componentId: int
+    component_id: int
     values: Mapping[str, Any]
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> ComponentParams:
         obj = _object(value)
-        return ComponentParams(componentId=_required(obj, 'componentId', _integer), values=_required(obj, 'values', _free), raw=copy.deepcopy(obj))
+        return ComponentParams(component_id=_required(obj, 'componentId', _integer), values=_required(obj, 'values', _free), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        out['componentId'] = _dump(self.componentId)
+        out['componentId'] = _dump(self.component_id)
         out['values'] = _dump(self.values)
         return out
 
@@ -563,14 +563,14 @@ class End:
     id: str
     reason: Literal['eos', 'error', 'preempted', 'stopped']
     message: str | None = None
-    milliComputeUnits: int | None = None
+    milli_compute_units: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> End:
         obj = _object(value)
         _required(obj, 'type', _const('end'))
-        return End(id=_required(obj, 'id', _limit(_string, min_length=1)), reason=_required(obj, 'reason', _enum(('eos', 'error', 'preempted', 'stopped'))), message=_optional(obj, 'message', _string), milliComputeUnits=_optional(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return End(id=_required(obj, 'id', _limit(_string, min_length=1)), reason=_required(obj, 'reason', _enum(('eos', 'error', 'preempted', 'stopped'))), message=_optional(obj, 'message', _string), milli_compute_units=_optional(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -580,8 +580,8 @@ class End:
             out['message'] = _dump(self.message)
         else:
             out.pop('message', None)
-        if self.milliComputeUnits is not None:
-            out['milliComputeUnits'] = _dump(self.milliComputeUnits)
+        if self.milli_compute_units is not None:
+            out['milliComputeUnits'] = _dump(self.milli_compute_units)
         else:
             out.pop('milliComputeUnits', None)
         out['type'] = 'end'
@@ -644,7 +644,7 @@ class _GetGraph:
 @dataclass(frozen=True)
 class InferenceComponent:
     ability: str | None = None
-    abilityUuid: str | None = None
+    ability_uuid: str | None = None
     params: Mapping[str, Any] | None = None
     id: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -654,7 +654,7 @@ class InferenceComponent:
         obj = _object(value)
         _required(obj, 'type', _const('inference'))
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return InferenceComponent(ability=_optional(obj, 'ability', _string), abilityUuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), id=_optional(obj, 'id', _integer), raw=copy.deepcopy(obj))
+        return InferenceComponent(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), id=_optional(obj, 'id', _integer), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -662,8 +662,8 @@ class InferenceComponent:
             out['ability'] = _dump(self.ability)
         else:
             out.pop('ability', None)
-        if self.abilityUuid is not None:
-            out['abilityUuid'] = _dump(self.abilityUuid)
+        if self.ability_uuid is not None:
+            out['abilityUuid'] = _dump(self.ability_uuid)
         else:
             out.pop('abilityUuid', None)
         if self.params is not None:
@@ -743,15 +743,15 @@ class Point:
     x: float | None = None
     y: float | None = None
     z: float | None = None
-    worldX: float | None = None
-    worldY: float | None = None
-    worldZ: float | None = None
+    world_x: float | None = None
+    world_y: float | None = None
+    world_z: float | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> Point:
         obj = _object(value)
-        return Point(x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), z=_optional(obj, 'z', _number), worldX=_optional(obj, 'worldX', _number), worldY=_optional(obj, 'worldY', _number), worldZ=_optional(obj, 'worldZ', _number), raw=copy.deepcopy(obj))
+        return Point(x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), z=_optional(obj, 'z', _number), world_x=_optional(obj, 'worldX', _number), world_y=_optional(obj, 'worldY', _number), world_z=_optional(obj, 'worldZ', _number), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -767,16 +767,16 @@ class Point:
             _put_number(out, 'z', self.z)
         else:
             out.pop('z', None)
-        if self.worldX is not None:
-            _put_number(out, 'worldX', self.worldX)
+        if self.world_x is not None:
+            _put_number(out, 'worldX', self.world_x)
         else:
             out.pop('worldX', None)
-        if self.worldY is not None:
-            _put_number(out, 'worldY', self.worldY)
+        if self.world_y is not None:
+            _put_number(out, 'worldY', self.world_y)
         else:
             out.pop('worldY', None)
-        if self.worldZ is not None:
-            _put_number(out, 'worldZ', self.worldZ)
+        if self.world_z is not None:
+            _put_number(out, 'worldZ', self.world_z)
         else:
             out.pop('worldZ', None)
         return out
@@ -805,29 +805,29 @@ class _Pong:
 @dataclass(frozen=True)
 class Pop:
     components: list[PopComponent]
-    postTransform: str | None = None
+    post_transform: str | None = None
     defaults: SourceDefaults | None = None
-    depthMap: PopDepthMap | None = None
+    depth_map: PopDepthMap | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> Pop:
         obj = _object(value)
-        return Pop(components=_required(obj, 'components', _array(decode_popcomponent)), postTransform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depthMap=_optional(obj, 'depthMap', PopDepthMap.from_json), raw=copy.deepcopy(obj))
+        return Pop(components=_required(obj, 'components', _array(decode_popcomponent)), post_transform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depth_map=_optional(obj, 'depthMap', PopDepthMap.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
         out['components'] = _dump(self.components)
-        if self.postTransform is not None:
-            out['postTransform'] = _dump(self.postTransform)
+        if self.post_transform is not None:
+            out['postTransform'] = _dump(self.post_transform)
         else:
             out.pop('postTransform', None)
         if self.defaults is not None:
             out['defaults'] = _dump(self.defaults)
         else:
             out.pop('defaults', None)
-        if self.depthMap is not None:
-            out['depthMap'] = _dump(self.depthMap)
+        if self.depth_map is not None:
+            out['depthMap'] = _dump(self.depth_map)
         else:
             out.pop('depthMap', None)
         return out
@@ -837,15 +837,15 @@ class Pop:
 @dataclass(frozen=True)
 class PopDepthMap:
     ability: str | None = None
-    abilityUuid: str | None = None
-    toWorld: bool | None = None
+    ability_uuid: str | None = None
+    to_world: bool | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> PopDepthMap:
         obj = _object(value)
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return PopDepthMap(ability=_optional(obj, 'ability', _string), abilityUuid=_optional(obj, 'abilityUuid', _string), toWorld=_optional(obj, 'toWorld', _boolean), raw=copy.deepcopy(obj))
+        return PopDepthMap(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), to_world=_optional(obj, 'toWorld', _boolean), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -853,12 +853,12 @@ class PopDepthMap:
             out['ability'] = _dump(self.ability)
         else:
             out.pop('ability', None)
-        if self.abilityUuid is not None:
-            out['abilityUuid'] = _dump(self.abilityUuid)
+        if self.ability_uuid is not None:
+            out['abilityUuid'] = _dump(self.ability_uuid)
         else:
             out.pop('abilityUuid', None)
-        if self.toWorld is not None:
-            out['toWorld'] = _dump(self.toWorld)
+        if self.to_world is not None:
+            out['toWorld'] = _dump(self.to_world)
         else:
             out.pop('toWorld', None)
         return out
@@ -867,7 +867,7 @@ class PopDepthMap:
 
 @dataclass(frozen=True)
 class PredictedClass:
-    classLabel: str | None = None
+    class_label: str | None = None
     confidence: float | None = None
     category: str | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -875,12 +875,12 @@ class PredictedClass:
     @staticmethod
     def from_json(value: Any) -> PredictedClass:
         obj = _object(value)
-        return PredictedClass(classLabel=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), raw=copy.deepcopy(obj))
+        return PredictedClass(class_label=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        if self.classLabel is not None:
-            out['classLabel'] = _dump(self.classLabel)
+        if self.class_label is not None:
+            out['classLabel'] = _dump(self.class_label)
         else:
             out.pop('classLabel', None)
         if self.confidence is not None:
@@ -900,10 +900,10 @@ class PredictedKeyPoint:
     x: float | None = None
     y: float | None = None
     z: float | None = None
-    worldX: float | None = None
-    worldY: float | None = None
-    worldZ: float | None = None
-    classLabel: str | None = None
+    world_x: float | None = None
+    world_y: float | None = None
+    world_z: float | None = None
+    class_label: str | None = None
     confidence: float | None = None
     category: str | None = None
     visible: bool | None = None
@@ -912,7 +912,7 @@ class PredictedKeyPoint:
     @staticmethod
     def from_json(value: Any) -> PredictedKeyPoint:
         obj = _object(value)
-        return PredictedKeyPoint(x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), z=_optional(obj, 'z', _number), worldX=_optional(obj, 'worldX', _number), worldY=_optional(obj, 'worldY', _number), worldZ=_optional(obj, 'worldZ', _number), classLabel=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), visible=_optional(obj, 'visible', _boolean), raw=copy.deepcopy(obj))
+        return PredictedKeyPoint(x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), z=_optional(obj, 'z', _number), world_x=_optional(obj, 'worldX', _number), world_y=_optional(obj, 'worldY', _number), world_z=_optional(obj, 'worldZ', _number), class_label=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), visible=_optional(obj, 'visible', _boolean), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -928,20 +928,20 @@ class PredictedKeyPoint:
             _put_number(out, 'z', self.z)
         else:
             out.pop('z', None)
-        if self.worldX is not None:
-            _put_number(out, 'worldX', self.worldX)
+        if self.world_x is not None:
+            _put_number(out, 'worldX', self.world_x)
         else:
             out.pop('worldX', None)
-        if self.worldY is not None:
-            _put_number(out, 'worldY', self.worldY)
+        if self.world_y is not None:
+            _put_number(out, 'worldY', self.world_y)
         else:
             out.pop('worldY', None)
-        if self.worldZ is not None:
-            _put_number(out, 'worldZ', self.worldZ)
+        if self.world_z is not None:
+            _put_number(out, 'worldZ', self.world_z)
         else:
             out.pop('worldZ', None)
-        if self.classLabel is not None:
-            out['classLabel'] = _dump(self.classLabel)
+        if self.class_label is not None:
+            out['classLabel'] = _dump(self.class_label)
         else:
             out.pop('classLabel', None)
         if self.confidence is not None:
@@ -1022,7 +1022,7 @@ class PredictedMesh:
 
 @dataclass(frozen=True)
 class PredictedObject:
-    classLabel: str | None = None
+    class_label: str | None = None
     confidence: float | None = None
     category: str | None = None
     x: float | None = None
@@ -1030,15 +1030,15 @@ class PredictedObject:
     width: float | None = None
     height: float | None = None
     orientation: float | None = None
-    trackId: int | None = None
-    globalObjectId: int | None = None
+    track_id: int | None = None
+    global_object_id: int | None = None
     outline: list[Point] | None = None
     contours: list[Contour] | None = None
     mask: Mask | None = None
     objects: list[PredictedObject] | None = None
     classes: list[PredictedClass] | None = None
     texts: list[PredictedText] | None = None
-    keyPoints: list[PredictedKeyPoints] | None = None
+    key_points: list[PredictedKeyPoints] | None = None
     meshes: list[PredictedMesh] | None = None
     details: list[Mapping[str, Any]] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -1046,12 +1046,12 @@ class PredictedObject:
     @staticmethod
     def from_json(value: Any) -> PredictedObject:
         obj = _object(value)
-        return PredictedObject(classLabel=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), width=_optional(obj, 'width', _number), height=_optional(obj, 'height', _number), orientation=_optional(obj, 'orientation', _number), trackId=_optional(obj, 'trackId', _integer), globalObjectId=_optional(obj, 'globalObjectId', _integer), outline=_optional(obj, 'outline', _array(Point.from_json)), contours=_optional(obj, 'contours', _array(Contour.from_json)), mask=_optional(obj, 'mask', Mask.from_json), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), keyPoints=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), details=_optional(obj, 'details', _array(_free)), raw=copy.deepcopy(obj))
+        return PredictedObject(class_label=_optional(obj, 'classLabel', _string), confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), x=_optional(obj, 'x', _number), y=_optional(obj, 'y', _number), width=_optional(obj, 'width', _number), height=_optional(obj, 'height', _number), orientation=_optional(obj, 'orientation', _number), track_id=_optional(obj, 'trackId', _integer), global_object_id=_optional(obj, 'globalObjectId', _integer), outline=_optional(obj, 'outline', _array(Point.from_json)), contours=_optional(obj, 'contours', _array(Contour.from_json)), mask=_optional(obj, 'mask', Mask.from_json), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), key_points=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), details=_optional(obj, 'details', _array(_free)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        if self.classLabel is not None:
-            out['classLabel'] = _dump(self.classLabel)
+        if self.class_label is not None:
+            out['classLabel'] = _dump(self.class_label)
         else:
             out.pop('classLabel', None)
         if self.confidence is not None:
@@ -1082,12 +1082,12 @@ class PredictedObject:
             _put_number(out, 'orientation', self.orientation)
         else:
             out.pop('orientation', None)
-        if self.trackId is not None:
-            out['trackId'] = _dump(self.trackId)
+        if self.track_id is not None:
+            out['trackId'] = _dump(self.track_id)
         else:
             out.pop('trackId', None)
-        if self.globalObjectId is not None:
-            out['globalObjectId'] = _dump(self.globalObjectId)
+        if self.global_object_id is not None:
+            out['globalObjectId'] = _dump(self.global_object_id)
         else:
             out.pop('globalObjectId', None)
         if self.outline is not None:
@@ -1114,8 +1114,8 @@ class PredictedObject:
             out['texts'] = _dump(self.texts)
         else:
             out.pop('texts', None)
-        if self.keyPoints is not None:
-            out['keyPoints'] = _dump(self.keyPoints)
+        if self.key_points is not None:
+            out['keyPoints'] = _dump(self.key_points)
         else:
             out.pop('keyPoints', None)
         if self.meshes is not None:
@@ -1176,7 +1176,7 @@ class Prediction:
     objects: list[PredictedObject] | None = None
     classes: list[PredictedClass] | None = None
     texts: list[PredictedText] | None = None
-    keyPoints: list[PredictedKeyPoints] | None = None
+    key_points: list[PredictedKeyPoints] | None = None
     meshes: list[PredictedMesh] | None = None
     depth: Depth | None = None
     tokens: Mapping[str, Any] | None = None
@@ -1187,7 +1187,7 @@ class Prediction:
     @staticmethod
     def from_json(value: Any) -> Prediction:
         obj = _object(value)
-        return Prediction(timestamp=_optional(obj, 'timestamp', _integer), seconds=_optional(obj, 'seconds', _number), offset=_optional(obj, 'offset', _integer), duration=_optional(obj, 'duration', _integer), captured_at=_optional(obj, 'captured_at', _integer), source_id=_optional(obj, 'source_id', _string), source_width=_optional(obj, 'source_width', _integer), source_height=_optional(obj, 'source_height', _integer), compute_units=_optional(obj, 'compute_units', _number), milli_compute_units=_optional(obj, 'milli_compute_units', _integer), selected=_optional(obj, 'selected', _boolean), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), keyPoints=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), depth=_optional(obj, 'depth', Depth.from_json), tokens=_optional(obj, 'tokens', _free), details=_optional(obj, 'details', _array(_free)), track_events=_optional(obj, 'track_events', _array(TrackEvent.from_json)), raw=copy.deepcopy(obj))
+        return Prediction(timestamp=_optional(obj, 'timestamp', _integer), seconds=_optional(obj, 'seconds', _number), offset=_optional(obj, 'offset', _integer), duration=_optional(obj, 'duration', _integer), captured_at=_optional(obj, 'captured_at', _integer), source_id=_optional(obj, 'source_id', _string), source_width=_optional(obj, 'source_width', _integer), source_height=_optional(obj, 'source_height', _integer), compute_units=_optional(obj, 'compute_units', _number), milli_compute_units=_optional(obj, 'milli_compute_units', _integer), selected=_optional(obj, 'selected', _boolean), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), key_points=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), depth=_optional(obj, 'depth', Depth.from_json), tokens=_optional(obj, 'tokens', _free), details=_optional(obj, 'details', _array(_free)), track_events=_optional(obj, 'track_events', _array(TrackEvent.from_json)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1247,8 +1247,8 @@ class Prediction:
             out['texts'] = _dump(self.texts)
         else:
             out.pop('texts', None)
-        if self.keyPoints is not None:
-            out['keyPoints'] = _dump(self.keyPoints)
+        if self.key_points is not None:
+            out['keyPoints'] = _dump(self.key_points)
         else:
             out.pop('keyPoints', None)
         if self.meshes is not None:
@@ -1354,14 +1354,14 @@ class _ReconnectedMessage:
 class _ReconnectingMessageCause:
     kind: str
     status: int | None = None
-    closeCode: int | None = None
+    close_code: int | None = None
     error: str | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> _ReconnectingMessageCause:
         obj = _object(value)
-        return _ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), closeCode=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+        return _ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1370,8 +1370,8 @@ class _ReconnectingMessageCause:
             out['status'] = _dump(self.status)
         else:
             out.pop('status', None)
-        if self.closeCode is not None:
-            out['closeCode'] = _dump(self.closeCode)
+        if self.close_code is not None:
+            out['closeCode'] = _dump(self.close_code)
         else:
             out.pop('closeCode', None)
         if self.error is not None:
@@ -1473,17 +1473,17 @@ class _SetPop:
 
 @dataclass(frozen=True)
 class _SetSourceUpload:
-    contentType: str
+    content_type: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> _SetSourceUpload:
         obj = _object(value)
-        return _SetSourceUpload(contentType=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
+        return _SetSourceUpload(content_type=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        out['contentType'] = _dump(self.contentType)
+        out['contentType'] = _dump(self.content_type)
         return out
 
 
@@ -1492,7 +1492,7 @@ class _SetSourceUpload:
 class _SetSource:
     id: str
     url: str | None = None
-    assetUuid: str | None = None
+    asset_uuid: str | None = None
     upload: _SetSourceUpload | None = None
     group: list[_GroupMember] | None = None
     params: list[ComponentParams] | None = None
@@ -1508,7 +1508,7 @@ class _SetSource:
         obj = _object(value)
         _required(obj, 'type', _const('setSource'))
         _exactly_one(obj, ('url', 'assetUuid', 'upload', 'group'))
-        return _SetSource(id=_required(obj, 'id', _limit(_string, min_length=1)), url=_optional(obj, 'url', _string), assetUuid=_optional(obj, 'assetUuid', _string), upload=_optional(obj, 'upload', _SetSourceUpload.from_json), group=_optional(obj, 'group', _array(_decode_groupmember)), params=_optional(obj, 'params', _array(ComponentParams.from_json)), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), camera=_optional(obj, 'camera', Camera.from_json), live=_optional(obj, 'live', _boolean), mode=_optional(obj, 'mode', _enum(('queue', 'preempt'))), raw=copy.deepcopy(obj))
+        return _SetSource(id=_required(obj, 'id', _limit(_string, min_length=1)), url=_optional(obj, 'url', _string), asset_uuid=_optional(obj, 'assetUuid', _string), upload=_optional(obj, 'upload', _SetSourceUpload.from_json), group=_optional(obj, 'group', _array(_decode_groupmember)), params=_optional(obj, 'params', _array(ComponentParams.from_json)), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), camera=_optional(obj, 'camera', Camera.from_json), live=_optional(obj, 'live', _boolean), mode=_optional(obj, 'mode', _enum(('queue', 'preempt'))), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1517,8 +1517,8 @@ class _SetSource:
             out['url'] = _dump(self.url)
         else:
             out.pop('url', None)
-        if self.assetUuid is not None:
-            out['assetUuid'] = _dump(self.assetUuid)
+        if self.asset_uuid is not None:
+            out['assetUuid'] = _dump(self.asset_uuid)
         else:
             out.pop('assetUuid', None)
         if self.upload is not None:
@@ -1563,18 +1563,18 @@ class SourceDefaults:
     camera: Camera | None = None
     fps: str | None = None
     roi: Roi | None = None
-    motionDetect: bool | None = None
-    motionSensitivity: float | None = None
-    motionThreshold: float | None = None
-    motionGap: int | None = None
-    motionGridX: int | None = None
-    motionGridY: int | None = None
+    motion_detect: bool | None = None
+    motion_sensitivity: float | None = None
+    motion_threshold: float | None = None
+    motion_gap: int | None = None
+    motion_grid_x: int | None = None
+    motion_grid_y: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> SourceDefaults:
         obj = _object(value)
-        return SourceDefaults(camera=_optional(obj, 'camera', Camera.from_json), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), motionDetect=_optional(obj, 'motionDetect', _boolean), motionSensitivity=_optional(obj, 'motionSensitivity', _number), motionThreshold=_optional(obj, 'motionThreshold', _number), motionGap=_optional(obj, 'motionGap', _integer), motionGridX=_optional(obj, 'motionGridX', _integer), motionGridY=_optional(obj, 'motionGridY', _integer), raw=copy.deepcopy(obj))
+        return SourceDefaults(camera=_optional(obj, 'camera', Camera.from_json), fps=_optional(obj, 'fps', _string), roi=_optional(obj, 'roi', decode_roi), motion_detect=_optional(obj, 'motionDetect', _boolean), motion_sensitivity=_optional(obj, 'motionSensitivity', _number), motion_threshold=_optional(obj, 'motionThreshold', _number), motion_gap=_optional(obj, 'motionGap', _integer), motion_grid_x=_optional(obj, 'motionGridX', _integer), motion_grid_y=_optional(obj, 'motionGridY', _integer), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1590,28 +1590,28 @@ class SourceDefaults:
             out['roi'] = _dump(self.roi)
         else:
             out.pop('roi', None)
-        if self.motionDetect is not None:
-            out['motionDetect'] = _dump(self.motionDetect)
+        if self.motion_detect is not None:
+            out['motionDetect'] = _dump(self.motion_detect)
         else:
             out.pop('motionDetect', None)
-        if self.motionSensitivity is not None:
-            _put_number(out, 'motionSensitivity', self.motionSensitivity)
+        if self.motion_sensitivity is not None:
+            _put_number(out, 'motionSensitivity', self.motion_sensitivity)
         else:
             out.pop('motionSensitivity', None)
-        if self.motionThreshold is not None:
-            _put_number(out, 'motionThreshold', self.motionThreshold)
+        if self.motion_threshold is not None:
+            _put_number(out, 'motionThreshold', self.motion_threshold)
         else:
             out.pop('motionThreshold', None)
-        if self.motionGap is not None:
-            out['motionGap'] = _dump(self.motionGap)
+        if self.motion_gap is not None:
+            out['motionGap'] = _dump(self.motion_gap)
         else:
             out.pop('motionGap', None)
-        if self.motionGridX is not None:
-            out['motionGridX'] = _dump(self.motionGridX)
+        if self.motion_grid_x is not None:
+            out['motionGridX'] = _dump(self.motion_grid_x)
         else:
             out.pop('motionGridX', None)
-        if self.motionGridY is not None:
-            out['motionGridY'] = _dump(self.motionGridY)
+        if self.motion_grid_y is not None:
+            out['motionGridY'] = _dump(self.motion_grid_y)
         else:
             out.pop('motionGridY', None)
         return out
@@ -1718,19 +1718,19 @@ class _Uploaded:
 @dataclass(frozen=True)
 class Usage:
     id: str
-    milliComputeUnits: int
+    milli_compute_units: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> Usage:
         obj = _object(value)
         _required(obj, 'type', _const('usage'))
-        return Usage(id=_required(obj, 'id', _limit(_string, min_length=1)), milliComputeUnits=_required(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return Usage(id=_required(obj, 'id', _limit(_string, min_length=1)), milli_compute_units=_required(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
         out['id'] = _dump(self.id)
-        out['milliComputeUnits'] = _dump(self.milliComputeUnits)
+        out['milliComputeUnits'] = _dump(self.milli_compute_units)
         out['type'] = 'usage'
         return out
 
@@ -1755,18 +1755,18 @@ class _GroupMemberUrl:
 
 @dataclass(frozen=True)
 class _GroupMemberUploadUpload:
-    contentType: str
+    content_type: str
     bytes: int | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> _GroupMemberUploadUpload:
         obj = _object(value)
-        return _GroupMemberUploadUpload(contentType=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return _GroupMemberUploadUpload(content_type=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        out['contentType'] = _dump(self.contentType)
+        out['contentType'] = _dump(self.content_type)
         if self.bytes is not None:
             out['bytes'] = _dump(self.bytes)
         else:

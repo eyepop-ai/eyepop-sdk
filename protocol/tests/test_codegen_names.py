@@ -1,4 +1,6 @@
 
+import re
+
 import pytest
 
 from codegen import EMITTERS, csharp, generate, go, rust
@@ -34,7 +36,12 @@ def test_a_property_that_is_not_a_plain_identifier_is_rejected(name):
 
 @pytest.mark.parametrize(
     "first, second, language",
-    [("fooBar", "FooBar", "go"), ("from", "from_", "python"), ("self", "self_", "rust")],
+    [
+        ("fooBar", "FooBar", "go"),
+        ("from", "from_", "python"),
+        ("self", "self_", "rust"),
+        *((first, second, language) for language in ("csharp", "go", "python", "rust") for first, second in [("sourceWidth", "source_width")]),
+    ],
 )
 def test_two_properties_that_become_one_identifier_in_a_language_are_rejected(first, second, language):
     rejects(thing(**{first: text(), second: text()}), "property_collision", "thing.json#", language)
@@ -174,7 +181,7 @@ def test_a_python_keyword_property_is_renamed_and_keeps_its_wire_key():
 
     value = protocol.Thing.from_json(wire)
 
-    assert (value.from_, value.class_, value.None_) == ("a", "b", "c")
+    assert (value.from_, value.class_, value.none) == ("a", "b", "c")
     assert value.to_json() == wire
 
 
@@ -182,9 +189,31 @@ def test_a_python_keyword_property_is_renamed_and_keeps_its_wire_key():
 def test_a_rust_keyword_property_is_escaped_and_keeps_its_wire_key(keyword):
     rust = generate(thing(**{keyword: text()}), (), None)["rust"]
 
-    escaped = f"{keyword}_" if keyword in ("crate", "self", "Self", "super") else f"r#{keyword}"
+    name = keyword.lower()
+    escaped = f"{name}_" if name in ("crate", "self", "super") else f"r#{name}"
     assert f"    pub {escaped}: Option<String>," in rust
     assert f'optional(obj, "{keyword}", parse_string)' in rust
+
+
+CONVENTION_WIRES = ("source_width", "classLabel", "trackId", "worldX", "k1", "assetIDs", "URLPath")
+SNAKE = ("source_width", "class_label", "track_id", "world_x", "k1", "asset_ids", "url_path")
+DECLARATIONS = {
+    "csharp": (r"string\? {} = null", ("SourceWidth", "ClassLabel", "TrackId", "WorldX", "K1", "AssetIds", "UrlPath")),
+    "go": (r"\t{}\s+\*string\n", ("SourceWidth", "ClassLabel", "TrackID", "WorldX", "K1", "AssetIDs", "URLPath")),
+    "python": (r"    {}: str \| None = None\n", SNAKE),
+    "rust": (r"    pub {}: Option<String>,\n", SNAKE),
+}
+
+
+@pytest.mark.parametrize("language", DECLARATIONS)
+def test_wire_names_in_either_case_follow_each_language_convention(language):
+    code = generate(thing(**{wire: text() for wire in CONVENTION_WIRES}), (), None)[language]
+    pattern, names = DECLARATIONS[language]
+
+    for name in names:
+        assert re.search(pattern.format(name), code), name
+    for wire in CONVENTION_WIRES:
+        assert f'"{wire}"' in code or f"'{wire}'" in code
 
 
 def test_a_rust_enum_value_named_self_is_escaped():

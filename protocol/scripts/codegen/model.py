@@ -264,6 +264,18 @@ def pascal(name: str) -> str:
     return name[:1].upper() + name[1:]
 
 
+def words(name: str) -> list[str]:
+    """Lowercase words of a wire name, which may be camelCase or snake_case: worldX and world_x give [world, x].
+
+    Digits stay on their word (k1, ipv4) and a plural acronym stays whole (assetIDs gives [asset, ids]).
+    """
+    return [w.lower() for w in re.findall(r"[A-Z]+s(?![a-z])|[A-Z]+[0-9]*(?![a-z])|[A-Z]?[a-z]+[0-9]*|[0-9]+", name)]
+
+
+def snake(name: str) -> str:
+    return "_".join(words(name))
+
+
 def singular(name: str) -> str:
     return name.removesuffix("s")
 

@@ -59,7 +59,7 @@ Run it with `dotnet run`. It prints one line per person, such as `person 94% at 
 - `Job.Predictions()` yields one `Prediction` per processed frame, and ends when the source ends.
 - `await using` closes the Job and then the Pipeline, even if an exception is thrown.
 
-`X` and `Y` are the top-left corner of the box and `Width` and `Height` its size, all in pixels of the source image. `prediction.Source_width` and `Source_height` give the image size.
+`X` and `Y` are the top-left corner of the box and `Width` and `Height` its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the image size.
 
 ## Other sources
 

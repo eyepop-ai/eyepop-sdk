@@ -372,7 +372,7 @@ func setSourceModeFromJSON(value any) (setSourceMode, error) {
 
 type Ability struct {
 	Ability     *string
-	AbilityUuid *string
+	AbilityUUID *string
 	Params      map[string]any
 	Raw         map[string]any
 }
@@ -397,7 +397,7 @@ func AbilityFromJSON(value any) (Ability, error) {
 	if err != nil {
 		return Ability{}, err
 	}
-	return Ability{Ability: v0, AbilityUuid: v1, Params: v2, Raw: copyMap(obj)}, nil
+	return Ability{Ability: v0, AbilityUUID: v1, Params: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v Ability) ToJSON() any {
@@ -407,8 +407,8 @@ func (v Ability) ToJSON() any {
 	} else {
 		delete(out, "ability")
 	}
-	if v.AbilityUuid != nil {
-		out["abilityUuid"] = (*v.AbilityUuid)
+	if v.AbilityUUID != nil {
+		out["abilityUuid"] = (*v.AbilityUUID)
 	} else {
 		delete(out, "abilityUuid")
 	}
@@ -702,7 +702,7 @@ func (v Camera) ToJSON() any {
 }
 
 type ComponentParams struct {
-	ComponentId int64
+	ComponentID int64
 	Values      map[string]any
 	Raw         map[string]any
 }
@@ -720,12 +720,12 @@ func ComponentParamsFromJSON(value any) (ComponentParams, error) {
 	if err != nil {
 		return ComponentParams{}, err
 	}
-	return ComponentParams{ComponentId: v0, Values: v1, Raw: copyMap(obj)}, nil
+	return ComponentParams{ComponentID: v0, Values: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v ComponentParams) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["componentId"] = v.ComponentId
+	out["componentId"] = v.ComponentID
 	out["values"] = deepCopy(v.Values)
 	return out
 }
@@ -768,7 +768,7 @@ func (v Contour) ToJSON() any {
 }
 
 type credit struct {
-	Id     string
+	ID     string
 	Bytes  int64
 	Member *int64
 	Raw    map[string]any
@@ -794,12 +794,12 @@ func creditFromJSON(value any) (credit, error) {
 	if err != nil {
 		return credit{}, err
 	}
-	return credit{Id: v0, Bytes: v1, Member: v2, Raw: copyMap(obj)}, nil
+	return credit{ID: v0, Bytes: v1, Member: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v credit) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["bytes"] = v.Bytes
 	if v.Member != nil {
 		out["member"] = (*v.Member)
@@ -904,7 +904,7 @@ func (v done) ToJSON() any {
 func (done) isMessage() {}
 
 type Dropped struct {
-	Id    string
+	ID    string
 	Count int64
 	Raw   map[string]any
 }
@@ -925,12 +925,12 @@ func DroppedFromJSON(value any) (Dropped, error) {
 	if err != nil {
 		return Dropped{}, err
 	}
-	return Dropped{Id: v0, Count: v1, Raw: copyMap(obj)}, nil
+	return Dropped{ID: v0, Count: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v Dropped) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["count"] = v.Count
 	out["type"] = "dropped"
 	return out
@@ -940,7 +940,7 @@ func (Dropped) isJobMessage() {}
 func (Dropped) isMessage()    {}
 
 type End struct {
-	Id                string
+	ID                string
 	Reason            EndReason
 	Message           *string
 	MilliComputeUnits *int64
@@ -971,12 +971,12 @@ func EndFromJSON(value any) (End, error) {
 	if err != nil {
 		return End{}, err
 	}
-	return End{Id: v0, Reason: v1, Message: v2, MilliComputeUnits: v3, Raw: copyMap(obj)}, nil
+	return End{ID: v0, Reason: v1, Message: v2, MilliComputeUnits: v3, Raw: copyMap(obj)}, nil
 }
 
 func (v End) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["reason"] = string(v.Reason)
 	if v.Message != nil {
 		out["message"] = (*v.Message)
@@ -996,7 +996,7 @@ func (End) isJobMessage() {}
 func (End) isMessage()    {}
 
 type errorMessage struct {
-	Id      *string
+	ID      *string
 	Error   string
 	Message string
 	Raw     map[string]any
@@ -1022,13 +1022,13 @@ func errorMessageFromJSON(value any) (errorMessage, error) {
 	if err != nil {
 		return errorMessage{}, err
 	}
-	return errorMessage{Id: v0, Error: v1, Message: v2, Raw: copyMap(obj)}, nil
+	return errorMessage{ID: v0, Error: v1, Message: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v errorMessage) ToJSON() any {
 	out := copyMap(v.Raw)
-	if v.Id != nil {
-		out["id"] = (*v.Id)
+	if v.ID != nil {
+		out["id"] = (*v.ID)
 	} else {
 		delete(out, "id")
 	}
@@ -1041,7 +1041,7 @@ func (v errorMessage) ToJSON() any {
 func (errorMessage) isMessage() {}
 
 type getGraph struct {
-	Id      string
+	ID      string
 	Format  getGraphFormat
 	Verbose *bool
 	Raw     map[string]any
@@ -1067,12 +1067,12 @@ func getGraphFromJSON(value any) (getGraph, error) {
 	if err != nil {
 		return getGraph{}, err
 	}
-	return getGraph{Id: v0, Format: v1, Verbose: v2, Raw: copyMap(obj)}, nil
+	return getGraph{ID: v0, Format: v1, Verbose: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v getGraph) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["format"] = string(v.Format)
 	if v.Verbose != nil {
 		out["verbose"] = (*v.Verbose)
@@ -1087,9 +1087,9 @@ func (getGraph) isCommand() {}
 
 type InferenceComponent struct {
 	Ability     *string
-	AbilityUuid *string
+	AbilityUUID *string
 	Params      map[string]any
-	Id          *int64
+	ID          *int64
 	Raw         map[string]any
 }
 
@@ -1120,7 +1120,7 @@ func InferenceComponentFromJSON(value any) (InferenceComponent, error) {
 	if err != nil {
 		return InferenceComponent{}, err
 	}
-	return InferenceComponent{Ability: v0, AbilityUuid: v1, Params: v2, Id: v3, Raw: copyMap(obj)}, nil
+	return InferenceComponent{Ability: v0, AbilityUUID: v1, Params: v2, ID: v3, Raw: copyMap(obj)}, nil
 }
 
 func (v InferenceComponent) ToJSON() any {
@@ -1130,8 +1130,8 @@ func (v InferenceComponent) ToJSON() any {
 	} else {
 		delete(out, "ability")
 	}
-	if v.AbilityUuid != nil {
-		out["abilityUuid"] = (*v.AbilityUuid)
+	if v.AbilityUUID != nil {
+		out["abilityUuid"] = (*v.AbilityUUID)
 	} else {
 		delete(out, "abilityUuid")
 	}
@@ -1140,8 +1140,8 @@ func (v InferenceComponent) ToJSON() any {
 	} else {
 		delete(out, "params")
 	}
-	if v.Id != nil {
-		out["id"] = (*v.Id)
+	if v.ID != nil {
+		out["id"] = (*v.ID)
 	} else {
 		delete(out, "id")
 	}
@@ -1219,7 +1219,7 @@ func (v Mask) ToJSON() any {
 }
 
 type ping struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -1235,12 +1235,12 @@ func pingFromJSON(value any) (ping, error) {
 	if err != nil {
 		return ping{}, err
 	}
-	return ping{Id: v0, Raw: copyMap(obj)}, nil
+	return ping{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v ping) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "ping"
 	return out
 }
@@ -1325,7 +1325,7 @@ func (v Point) ToJSON() any {
 }
 
 type pong struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -1341,12 +1341,12 @@ func pongFromJSON(value any) (pong, error) {
 	if err != nil {
 		return pong{}, err
 	}
-	return pong{Id: v0, Raw: copyMap(obj)}, nil
+	return pong{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v pong) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "pong"
 	return out
 }
@@ -1408,7 +1408,7 @@ func (v Pop) ToJSON() any {
 
 type PopDepthMap struct {
 	Ability     *string
-	AbilityUuid *string
+	AbilityUUID *string
 	ToWorld     *bool
 	Raw         map[string]any
 }
@@ -1433,7 +1433,7 @@ func PopDepthMapFromJSON(value any) (PopDepthMap, error) {
 	if err != nil {
 		return PopDepthMap{}, err
 	}
-	return PopDepthMap{Ability: v0, AbilityUuid: v1, ToWorld: v2, Raw: copyMap(obj)}, nil
+	return PopDepthMap{Ability: v0, AbilityUUID: v1, ToWorld: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v PopDepthMap) ToJSON() any {
@@ -1443,8 +1443,8 @@ func (v PopDepthMap) ToJSON() any {
 	} else {
 		delete(out, "ability")
 	}
-	if v.AbilityUuid != nil {
-		out["abilityUuid"] = (*v.AbilityUuid)
+	if v.AbilityUUID != nil {
+		out["abilityUuid"] = (*v.AbilityUUID)
 	} else {
 		delete(out, "abilityUuid")
 	}
@@ -1723,8 +1723,8 @@ type PredictedObject struct {
 	Width          *float64
 	Height         *float64
 	Orientation    *float64
-	TrackId        *int64
-	GlobalObjectId *int64
+	TrackID        *int64
+	GlobalObjectID *int64
 	Outline        []Point
 	Contours       []Contour
 	Mask           *Mask
@@ -1818,7 +1818,7 @@ func PredictedObjectFromJSON(value any) (PredictedObject, error) {
 	if err != nil {
 		return PredictedObject{}, err
 	}
-	return PredictedObject{ClassLabel: v0, Confidence: v1, Category: v2, X: v3, Y: v4, Width: v5, Height: v6, Orientation: v7, TrackId: v8, GlobalObjectId: v9, Outline: v10, Contours: v11, Mask: v12, Objects: v13, Classes: v14, Texts: v15, KeyPoints: v16, Meshes: v17, Details: v18, Raw: copyMap(obj)}, nil
+	return PredictedObject{ClassLabel: v0, Confidence: v1, Category: v2, X: v3, Y: v4, Width: v5, Height: v6, Orientation: v7, TrackID: v8, GlobalObjectID: v9, Outline: v10, Contours: v11, Mask: v12, Objects: v13, Classes: v14, Texts: v15, KeyPoints: v16, Meshes: v17, Details: v18, Raw: copyMap(obj)}, nil
 }
 
 func (v PredictedObject) ToJSON() any {
@@ -1863,13 +1863,13 @@ func (v PredictedObject) ToJSON() any {
 	} else {
 		delete(out, "orientation")
 	}
-	if v.TrackId != nil {
-		out["trackId"] = (*v.TrackId)
+	if v.TrackID != nil {
+		out["trackId"] = (*v.TrackID)
 	} else {
 		delete(out, "trackId")
 	}
-	if v.GlobalObjectId != nil {
-		out["globalObjectId"] = (*v.GlobalObjectId)
+	if v.GlobalObjectID != nil {
+		out["globalObjectId"] = (*v.GlobalObjectID)
 	} else {
 		delete(out, "globalObjectId")
 	}
@@ -1969,27 +1969,27 @@ func (v PredictedText) ToJSON() any {
 }
 
 type Prediction struct {
-	Timestamp           *int64
-	Seconds             *float64
-	Offset              *int64
-	Duration            *int64
-	Captured_at         *int64
-	Source_id           *string
-	Source_width        *int64
-	Source_height       *int64
-	Compute_units       *float64
-	Milli_compute_units *int64
-	Selected            *bool
-	Objects             []PredictedObject
-	Classes             []PredictedClass
-	Texts               []PredictedText
-	KeyPoints           []PredictedKeyPoints
-	Meshes              []PredictedMesh
-	Depth               *Depth
-	Tokens              map[string]any
-	Details             []map[string]any
-	Track_events        []TrackEvent
-	Raw                 map[string]any
+	Timestamp         *int64
+	Seconds           *float64
+	Offset            *int64
+	Duration          *int64
+	CapturedAt        *int64
+	SourceID          *string
+	SourceWidth       *int64
+	SourceHeight      *int64
+	ComputeUnits      *float64
+	MilliComputeUnits *int64
+	Selected          *bool
+	Objects           []PredictedObject
+	Classes           []PredictedClass
+	Texts             []PredictedText
+	KeyPoints         []PredictedKeyPoints
+	Meshes            []PredictedMesh
+	Depth             *Depth
+	Tokens            map[string]any
+	Details           []map[string]any
+	TrackEvents       []TrackEvent
+	Raw               map[string]any
 }
 
 func PredictionFromJSON(value any) (Prediction, error) {
@@ -2077,7 +2077,7 @@ func PredictionFromJSON(value any) (Prediction, error) {
 	if err != nil {
 		return Prediction{}, err
 	}
-	return Prediction{Timestamp: v0, Seconds: v1, Offset: v2, Duration: v3, Captured_at: v4, Source_id: v5, Source_width: v6, Source_height: v7, Compute_units: v8, Milli_compute_units: v9, Selected: v10, Objects: v11, Classes: v12, Texts: v13, KeyPoints: v14, Meshes: v15, Depth: v16, Tokens: v17, Details: v18, Track_events: v19, Raw: copyMap(obj)}, nil
+	return Prediction{Timestamp: v0, Seconds: v1, Offset: v2, Duration: v3, CapturedAt: v4, SourceID: v5, SourceWidth: v6, SourceHeight: v7, ComputeUnits: v8, MilliComputeUnits: v9, Selected: v10, Objects: v11, Classes: v12, Texts: v13, KeyPoints: v14, Meshes: v15, Depth: v16, Tokens: v17, Details: v18, TrackEvents: v19, Raw: copyMap(obj)}, nil
 }
 
 func (v Prediction) ToJSON() any {
@@ -2102,33 +2102,33 @@ func (v Prediction) ToJSON() any {
 	} else {
 		delete(out, "duration")
 	}
-	if v.Captured_at != nil {
-		out["captured_at"] = (*v.Captured_at)
+	if v.CapturedAt != nil {
+		out["captured_at"] = (*v.CapturedAt)
 	} else {
 		delete(out, "captured_at")
 	}
-	if v.Source_id != nil {
-		out["source_id"] = (*v.Source_id)
+	if v.SourceID != nil {
+		out["source_id"] = (*v.SourceID)
 	} else {
 		delete(out, "source_id")
 	}
-	if v.Source_width != nil {
-		out["source_width"] = (*v.Source_width)
+	if v.SourceWidth != nil {
+		out["source_width"] = (*v.SourceWidth)
 	} else {
 		delete(out, "source_width")
 	}
-	if v.Source_height != nil {
-		out["source_height"] = (*v.Source_height)
+	if v.SourceHeight != nil {
+		out["source_height"] = (*v.SourceHeight)
 	} else {
 		delete(out, "source_height")
 	}
-	if v.Compute_units != nil {
-		putNumber(out, "compute_units", *v.Compute_units)
+	if v.ComputeUnits != nil {
+		putNumber(out, "compute_units", *v.ComputeUnits)
 	} else {
 		delete(out, "compute_units")
 	}
-	if v.Milli_compute_units != nil {
-		out["milli_compute_units"] = (*v.Milli_compute_units)
+	if v.MilliComputeUnits != nil {
+		out["milli_compute_units"] = (*v.MilliComputeUnits)
 	} else {
 		delete(out, "milli_compute_units")
 	}
@@ -2177,8 +2177,8 @@ func (v Prediction) ToJSON() any {
 	} else {
 		delete(out, "details")
 	}
-	if v.Track_events != nil {
-		out["track_events"] = mapList(v.Track_events, func(x TrackEvent) any { return x.ToJSON() })
+	if v.TrackEvents != nil {
+		out["track_events"] = mapList(v.TrackEvents, func(x TrackEvent) any { return x.ToJSON() })
 	} else {
 		delete(out, "track_events")
 	}
@@ -2186,7 +2186,7 @@ func (v Prediction) ToJSON() any {
 }
 
 type PredictionMessage struct {
-	Id         string
+	ID         string
 	Prediction Prediction
 	Raw        map[string]any
 }
@@ -2207,12 +2207,12 @@ func PredictionMessageFromJSON(value any) (PredictionMessage, error) {
 	if err != nil {
 		return PredictionMessage{}, err
 	}
-	return PredictionMessage{Id: v0, Prediction: v1, Raw: copyMap(obj)}, nil
+	return PredictionMessage{ID: v0, Prediction: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v PredictionMessage) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["prediction"] = v.Prediction.ToJSON()
 	out["type"] = "prediction"
 	return out
@@ -2222,7 +2222,7 @@ func (PredictionMessage) isJobMessage() {}
 func (PredictionMessage) isMessage()    {}
 
 type quit struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -2238,12 +2238,12 @@ func quitFromJSON(value any) (quit, error) {
 	if err != nil {
 		return quit{}, err
 	}
-	return quit{Id: v0, Raw: copyMap(obj)}, nil
+	return quit{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v quit) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "quit"
 	return out
 }
@@ -2390,7 +2390,7 @@ func (v reconnectingMessage) ToJSON() any {
 }
 
 type result struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -2406,12 +2406,12 @@ func resultFromJSON(value any) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	return result{Id: v0, Raw: copyMap(obj)}, nil
+	return result{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v result) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "result"
 	return out
 }
@@ -2419,7 +2419,7 @@ func (v result) ToJSON() any {
 func (result) isMessage() {}
 
 type send struct {
-	Id     string
+	ID     string
 	Credit int64
 	Member *int64
 	Raw    map[string]any
@@ -2445,12 +2445,12 @@ func sendFromJSON(value any) (send, error) {
 	if err != nil {
 		return send{}, err
 	}
-	return send{Id: v0, Credit: v1, Member: v2, Raw: copyMap(obj)}, nil
+	return send{ID: v0, Credit: v1, Member: v2, Raw: copyMap(obj)}, nil
 }
 
 func (v send) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["credit"] = v.Credit
 	if v.Member != nil {
 		out["member"] = (*v.Member)
@@ -2464,7 +2464,7 @@ func (v send) ToJSON() any {
 func (send) isMessage() {}
 
 type setPop struct {
-	Id  string
+	ID  string
 	Pop Pop
 	Raw map[string]any
 }
@@ -2485,12 +2485,12 @@ func setPopFromJSON(value any) (setPop, error) {
 	if err != nil {
 		return setPop{}, err
 	}
-	return setPop{Id: v0, Pop: v1, Raw: copyMap(obj)}, nil
+	return setPop{ID: v0, Pop: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v setPop) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["pop"] = v.Pop.ToJSON()
 	out["type"] = "setPop"
 	return out
@@ -2522,9 +2522,9 @@ func (v setSourceUpload) ToJSON() any {
 }
 
 type setSource struct {
-	Id        string
-	Url       *string
-	AssetUuid *string
+	ID        string
+	URL       *string
+	AssetUUID *string
 	Upload    *setSourceUpload
 	Group     []groupMember
 	Params    []ComponentParams
@@ -2591,19 +2591,19 @@ func setSourceFromJSON(value any) (setSource, error) {
 	if err != nil {
 		return setSource{}, err
 	}
-	return setSource{Id: v0, Url: v1, AssetUuid: v2, Upload: v3, Group: v4, Params: v5, Fps: v6, Roi: v7, Camera: v8, Live: v9, Mode: v10, Raw: copyMap(obj)}, nil
+	return setSource{ID: v0, URL: v1, AssetUUID: v2, Upload: v3, Group: v4, Params: v5, Fps: v6, Roi: v7, Camera: v8, Live: v9, Mode: v10, Raw: copyMap(obj)}, nil
 }
 
 func (v setSource) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
-	if v.Url != nil {
-		out["url"] = (*v.Url)
+	out["id"] = v.ID
+	if v.URL != nil {
+		out["url"] = (*v.URL)
 	} else {
 		delete(out, "url")
 	}
-	if v.AssetUuid != nil {
-		out["assetUuid"] = (*v.AssetUuid)
+	if v.AssetUUID != nil {
+		out["assetUuid"] = (*v.AssetUUID)
 	} else {
 		delete(out, "assetUuid")
 	}
@@ -2761,7 +2761,7 @@ func (v SourceDefaults) ToJSON() any {
 }
 
 type Start struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -2777,12 +2777,12 @@ func StartFromJSON(value any) (Start, error) {
 	if err != nil {
 		return Start{}, err
 	}
-	return Start{Id: v0, Raw: copyMap(obj)}, nil
+	return Start{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v Start) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "start"
 	return out
 }
@@ -2791,7 +2791,7 @@ func (Start) isJobMessage() {}
 func (Start) isMessage()    {}
 
 type stopSource struct {
-	Id  string
+	ID  string
 	Raw map[string]any
 }
 
@@ -2807,12 +2807,12 @@ func stopSourceFromJSON(value any) (stopSource, error) {
 	if err != nil {
 		return stopSource{}, err
 	}
-	return stopSource{Id: v0, Raw: copyMap(obj)}, nil
+	return stopSource{ID: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v stopSource) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["type"] = "stopSource"
 	return out
 }
@@ -2820,11 +2820,11 @@ func (v stopSource) ToJSON() any {
 func (stopSource) isCommand() {}
 
 type TrackEvent struct {
-	Track_id   *int64
-	Is_ended   *bool
-	Started_at *int64
-	Ended_at   *int64
-	Raw        map[string]any
+	TrackID   *int64
+	IsEnded   *bool
+	StartedAt *int64
+	EndedAt   *int64
+	Raw       map[string]any
 }
 
 func TrackEventFromJSON(value any) (TrackEvent, error) {
@@ -2848,28 +2848,28 @@ func TrackEventFromJSON(value any) (TrackEvent, error) {
 	if err != nil {
 		return TrackEvent{}, err
 	}
-	return TrackEvent{Track_id: v0, Is_ended: v1, Started_at: v2, Ended_at: v3, Raw: copyMap(obj)}, nil
+	return TrackEvent{TrackID: v0, IsEnded: v1, StartedAt: v2, EndedAt: v3, Raw: copyMap(obj)}, nil
 }
 
 func (v TrackEvent) ToJSON() any {
 	out := copyMap(v.Raw)
-	if v.Track_id != nil {
-		out["track_id"] = (*v.Track_id)
+	if v.TrackID != nil {
+		out["track_id"] = (*v.TrackID)
 	} else {
 		delete(out, "track_id")
 	}
-	if v.Is_ended != nil {
-		out["is_ended"] = (*v.Is_ended)
+	if v.IsEnded != nil {
+		out["is_ended"] = (*v.IsEnded)
 	} else {
 		delete(out, "is_ended")
 	}
-	if v.Started_at != nil {
-		out["started_at"] = (*v.Started_at)
+	if v.StartedAt != nil {
+		out["started_at"] = (*v.StartedAt)
 	} else {
 		delete(out, "started_at")
 	}
-	if v.Ended_at != nil {
-		out["ended_at"] = (*v.Ended_at)
+	if v.EndedAt != nil {
+		out["ended_at"] = (*v.EndedAt)
 	} else {
 		delete(out, "ended_at")
 	}
@@ -2877,7 +2877,7 @@ func (v TrackEvent) ToJSON() any {
 }
 
 type uploaded struct {
-	Id     string
+	ID     string
 	Member *int64
 	Raw    map[string]any
 }
@@ -2898,12 +2898,12 @@ func uploadedFromJSON(value any) (uploaded, error) {
 	if err != nil {
 		return uploaded{}, err
 	}
-	return uploaded{Id: v0, Member: v1, Raw: copyMap(obj)}, nil
+	return uploaded{ID: v0, Member: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v uploaded) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	if v.Member != nil {
 		out["member"] = (*v.Member)
 	} else {
@@ -2916,7 +2916,7 @@ func (v uploaded) ToJSON() any {
 func (uploaded) isCommand() {}
 
 type Usage struct {
-	Id                string
+	ID                string
 	MilliComputeUnits int64
 	Raw               map[string]any
 }
@@ -2937,12 +2937,12 @@ func UsageFromJSON(value any) (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	return Usage{Id: v0, MilliComputeUnits: v1, Raw: copyMap(obj)}, nil
+	return Usage{ID: v0, MilliComputeUnits: v1, Raw: copyMap(obj)}, nil
 }
 
 func (v Usage) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["id"] = v.Id
+	out["id"] = v.ID
 	out["milliComputeUnits"] = v.MilliComputeUnits
 	out["type"] = "usage"
 	return out
@@ -2952,7 +2952,7 @@ func (Usage) isJobMessage() {}
 func (Usage) isMessage()    {}
 
 type groupMemberUrl struct {
-	Url string
+	URL string
 	Raw map[string]any
 }
 
@@ -2965,12 +2965,12 @@ func groupMemberUrlFromJSON(value any) (groupMemberUrl, error) {
 	if err != nil {
 		return groupMemberUrl{}, err
 	}
-	return groupMemberUrl{Url: v0, Raw: copyMap(obj)}, nil
+	return groupMemberUrl{URL: v0, Raw: copyMap(obj)}, nil
 }
 
 func (v groupMemberUrl) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["url"] = v.Url
+	out["url"] = v.URL
 	return out
 }
 
