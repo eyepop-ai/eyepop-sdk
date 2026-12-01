@@ -10,6 +10,7 @@ from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
 from codegen import ROOTS, load_schemas
+from codegen import SchemaError as UnreadableSchema
 
 ROOT = Path(__file__).resolve().parent.parent
 UNIONS = MappingProxyType({root: f"{root}.json" for root in ROOTS})
@@ -130,7 +131,10 @@ def check(
     subsets: Mapping[str, str] = SUBSETS,
     sdk: Mapping[str, str] = SDK_MESSAGES,
 ) -> list[Failure]:
-    schemas = load_schemas(root / "schema")
+    try:
+        schemas = load_schemas(root / "schema")
+    except UnreadableSchema as error:
+        return [Failure(f"schema/{error.location}", "unreadable_schema")]
     listed = [name for union in unions.values() for name in members(schemas, union)]
     missing = [name for name in listed if name not in schemas]
     if missing:
