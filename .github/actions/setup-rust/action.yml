@@ -8,5 +8,6 @@ runs:
         repo-token: ${{ github.token }}
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch; toolchain pinned via input
       with:
-        toolchain: stable
+        # The rustc that devbox.lock resolves; bump both together.
+        toolchain: 1.99.1
         components: rustfmt, clippy
