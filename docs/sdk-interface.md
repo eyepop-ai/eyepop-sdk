@@ -17,7 +17,7 @@ All values are immutable. A value that holds a raw JSON field exposes it unchang
 - `auth`, either `Exchange{authUrl, apiKey}` or `Anonymous`.
 - `accountUuid`, optional, sent on the exchange (as 32 hex digits, no hyphens: the auth service refuses the hyphenated form with 403) so the token carries the account claim. A token without it runs the socket unbilled.
 
-Construction refuses what cannot work: an `Exchange` without an API key, an API key without an auth URL, plain `http` to a host that is not loopback (`localhost`, `127.0.0.0/8` or `::1`). Nothing downstream re-checks.
+Construction refuses what cannot work: an `Exchange` without an API key, an API key without an auth URL, plain `http` to a host that is not loopback (`localhost`, `127.0.0.0/8` or `::1`). A Source is refused the same way: a blank `Url` address or `Asset` uuid, an `Upload` without content, a `Group` that is null, empty or holds a null member, and null media. Each is an invalid-config error. Nothing downstream re-checks.
 
 **Environment**: a named row of `{pipelineUrl, authUrl}`.
 
@@ -96,7 +96,7 @@ A reconnect whose delay is 0 opens its socket at once, with no timer and no `bac
 
 A reconnect:
 1. closes the old socket fully; no message from it is delivered after this;
-2. exchanges the key again when the token has less than 60 s left, when there is none, or when a failure demands it;
+2. exchanges the key again when the token has less than 60 s left, when there is none, or when a failure demands it. A token response whose `expires_in` is missing, under one second or beyond what a timestamp holds is a bad token response, like a body that is not a token;
 3. opens a new socket and sends `setPop` with the current pop;
 4. sends again every command that never got an answer (a `setPop`, `getGraph` or `ping` in flight);
 5. sends `setSource` again for every source whose `end` has not arrived, in the original order, with the original ids and options (a live source is sent live, a finite one is not marked live).
