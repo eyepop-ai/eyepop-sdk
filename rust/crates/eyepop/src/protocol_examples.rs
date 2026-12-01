@@ -4,79 +4,8 @@ use std::fs;
 
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../protocol/examples");
 
-enum Raw {
-    Number(String),
-    Array(Vec<Raw>),
-    Object(Vec<(String, Raw)>),
-    Leaf(Value),
-}
-
-fn skip_space(bytes: &[u8], at: &mut usize) {
-    while *at < bytes.len() && bytes[*at].is_ascii_whitespace() {
-        *at += 1;
-    }
-}
-
-fn parse_raw(text: &str, at: &mut usize) -> Raw {
-    let bytes = text.as_bytes();
-    skip_space(bytes, at);
-    let start = *at;
-    match bytes[start] {
-        b'[' | b'{' => {
-            *at += 1;
-            let mut items = Vec::new();
-            loop {
-                skip_space(bytes, at);
-                match bytes[*at] {
-                    b']' | b'}' => break *at += 1,
-                    b',' => *at += 1,
-                    _ if bytes[start] == b'{' => {
-                        let Raw::Leaf(Value::String(key)) = parse_raw(text, at) else {
-                            panic!("object key is not a string");
-                        };
-                        skip_space(bytes, at);
-                        *at += 1;
-                        let item = parse_raw(text, at);
-                        // Last wins, as the wire rules require for a repeated key.
-                        items.retain(|(existing, _)| *existing != key);
-                        items.push((key, item));
-                    }
-                    _ => items.push((String::new(), parse_raw(text, at))),
-                }
-            }
-            if bytes[start] == b'{' {
-                Raw::Object(items)
-            } else {
-                Raw::Array(items.into_iter().map(|(_, item)| item).collect())
-            }
-        }
-        b'"' => {
-            *at += 1;
-            while bytes[*at] != b'"' {
-                *at += if bytes[*at] == b'\\' { 2 } else { 1 };
-            }
-            *at += 1;
-            Raw::Leaf(serde_json::from_str(&text[start..*at]).unwrap())
-        }
-        b'-' | b'0'..=b'9' => {
-            while *at < bytes.len()
-                && matches!(bytes[*at], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
-            {
-                *at += 1;
-            }
-            Raw::Number(text[start..*at].to_string())
-        }
-        _ => {
-            while *at < bytes.len() && bytes[*at].is_ascii_alphabetic() {
-                *at += 1;
-            }
-            Raw::Leaf(serde_json::from_str(&text[start..*at]).unwrap())
-        }
-    }
-}
-
-// serde_json reads numbers as f64, which would hide digit loss; compare the
-// written tokens by value (1.0, 1e0 and 1 are one number) instead.
+// With arbitrary_precision a Number keeps the digits as written; compare them
+// by value (1.0, 1e0 and 1 are one number) without going through f64.
 fn normalized_number(token: &str) -> String {
     let (mantissa, exponent) = token.split_once(['e', 'E']).unwrap_or((token, "0"));
     let mut exponent: i64 = exponent.parse().unwrap();
@@ -94,25 +23,25 @@ fn normalized_number(token: &str) -> String {
     format!("{sign}{significant}e{exponent}")
 }
 
-fn same(a: &Value, b: &Raw) -> bool {
+fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(x), Raw::Number(y)) => {
-            normalized_number(&x.to_string()) == normalized_number(y)
+        (Value::Number(x), Value::Number(y)) => {
+            normalized_number(&x.to_string()) == normalized_number(&y.to_string())
         }
-        (Value::Array(x), Raw::Array(y)) => {
+        (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
         }
-        (Value::Object(x), Raw::Object(y)) => {
+        (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()
                 && y.iter()
                     .all(|(key, b)| x.get(key).is_some_and(|a| same(a, b)))
         }
-        (a, Raw::Leaf(b)) => a == b,
-        _ => false,
+        _ => a == b,
     }
 }
 
 fn problem(case: &Value, text: &str) -> Option<String> {
+    // Parsing into a Value keeps the last of a repeated key, as the wire rules require.
     let mut reader = serde_json::Deserializer::from_str(text);
     reader.disable_recursion_limit();
     let data: Value = match reader.into_iter().next() {
@@ -135,7 +64,7 @@ fn problem(case: &Value, text: &str) -> Option<String> {
     if case["variant"] != variant {
         return Some(format!("decoded to {variant}, want {}", case["variant"]));
     }
-    if same(&encoded, &parse_raw(text, &mut 0)) != case["unchanged"].as_bool().unwrap() {
+    if same(&encoded, &data) != case["unchanged"].as_bool().unwrap() {
         return Some(format!(
             "encoded {encoded}, want unchanged = {}",
             case["unchanged"]
