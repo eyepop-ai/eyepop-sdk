@@ -2,7 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dry_run=${1:-}
+dry_run=false
+if [ "$#" -eq 1 ] && [ "$1" = --dry-run ]; then
+  dry_run=true
+elif [ "$#" -ne 0 ]; then
+  echo "usage: publish.sh [--dry-run]" >&2
+  exit 2
+fi
 tag=${TAG:?set TAG, e.g. v4.0.0}
 go_tag=$(../scripts/version.sh "$tag" go-tag)
 module=$(go list -m)
@@ -11,7 +17,7 @@ major=${module##*/v}
 [[ $tag == v$major.* ]] || { echo "tag $tag does not match module path $module" >&2; exit 1; }
 
 go vet ./...
-if [ -n "$dry_run" ]; then
+if [ "$dry_run" = true ]; then
   echo "would push tag $go_tag for $module"
   exit 0
 fi

@@ -263,7 +263,7 @@ internal static partial class Machine
 
     private static State AddCredit(State state, string id, long? member, long bytes, List<Output> outputs)
     {
-        var task = state.Uploads.FirstOrDefault(t => t.Id == id && t.Member == (int?)member && t.Header is null);
+        var task = state.Uploads.FirstOrDefault(t => t.Id == id && t.Member == member && t.Header is null);
         return task is null
             ? state
             : Pump(state with { Uploads = state.Uploads.Replace(task, task with { Credit = task.Credit + bytes }) }, outputs);

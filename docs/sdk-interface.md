@@ -17,7 +17,7 @@ All values are immutable. A value that holds a raw JSON field exposes it unchang
 - `auth`, either `Exchange{authUrl, apiKey}` or `Anonymous`.
 - `accountUuid`, optional, sent on the exchange (as 32 hex digits, no hyphens: the auth service refuses the hyphenated form with 403) so the token carries the account claim. A token without it runs the socket unbilled.
 
-Construction refuses what cannot work: an `Exchange` without an API key, an API key without an auth URL, plain `http` to a host that is not loopback (`localhost`, `127.0.0.0/8` or `::1`). Nothing downstream re-checks.
+Construction refuses what cannot work: an `Exchange` without an API key, an API key without an auth URL, plain `http` to a host that is not loopback (`localhost`, `127.0.0.0/8` or `::1`). A Source is refused the same way: a blank `Url` address or `Asset` uuid, an `Upload` without content, a `Group` that is null, empty or holds a null member, and null media. Each is an invalid-config error. Nothing downstream re-checks.
 
 **Environment**: a named row of `{pipelineUrl, authUrl}`.
 
@@ -84,7 +84,7 @@ A known length of 8 MiB or less goes as one combined message. Anything else is c
 
 ## Backpressure and closing
 
-The Pipeline reads the socket only while a consumer pulls from a Job (from its first read until it ends) or a command waits for its answer. Each Job has a buffer of 256 messages; when one is full the reader waits, even if another Job is being read, so the pressure reaches the server, which drops predictions for live sources and closes with `1008 slow_client` after its write timeout for the others. The SDK drops nothing itself. The limit is on what the reader adds: the Pipeline's own `reconnecting` and `reconnected` messages can take a buffer a few past it. A Job whose reader has stopped (the enumeration ended early, or the Job was disposed) is abandoned: it buffers nothing more, so it no longer holds up the others. A Job that was only cancelled is still read to its end. Consume every Job you open: one stalled Job holds up the others. A Pipeline nobody reads does not notice its socket closing until the next read or command.
+The Pipeline reads the socket only while a consumer pulls from a Job (from its first read until it ends) or a command waits for its answer; a command whose caller cancelled no longer counts, and its late answer is ignored. Each Job has a buffer of 256 messages; when one is full the reader waits, even if another Job is being read, so the pressure reaches the server, which drops predictions for live sources and closes with `1008 slow_client` after its write timeout for the others. The SDK drops nothing itself. The limit is on what the reader adds: the Pipeline's own `reconnecting` and `reconnected` messages can take a buffer a few past it. A Job whose reader has stopped (the enumeration ended early, or the Job was disposed) is abandoned: it buffers nothing more, so it no longer holds up the others. A Job that was only cancelled is still read to its end. Consume every Job you open: one stalled Job holds up the others. A Pipeline nobody reads does not notice its socket closing until the next read or command.
 
 `close()` ends every Job's `messages()` normally, and only `close()` ends a Pipeline. It flushes `quit` before it closes the socket, for at most 5 s, so a server that stopped reading cannot hold `close()` forever. A `1000 idle` close leaves the Pipeline idle: the next command opens a new socket. Every other close goes through "Supervision". A close it cannot retry is an error of kind `closed` with its `closeCode` and reason, and every Job in flight receives it.
 
@@ -96,7 +96,7 @@ A reconnect whose delay is 0 opens its socket at once, with no timer and no `bac
 
 A reconnect:
 1. closes the old socket fully; no message from it is delivered after this;
-2. exchanges the key again when the token has less than 60 s left, when there is none, or when a failure demands it;
+2. exchanges the key again when the token has less than 60 s left, when there is none, or when a failure demands it. A token response whose `expires_in` is missing, under one second or beyond what a timestamp holds is a bad token response, like a body that is not a token;
 3. opens a new socket and sends `setPop` with the current pop;
 4. sends again every command that never got an answer (a `setPop`, `getGraph` or `ping` in flight);
 5. sends `setSource` again for every source whose `end` has not arrived, in the original order, with the original ids and options (a live source is sent live, a finite one is not marked live).

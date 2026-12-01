@@ -181,11 +181,29 @@ public sealed class Pipeline : IAsyncDisposable
 
     private Task<JsonNode> CommandAsync(Input command, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var answer = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? issued = null;
         lock (_lock)
         {
-            Apply(command, id => _commands[id] = answer);
+            Apply(command, id => _commands[issued = id] = answer);
         }
+        if (!ct.CanBeCanceled)
+        {
+            return answer.Task;
+        }
+        // A cancelled command stops counting as demand for the reader; a late answer for its id is then ignored.
+        var forget = ct.Register(() =>
+        {
+            lock (_lock)
+            {
+                if (issued is not null && _commands.Remove(issued))
+                {
+                    Signal();
+                }
+            }
+        });
+        answer.Task.ContinueWith(_ => forget.Dispose(), TaskScheduler.Default);
         return answer.Task.WaitAsync(ct);
     }
 
