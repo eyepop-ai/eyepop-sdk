@@ -69,6 +69,13 @@ Two rules matter in real programs:
 
 The `Pipeline` reconnects on its own when the socket fails. It tells each open Job through `reconnecting` and `reconnected` messages, which `Job.Messages()` delivers.
 
+## C# names
+
+- The failure is `EyePopException` with a `Kind`. The public message union is `JobMessage`, `Environment` is `EyePopEnvironment`, and a source is `Source(Media, options)` where `Media` is `Url`, `Asset`, `Upload` or `Group`.
+- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous, and `Status()` returns a `PipelineStatus`.
+- `Job.Messages()` and `Job.Predictions()` are `IAsyncEnumerable`; a second call throws `InvalidOperationException`.
+- `Pipeline` and `Job` are `IAsyncDisposable`: disposing a Pipeline is `close()`, disposing a Job is `cancel()`.
+
 ## Go further
 
 - [`cs/README.md`](../../cs/README.md): the package readme that NuGet shows.

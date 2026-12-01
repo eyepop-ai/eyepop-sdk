@@ -16,7 +16,7 @@ SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
-# The kinds of output whose order the contract states (docs/sdk-interface.md), the only ones a scenario may mark ordered. A send is always ordered.
+# The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
