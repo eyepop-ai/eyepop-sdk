@@ -25,6 +25,9 @@ def render(language: str, source: str) -> str:
 
 
 def main(argv: list[str]) -> int:
+    if argv not in ([], ["--check"]):
+        print("usage: generate.py [--check]", file=sys.stderr)
+        return 2
     try:
         generated = generate(load_schemas(ROOT / "schema"), ROOTS, json.loads((ROOT / "public.json").read_text()))
     except SchemaError as error:

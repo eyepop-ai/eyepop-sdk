@@ -29,3 +29,14 @@ def test_an_error_that_is_not_about_a_schema_keeps_its_traceback(monkeypatch):
 
     with pytest.raises(ValueError, match="emitter bug"):
         generate.main(["--check"])
+
+
+def test_an_unknown_argument_is_rejected_without_writing(monkeypatch, capsys):
+    def write(*args, **kwargs):
+        raise AssertionError("must not generate")
+
+    monkeypatch.setattr(generate, "generate", write)
+
+    assert generate.main(["--chek"]) == 2
+
+    assert capsys.readouterr().err.startswith("usage:")
