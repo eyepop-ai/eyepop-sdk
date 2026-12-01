@@ -12,11 +12,11 @@ SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text())
 # The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
 NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
-SHARED = {"diverges", "cause", "failure", "step", "timer"}
+SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # A reason that starts with this is a limit of the host; any other reason is a divergence still to fix.
 LIMIT = "Documented limit"
-# The kinds of output whose order the contract states (docs/sdk-interface.md), the only ones a scenario may mark ordered. A send is always ordered.
+# The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
@@ -36,10 +36,8 @@ COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
 def supervision_rows():
-    """The first cell of each row of the failure table in the Supervision section of docs/sdk-interface.md."""
-    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text().split("\n## Supervision\n")[1].split("\n## ")[0]
-    rows = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
-    return [row for row in rows if row and not row.startswith("-") and row != "Failure"]
+    """The ids of the failure table's rows, listed in the fixture schema; the schema also rejects a case that names an id not listed."""
+    return [row["const"] for row in SCHEMA["$defs"]["failureRow"]["oneOf"]]
 
 
 def load(fixture):
@@ -109,7 +107,7 @@ def test_a_config_case_expects_its_account_uuid_as_32_lowercase_hex_digits():
 
 
 def named_rows():
-    """Each row of the failure table, with the cases and scenarios that name it."""
+    """Each row id of the failure table, with the cases and scenarios that name it."""
     named = {}
     for case in load("classify"):
         named.setdefault(case["row"], []).append(case)
@@ -121,8 +119,14 @@ def named_rows():
     return named
 
 
-def test_a_row_a_case_or_scenario_names_is_a_row_of_the_supervision_table():
-    assert sorted(set(named_rows()) - set(supervision_rows())) == []
+def test_the_row_ids_are_the_rows_of_the_doc_table_in_order():
+    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text().split("\n## Supervision\n")[1].split("\n## ")[0]
+    cells = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
+    doc_rows = [cell for cell in cells if cell and not cell.startswith("-") and cell != "Failure"]
+    ids = supervision_rows()
+
+    assert len(ids) == len(set(ids))
+    assert [row["description"] for row in SCHEMA["$defs"]["failureRow"]["oneOf"]] == doc_rows
 
 
 def test_every_row_of_the_supervision_table_is_named_by_a_classify_case_or_a_scenario():

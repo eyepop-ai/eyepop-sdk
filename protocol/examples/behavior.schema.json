@@ -149,8 +149,33 @@
         }
       }
     },
+    "failureRow": {
+      "description": "The id of a row of the failure table in the Supervision section of docs/sdk-interface.md, with the row's first cell. A row with no case or scenario that names it fails protocol:check.",
+      "oneOf": [
+        {"const": "exchange-retried", "description": "The exchange cannot connect, times out, or answers `429` or `5xx`"},
+        {"const": "exchange-terminal", "description": "The exchange answers any other status, such as `401`, `403`, `400` or `404`"},
+        {"const": "upgrade-unreachable", "description": "The upgrade cannot connect, is reset, or times out"},
+        {"const": "upgrade-overloaded", "description": "The upgrade answers `429` or `5xx` (a `503` is `overloaded`, `pipeline_start_failed` or `shutting_down`)"},
+        {"const": "upgrade-auth-refused", "description": "The upgrade answers `401` or `403`"},
+        {"const": "upgrade-terminal", "description": "The upgrade answers any other status, such as `400` or `404`"},
+        {"const": "setpop-refused", "description": "A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending"},
+        {"const": "reconnect-setpop-refused", "description": "The same failure for the `setPop` a reconnect sends"},
+        {"const": "close-retried", "description": "Close `1001`; close `1011` with any other reason or with no `setPop` pending; close `1008` `slow_client` or `client_gone`; a drop with no close frame"},
+        {"const": "transport-bug", "description": "A transport or a stream throws what it should not (a bug)"},
+        {"const": "close-idle", "description": "Close `1000` `idle`"},
+        {"const": "credential-expired", "description": "Close `1008 credential_expired`"},
+        {"const": "upload-protocol-broken", "description": "Close `1008` `unexpected_bytes` or `credit_exceeded`"},
+        {"const": "message-too-big", "description": "An inbound message over 64 MiB"},
+        {"const": "liveness", "description": "No message for at least the liveness window (default 60 s)"},
+        {"const": "overloaded-setsource", "description": "`error` `overloaded` for a `setSource`"},
+        {"const": "command-rejected", "description": "Any other `error` for a command, such as `queue_full` or `live_source_open`"},
+        {"const": "live-source-ended", "description": "`end` with reason `eos` or `error` on a live source"},
+        {"const": "finite-source-ended", "description": "`end` on a finite source"},
+        {"const": "overloaded-finite-given-up", "description": "`error` `overloaded` for a finite source, still refused after the give-up window"}
+      ]
+    },
     "classify": {
-      "description": "classify(failure, facts) → verdict, the failure table of docs/sdk-interface.md. row is the first cell of the table row the case belongs to, verbatim; a status the table does not list, such as a 400 on the exchange, is in its row for any other status. Absent facts are false, an absent status is no HTTP answer, an absent code is a drop with no close frame. A cause is compared by kind, status, closeCode and error, never by message text.",
+      "description": "classify(failure, facts) → verdict, the failure table of docs/sdk-interface.md. row is the id of the table row the case belongs to; a status the table does not list, such as a 400 on the exchange, is in its row for any other status. Absent facts are false, an absent status is no HTTP answer, an absent code is a drop with no close frame. A cause is compared by kind, status, closeCode and error, never by message text.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -159,7 +184,7 @@
         "required": ["name", "row", "failure", "verdict"],
         "properties": {
           "name": {"type": "string", "minLength": 1},
-          "row": {"type": "string", "minLength": 1},
+          "row": {"$ref": "#/$defs/failureRow"},
           "failure": {"$ref": "#/$defs/failure"},
           "facts": {
             "type": "object",
@@ -216,7 +241,7 @@
         "required": ["name", "steps"],
         "properties": {
           "name": {"type": "string", "minLength": 1},
-          "row": {"type": "string", "minLength": 1, "description": "The first cell of the Supervision table row this scenario exercises, verbatim. A step can name a row of its own."},
+          "row": {"$ref": "#/$defs/failureRow", "description": "The Supervision table row this scenario exercises. A step can name a row of its own."},
           "after": {"type": "string", "minLength": 1, "description": "The name of an earlier scenario whose steps run first, from the initial state. The steps of this one continue where they ended, with the settings of this scenario or else of that one."},
           "settings": {
             "type": "object",
@@ -244,7 +269,7 @@
         "atMs": {"type": "integer", "minimum": 0, "description": "Monotonic and wall time stand this many ms after the scenario's start. Absent: where the previous step left them."},
         "wallJumpMs": {"type": "integer", "minimum": 0, "description": "From this step on, the wall clock stands this much further ahead of the monotonic one."},
         "random": {"type": "number", "minimum": 0, "maximum": 1, "description": "A multiple of 1/8 in [0, 1]. Absent: 0.5."},
-        "row": {"type": "string", "minLength": 1},
+        "row": {"$ref": "#/$defs/failureRow"},
         "in": {
           "oneOf": [
             {"type": "object", "additionalProperties": false, "required": ["kind", "pop"], "properties": {"kind": {"const": "setPop"}, "pop": {"type": "object"}}},

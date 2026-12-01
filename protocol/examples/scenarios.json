@@ -37,7 +37,7 @@
       },
       {
         "atMs": 200,
-        "row": "A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending",
+        "row": "setpop-refused",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"pop_invalid","message":"no such ability"}},
         "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","error":"pop_invalid"}}],
         "state": {"phase":"open"}
@@ -74,7 +74,7 @@
       },
       {
         "atMs": 1000,
-        "row": "A refused `setPop`, or close `1011 pipeline_stopped` while a `setPop` is pending",
+        "row": "setpop-refused",
         "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
         "out": [{"kind":"commandFailed","command":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
         "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
@@ -135,7 +135,7 @@
     "steps": [
       {
         "atMs": 2000,
-        "row": "The same failure for the `setPop` a reconnect sends",
+        "row": "reconnect-setpop-refused",
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"pop_invalid","message":"no such ability"}},
         "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"pop_invalid"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"goIdle","socketFailed":false}],
         "state": {"phase":"idle","sources":[]}
@@ -185,7 +185,7 @@
       {
         "atMs": 1000,
         "random": 1.0,
-        "row": "`error` `overloaded` for a `setSource`",
+        "row": "overloaded-setsource",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
         "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
@@ -216,7 +216,7 @@
       },
       {
         "atMs": 200,
-        "row": "Any other `error` for a command, such as `queue_full` or `live_source_open`",
+        "row": "command-rejected",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
         "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
         "state": {"phase":"open","sources":[]}
@@ -229,7 +229,7 @@
       },
       {
         "atMs": 400,
-        "row": "Any other `error` for a command, such as `queue_full` or `live_source_open`",
+        "row": "command-rejected",
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"live_source_open","message":"a live source is open"}},
         "out": [{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"live_source_open"}}],
         "state": {"phase":"open"}
@@ -248,7 +248,7 @@
       },
       {
         "atMs": 1000,
-        "row": "`end` with reason `eos` or `error` on a live source",
+        "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
         "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
@@ -261,7 +261,7 @@
       },
       {
         "atMs": 1600,
-        "row": "`end` with reason `eos` or `error` on a live source",
+        "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
         "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"]}
@@ -304,7 +304,7 @@
       },
       {
         "atMs": 300,
-        "row": "`end` on a finite source",
+        "row": "finite-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"3","reason":"eos"}},
         "out": [{"kind":"deliver","job":"3","message":{"type":"end","id":"3","reason":"eos"},"ordered":true},{"kind":"closeJob","job":"3","error":null,"fromCaller":false,"ordered":true}],
         "state": {"sources":[{"id":"2"}]}
@@ -324,7 +324,7 @@
       },
       {
         "atMs": 1000,
-        "row": "`error` `overloaded` for a finite source, still refused after the give-up window",
+        "row": "overloaded-finite-given-up",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
         "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
@@ -832,7 +832,7 @@
     "steps": [
       {
         "atMs": 0,
-        "row": "No message for at least the liveness window (default 60 s)",
+        "row": "liveness",
         "in": {"kind":"reading"},
         "out": [{"kind":"startTimer","timer":"liveness","delayMs":30000}],
         "state": {"timers":["liveness"]}
@@ -894,7 +894,7 @@
       },
       {
         "atMs": 200,
-        "row": "`end` on a finite source",
+        "row": "finite-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
         "out": [{"kind":"deliver","job":"2","message":{"type":"end","id":"2","reason":"error"},"ordered":true},{"kind":"closeJob","job":"2","error":null,"fromCaller":false,"ordered":true}],
         "state": {"phase":"open","sources":[]}
@@ -914,7 +914,7 @@
       {
         "atMs": 1000,
         "random": 0.0,
-        "row": "The upgrade answers `429` or `5xx` (a `503` is `overloaded`, `pipeline_start_failed` or `shutting_down`)",
+        "row": "upgrade-overloaded",
         "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"1","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":true,"ordered":true}],
         "state": {"phase":"connecting","epoch":2,"reconnects":1}
@@ -1011,7 +1011,7 @@
       },
       {
         "atMs": 60100,
-        "row": "No message for at least the liveness window (default 60 s)",
+        "row": "liveness",
         "in": {"kind":"elapsed","timer":"liveness"},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"connection_failed"},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
         "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"],"sources":[{"id":"2"}]}
@@ -1052,7 +1052,7 @@
     "steps": [
       {
         "atMs": 2000,
-        "row": "The same failure for the `setPop` a reconnect sends",
+        "row": "reconnect-setpop-refused",
         "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
         "out": [{"kind":"closeJob","job":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"goIdle","socketFailed":true}],
         "state": {"phase":"idle","reconnects":1,"sources":[]}
@@ -1216,7 +1216,7 @@
       },
       {
         "atMs": 1000,
-        "row": "Close `1000` `idle`",
+        "row": "close-idle",
         "in": {"kind":"failed","failure":{"kind":"closed","code":1000,"reason":"idle"}},
         "out": [{"kind":"cancelTimer","timer":"liveness"},{"kind":"goIdle","socketFailed":true}],
         "state": {"phase":"idle","timers":[]}
