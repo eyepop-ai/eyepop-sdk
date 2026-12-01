@@ -9,7 +9,6 @@ public sealed class Run(Config config, Source source, Options options, Cancellat
 
     public Config Config => config;
     public Source Source => source;
-    public Options Options => options;
     public CancellationToken Ct => ct;
 
     /// <summary>How many predictions arrived: a timeout with none points at the network.</summary>

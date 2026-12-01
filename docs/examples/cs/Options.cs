@@ -3,8 +3,26 @@ namespace EyePop.Examples;
 /// <summary>The command line was wrong. The message says how to fix it.</summary>
 public sealed class UsageException(string message) : Exception(message);
 
-/// <summary>What the command line asked for. Command is "help", "list", "all", "pop" (a pop from --pop) or a scenario name.</summary>
-public sealed record Options(string Command, string? File, string? Url, string? PopFile, bool Json, int TimeoutSeconds)
+/// <summary>What the command line asked the example to do.</summary>
+public abstract record Command
+{
+    private Command() { }
+
+    public sealed record Help : Command;
+
+    /// <summary>Print the scenario names.</summary>
+    public sealed record List : Command;
+
+    public sealed record All : Command;
+
+    /// <summary>Run the pop in this JSON file (--pop).</summary>
+    public sealed record Pop(string File) : Command;
+
+    public sealed record Scenario(string Name) : Command;
+}
+
+/// <summary>What the command line asked for.</summary>
+public sealed record Options(Command Command, string? File, string? Url, bool Json, int TimeoutSeconds)
 {
     public const int DefaultTimeoutSeconds = 60;
     public const string DefaultCommand = "objects";
@@ -29,7 +47,7 @@ public sealed record Options(string Command, string? File, string? Url, string? 
 
     public static Options Parse(string[] args, IReadOnlyCollection<string> scenarios)
     {
-        string? command = null, file = null, url = null, popFile = null;
+        string? word = null, file = null, url = null, popFile = null;
         var json = false;
         var timeout = DefaultTimeoutSeconds;
         var seen = new HashSet<string>();
@@ -38,7 +56,7 @@ public sealed record Options(string Command, string? File, string? Url, string? 
         {
             string Value() => i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : throw new UsageException($"{args[i]} needs a value");
 
-            if (args[i] is "--help" or "-h") return new Options("help", null, null, null, false, DefaultTimeoutSeconds);
+            if (args[i] is "--help" or "-h") return new Options(new Command.Help(), null, null, false, DefaultTimeoutSeconds);
             if (args[i].StartsWith("--") && !seen.Add(args[i])) throw new UsageException($"{args[i]} given twice");
 
             switch (args[i])
@@ -55,22 +73,29 @@ public sealed record Options(string Command, string? File, string? Url, string? 
                     break;
                 case var flag when flag.StartsWith("--"):
                     throw new UsageException($"unknown option {flag}; run with --help for the options");
-                case var word when command is null:
-                    command = word;
+                case var next when word is null:
+                    word = next;
                     break;
-                case var word:
-                    throw new UsageException($"one command at a time: got '{command}' and '{word}'");
+                case var next:
+                    throw new UsageException($"one command at a time: got '{word}' and '{next}'");
             }
         }
 
         if (file is not null && url is not null) throw new UsageException("use --file or --url, not both");
-        if (popFile is not null && command is not null) throw new UsageException("--pop runs its own pop; drop the scenario name");
+        if (popFile is not null && word is not null) throw new UsageException("--pop runs its own pop; drop the scenario name");
 
-        if (command == "pop") throw new UsageException("pop needs --pop <file>");
-        command ??= popFile is null ? DefaultCommand : "pop";
-        if (command is not ("list" or "all" or "pop") && !scenarios.Contains(command))
-            throw new UsageException($"unknown scenario '{command}'; run 'list' to see the scenarios");
+        if (word == "pop") throw new UsageException("pop needs --pop <file>");
+        var name = word ?? DefaultCommand;
+        Command command = popFile is not null
+            ? new Command.Pop(popFile)
+            : name switch
+            {
+                "list" => new Command.List(),
+                "all" => new Command.All(),
+                _ when scenarios.Contains(name) => new Command.Scenario(name),
+                _ => throw new UsageException($"unknown scenario '{name}'; run 'list' to see the scenarios"),
+            };
 
-        return new Options(command, file, url, popFile, json, timeout);
+        return new Options(command, file, url, json, timeout);
     }
 }
