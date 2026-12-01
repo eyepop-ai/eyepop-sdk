@@ -31,7 +31,8 @@ internal abstract class UploadReader : IDisposable
 
         public override Task<(ReadOnlyMemory<byte> Data, bool Last)> ReadAsync(long count, bool whole, CancellationToken ct)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_disposed)
+                return Task.FromException<(ReadOnlyMemory<byte>, bool)>(new ObjectDisposedException(GetType().FullName));
             var take = whole ? bytes.Length - _offset : (int)Math.Min(count, bytes.Length - _offset);
             var slice = bytes.Slice(_offset, take);
             _offset += take;

@@ -12,7 +12,7 @@ public class MachineTests
     public void Every_generated_job_message_has_a_source_id_the_core_can_read()
     {
         var variants = typeof(JobMessage).Assembly.GetTypes()
-            .Where(t => t.IsSealed && t.IsSubclassOf(typeof(JobMessage)) && typeof(IMessage).IsAssignableFrom(t))
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(JobMessage)) && typeof(IMessage).IsAssignableFrom(t))
             .ToList();
 
         Assert.NotEmpty(variants);
