@@ -466,7 +466,7 @@ def test_x_tolerant_beside_a_ref_to_an_object_makes_the_csharp_read_tolerant():
         "either": schema("either", {"oneOf": [{"$ref": "holder.json"}]}),
     }
 
-    source = generate(schemas, ("either",), ["either"])["csharp"]
+    source = generate(schemas, ("either",), ["either", "holder", "loose"])["csharp"]
 
     assert "Wire.Tolerant(Loose.FromJson, value => new Loose(Raw: Wire.Snapshot(value)))" in source
 
@@ -478,7 +478,7 @@ def test_x_tolerant_beside_a_ref_to_an_object_makes_the_go_read_tolerant():
         "either": schema("either", {"oneOf": [{"$ref": "holder.json"}]}),
     }
 
-    source = generate(schemas, ("either",), ["either"])["go"]
+    source = generate(schemas, ("either",), ["either", "holder", "loose"])["go"]
 
     assert 'required(obj, "part", tolerant(LooseFromJSON, func(raw map[string]any) Loose { return Loose{Raw: copyMap(raw)} }))' in source
 
@@ -490,7 +490,7 @@ def test_x_tolerant_beside_a_ref_to_an_object_makes_the_rust_read_tolerant():
         "either": schema("either", {"oneOf": [{"$ref": "holder.json"}]}),
     }
 
-    source = generate(schemas, ("either",), ["either"])["rust"]
+    source = generate(schemas, ("either",), ["either", "holder", "loose"])["rust"]
 
     assert "tolerant(Loose::from_json, |value| Ok(Loose { raw: parse_object(value)?.clone(), ..Default::default() }))" in source
     assert "#[derive(Debug, Clone, PartialEq, Default)]\npub struct Loose" in source

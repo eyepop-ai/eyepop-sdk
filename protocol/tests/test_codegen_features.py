@@ -41,7 +41,7 @@ def test_an_emitter_missing_tolerant_fails_when_a_field_is_tolerant():
 
 def test_an_emitter_missing_visibility_fails_when_a_public_list_is_given():
     with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: visibility") as caught:
-        generate(PLAIN, ROOTS, ["message"], {"node": fake(*WIRE_RULES)})
+        generate(PLAIN, ROOTS, ["message", "ping"], {"node": fake(*WIRE_RULES)})
 
     assert caught.value.kind == "missing_feature"
 
@@ -57,7 +57,7 @@ def test_the_missing_features_of_every_emitter_are_named_and_no_emitter_writes_f
         generate(
             {**TOLERANT, "message": schema("message", {"oneOf": [{"$ref": "holder.json"}]})},
             ROOTS,
-            ["message"],
+            ["message", "holder", "loose"],
             {"a": fake(*WIRE_RULES, "visibility", written=written), "b": fake(*WIRE_RULES, written=written)},
         )
 
@@ -72,4 +72,4 @@ def test_a_real_emitter_declares_every_feature_the_model_can_use(emitter):
 
 
 def test_the_four_real_emitters_generate_schemas_that_use_every_feature():
-    assert set(generate(TOLERANT, ROOTS, ["message"])) == {"python", "rust", "go", "csharp"}
+    assert set(generate(TOLERANT, ROOTS, ["message", "holder", "loose"])) == {"python", "rust", "go", "csharp"}
