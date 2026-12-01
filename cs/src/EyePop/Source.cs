@@ -41,9 +41,29 @@ public abstract record Media
         private protected Member() { }
     }
 
-    public sealed record Url(string Address) : Member;
+    public sealed record Url : Member
+    {
+        public string Address { get; }
 
-    public sealed record Asset(string AssetUuid) : Media;
+        public Url(string address)
+        {
+            Address = string.IsNullOrWhiteSpace(address)
+                ? throw new EyePopException(ErrorKind.InvalidConfig, "a URL source needs an address")
+                : address;
+        }
+    }
+
+    public sealed record Asset : Media
+    {
+        public string AssetUuid { get; }
+
+        public Asset(string assetUuid)
+        {
+            AssetUuid = string.IsNullOrWhiteSpace(assetUuid)
+                ? throw new EyePopException(ErrorKind.InvalidConfig, "an asset source needs an asset UUID")
+                : assetUuid;
+        }
+    }
 
     public sealed record Upload : Member
     {
@@ -55,7 +75,7 @@ public abstract record Media
             ContentType = string.IsNullOrWhiteSpace(contentType)
                 ? throw new EyePopException(ErrorKind.InvalidConfig, "an upload needs a content type")
                 : contentType;
-            Content = content;
+            Content = content ?? throw new EyePopException(ErrorKind.InvalidConfig, "an upload needs content");
         }
     }
 
@@ -65,7 +85,7 @@ public abstract record Media
 
         public Group(IReadOnlyList<Member> members)
         {
-            Members = members.Count == 0
+            Members = members is null || members.Count == 0
                 ? throw new EyePopException(ErrorKind.InvalidConfig, "a group needs members")
                 : members.ToArray();
         }
