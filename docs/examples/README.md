@@ -1,26 +1,26 @@
-# EyePop SDK demos
+# EyePop SDK examples
 
-A small app per language that runs three real pops against a real EyePop environment and prints what came back. Each demo is meant to be read and copied: a scenario is one self-contained block holding its pop and the few SDK calls that run it.
+A small app per language that runs three real pops against a real EyePop environment and prints what came back. Each example is meant to be read and copied: a scenario is one self-contained block holding its pop and the few SDK calls that run it.
 
 | Language | Directory | Status |
 |----------|-----------|--------|
 | C# | [cs/](cs/) | available |
 
-The demos for Python, Go, Rust and Node follow the same behavior; see [Porting to another language](#porting-to-another-language).
+The examples for Python, Go, Rust and Node follow the same behavior; see [Porting to another language](#porting-to-another-language).
 
-## Run the C# demo
+## Run the C# example
 
 You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and an EyePop API key (create one in the dashboard at https://dashboard.eyepop.ai). Devbox is not needed.
 
 ```sh
 export EYEPOP_API_KEY=...
-dotnet run --project demo/cs                 # the objects scenario on the bundled sample image, from any directory
-dotnet run --project demo/cs -- list         # the scenario names
-dotnet run --project demo/cs -- keypoints --file ./team.jpg
-dotnet run --project demo/cs -- all          # every scenario in turn
+dotnet run --project docs/examples/cs                 # the objects scenario on the bundled sample image, from any directory
+dotnet run --project docs/examples/cs -- list         # the scenario names
+dotnet run --project docs/examples/cs -- keypoints --file ./team.jpg
+dotnet run --project docs/examples/cs -- all          # every scenario in turn
 ```
 
-Inside the repo with Devbox: `devbox run -- task demo:cs -- keypoints`.
+Inside the repo with Devbox: `devbox run -- task examples:cs -- keypoints`.
 
 Output of `all` on the sample image, from a live run:
 
@@ -35,7 +35,7 @@ PASS caption
 
 ## Scenarios
 
-All three run on the bundled `demo/media/people-1.jpg`, which shows nine people.
+All three run on the bundled `docs/examples/media/people-1.jpg`, which shows nine people.
 
 | Scenario | Pop | Prints |
 |----------|-----|--------|
@@ -77,17 +77,17 @@ Exit codes: `0` every scenario passed, `1` a scenario failed, `2` the command li
 The argument parsing and the summary lines have unit tests that call no network:
 
 ```sh
-devbox run -- task demo:cs:check
+devbox run -- task examples:cs:check
 ```
 
 CI runs the same task. Running a scenario needs a real environment and is not part of CI.
 
 ## Porting to another language
 
-Copy the structure, not the code. A port keeps this behavior exactly, so the demos can be compared and scripted the same way.
+Copy the structure, not the code. A port keeps this behavior exactly, so the examples can be compared and scripted the same way.
 
-- **Layout.** `demo/<lang>/` holds one scenario per block, each with its pop written out in full and the same four steps: connect with the pop, set the source, read the job's messages, report each one. Repeat the steps in every block; do not abstract them. Media is shared: `demo/media/`.
-- **Scenarios, commands, options, environment.** As in the tables above, same names, same pops. A bare run is `objects` on the sample image, which the demo finds next to its own executable so the working directory does not matter. The environment comes from the SDK's own config loading.
+- **Layout.** `docs/examples/<lang>/` holds one scenario per block, each with its pop written out in full and the same four steps: connect with the pop, set the source, read the job's messages, report each one. Repeat the steps in every block; do not abstract them. Media is shared: `docs/examples/media/`.
+- **Scenarios, commands, options, environment.** As in the tables above, same names, same pops. A bare run is `objects` on the sample image, which the example finds next to its own executable so the working directory does not matter. The environment comes from the SDK's own config loading.
 - **Output, to stdout, one line each:**
   - Per prediction, `prediction` followed by the fields that are present, in this order and form:
     `objects=N [label, ...]`, `keypoints=N`, `caption="..."`.

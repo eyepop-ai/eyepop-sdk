@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace EyePop.Demo.Tests;
+namespace EyePop.Examples.Tests;
 
 public class FailureTests
 {
@@ -37,6 +37,6 @@ public class FailureTests
     }
 
     [Fact]
-    public void A_demo_failure_keeps_its_own_message() =>
-        Assert.Equal("file not found: a.jpg", Failure.Describe(new DemoFailure("file not found: a.jpg"), 60, true));
+    public void An_example_failure_keeps_its_own_message() =>
+        Assert.Equal("file not found: a.jpg", Failure.Describe(new ExampleFailure("file not found: a.jpg"), 60, true));
 }

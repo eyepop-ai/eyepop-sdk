@@ -4,8 +4,8 @@ on:
   pull_request:
     paths: &paths
       - 'cs/**'
-      - 'demo/cs/**'
-      - 'demo/media/**'
+      - 'docs/examples/cs/**'
+      - 'docs/examples/media/**'
       - 'protocol/**'
       - 'scripts/**'
       - '.github/workflows/ci-cs.yaml'
@@ -34,8 +34,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-cs
       - run: task check
-      - name: Demo
+      - name: Examples
         working-directory: ${{ github.workspace }}
-        run: task demo:cs:check
+        run: task examples:cs:check
       - name: Release package
         run: task package TAG=v4.1.2-alpha.0 OUT="$RUNNER_TEMP/out"

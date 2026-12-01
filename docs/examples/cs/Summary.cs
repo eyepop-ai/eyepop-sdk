@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using EyePop.Protocol;
 
-namespace EyePop.Demo;
+namespace EyePop.Examples;
 
 public static class Summary
 {

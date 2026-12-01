@@ -1,6 +1,6 @@
 using System.Collections;
 using EyePop;
-using EyePop.Demo;
+using EyePop.Examples;
 
 // Exit codes: 0 every scenario passed, 1 a scenario failed, 2 the command line or environment is wrong.
 

@@ -75,4 +75,4 @@ The `Pipeline` reconnects on its own when the socket fails. It tells each open J
 - [`cs/README.md`](../../cs/README.md): the package readme that NuGet shows.
 - [SDK interface](../sdk-interface.md): every type and rule, including sources, uploads, `Pop`, errors, reconnects and backpressure.
 - [Glossary](../../GLOSSARY.md): the terms this page uses.
-- [Demos](../../demo/README.md): runnable scenarios, starting with C#.
+- [Examples](../examples/README.md): runnable scenarios, starting with C#.

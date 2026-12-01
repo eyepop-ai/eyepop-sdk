@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using EyePop.Protocol;
 using Xunit;
 
-namespace EyePop.Demo.Tests;
+namespace EyePop.Examples.Tests;
 
 public class RunTests
 {
@@ -60,7 +60,7 @@ public class RunTests
     {
         var (run, _) = NewRun(Plain);
 
-        var failure = Assert.Throws<DemoFailure>(() => run.Report(new End("s1", reason, message)));
+        var failure = Assert.Throws<ExampleFailure>(() => run.Report(new End("s1", reason, message)));
 
         Assert.Equal(expected, failure.Message);
     }
@@ -101,7 +101,7 @@ public class RunTests
     [Fact]
     public void A_missing_file_fails_before_any_network()
     {
-        var failure = Assert.Throws<DemoFailure>(() => Run.SourceFor(Plain with { File = "/no/such/a.jpg" }));
+        var failure = Assert.Throws<ExampleFailure>(() => Run.SourceFor(Plain with { File = "/no/such/a.jpg" }));
 
         Assert.Equal("file not found: /no/such/a.jpg", failure.Message);
     }

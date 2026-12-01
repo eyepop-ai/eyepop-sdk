@@ -10,4 +10,4 @@ Client SDKs for the EyePop pipeline API. 4.x is a prerelease.
 | Rust | `eyepop` (crates.io) | [docs/rust/INSTALL.md](docs/rust/INSTALL.md) |
 | C# | `EyePop.Sdk` (NuGet) | [docs/cs/INSTALL.md](docs/cs/INSTALL.md), [guide](docs/cs/README.md) |
 
-[Demos](demo/README.md) run each scenario against a real environment, starting with C#.
+[Examples](docs/examples/README.md) run each scenario against a real environment, starting with C#.
