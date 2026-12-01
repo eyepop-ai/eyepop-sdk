@@ -170,8 +170,6 @@ public class SupervisionTests
         Assert.NotNull(busy.ConnectDelay);
     }
 
-    // The rest of the supervision rules.
-
     [Fact]
     public void Every_job_in_flight_sees_reconnecting_before_the_attempt_and_reconnected_after_it()
     {

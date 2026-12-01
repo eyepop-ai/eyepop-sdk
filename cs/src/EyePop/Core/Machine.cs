@@ -64,8 +64,6 @@ internal static partial class Machine
         return error is null ? state : state with { LastError = error };
     }
 
-    // Commands from the caller
-
     // close() is final: later commands fail with closed instead of vanishing.
     private static State RefuseAfterClose(State state, Input input, List<Output> outputs)
     {
@@ -202,8 +200,6 @@ internal static partial class Machine
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
 
-    // Sources and uploads
-
     private static State Start(State state, OpenSource open, List<Output> outputs)
     {
         var header = ToCommand(open.Id, open.Source);
@@ -327,8 +323,6 @@ internal static partial class Machine
         state = state with { Sources = state.Sources.Replace(source, broken) };
         return StopOnWire(state, broken, moment, outputs);
     }
-
-    // What the server says
 
     private static State Receive(State state, IMessage message, Moment moment, List<Output> outputs)
     {
@@ -487,8 +481,6 @@ internal static partial class Machine
         var delay = Core.Backoff.Delay(attempt, moment.Random, state.Settings);
         return (state with { Attempt = attempt + 1, HealthySince = null }, delay);
     }
-
-    // Supervision
 
     private static State Fail(State state, Failure failure, Moment moment, List<Output> outputs)
     {

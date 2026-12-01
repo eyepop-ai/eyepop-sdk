@@ -84,7 +84,6 @@ public class MachineEdgeTests
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(setPop, failed.CommandId);
         Assert.Contains(session.State.Pending, p => p.Id == ping);
-        // The pipeline is not left without a socket: the connect is scheduled.
         Assert.Contains(session.Out, o => o is Output.CloseSocket);
         Assert.NotNull(session.ConnectDelay);
         // A pop had applied before, so nothing blocks later commands.

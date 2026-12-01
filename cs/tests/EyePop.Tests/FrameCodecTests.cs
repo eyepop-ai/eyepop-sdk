@@ -52,7 +52,6 @@ public class FrameCodecTests
             Assert.Equal(Convert.FromHexString(c["frame"]!.GetValue<string>()), bytes);
             return;
         }
-        // The length is the number of header bytes written.
         var length = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(1, 4));
         var header = bytes[5..(bytes.Length - media.Length)];
         Assert.Equal(0x02, bytes[0]);

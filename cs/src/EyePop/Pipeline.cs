@@ -79,8 +79,6 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // Commands from the caller
-
     /// <summary>Returns the Job at once, without waiting for the server. Every outcome of the source goes through the Job.</summary>
     public Job SetSource(Source source)
     {
@@ -191,8 +189,6 @@ public sealed class Pipeline : IAsyncDisposable
         return answer.Task.WaitAsync(ct);
     }
 
-    // What Job calls
-
     internal void Stop(Job job)
     {
         lock (_lock)
@@ -218,7 +214,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // The loop: one input in, outputs applied in order. Always under _lock.
+    // Always under _lock.
 
     private void Apply(Input input, Action<string>? issued = null)
     {
@@ -333,8 +329,6 @@ public sealed class Pipeline : IAsyncDisposable
             await changed.WaitAsync(ct).ConfigureAwait(false);
         }
     }
-
-    // Connecting
 
     private void StartConnect(Output.Connect connect)
     {
@@ -490,8 +484,6 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // The socket
-
     private void RetireLink(bool graceful)
     {
         DisposeUploads();
@@ -595,8 +587,6 @@ public sealed class Pipeline : IAsyncDisposable
             link.Release();
         }
     }
-
-    // Timers and uploads
 
     // A timer the core cancelled can still reach this lock: its id is gone from the dictionary, and the core ignores it too.
     private async Task RunTimer(int id, Task wait)
