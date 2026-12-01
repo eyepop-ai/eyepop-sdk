@@ -9,7 +9,6 @@ public sealed record Options(string Command, string? File, string? Url, string? 
     public const int DefaultTimeoutSeconds = 60;
     public const string DefaultCommand = "objects";
 
-    // The README's options table repeats these words.
     private static readonly (string Name, string Meaning)[] Documented =
     [
         ("list", "Print the scenario names and exit."),
