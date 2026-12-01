@@ -54,7 +54,7 @@ public sealed record Options(string Command, string? File, string? Url, string? 
                         : throw new UsageException($"--timeout needs a number of seconds above 0, not '{text}'");
                     break;
                 case var flag when flag.StartsWith("--"):
-                    throw new UsageException($"unknown option {flag}; see docs/examples/README.md for the options");
+                    throw new UsageException($"unknown option {flag}; run with --help for the options");
                 case var word when command is null:
                     command = word;
                     break;
