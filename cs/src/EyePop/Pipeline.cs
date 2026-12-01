@@ -30,7 +30,7 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly HashSet<Task> _tasks = new();
     private readonly Dictionary<string, TaskCompletionSource<JsonNode>> _commands = new();
     private readonly Dictionary<string, Job> _jobs = new();
-    private readonly Dictionary<int, UploadReader> _uploads = new();
+    private readonly UploadReaders _uploads = new();
 
     private readonly long _origin;
     private State _state;
@@ -271,7 +271,7 @@ public sealed class Pipeline : IAsyncDisposable
                 {
                     closed.Complete(close.Error);
                 }
-                DisposeUploads(close.JobId);
+                _uploads.Dispose(close.JobId);
                 break;
             case Output.Completed completed:
                 if (_commands.Remove(completed.CommandId, out var answer))
@@ -510,7 +510,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void RetireLink(bool graceful)
     {
-        DisposeUploads();
+        _uploads.Dispose();
         if (_link is not { } link)
         {
             return;
@@ -639,7 +639,7 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 if (last || read.Whole)
                 {
-                    Forget(read.Token, reader);
+                    _uploads.Forget(read.Token, reader);
                 }
                 // The core drops the answer to a read for a socket that has been replaced.
                 Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
@@ -655,7 +655,7 @@ public sealed class Pipeline : IAsyncDisposable
             // the report when the read is stale; the stream closes either way.
             lock (_lock)
             {
-                Forget(read.Token, reader);
+                _uploads.Forget(read.Token, reader);
                 Apply(new Input.UploadFailed(read.Epoch, read.Id, read.Token, e));
             }
         }
@@ -673,30 +673,7 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 return null;
             }
-            if (!_uploads.TryGetValue(read.Token, out var reader))
-            {
-                reader = UploadReader.For(read.Id, read.Content);
-                _uploads[read.Token] = reader;
-            }
-            return reader;
-        }
-    }
-
-    // Only the reader that was stored under the token may remove and dispose it: one that was forgotten already was disposed then.
-    private void Forget(int token, UploadReader reader)
-    {
-        if (_uploads.TryGetValue(token, out var stored) && ReferenceEquals(stored, reader))
-        {
-            _uploads.Remove(token);
-            reader.Dispose();
-        }
-    }
-
-    private void DisposeUploads(string? jobId = null)
-    {
-        foreach (var (token, reader) in _uploads.Where(u => jobId is null || u.Value.JobId == jobId).ToList())
-        {
-            Forget(token, reader);
+            return _uploads.For(read);
         }
     }
 
