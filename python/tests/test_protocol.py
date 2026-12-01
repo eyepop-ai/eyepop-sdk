@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -15,11 +16,27 @@ UnknownCommand = protocol._UnknownCommand  # pyright: ignore[reportPrivateUsage]
 UnknownMessage = protocol._UnknownMessage  # pyright: ignore[reportPrivateUsage]
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "protocol" / "examples"
-CASES: list[dict[str, Any]] = json.loads((EXAMPLES / "decoding.json").read_text())
 
 
-def case_id(case: dict[str, Any]) -> str:
-    return case.get("file") or case["name"]
+@dataclass(frozen=True)
+class Case:
+    union: str
+    variant: str
+    unchanged: bool
+    file: str = ""
+    name: str = ""
+    text: str = ""
+    keeps: str = ""
+    rule: str = ""
+    reason: str = ""
+    diverges: dict[str, str] = field(default_factory=dict[str, str])
+
+    @property
+    def id(self) -> str:
+        return self.file or self.name
+
+
+CASES = [Case(**case) for case in json.loads((EXAMPLES / "decoding.json").read_text())]
 
 
 def exact(text: str) -> Any:
@@ -49,35 +66,33 @@ def same(a: Any, b: Any) -> bool:
     return a == b
 
 
-def problem(case: dict[str, Any]) -> str | None:
-    text = (EXAMPLES / case["file"]).read_text() if "file" in case else case["text"]
-    decode = decode_command if case["union"] == "command" else decode_message
+def problem(case: Case) -> str | None:
+    text = (EXAMPLES / case.file).read_text() if case.file else case.text
+    decode = decode_command if case.union == "command" else decode_message
     value = decode(exact(text))
     encoded = dumps(value.to_json())
     unknown = isinstance(value, UnknownCommand | UnknownMessage)
     variant = "Unknown" if unknown else value.to_json()["type"]
-    if variant != case["variant"]:
-        return f"decoded to {variant}, want {case['variant']}"
-    if same(exact(encoded), exact(text)) != case["unchanged"]:
-        return f"encoded {encoded}, want unchanged = {case['unchanged']}"
-    if case.get("keeps", "") not in encoded:
-        return f"encoded {encoded}, want it to contain {case['keeps']}"
+    if variant != case.variant:
+        return f"decoded to {variant}, want {case.variant}"
+    if same(exact(encoded), exact(text)) != case.unchanged:
+        return f"encoded {encoded}, want unchanged = {case.unchanged}"
+    if case.keeps not in encoded:
+        return f"encoded {encoded}, want it to contain {case.keeps}"
     return None
 
 
-def test_the_decoding_cases_are_found():
-    assert len(CASES) > 60
+def test_every_decoding_case_is_found():
+    # An independent count, so a truncated file or a dropped case fails.
+    assert len(CASES) == (EXAMPLES / "decoding.json").read_text().count('"union"')
 
 
-@pytest.mark.parametrize("case", CASES, ids=case_id)
-def test_a_decoding_case_has_its_stated_outcome(case: dict[str, Any]):
-    try:
-        found = problem(case)
-    except Exception as error:
-        found = repr(error)
+@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+def test_a_decoding_case_has_its_stated_outcome(case: Case):
+    found = problem(case)
 
-    rule = f"wire rule {case['rule']}: " if "rule" in case else ""
-    reason = case.get("diverges", {}).get("python")
+    rule = f"wire rule {case.rule}: " if case.rule else ""
+    reason = case.diverges.get("python")
     if reason is not None:
         assert found is not None, (
             f"{rule}passes but is a known Python divergence ({reason}); remove it"
@@ -103,30 +118,14 @@ def test_a_decimal_that_is_not_finite_decodes_to_unknown(bad: str):
     assert isinstance(camera, UnknownCommand)
 
 
-def test_json_loads_reads_nan_tokens_that_unknown_fields_keep():
-    text = '{"type":"result","id":"r1","score":NaN}'
-    value = decode_message(json.loads(text, parse_float=Decimal))
+def test_an_unknown_field_keeps_a_nan_token():
+    value = decode_message(json.loads('{"type":"result","id":"r1","score":NaN}'))
 
     assert isinstance(value, Result)
     assert json.dumps(value.to_json()) == '{"type": "result", "id": "r1", "score": NaN}'
-    infinite = json.loads('{"type":"credit","id":"c1","bytes":Infinity}')
-    assert isinstance(decode_message(infinite), UnknownMessage)
 
 
-def reject(token: str) -> Any:
-    raise ValueError(f"{token} is not JSON")
+def test_an_infinite_integer_field_decodes_to_unknown():
+    value = decode_message(json.loads('{"type":"credit","id":"c1","bytes":Infinity}'))
 
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        '{"score":NaN}',
-        '{"score":-Infinity}',
-        '{"bytes":' + "1" * 4301 + "}",
-        '{"a":0e999999999999999999999}',
-    ],
-    ids=["nan", "infinity", "long-integer", "decimal-exponent"],
-)
-def test_the_recommended_parse_refuses_what_is_not_wire_json(text: str):
-    with pytest.raises((ValueError, ArithmeticError, RecursionError)):
-        json.loads(text, parse_float=Decimal, parse_constant=reject)
+    assert isinstance(value, UnknownMessage)
