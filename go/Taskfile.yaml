@@ -9,6 +9,7 @@ tasks:
 
   build:
     desc: Build every package
+    run: once
     cmds:
       - go build ./...
 
@@ -20,12 +21,12 @@ tasks:
   lint:
     desc: gofmt check and go vet
     cmds:
-      - TAG="{{.TAG}}" scripts/lint.sh
+      - scripts/lint.sh
 
   typecheck:
     desc: The Go compiler is the type checker
     cmds:
-      - go build ./...
+      - task: build
 
   check:
     desc: The CI gate. lint, typecheck, test

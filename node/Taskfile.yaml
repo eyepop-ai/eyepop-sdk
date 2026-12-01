@@ -7,29 +7,35 @@ tasks:
     cmds:
       - task --list-all
 
-  build:
-    desc: Install and build every workspace
+  install:
+    desc: Install the locked dependencies
+    run: once
     cmds:
-      - npm install --no-audit --no-fund
+      - npm ci --no-audit --no-fund
+
+  build:
+    desc: Build every workspace
+    deps: [install]
+    cmds:
       - npm run build --workspaces
 
   test:
     desc: Build, then run the unit tests
+    deps: [install]
     cmds:
-      - task: build
       - npm test --workspaces
 
   lint:
     desc: ESLint and Prettier check
+    deps: [install]
     cmds:
-      - npm install --no-audit --no-fund
       - npx eslint .
       - npx prettier --check .
 
   typecheck:
     desc: tsc --noEmit in every workspace
+    deps: [install]
     cmds:
-      - npm install --no-audit --no-fund
       - npm run typecheck --workspaces
 
   check:
