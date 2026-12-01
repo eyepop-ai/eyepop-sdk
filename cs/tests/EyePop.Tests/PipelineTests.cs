@@ -591,7 +591,7 @@ public class PipelineTests
             await Rig.Answer(socket, "setPop");
         }
 
-        await Eventually.Settle();
+        await Eventually.True(() => rig.Sockets.Opened.Count(s => s.Disposed) == 25 && pipeline.BackgroundTasks <= 4);
         Assert.Equal(26, rig.Sockets.Opened.Count);
         Assert.Equal(25, rig.Sockets.Opened.Count(s => s.Disposed));
         Assert.InRange(pipeline.BackgroundTasks, 0, 4);
