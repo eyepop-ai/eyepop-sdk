@@ -29,18 +29,20 @@ if (options.Command == "list")
 
 var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
     .ToDictionary(e => (string)e.Key, e => (string)(e.Value ?? ""));
-// Config decides whether a key is needed: every environment with an auth URL needs one, local needs none.
 Config config;
-try
+switch (ConfigSetup.Load(environment))
 {
-    config = Config.FromEnvironment(environment);
-}
-catch (EyePopException e)
-{
-    Console.Error.WriteLine(string.IsNullOrWhiteSpace(environment.GetValueOrDefault("EYEPOP_API_KEY"))
-        ? "Set EYEPOP_API_KEY to your EyePop API key; you can create one in the EyePop dashboard at https://dashboard.eyepop.ai"
-        : Failure.Describe(e));
-    return 2;
+    case ConfigSetup.Result.Ok ok:
+        config = ok.Config;
+        break;
+    case ConfigSetup.Result.MissingKey:
+        Console.Error.WriteLine("Set EYEPOP_API_KEY to your EyePop API key; you can create one in the EyePop dashboard at https://dashboard.eyepop.ai");
+        return 2;
+    case ConfigSetup.Result.Invalid invalid:
+        Console.Error.WriteLine(Failure.Describe(invalid.Error));
+        return 2;
+    default:
+        throw new InvalidOperationException("Result is a closed hierarchy");
 }
 
 (string Name, Func<Run, Task> Execute)[] scenarios = options.Command switch
