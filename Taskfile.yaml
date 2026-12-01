@@ -1,8 +1,5 @@
 version: "3"
 
-# Every language Taskfile implements build, test, lint, typecheck, check, package, publish:dry-run, publish and verify,
-# and CI calls only these. package and publish:dry-run leave the tree unchanged; publish skips a version already published.
-
 includes:
   node: { taskfile: node/Taskfile.yaml, dir: node }
   python: { taskfile: python/Taskfile.yaml, dir: python }

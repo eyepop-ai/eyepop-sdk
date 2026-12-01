@@ -5,7 +5,7 @@
 - Generated protocol types are never edited by hand. After a schema change, run `task protocol:generate` and commit the result.
 - A Language SDK with a core replays every behaviour fixture in `protocol/examples/`. `task protocol:check` fails until it does.
 - The version is never in a file. `package`, `publish` and `verify` take `TAG=vX.Y.Z`. Do not run them locally, except `publish:dry-run`.
-- Unit tests never call a real environment. Integration tests run in a separate private test repository.
+- Unit tests never call a real environment.
 
 ## C#
 
