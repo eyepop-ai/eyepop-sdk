@@ -5,6 +5,12 @@ using Xunit;
 
 namespace EyePop.Tests;
 
+/// <summary>Reads a frame the core or the fake socket sent.</summary>
+internal static class Frames
+{
+    public static string Type(JsonNode node) => node["type"]!.GetValue<string>();
+}
+
 internal static class OutputExtensions
 {
     /// <summary>The Error a Job closed with, for the many tests whose Job ends with one.</summary>
@@ -14,10 +20,8 @@ internal static class OutputExtensions
 /// <summary>Drives the pure step with a replayable input sequence and a clock the test advances.</summary>
 internal sealed class Session
 {
-    private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-
     public State State { get; private set; }
-    public DateTimeOffset Now { get; private set; } = Start;
+    public DateTimeOffset Now { get; private set; } = FakeTime.Start;
 
     /// <summary>The monotonic reading the core is given. It moves with Now.</summary>
     private TimeSpan Monotonic { get; set; }
@@ -106,6 +110,9 @@ internal sealed class Session
     /// <summary>The shell's report that the caller's stream failed for a read request: it echoes the epoch and the token.</summary>
     public static Input.UploadFailed UploadFailed(Output.ReadUpload read, Exception cause) =>
         new(read.Epoch, read.Id, read.Token, cause);
+
+    /// <summary>The reason of the one end message the last step delivered to a Job.</summary>
+    public EndReason EndReason() => ((End)Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason;
 
     public string Issued() => Of<Output.Issued>().Single().Id;
 

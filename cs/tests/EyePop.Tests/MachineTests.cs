@@ -2,13 +2,12 @@ using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Frames;
 
 namespace EyePop.Tests;
 
 public class MachineTests
 {
-    private static string Type(JsonNode n) => n["type"]!.GetValue<string>();
-
     [Fact]
     public void A_url_source_sends_a_setSource_with_the_id_the_state_assigned()
     {

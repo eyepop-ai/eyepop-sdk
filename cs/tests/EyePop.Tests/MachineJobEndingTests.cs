@@ -25,7 +25,7 @@ public class MachineJobEndingTests
 
     private static void AssertStopped(Session session, string id, Exception? error)
     {
-        Assert.Equal(EndReason.Stopped, ((End)session.Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason);
+        Assert.Equal(EndReason.Stopped, session.EndReason());
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(id, closed.JobId);
         Assert.Same(error, closed.Error);

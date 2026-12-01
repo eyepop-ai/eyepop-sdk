@@ -448,7 +448,7 @@ public class SupervisionTests
 
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
 
-        Assert.Equal(EndReason.Stopped, ((End)session.Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason);
+        Assert.Equal(EndReason.Stopped, session.EndReason());
         var closed = Assert.Single(session.Of<Output.CloseJob>());
         Assert.Equal(cancelled, closed.JobId);
         Assert.Null(closed.Error);

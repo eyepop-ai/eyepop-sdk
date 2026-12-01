@@ -2,17 +2,14 @@ using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Rig;
+using static EyePop.Tests.Frames;
 
 namespace EyePop.Tests;
 
 /// <summary>Races between a socket, its replacement and the Pipeline's own background work.</summary>
 public class PipelineHardeningTests
 {
-    private static readonly Source Url = new(new Media.Url("https://example.com/a.jpg"));
-    private static readonly Source LiveUrl = new(new Media.Url("rtsp://example.com/cam"), new SourceOptions(Live: true));
-
-    private static string Type(JsonNode node) => node["type"]!.GetValue<string>();
-
     private class TrackedStream(int length) : MemoryStream(new byte[length])
     {
         public volatile bool Closed;

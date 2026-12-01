@@ -8,7 +8,6 @@ namespace EyePop.Tests;
 // Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core.
 public class BehaviorScenarioTests
 {
-    private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("scenarios.json");
 
@@ -76,7 +75,7 @@ public class BehaviorScenarioTests
         {
             atMs = step["atMs"]?.GetValue<long>() ?? atMs;
             wallJumpMs += step["wallJumpMs"]?.GetValue<long>() ?? 0;
-            var moment = new Moment(Start + TimeSpan.FromMilliseconds(atMs + wallJumpMs), step["random"]?.GetValue<double>() ?? 0.5, TimeSpan.FromMilliseconds(atMs));
+            var moment = new Moment(FakeTime.Start + TimeSpan.FromMilliseconds(atMs + wallJumpMs), step["random"]?.GetValue<double>() ?? 0.5, TimeSpan.FromMilliseconds(atMs));
 
             var (next, outputs) = Machine.Step(state, InputOf(step["in"]!, moment), moment);
             state = next;

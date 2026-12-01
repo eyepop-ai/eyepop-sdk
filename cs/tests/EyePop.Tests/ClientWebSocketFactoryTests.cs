@@ -8,25 +8,8 @@ using Xunit;
 namespace EyePop.Tests;
 
 /// <summary>The real client socket against an in-process server on a loopback port. No network beyond loopback.</summary>
-public sealed class ClientWebSocketFactoryTests : IDisposable
+public sealed class ClientWebSocketFactoryTests : LoopbackServer
 {
-    private readonly HttpListener _listener = new();
-    private readonly Uri _url;
-
-    public ClientWebSocketFactoryTests()
-    {
-        // Port 0 is not allowed by HttpListener, so take a free one.
-        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        _listener.Start();
-        _url = new Uri($"http://127.0.0.1:{port}");
-    }
-
-    public void Dispose() => _listener.Close();
-
     [Fact]
     public void The_endpoint_is_the_pipeline_path_over_ws_or_wss()
     {
@@ -39,7 +22,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         var served = Task.Run(async () =>
         {
-            var context = await _listener.GetContextAsync();
+            var context = await Listener.GetContextAsync();
             var auth = context.Request.Headers["Authorization"];
             var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
             var socket = upgrade.WebSocket;
@@ -50,7 +33,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             await socket.CloseAsync((WebSocketCloseStatus)1008, "credential_expired", default);
         });
 
-        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, "the-jwt", default));
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, "the-jwt", default));
         await socket.SendAsync(new TextFrame("hello"), default);
         var text = await socket.ReceiveAsync(default);
         var binary = await socket.ReceiveAsync(default);
@@ -68,13 +51,13 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         var served = Task.Run(async () =>
         {
-            var context = await _listener.GetContextAsync();
+            var context = await Listener.GetContextAsync();
             context.Response.StatusCode = 503;
             context.Response.Headers["Retry-After"] = "12";
             context.Response.Close();
         });
 
-        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
+        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
 
         Assert.Equal(503, failure.Status);
         Assert.Equal(TimeSpan.FromSeconds(12), failure.RetryAfter);
@@ -84,9 +67,9 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     [Fact]
     public async Task A_server_that_is_not_there_is_an_upgrade_failure_with_no_status()
     {
-        _listener.Close();
+        Listener.Close();
 
-        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
+        var failure = Reported.Failed<ISocket, Failure.Upgrade>(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
 
         Assert.Null(failure.Status);
     }
@@ -96,13 +79,13 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         var served = Task.Run(async () =>
         {
-            var context = await _listener.GetContextAsync();
+            var context = await Listener.GetContextAsync();
             var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
             upgrade.WebSocket.Abort();
             context.Response.Abort();
         });
 
-        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(_url, null, default));
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(null, null)), closed);
@@ -114,7 +97,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         var served = Task.Run(async () =>
         {
-            var context = await _listener.GetContextAsync();
+            var context = await Listener.GetContextAsync();
             var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
             await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
             var buffer = new byte[16];
@@ -122,7 +105,7 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
             return answer.CloseStatus;
         });
 
-        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(_url, null, default));
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(ServerUrl, null, default));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(1009, "message_too_big")), closed);
@@ -134,13 +117,13 @@ public sealed class ClientWebSocketFactoryTests : IDisposable
     {
         var served = Task.Run(async () =>
         {
-            var context = await _listener.GetContextAsync();
+            var context = await Listener.GetContextAsync();
             var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
             await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
             await upgrade.WebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
         });
 
-        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(_url, null, default));
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(ServerUrl, null, default));
         var message = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 

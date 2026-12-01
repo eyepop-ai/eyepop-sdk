@@ -11,9 +11,11 @@ namespace EyePop.Tests;
 /// <summary>A clock the test moves. Timers and Task.Delay fire only when time is advanced.</summary>
 internal sealed class FakeTime : TimeProvider
 {
+    public static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     private readonly object _sync = new();
     private readonly List<FakeTimer> _timers = new();
-    private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private DateTimeOffset _now = Start;
 
     private int _throwOnNow;
 
@@ -33,7 +35,7 @@ internal sealed class FakeTime : TimeProvider
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    public override long GetTimestamp() { lock (_sync) return (_now - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks; }
+    public override long GetTimestamp() { lock (_sync) return (_now - Start).Ticks; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -320,6 +322,9 @@ internal sealed class Rig
         var command = await socket.SentOfType(type, index);
         socket.Say(new { type = "result", id = command["id"]!.GetValue<string>() });
     }
+
+    public static readonly Source Url = new(new Media.Url("https://example.com/a.jpg"));
+    public static readonly Source LiveUrl = new(new Media.Url("rtsp://example.com/cam"), new SourceOptions(Live: true));
 
     public static string Id(JsonNode command) => command["id"]!.GetValue<string>();
 

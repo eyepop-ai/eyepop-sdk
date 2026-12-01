@@ -8,28 +8,12 @@ using Xunit;
 namespace EyePop.Tests;
 
 /// <summary>The real Pipeline over the real client socket against an in-process server on a loopback port.</summary>
-public sealed class RealSocketTests : IDisposable
+public sealed class RealSocketTests : LoopbackServer
 {
-    private readonly HttpListener _listener = new();
-    private readonly Uri _url;
-
-    public RealSocketTests()
-    {
-        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        _listener.Start();
-        _url = new Uri($"http://127.0.0.1:{port}");
-    }
-
-    public void Dispose() => _listener.Close();
-
     // Accepts one socket, applies the pop, then drops the connection when the first source arrives. Later upgrades are refused.
     private Task ServeOneThenRefuse() => Task.Run(async () =>
     {
-        var context = await _listener.GetContextAsync();
+        var context = await Listener.GetContextAsync();
         var socket = (await context.AcceptWebSocketAsync("eyepop.v1")).WebSocket;
         var buffer = new byte[64 * 1024];
         while (true)
@@ -46,7 +30,7 @@ public sealed class RealSocketTests : IDisposable
                     context.Response.Abort();
                     while (true)
                     {
-                        var next = await _listener.GetContextAsync();
+                        var next = await Listener.GetContextAsync();
                         next.Response.StatusCode = 503;
                         next.Response.Close();
                     }
@@ -58,7 +42,7 @@ public sealed class RealSocketTests : IDisposable
     public async Task A_read_cancelled_while_the_pipeline_is_down_returns_and_Close_returns()
     {
         var served = ServeOneThenRefuse();
-        var config = Config.Create(_url, Auth.Anonymous);
+        var config = Config.Create(ServerUrl, Auth.Anonymous);
         var pipeline = await Pipeline.ConnectAsync(config, new Pop(Array.Empty<PopComponent>()), new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
@@ -85,7 +69,7 @@ public sealed class RealSocketTests : IDisposable
         {
             while (true)
             {
-                var context = await _listener.GetContextAsync();
+                var context = await Listener.GetContextAsync();
                 context.Response.StatusCode = 503;
                 if (retryAfter is not null) context.Response.Headers["Retry-After"] = retryAfter;
                 context.Response.Close();
@@ -93,7 +77,7 @@ public sealed class RealSocketTests : IDisposable
         });
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
-        var connecting = Pipeline.ConnectAsync(Config.Create(_url, Auth.Anonymous), new Pop(Array.Empty<PopComponent>()), cancel.Token);
+        var connecting = Pipeline.ConnectAsync(Config.Create(ServerUrl, Auth.Anonymous), new Pop(Array.Empty<PopComponent>()), cancel.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(15)));
     }
