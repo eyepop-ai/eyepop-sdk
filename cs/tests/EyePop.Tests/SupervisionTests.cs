@@ -377,6 +377,18 @@ public class SupervisionTests
     }
 
     [Fact]
+    public void A_cancelled_finite_source_met_by_a_terminal_failure_ends_stopped_too()
+    {
+        var session = Session.Opened();
+        var cancelled = session.SetSource(Session.Url());
+        session.Feed(new Input.StopSource(cancelled));
+
+        session.Fail(new Failure.Exchange(401));
+
+        Assert.Null(Assert.Single(session.Of<Output.CloseJob>()).Error);
+    }
+
+    [Fact]
     public void A_refused_first_setPop_keeps_other_commands_failing_until_a_pop_works()
     {
         var session = new Session();
