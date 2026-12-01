@@ -30,4 +30,6 @@ await foreach (var prediction in job.Predictions())
 
 `EYEPOP_API_KEY` supplies the key. `Pipeline` reconnects on its own when the socket fails; read every `Job` you open, because the socket is read only while a `Job` is read.
 
+Guide: https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/cs/README.md
+
 Source and issues: https://github.com/eyepop-ai/eyepop-sdk
