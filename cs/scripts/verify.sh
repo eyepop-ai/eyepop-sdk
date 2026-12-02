@@ -24,9 +24,16 @@ echo 'Console.WriteLine(EyePop.Client.Version());' >Program.cs
 
 export NUGET_PACKAGES="$scratch/packages"
 
-for attempt in $(seq 30); do
+# nuget.org validates a pushed package before it lists it, which can take longer than the 20 minutes waited here.
+attempts=60
+for attempt in $(seq "$attempts"); do
   dotnet restore --source https://api.nuget.org/v3/index.json --no-cache >restore.log 2>&1 && break
-  [ "$attempt" -lt 30 ] || { cat restore.log >&2; echo "cannot restore EyePop.Sdk $version" >&2; exit 1; }
+  if [ "$attempt" -eq "$attempts" ]; then
+    cat restore.log >&2
+    [ "${ALLOW_UNLISTED:-}" = true ] || { echo "cannot restore EyePop.Sdk $version" >&2; exit 1; }
+    echo "::warning::EyePop.Sdk $version is pushed but not yet listed on nuget.org: verify again later"
+    exit 0
+  fi
   sleep 20
 done
 

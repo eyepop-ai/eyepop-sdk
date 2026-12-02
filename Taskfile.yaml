@@ -28,10 +28,9 @@ tasks:
     deps: [node:check, python:check, go:check, rust:check, cs:check]
 
   test:scripts:
-    desc: Self-check the tag-to-version mapping and the registries check
+    desc: Self-check the tag-to-version mapping
     cmds:
       - scripts/version.test.sh
-      - scripts/verify-registries.test.sh
 
   lint:scripts:
     desc: shellcheck every shell script

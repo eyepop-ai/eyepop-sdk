@@ -6,13 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build artifacts for, e.g. v4.0.0-dev.1 or v4.0.0-alpha.1
+        description: Release tag to build and dry-run, e.g. v4.0.0-dev.1. Never publishes, only a published GitHub release does.
         type: string
         required: true
-      registries:
-        description: Comma list of registries to really publish to, e.g. cs or cs,node (empty builds only). Only for a -dev.N or -alpha.N tag.
-        type: string
-        default: ''
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag }}
@@ -27,11 +23,6 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.release.outputs.tag }}
-      publish_node: ${{ steps.release.outputs.publish_node }}
-      publish_python: ${{ steps.release.outputs.publish_python }}
-      publish_go: ${{ steps.release.outputs.publish_go }}
-      publish_rust: ${{ steps.release.outputs.publish_rust }}
-      publish_cs: ${{ steps.release.outputs.publish_cs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,20 +31,9 @@ jobs:
         name: Validate tag for every ecosystem
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          REGISTRIES: ${{ github.event_name == 'release' && vars.PUBLISH_TO_REGISTRIES || inputs.registries }}
         run: |
           scripts/verify-tag.sh "$TAG"
-          scripts/verify-registries.sh "$REGISTRIES"
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && -n $REGISTRIES ]]; then
-            [[ $REGISTRIES != true ]] || { echo "dispatch needs a comma list of registries, not true" >&2; exit 1; }
-            [[ $TAG =~ -(dev|alpha)\.[0-9]+$ ]] || { echo "dispatch publishes only -dev.N or -alpha.N tags" >&2; exit 1; }
-          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # `true` publishes to every registry; otherwise only the ones in the list.
-          for registry in node python go rust cs; do
-            if [[ $REGISTRIES == true || ",$REGISTRIES," == *",$registry,"* ]]; then publish=true; else publish=false; fi
-            echo "publish_$registry=$publish" >> "$GITHUB_OUTPUT"
-          done
 
   node:
     needs: verify-tag
@@ -63,7 +43,7 @@ jobs:
     uses: ./.github/workflows/_release-node.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.publish_node == 'true' }}
+      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
 
   python:
     needs: verify-tag
@@ -73,7 +53,7 @@ jobs:
     uses: ./.github/workflows/_release-python.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.publish_python == 'true' }}
+      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
 
   go:
     needs: verify-tag
@@ -82,7 +62,7 @@ jobs:
     uses: ./.github/workflows/_release-go.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.publish_go == 'true' }}
+      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
 
   rust:
     needs: verify-tag
@@ -92,7 +72,7 @@ jobs:
     uses: ./.github/workflows/_release-rust.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.publish_rust == 'true' }}
+      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
@@ -104,7 +84,7 @@ jobs:
     uses: ./.github/workflows/_release-cs.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: ${{ needs.verify-tag.outputs.publish_cs == 'true' }}
+      publish: ${{ github.event_name == 'release' }}
 
   release-summary:
     if: always()
