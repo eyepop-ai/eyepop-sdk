@@ -1,8 +1,10 @@
 using System.Net;
+using Xunit;
 
 namespace EyePop.Tests;
 
 /// <summary>An HttpListener on a free loopback port, closed when the test class is disposed. No network beyond loopback.</summary>
+[Trait("Category", "Socket")]
 public abstract class LoopbackServer : IDisposable
 {
     protected HttpListener Listener { get; } = new();
