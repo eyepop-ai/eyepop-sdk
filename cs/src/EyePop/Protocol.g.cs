@@ -397,7 +397,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "SourceDefaults", "Start", "TrackEvent", "Usage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "SourceDefaults", "Start", "TrackEvent", "Usage" };
 }
 
 
@@ -1404,6 +1404,36 @@ public sealed record PredictedText(string? Text = null, double? Confidence = nul
 }
 
 
+/// <summary>A sequence of model tokens. The SDK does not decode them.</summary>
+/// <param name="Confidence">The model's confidence.</param>
+/// <param name="Category">The category of the tokens.</param>
+/// <param name="Tokens">The token ids as the server reports them, raw and not decoded by the SDK.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
+public sealed record PredictedTokens(double? Confidence = null, string? Category = null, IReadOnlyList<long>? Tokens = null, JsonObject? Raw = null)
+{
+    /// <summary>Reads a <see cref="PredictedTokens"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
+    public static PredictedTokens FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        return new PredictedTokens(Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), Wire.Optional(obj, "tokens", Wire.List(Wire.Integer)), obj);
+    }
+
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        if (Confidence is not null) Wire.PutNumber(result, "confidence", Confidence!.Value);
+        else result.Remove("confidence");
+        if (Category is not null) result["category"] = JsonValue.Create(Category!);
+        else result.Remove("category");
+        if (Tokens is not null) result["tokens"] = new JsonArray(Tokens!.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+        else result.Remove("tokens");
+        return result;
+    }
+}
+
+
 /// <summary>One processed frame, prediction format v4. Every member is optional and unknown members are kept. The raw output, features and embeddings are not typed: they stay in the original JSON.</summary>
 /// <param name="Timestamp">When the frame occurs, in nanoseconds from the start of the media.</param>
 /// <param name="Seconds">The timestamp in seconds.</param>
@@ -1422,18 +1452,18 @@ public sealed record PredictedText(string? Text = null, double? Confidence = nul
 /// <param name="KeyPoints">Groups of key points found in the frame.</param>
 /// <param name="Meshes">Meshes found in the frame.</param>
 /// <param name="Depth">The frame-level depth map.</param>
-/// <param name="Tokens">Token output of the pipeline, as raw JSON. The SDK does not type it.</param>
+/// <param name="Tokens">Model token sequences found in the frame.</param>
 /// <param name="Details">Further results of the abilities, as raw JSON objects. The SDK does not type them.</param>
 /// <param name="TrackEvents">Tracks that started or ended at this frame.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Prediction(long? Timestamp = null, double? Seconds = null, long? Offset = null, long? Duration = null, long? CapturedAt = null, string? SourceId = null, long? SourceWidth = null, long? SourceHeight = null, double? ComputeUnits = null, long? MilliComputeUnits = null, bool? Selected = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, Depth? Depth = null, JsonObject? Tokens = null, IReadOnlyList<JsonObject>? Details = null, IReadOnlyList<TrackEvent>? TrackEvents = null, JsonObject? Raw = null)
+public sealed record Prediction(long? Timestamp = null, double? Seconds = null, long? Offset = null, long? Duration = null, long? CapturedAt = null, string? SourceId = null, long? SourceWidth = null, long? SourceHeight = null, double? ComputeUnits = null, long? MilliComputeUnits = null, bool? Selected = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, Depth? Depth = null, IReadOnlyList<PredictedTokens>? Tokens = null, IReadOnlyList<JsonObject>? Details = null, IReadOnlyList<TrackEvent>? TrackEvents = null, JsonObject? Raw = null)
 {
     /// <summary>Reads a <see cref="Prediction"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Prediction FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
-        return new Prediction(Wire.OptionalValue(obj, "timestamp", Wire.Integer), Wire.OptionalValue(obj, "seconds", Wire.Number), Wire.OptionalValue(obj, "offset", Wire.Integer), Wire.OptionalValue(obj, "duration", Wire.Integer), Wire.OptionalValue(obj, "captured_at", Wire.Integer), Wire.Optional(obj, "source_id", Wire.String), Wire.OptionalValue(obj, "source_width", Wire.Integer), Wire.OptionalValue(obj, "source_height", Wire.Integer), Wire.OptionalValue(obj, "compute_units", Wire.Number), Wire.OptionalValue(obj, "milli_compute_units", Wire.Integer), Wire.OptionalValue(obj, "selected", Wire.Boolean), Wire.Optional(obj, "objects", Wire.List(PredictedObject.FromJson)), Wire.Optional(obj, "classes", Wire.List(PredictedClass.FromJson)), Wire.Optional(obj, "texts", Wire.List(PredictedText.FromJson)), Wire.Optional(obj, "keyPoints", Wire.List(PredictedKeyPoints.FromJson)), Wire.Optional(obj, "meshes", Wire.List(PredictedMesh.FromJson)), Wire.Optional(obj, "depth", Depth.FromJson), Wire.Optional(obj, "tokens", Wire.Free), Wire.Optional(obj, "details", Wire.List(Wire.Free)), Wire.Optional(obj, "track_events", Wire.List(TrackEvent.FromJson)), obj);
+        return new Prediction(Wire.OptionalValue(obj, "timestamp", Wire.Integer), Wire.OptionalValue(obj, "seconds", Wire.Number), Wire.OptionalValue(obj, "offset", Wire.Integer), Wire.OptionalValue(obj, "duration", Wire.Integer), Wire.OptionalValue(obj, "captured_at", Wire.Integer), Wire.Optional(obj, "source_id", Wire.String), Wire.OptionalValue(obj, "source_width", Wire.Integer), Wire.OptionalValue(obj, "source_height", Wire.Integer), Wire.OptionalValue(obj, "compute_units", Wire.Number), Wire.OptionalValue(obj, "milli_compute_units", Wire.Integer), Wire.OptionalValue(obj, "selected", Wire.Boolean), Wire.Optional(obj, "objects", Wire.List(PredictedObject.FromJson)), Wire.Optional(obj, "classes", Wire.List(PredictedClass.FromJson)), Wire.Optional(obj, "texts", Wire.List(PredictedText.FromJson)), Wire.Optional(obj, "keyPoints", Wire.List(PredictedKeyPoints.FromJson)), Wire.Optional(obj, "meshes", Wire.List(PredictedMesh.FromJson)), Wire.Optional(obj, "depth", Depth.FromJson), Wire.Optional(obj, "tokens", Wire.List(PredictedTokens.FromJson)), Wire.Optional(obj, "details", Wire.List(Wire.Free)), Wire.Optional(obj, "track_events", Wire.List(TrackEvent.FromJson)), obj);
     }
 
     /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
@@ -1474,7 +1504,7 @@ public sealed record Prediction(long? Timestamp = null, double? Seconds = null, 
         else result.Remove("meshes");
         if (Depth is not null) result["depth"] = Depth!.ToJson();
         else result.Remove("depth");
-        if (Tokens is not null) result["tokens"] = Tokens!.DeepClone();
+        if (Tokens is not null) result["tokens"] = new JsonArray(Tokens!.Select(x => (JsonNode?)x.ToJson()).ToArray());
         else result.Remove("tokens");
         if (Details is not null) result["details"] = new JsonArray(Details!.Select(x => (JsonNode?)x.DeepClone()).ToArray());
         else result.Remove("details");

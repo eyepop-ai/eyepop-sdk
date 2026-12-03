@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictedTokens.json",
+  "title": "predictedTokens",
+  "description": "A sequence of model tokens. The SDK does not decode them.",
+  "type": "object",
+  "properties": {
+    "confidence": { "type": "number", "description": "The model's confidence." },
+    "category": { "type": "string", "description": "The category of the tokens." },
+    "tokens": { "type": "array", "items": { "type": "integer" }, "description": "The token ids as the server reports them, raw and not decoded by the SDK." }
+  }
+}

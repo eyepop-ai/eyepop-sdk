@@ -1161,6 +1161,36 @@ class PredictedText:
 
 
 @dataclass(frozen=True)
+class PredictedTokens:
+    confidence: float | None = None
+    category: str | None = None
+    tokens: list[int] | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> PredictedTokens:
+        obj = _object(value)
+        return PredictedTokens(confidence=_optional(obj, 'confidence', _number), category=_optional(obj, 'category', _string), tokens=_optional(obj, 'tokens', _array(_integer)), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        if self.confidence is not None:
+            _put_number(out, 'confidence', self.confidence)
+        else:
+            out.pop('confidence', None)
+        if self.category is not None:
+            out['category'] = _dump(self.category)
+        else:
+            out.pop('category', None)
+        if self.tokens is not None:
+            out['tokens'] = _dump(self.tokens)
+        else:
+            out.pop('tokens', None)
+        return out
+
+
+
+@dataclass(frozen=True)
 class Prediction:
     timestamp: int | None = None
     seconds: float | None = None
@@ -1179,7 +1209,7 @@ class Prediction:
     key_points: list[PredictedKeyPoints] | None = None
     meshes: list[PredictedMesh] | None = None
     depth: Depth | None = None
-    tokens: Mapping[str, Any] | None = None
+    tokens: list[PredictedTokens] | None = None
     details: list[Mapping[str, Any]] | None = None
     track_events: list[TrackEvent] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -1187,7 +1217,7 @@ class Prediction:
     @staticmethod
     def from_json(value: Any) -> Prediction:
         obj = _object(value)
-        return Prediction(timestamp=_optional(obj, 'timestamp', _integer), seconds=_optional(obj, 'seconds', _number), offset=_optional(obj, 'offset', _integer), duration=_optional(obj, 'duration', _integer), captured_at=_optional(obj, 'captured_at', _integer), source_id=_optional(obj, 'source_id', _string), source_width=_optional(obj, 'source_width', _integer), source_height=_optional(obj, 'source_height', _integer), compute_units=_optional(obj, 'compute_units', _number), milli_compute_units=_optional(obj, 'milli_compute_units', _integer), selected=_optional(obj, 'selected', _boolean), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), key_points=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), depth=_optional(obj, 'depth', Depth.from_json), tokens=_optional(obj, 'tokens', _free), details=_optional(obj, 'details', _array(_free)), track_events=_optional(obj, 'track_events', _array(TrackEvent.from_json)), raw=copy.deepcopy(obj))
+        return Prediction(timestamp=_optional(obj, 'timestamp', _integer), seconds=_optional(obj, 'seconds', _number), offset=_optional(obj, 'offset', _integer), duration=_optional(obj, 'duration', _integer), captured_at=_optional(obj, 'captured_at', _integer), source_id=_optional(obj, 'source_id', _string), source_width=_optional(obj, 'source_width', _integer), source_height=_optional(obj, 'source_height', _integer), compute_units=_optional(obj, 'compute_units', _number), milli_compute_units=_optional(obj, 'milli_compute_units', _integer), selected=_optional(obj, 'selected', _boolean), objects=_optional(obj, 'objects', _array(PredictedObject.from_json)), classes=_optional(obj, 'classes', _array(PredictedClass.from_json)), texts=_optional(obj, 'texts', _array(PredictedText.from_json)), key_points=_optional(obj, 'keyPoints', _array(PredictedKeyPoints.from_json)), meshes=_optional(obj, 'meshes', _array(PredictedMesh.from_json)), depth=_optional(obj, 'depth', Depth.from_json), tokens=_optional(obj, 'tokens', _array(PredictedTokens.from_json)), details=_optional(obj, 'details', _array(_free)), track_events=_optional(obj, 'track_events', _array(TrackEvent.from_json)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))

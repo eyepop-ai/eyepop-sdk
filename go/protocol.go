@@ -1968,6 +1968,53 @@ func (v PredictedText) ToJSON() any {
 	return out
 }
 
+type PredictedTokens struct {
+	Confidence *float64
+	Category   *string
+	Tokens     []int64
+	Raw        map[string]any
+}
+
+func PredictedTokensFromJSON(value any) (PredictedTokens, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return PredictedTokens{}, err
+	}
+	v0, err := optional(obj, "confidence", parseNumber)
+	if err != nil {
+		return PredictedTokens{}, err
+	}
+	v1, err := optional(obj, "category", parseString)
+	if err != nil {
+		return PredictedTokens{}, err
+	}
+	v2, err := optionalNil(obj, "tokens", parseArray(parseInteger))
+	if err != nil {
+		return PredictedTokens{}, err
+	}
+	return PredictedTokens{Confidence: v0, Category: v1, Tokens: v2, Raw: copyMap(obj)}, nil
+}
+
+func (v PredictedTokens) ToJSON() any {
+	out := copyMap(v.Raw)
+	if v.Confidence != nil {
+		putNumber(out, "confidence", *v.Confidence)
+	} else {
+		delete(out, "confidence")
+	}
+	if v.Category != nil {
+		out["category"] = (*v.Category)
+	} else {
+		delete(out, "category")
+	}
+	if v.Tokens != nil {
+		out["tokens"] = mapList(v.Tokens, func(x int64) any { return x })
+	} else {
+		delete(out, "tokens")
+	}
+	return out
+}
+
 type Prediction struct {
 	Timestamp         *int64
 	Seconds           *float64
@@ -1986,7 +2033,7 @@ type Prediction struct {
 	KeyPoints         []PredictedKeyPoints
 	Meshes            []PredictedMesh
 	Depth             *Depth
-	Tokens            map[string]any
+	Tokens            []PredictedTokens
 	Details           []map[string]any
 	TrackEvents       []TrackEvent
 	Raw               map[string]any
@@ -2065,7 +2112,7 @@ func PredictionFromJSON(value any) (Prediction, error) {
 	if err != nil {
 		return Prediction{}, err
 	}
-	v17, err := optionalNil(obj, "tokens", parseFree)
+	v17, err := optionalNil(obj, "tokens", parseArray(PredictedTokensFromJSON))
 	if err != nil {
 		return Prediction{}, err
 	}
@@ -2168,7 +2215,7 @@ func (v Prediction) ToJSON() any {
 		delete(out, "depth")
 	}
 	if v.Tokens != nil {
-		out["tokens"] = deepCopy(v.Tokens)
+		out["tokens"] = mapList(v.Tokens, func(x PredictedTokens) any { return x.ToJSON() })
 	} else {
 		delete(out, "tokens")
 	}

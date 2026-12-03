@@ -1537,6 +1537,47 @@ impl PredictedText {
 }
 
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PredictedTokens {
+    pub confidence: Option<f64>,
+    pub category: Option<String>,
+    pub tokens: Option<Vec<i64>>,
+    pub raw: Map<String, Value>,
+}
+
+impl PredictedTokens {
+    pub fn from_json(value: &Value) -> std::result::Result<PredictedTokens, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(PredictedTokens {
+            confidence: optional(obj, "confidence", parse_number)?,
+            category: optional(obj, "category", parse_string)?,
+            tokens: optional(obj, "tokens", parse_array(parse_integer))?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        if let Some(x) = &self.confidence {
+            put_number(&mut out, "confidence", *x);
+        } else {
+            out.remove("confidence");
+        }
+        if let Some(x) = &self.category {
+            out.insert("category".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("category");
+        }
+        if let Some(x) = &self.tokens {
+            out.insert("tokens".to_string(), Value::Array(x.iter().map(|x| Value::from(*x)).collect()));
+        } else {
+            out.remove("tokens");
+        }
+        Value::Object(out)
+    }
+}
+
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Prediction {
     pub timestamp: Option<i64>,
@@ -1556,7 +1597,7 @@ pub struct Prediction {
     pub key_points: Option<Vec<PredictedKeyPoints>>,
     pub meshes: Option<Vec<PredictedMesh>>,
     pub depth: Option<Depth>,
-    pub tokens: Option<Map<String, Value>>,
+    pub tokens: Option<Vec<PredictedTokens>>,
     pub details: Option<Vec<Map<String, Value>>>,
     pub track_events: Option<Vec<TrackEvent>>,
     pub raw: Map<String, Value>,
@@ -1583,7 +1624,7 @@ impl Prediction {
             key_points: optional(obj, "keyPoints", parse_array(PredictedKeyPoints::from_json))?,
             meshes: optional(obj, "meshes", parse_array(PredictedMesh::from_json))?,
             depth: optional(obj, "depth", Depth::from_json)?,
-            tokens: optional(obj, "tokens", parse_free)?,
+            tokens: optional(obj, "tokens", parse_array(PredictedTokens::from_json))?,
             details: optional(obj, "details", parse_array(parse_free))?,
             track_events: optional(obj, "track_events", parse_array(TrackEvent::from_json))?,
             raw: obj.clone(),
@@ -1678,7 +1719,7 @@ impl Prediction {
             out.remove("depth");
         }
         if let Some(x) = &self.tokens {
-            out.insert("tokens".to_string(), Value::Object(x.clone()));
+            out.insert("tokens".to_string(), Value::Array(x.iter().map(|x| x.to_json()).collect()));
         } else {
             out.remove("tokens");
         }
