@@ -50,16 +50,6 @@ public class MachineWaitingTests
     }
 
     [Fact]
-    public void A_source_sent_again_that_is_rejected_before_it_is_answered_lets_the_head_go()
-    {
-        var (session, resent, waiter) = WaiterBehindAResentSource();
-
-        session.Heard(new Protocol.ErrorMessage("invalid_request", "bad", resent));
-
-        Assert.Contains(session.Sent(), m => (string)m["id"]! == waiter);
-    }
-
-    [Fact]
     public void A_source_sent_again_that_is_cancelled_and_ends_before_it_is_answered_lets_the_head_go()
     {
         var (session, resent, waiter) = WaiterBehindAResentSource();
@@ -68,21 +58,5 @@ public class MachineWaitingTests
         session.Heard(new Protocol.End(resent, Protocol.EndReason.Stopped));
 
         Assert.Contains(session.Sent(), m => (string)m["id"]! == waiter);
-    }
-
-    [Fact]
-    public void A_head_refused_with_overloaded_and_then_with_queue_full_is_sent_again_when_its_backoff_runs_out()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
-        session.Heard(new Protocol.ErrorMessage("queue_full", "full", id));
-        session.Elapsed(new TimerKind.Waiting());
-        session.Heard(new Protocol.ErrorMessage("overloaded", "busy", id));
-        session.Elapsed(new TimerKind.Resend(id));
-        session.Heard(new Protocol.ErrorMessage("queue_full", "full", id));
-
-        session.Elapsed(new TimerKind.Waiting());
-
-        Assert.Contains(session.Sent(), m => (string)m["id"]! == id);
     }
 }

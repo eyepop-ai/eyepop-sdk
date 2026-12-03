@@ -389,7 +389,8 @@ internal static partial class Machine
         {
             return state;
         }
-        return Start(state with { HealthySince = moment.Elapsed }, source, outputs, again: true);
+        // A waiting source is sent again as the probe, which has its own gate: marking it would make the head wait for an answer it is already waiting for.
+        return Start(state with { HealthySince = moment.Elapsed }, source, outputs, again: !state.Waiting.Any(w => w.Id == id));
     }
 
     private static int CurrentAttempt(State state, Moment moment) =>

@@ -8,7 +8,7 @@ namespace EyePop.Tests;
 // Random event sequences through the pure core. The seed makes a failure replayable: it is in the message with the events.
 public class MachineWaitingRandomTests
 {
-    private const int Seeds = 400;
+    private const int Seeds = 2000;
     private const int Steps = 150;
 
     public static IEnumerable<object[]> SeedsToRun() => Enumerable.Range(1, Seeds).Select(seed => new object[] { seed });
@@ -59,7 +59,7 @@ public class MachineWaitingRandomTests
         var ids = state.Sources.Select(s => s.Id).Append("999").ToList();
         string Id() => ids[rng.Next(ids.Count)];
         Input Heard(IMessage message) => new Input.Received(state.Epoch, message);
-        switch (rng.Next(14))
+        switch (rng.Next(15))
         {
             case 0 or 1 or 2:
                 var live = rng.Next(5) == 0;
@@ -84,6 +84,8 @@ public class MachineWaitingRandomTests
                 return ($"end {ended}", Heard(new End(ended, rng.Next(2) == 0 ? EndReason.Eos : EndReason.Stopped)));
             case 12:
                 return ("socket closes", new Input.Failed(state.Epoch, new Failure.SocketClosed(1001, null)));
+            case 13:
+                return ("setSource preempt", new Input.SetSource(new Source(new Media.Url("https://example.com/a.jpg"), new SourceOptions { Preempt = true })));
             default:
                 return state.Timers.IsEmpty
                     ? ("socket closes", new Input.Failed(state.Epoch, new Failure.SocketClosed(1001, null)))
@@ -114,6 +116,11 @@ public class MachineWaitingRandomTests
         if (state.Probe is { } probe && state.Waiting.All(w => w.Id != probe))
         {
             Fail("the probe is not in the waiting list");
+        }
+        // The flag says a resend is unanswered and the head waits for it. A waiting source is sent only as the probe, which has its own gate.
+        if (state.Waiting.Any(w => state.Sources.First(s => s.Id == w.Id).SentAgain))
+        {
+            Fail("a source in the waiting list is marked as sent again");
         }
         if (state.Phase == Phase.Open && !state.Waiting.IsEmpty && state.Probe is null
             && !state.Sources.Any(s => s.SentAgain) && !state.Timers.Any(t => t.Kind is TimerKind.Waiting))
