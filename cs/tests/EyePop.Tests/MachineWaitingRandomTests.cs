@@ -246,7 +246,7 @@ public class MachineWaitingRandomTests
                 Fail("the probe is not in the waiting list");
             }
             // The flag says a resend is unanswered and the head waits for it. A waiting source is sent only as the probe, which has its own gate.
-            if (state.Waiting.Any(w => state.Sources.First(s => s.Id == w.Id).SentAgain))
+            if (state.Waiting.Any(w => state.Sources.First(s => s.Id == w.Id).Send == SendState.SentAgain))
             {
                 Fail("a source in the waiting list is marked as sent again");
             }
@@ -257,7 +257,7 @@ public class MachineWaitingRandomTests
                 bool Out(string id) => outstanding.Contains(id) || reads.Any(r => r.Whole && r.Id == id && r.Epoch == state.Epoch);
                 var moves = state.Probe is { } head
                     ? Out(head) || state.Timers.Any(t => t.Kind is TimerKind.Resend resend && resend.SourceId == head)
-                    : state.Timers.Any(t => t.Kind is TimerKind.Waiting) || state.Sources.Any(s => s.SentAgain && Out(s.Id));
+                    : state.Timers.Any(t => t.Kind is TimerKind.Waiting) || state.Sources.Any(s => s.Send == SendState.SentAgain && Out(s.Id));
                 if (!moves)
                 {
                     Fail($"the waiting list is not empty, the socket is open, and nothing will send the head (probe {state.Probe ?? "none"})");

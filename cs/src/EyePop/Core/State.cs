@@ -27,14 +27,43 @@ internal abstract record TimerKind
 /// <summary>A timer the shell runs for the step: it answers with <see cref="Input.Elapsed"/> when Id's delay ran out, unless the step cancelled it.</summary>
 internal sealed record ArmedTimer(int Id, TimerKind Kind);
 
-/// <summary>
-/// Stopping: the caller cancelled it (Cancelled) or its own upload stream failed (StreamFailure). It is never sent
-/// again, so its Job ends when the server answers or at the next reconnect, in the way <see cref="Machine"/> decides.
-/// </summary>
-/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit. Sent again: sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</remarks>
-internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null, bool SentAgain = false, bool Accepted = false)
+/// <summary>Where a source is in being sent.</summary>
+internal enum SendState
 {
-    public bool Stopping => Cancelled || StreamFailure is not null;
+    /// <summary>Sent once, or not sent yet (a waiting source).</summary>
+    Sent,
+
+    /// <summary>Sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</summary>
+    SentAgain,
+
+    /// <summary>Waiting out the delay of its <see cref="TimerKind.Resend"/> timer; it is not on the server.</summary>
+    AwaitingResend,
+}
+
+/// <summary>Why a source is stopping. A cancel wins over a failed stream, whichever came first.</summary>
+internal abstract record StopCause
+{
+    private StopCause() { }
+
+    public sealed record None : StopCause;
+
+    /// <summary>The caller cancelled it.</summary>
+    public sealed record Cancelled : StopCause;
+
+    /// <summary>The caller's own upload stream failed with Cause.</summary>
+    public sealed record StreamFailed(Exception Cause) : StopCause;
+}
+
+/// <summary>
+/// Stopping: it has a <see cref="StopCause"/> other than None. It is never sent again, so its Job ends when the server
+/// answers or at the next reconnect, in the way <see cref="Machine"/> decides.
+/// </summary>
+/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit.</remarks>
+internal sealed record OpenSource(string Id, Source Source, SendState Send = SendState.Sent, bool Accepted = false)
+{
+    public StopCause Stop { get; init; } = new StopCause.None();
+
+    public bool Stopping => Stop is not StopCause.None;
 }
 
 /// <summary>A source refused for lack of room, in the waiting list. Since is when its wait bound started counting. Returned: it came back from a resend in this connect, so it stays ahead of those that waited before.</summary>

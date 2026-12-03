@@ -213,9 +213,9 @@ public class BehaviorScenarioTests
             ["sources"] = new JsonArray(state.Sources.Select(s => (JsonNode)new JsonObject
             {
                 ["id"] = s.Id,
-                ["cancelled"] = s.Cancelled,
+                ["cancelled"] = s.Stop is StopCause.Cancelled,
                 ["stopping"] = s.Stopping,
-                ["awaitingResend"] = s.AwaitingResend,
+                ["awaitingResend"] = s.Send == SendState.AwaitingResend,
             }).ToArray()),
         };
     }

@@ -14,17 +14,16 @@ internal static class BackoffPolicy
 
     /// <summary>
     /// The delay before a reconnect: <see cref="Delay"/>, or a Retry-After <paramref name="floor"/> when that is longer. The floor is capped
-    /// at the backoff cap, so a hostile or mistaken header cannot stall a Pipeline. Reconnecting at once is for the first failure of a
-    /// series only; an endless run of them would hammer the server.
+    /// at the backoff cap, so a hostile or mistaken header cannot stall a Pipeline.
     /// </summary>
-    public static TimeSpan Reconnect(int attempt, double random, TimeSpan? floor, bool immediate, Settings settings)
+    public static TimeSpan Reconnect(int attempt, double random, TimeSpan? floor, Settings settings)
     {
-        if (immediate && attempt == 0)
-        {
-            return TimeSpan.Zero;
-        }
         var capped = TimeSpan.FromTicks(Math.Min((floor ?? TimeSpan.Zero).Ticks, settings.CapDelay.Ticks));
         var jittered = Delay(attempt, random, settings);
         return capped > jittered ? capped : jittered;
     }
+
+    /// <summary>Like <see cref="Reconnect"/>, but at once for the first failure of a series only; an endless run of them would hammer the server.</summary>
+    public static TimeSpan ReconnectNow(int attempt, double random, TimeSpan? floor, Settings settings) =>
+        attempt == 0 ? TimeSpan.Zero : Reconnect(attempt, random, floor, settings);
 }

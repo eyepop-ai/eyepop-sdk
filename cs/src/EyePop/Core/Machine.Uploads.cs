@@ -13,7 +13,7 @@ internal static partial class Machine
     {
         var header = ToCommand(open.Id, open.Source);
         var state = step.State;
-        var started = step.With(state with { Sources = state.Sources.Replace(open, open with { AwaitingResend = false, SentAgain = again }) });
+        var started = step.With(state with { Sources = state.Sources.Replace(open, open with { Send = again ? SendState.SentAgain : SendState.Sent }) });
         var s = started.State;
         switch (open.Source.Media)
         {
@@ -107,7 +107,8 @@ internal static partial class Machine
         {
             return step;
         }
-        var broken = source with { StreamFailure = failed.Cause };
+        // A cancel wins over a failed stream, and the cancelled source is still stopped on the wire again.
+        var broken = source.Stop is StopCause.Cancelled ? source : source with { Stop = new StopCause.StreamFailed(failed.Cause) };
         return StopOnWire(step.With(state with { Sources = state.Sources.Replace(source, broken) }), broken, moment);
     }
 

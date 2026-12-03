@@ -27,7 +27,7 @@ internal static partial class Machine
             // Only the head is ever sent from the list, so only its refusal means anything.
             // The resend of an overloaded head is answered by this refusal too, so the head no longer waits for an answer.
             return state.Probe == source.Id
-                ? ArmWaiting(RemoveUploads(step.With(state with { Probe = null, Sources = state.Sources.Replace(source, source with { SentAgain = false }) }), source.Id), moment)
+                ? ArmWaiting(RemoveUploads(step.With(state with { Probe = null, Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id), moment)
                 : step;
         }
         // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
@@ -37,7 +37,7 @@ internal static partial class Machine
         }
         // An accepted source came from the server's own queue, so it is ahead of the ones that waited before the drop.
         var index = source.Accepted ? state.Waiting.Count(w => w.Returned) : state.Waiting.Count;
-        var cleared = RemoveUploads(step.With(state with { Sources = state.Sources.Replace(source, source with { SentAgain = false }) }), source.Id);
+        var cleared = RemoveUploads(step.With(state with { Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id);
         return ArmWaiting(Enqueue(cleared, source, index, moment, returned: source.Accepted), moment);
     }
 
@@ -88,7 +88,7 @@ internal static partial class Machine
     private static Step TrySendHead(Step step, Moment moment)
     {
         var state = step.State;
-        if (state.Phase != Phase.Open || state.Waiting.IsEmpty || state.Probe is not null || state.Sources.Any(s => s.SentAgain))
+        if (state.Phase != Phase.Open || state.Waiting.IsEmpty || state.Probe is not null || state.Sources.Any(s => s.Send == SendState.SentAgain))
         {
             return step;
         }
@@ -109,9 +109,9 @@ internal static partial class Machine
         {
             return step;
         }
-        var s = source is { Accepted: true, SentAgain: false }
+        var s = source is { Accepted: true, Send: not SendState.SentAgain }
             ? state
-            : state with { Sources = state.Sources.Replace(source, source with { SentAgain = false, Accepted = true }) };
+            : state with { Sources = state.Sources.Replace(source, source with { Send = SendState.Sent, Accepted = true }) };
         if (s.Probe != id)
         {
             return step.With(s);
