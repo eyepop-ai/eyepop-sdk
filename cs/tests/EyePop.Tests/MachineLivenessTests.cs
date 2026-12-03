@@ -5,7 +5,7 @@ using Xunit;
 namespace EyePop.Tests;
 
 /// <summary>
-/// A socket the shell waits on for the liveness window (60 s) is dead. Halfway the step sends a ping of its own. Only time
+/// A socket the shell waits on for the liveness window (<see cref="Settings.Liveness"/>) is dead. Halfway the step sends a ping of its own. Only time
 /// spent waiting for a frame counts: the shell says when it starts with Reading, and any frame stops the clock.
 /// </summary>
 public class MachineLivenessTests

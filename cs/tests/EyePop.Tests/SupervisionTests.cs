@@ -4,7 +4,10 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Each test is a row of the supervision failure table in docs/sdk-interface.md.
+/// <summary>
+/// How the core supervises a connection: most tests are a row of the supervision failure table in docs/sdk-interface.md;
+/// the rest cover the healthy time, give-up window, cancelled sources and setPop failures around those rows.
+/// </summary>
 public class SupervisionTests
 {
     private static Session WithLiveJob(out string id)
