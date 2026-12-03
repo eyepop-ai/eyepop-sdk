@@ -8,7 +8,7 @@ public class ProtocolSurfaceTests
 {
     // The tests see the assembly's internals, so only the exported types say what a caller can name.
     private static string[] Exported() =>
-        typeof(Client).Assembly.GetExportedTypes()
+        typeof(Sdk).Assembly.GetExportedTypes()
             .Where(type => type.Namespace == "EyePop.Protocol")
             .Select(type => type.Name)
             .Order(StringComparer.Ordinal)
