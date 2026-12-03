@@ -20,6 +20,15 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Status_carries_the_Pipeline_id()
+    {
+        var rig = new Rig();
+        var (pipeline, _) = await rig.Open();
+
+        Assert.Equal(pipeline.Id, pipeline.Status().Id);
+    }
+
+    [Fact]
     public async Task Connect_sets_the_pop_and_returns_when_the_server_answers()
     {
         var rig = new Rig();
@@ -377,8 +386,7 @@ public class PipelineTests
 
         Assert.Equal(2, rig.Sockets.Attempts);
         rig.Time.Advance(TimeSpan.FromSeconds(31));
-        var second = await rig.Sockets.Socket(1);
-        Assert.NotNull(second);
+        await rig.Sockets.Socket(1);
         Assert.Equal(3, rig.Sockets.Attempts);
     }
 
@@ -397,8 +405,7 @@ public class PipelineTests
 
         Assert.True(await next);
         await rig.AdvanceUntilConnect();
-        var second = await rig.Sockets.Socket(1);
-        Assert.NotNull(second);
+        await rig.Sockets.Socket(1);
         Assert.Equal("liveness", Rig.Id(probe));
         Assert.True(first.Disposed);
     }
@@ -604,9 +611,7 @@ public class PipelineTests
         for (var i = 1; i <= 25; i++)
         {
             socket.Close(1001, "going away");
-            await rig.AdvanceUntilConnect();
-            socket = await rig.Sockets.Socket(i);
-            await Rig.Answer(socket, "setPop");
+            socket = await rig.ReconnectAsync();
         }
 
         await Eventually.True(() => rig.Sockets.Opened.Count(s => s.Disposed) == 25 && pipeline.BackgroundTasks <= 4);
