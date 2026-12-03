@@ -11,37 +11,45 @@ namespace EyePop.Tests;
 public sealed class RealSocketTests : LoopbackServer
 {
     // Accepts one socket, applies the pop, then drops the connection when the first source arrives. Later upgrades are refused.
-    private Task ServeOneThenRefuse() => Task.Run(async () =>
+    private async Task ServeOneThenRefuse(CancellationToken stopping)
     {
         var context = await Listener.GetContextAsync();
         var socket = (await context.AcceptWebSocketAsync("eyepop.v1")).WebSocket;
         var buffer = new byte[64 * 1024];
-        while (true)
+        while (!stopping.IsCancellationRequested)
         {
-            var received = await socket.ReceiveAsync(buffer, default);
+            var received = await socket.ReceiveAsync(buffer, stopping);
             var command = JsonNode.Parse(Encoding.UTF8.GetString(buffer, 0, received.Count))!;
             switch (command["type"]!.GetValue<string>())
             {
                 case "setPop":
-                    await socket.SendAsync(Encoding.UTF8.GetBytes($$"""{"type":"result","id":"{{command["id"]}}"}""".Replace("\"\"", "\"")), WebSocketMessageType.Text, true, default);
+                    var result = new JsonObject { ["type"] = "result", ["id"] = command["id"]!.GetValue<string>() };
+                    await socket.SendAsync(Encoding.UTF8.GetBytes(result.ToJsonString()), WebSocketMessageType.Text, true, stopping);
                     break;
                 case "setSource":
                     socket.Abort();
                     context.Response.Abort();
-                    while (true)
-                    {
-                        var next = await Listener.GetContextAsync();
-                        next.Response.StatusCode = 503;
-                        next.Response.Close();
-                    }
+                    await RefuseUpgrades(retryAfter: null, stopping);
+                    return;
             }
         }
-    });
+    }
+
+    private async Task RefuseUpgrades(string? retryAfter, CancellationToken stopping)
+    {
+        while (!stopping.IsCancellationRequested)
+        {
+            var context = await Listener.GetContextAsync();
+            context.Response.StatusCode = 503;
+            if (retryAfter is not null) context.Response.Headers["Retry-After"] = retryAfter;
+            context.Response.Close();
+        }
+    }
 
     [Fact]
     public async Task A_read_cancelled_while_the_pipeline_is_down_returns_and_Close_returns()
     {
-        _ = ServeOneThenRefuse();
+        ServeInBackground(ServeOneThenRefuse);
         var config = Config.Create(ServerUrl, Auth.Anonymous);
         var pipeline = await Pipeline.ConnectAsync(config, new Pop(Array.Empty<PopComponent>()), new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -67,16 +75,7 @@ public sealed class RealSocketTests : LoopbackServer
     [InlineData("30")]
     public async Task Connect_cancelled_while_every_upgrade_is_refused_with_503_returns_promptly(string? retryAfter)
     {
-        _ = Task.Run(async () =>
-        {
-            while (true)
-            {
-                var context = await Listener.GetContextAsync();
-                context.Response.StatusCode = 503;
-                if (retryAfter is not null) context.Response.Headers["Retry-After"] = retryAfter;
-                context.Response.Close();
-            }
-        });
+        ServeInBackground(stopping => RefuseUpgrades(retryAfter, stopping));
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
         var connecting = Pipeline.ConnectAsync(Config.Create(ServerUrl, Auth.Anonymous), new Pop(Array.Empty<PopComponent>()), cancel.Token);

@@ -20,12 +20,9 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task Connects_with_the_subprotocol_and_the_bearer_token_then_exchanges_text_and_binary_frames_and_the_close_code()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync(async (context, socket) =>
         {
-            var context = await Listener.GetContextAsync();
             var auth = context.Request.Headers["Authorization"];
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            var socket = upgrade.WebSocket;
             var buffer = new byte[1024];
             var received = await socket.ReceiveAsync(buffer, default);
             await socket.SendAsync(Encoding.UTF8.GetBytes($"{auth}|{socket.SubProtocol}|{Encoding.UTF8.GetString(buffer, 0, received.Count)}"), WebSocketMessageType.Text, true, default);
@@ -77,12 +74,11 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_dropped_connection_with_no_close_frame_is_Closed_with_no_code()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync((context, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            upgrade.WebSocket.Abort();
+            socket.Abort();
             context.Response.Abort();
+            return Task.CompletedTask;
         });
 
         await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
@@ -95,13 +91,11 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_message_over_the_cap_closes_the_socket_with_1009_and_is_reported_as_Closed()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync(async (_, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            await socket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
             var buffer = new byte[16];
-            var answer = await upgrade.WebSocket.ReceiveAsync(buffer, default);
+            var answer = await socket.ReceiveAsync(buffer, default);
             return answer.CloseStatus;
         });
 
@@ -115,12 +109,10 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_message_of_exactly_the_cap_is_delivered()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync(async (_, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
-            await upgrade.WebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
+            await socket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, default);
         });
 
         var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 100).ConnectAsync(ServerUrl, null, default));
@@ -136,13 +128,11 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_text_frame_and_a_binary_frame_each_reach_the_server_as_one_complete_message_of_their_type()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync(async (_, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
             var buffer = new byte[1024];
-            var text = await upgrade.WebSocket.ReceiveAsync(buffer, default);
-            var binary = await upgrade.WebSocket.ReceiveAsync(buffer, default);
+            var text = await socket.ReceiveAsync(buffer, default);
+            var binary = await socket.ReceiveAsync(buffer, default);
             return (text.MessageType, text.EndOfMessage, binary.MessageType, binary.EndOfMessage);
         });
 
@@ -156,11 +146,7 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_send_on_a_socket_that_was_disposed_fails_with_IOException()
     {
-        var served = Task.Run(async () =>
-        {
-            var context = await Listener.GetContextAsync();
-            await context.AcceptWebSocketAsync("eyepop.v1");
-        });
+        var served = ServeUpgradedAsync((_, _) => Task.CompletedTask);
         var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
         await served.WaitAsync(TimeSpan.FromSeconds(5));
         await socket.DisposeAsync();
@@ -171,12 +157,10 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task A_message_over_the_cap_is_refused_with_the_reason_message_too_big()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync(async (_, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
-            var answer = await upgrade.WebSocket.ReceiveAsync(new byte[16], default);
+            await socket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            var answer = await socket.ReceiveAsync(new byte[16], default);
             return answer.CloseStatusDescription;
         });
 
@@ -189,12 +173,11 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     [Fact]
     public async Task Disposing_a_socket_whose_server_vanished_does_not_throw()
     {
-        var served = Task.Run(async () =>
+        var served = ServeUpgradedAsync((context, socket) =>
         {
-            var context = await Listener.GetContextAsync();
-            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
-            upgrade.WebSocket.Abort();
+            socket.Abort();
             context.Response.Abort();
+            return Task.CompletedTask;
         });
         var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
         await served.WaitAsync(TimeSpan.FromSeconds(5));
