@@ -132,4 +132,75 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
         await socket.DisposeAsync();
         await served.WaitAsync(TimeSpan.FromSeconds(5));
     }
+
+    [Fact]
+    public async Task A_text_frame_and_a_binary_frame_each_reach_the_server_as_one_complete_message_of_their_type()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await Listener.GetContextAsync();
+            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
+            var buffer = new byte[1024];
+            var text = await upgrade.WebSocket.ReceiveAsync(buffer, default);
+            var binary = await upgrade.WebSocket.ReceiveAsync(buffer, default);
+            return (text.MessageType, text.EndOfMessage, binary.MessageType, binary.EndOfMessage);
+        });
+
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
+        await socket.SendAsync(new TextFrame("hello"), default);
+        await socket.SendAsync(new BinaryFrame(new byte[] { 1, 2, 3 }), default);
+
+        Assert.Equal((WebSocketMessageType.Text, true, WebSocketMessageType.Binary, true), await served.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task A_send_on_a_socket_that_was_disposed_fails_with_IOException()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await Listener.GetContextAsync();
+            await context.AcceptWebSocketAsync("eyepop.v1");
+        });
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
+        await served.WaitAsync(TimeSpan.FromSeconds(5));
+        await socket.DisposeAsync();
+
+        await Assert.ThrowsAsync<IOException>(() => socket.SendAsync(new TextFrame("late"), default));
+    }
+
+    [Fact]
+    public async Task A_message_over_the_cap_is_refused_with_the_reason_message_too_big()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await Listener.GetContextAsync();
+            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
+            await upgrade.WebSocket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
+            var answer = await upgrade.WebSocket.ReceiveAsync(new byte[16], default);
+            return answer.CloseStatusDescription;
+        });
+
+        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(ServerUrl, null, default));
+        await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("message_too_big", await served.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task Disposing_a_socket_whose_server_vanished_does_not_throw()
+    {
+        var served = Task.Run(async () =>
+        {
+            var context = await Listener.GetContextAsync();
+            var upgrade = await context.AcceptWebSocketAsync("eyepop.v1");
+            upgrade.WebSocket.Abort();
+            context.Response.Abort();
+        });
+        var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System).ConnectAsync(ServerUrl, null, default));
+        await served.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var failure = await Record.ExceptionAsync(async () => await socket.DisposeAsync());
+
+        Assert.Null(failure);
+    }
 }

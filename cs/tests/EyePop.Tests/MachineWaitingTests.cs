@@ -1,4 +1,5 @@
 using EyePop.Core;
+using EyePop.Protocol;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -58,5 +59,44 @@ public class MachineWaitingTests
         session.Heard(new Protocol.End(resent, Protocol.EndReason.Stopped));
 
         Assert.Contains(session.Sent(), m => (string)m["id"]! == waiter);
+    }
+
+    // The first source is the head being sent; the second still waits behind it.
+    private static (Session Session, string Head, string Behind) HeadBeingSentWithOneBehindIt()
+    {
+        var session = Session.Opened();
+        var head = session.SetSource(Session.Url());
+        session.Heard(new Protocol.ErrorMessage("queue_full", "full", head));
+        var behind = session.SetSource(Session.Url());
+        session.Elapsed(new TimerKind.Waiting(), advanceSeconds: 10);
+        Assert.Equal(head, session.State.Probe);
+        return (session, head, behind);
+    }
+
+    [Fact]
+    public void A_refusal_for_a_source_behind_the_head_being_sent_changes_nothing()
+    {
+        var (session, head, behind) = HeadBeingSentWithOneBehindIt();
+        var before = session.State;
+
+        session.Heard(new Protocol.ErrorMessage("queue_full", "full", behind));
+
+        Assert.Equal(head, session.State.Probe);
+        Assert.Equal(before.Waiting, session.State.Waiting);
+        Assert.Equal(before.Timers, session.State.Timers);
+    }
+
+    [Fact]
+    public void A_preempting_source_ends_a_waiting_source_that_was_cancelled_stopped_not_preempted()
+    {
+        var (session, head, behind) = HeadBeingSentWithOneBehindIt();
+        session.Feed(new Input.StopSource(head));
+
+        session.Feed(new Input.SetSource(new Source(new Media.Url("https://example.com/b.jpg"), new SourceOptions { Preempt = true })));
+
+        var ends = session.Of<Output.Deliver>().Where(d => d.JobId == head).Select(d => ((End)d.Message).Reason);
+        Assert.Equal(new[] { EndReason.Stopped }, ends);
+        Assert.Single(session.Of<Output.CloseJob>(), c => c.JobId == head);
+        Assert.Single(session.Of<Output.CloseJob>(), c => c.JobId == behind);
     }
 }

@@ -236,4 +236,46 @@ public class MachineEdgeTests
 
         Assert.True(session.ConnectDelay > TimeSpan.FromSeconds(1));
     }
+
+    [Fact]
+    public void A_refused_ping_while_no_pop_is_held_does_not_block_the_commands_after_it()
+    {
+        var session = new Session().Feed(new Input.Ping());
+        var pingId = session.Issued();
+        session.Open();
+        session.Heard(new ErrorMessage("unsupported", "no", pingId));
+
+        session.Feed(new Input.Ping());
+
+        Assert.Equal("ping", Assert.Single(session.Sent())["type"]!.GetValue<string>());
+        Assert.Empty(session.Of<Output.CommandFailed>());
+    }
+
+    [Fact]
+    public void A_connect_from_idle_gives_an_upgrade_refusal_its_retry_back()
+    {
+        var session = new Session().Feed(new Input.Ping());
+        session.Fail(new Failure.Upgrade(401));
+        session.Fail(new Failure.Upgrade(401));
+        Assert.Equal(Phase.Idle, session.State.Phase);
+
+        session.Feed(new Input.Ping());
+        session.Fail(new Failure.Upgrade(401));
+
+        Assert.NotEqual(Phase.Idle, session.State.Phase);
+        Assert.Single(session.Of<Output.Connect>());
+    }
+
+    [Fact]
+    public void Cancelling_a_source_that_is_not_waiting_to_be_sent_again_does_not_start_the_healthy_clock()
+    {
+        var session = Session.Opened();
+        var id = session.SetSource(Session.Url(live: true));
+        session.Fail(new Failure.SocketClosed(1001, null));
+        var before = session.State.HealthySince;
+
+        session.Feed(new Input.StopSource(id), advanceSeconds: 5);
+
+        Assert.Equal(before, session.State.HealthySince);
+    }
 }
