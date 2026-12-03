@@ -24,8 +24,9 @@ internal static partial class Machine
         if (state.Waiting.Any(w => w.Id == source.Id))
         {
             // Only the head is ever sent from the list, so only its refusal means anything.
+            // The resend of an overloaded head is answered by this refusal too, so the head no longer waits for an answer.
             return state.Probe == source.Id
-                ? ArmWaiting(RemoveUploads(state with { Probe = null }, source.Id, outputs), moment, outputs)
+                ? ArmWaiting(RemoveUploads(state with { Probe = null, Sources = state.Sources.Replace(source, source with { SentAgain = false }) }, source.Id, outputs), moment, outputs)
                 : state;
         }
         // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
@@ -96,37 +97,47 @@ internal static partial class Machine
         return Start(s, head, outputs);
     }
 
-    // The server answered result: it took the source.
+    // The server answered result, or said something about the source: it took it.
     private static State SourceTaken(State state, string id, Moment moment, List<Output> outputs)
     {
         if (OpenJob(state, id) is not { } source)
         {
             return state;
         }
-        var again = source.SentAgain;
-        var s = state with { Sources = state.Sources.Replace(source, source with { SentAgain = false, Accepted = true }) };
-        if (s.Probe == id)
+        var s = source is { Accepted: true, SentAgain: false }
+            ? state
+            : state with { Sources = state.Sources.Replace(source, source with { SentAgain = false, Accepted = true }) };
+        if (s.Probe != id)
         {
-            // Progress: the clock of every source still waiting starts again.
-            s = s with
-            {
-                Probe = null,
-                WaitAttempt = 0,
-                Waiting = s.Waiting.Where(w => w.Id != id).Select(w => w with { Since = moment.Elapsed }).ToImmutableList(),
-            };
-            return TrySendHead(s, moment, outputs);
+            return s;
         }
-        // The last source sent again was answered: the head may go, unless a refusal already set its backoff.
-        return again && !s.Timers.Any(t => t.Kind is TimerKind.Waiting) ? TrySendHead(s, moment, outputs) : s;
+        // Progress: the clock of every source still waiting starts again.
+        s = s with
+        {
+            Probe = null,
+            WaitAttempt = 0,
+            Waiting = s.Waiting.Where(w => w.Id != id).Select(w => w with { Since = moment.Elapsed }).ToImmutableList(),
+        };
+        return TrySendHead(s, moment, outputs);
     }
 
-    // A Job of the Pipeline ended, or the head left the list without an answer: a slot may be free.
+    // After every step: a slot freed by a Job that held one sends the head at once. Then the one invariant of the list: with the socket
+    // open and sources waiting, either an answer is out (the head, or a source sent again), or the timer is armed, or the head goes now.
+    // A handler that forgets a case cannot strand the list, since this is the only place that checks. The wait bound is checked here too.
     private static State AfterStep(State before, State after, Moment moment, List<Output> outputs)
     {
+        if (after.Phase != Phase.Open || after.Waiting.IsEmpty)
+        {
+            return after;
+        }
         var freed = outputs.OfType<Output.CloseJob>().Any(c =>
             before.Sources.Any(s => s.Id == c.JobId && s.Accepted) && !before.Waiting.Any(w => w.Id == c.JobId));
-        var headGone = before.Probe is { } probe && after.Probe is null && !after.Waiting.Any(w => w.Id == probe);
-        return freed || headGone ? TrySendHead(after, moment, outputs) : after;
+        var s = ExpireWaiting(after, moment, outputs);
+        if (freed)
+        {
+            s = TrySendHead(s, moment, outputs);
+        }
+        return s.Probe is null && !s.Timers.Any(t => t.Kind is TimerKind.Waiting) ? TrySendHead(s, moment, outputs) : s;
     }
 
     // The server drops the running source and every source it queued; the ones waiting here were never queued there.

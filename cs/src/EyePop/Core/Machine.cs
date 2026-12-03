@@ -378,7 +378,7 @@ internal static partial class Machine
         var (s, delay) = NextBackoff(state, moment);
         s = Arm(s, delay, new TimerKind.Resend(source.Id), outputs);
         return RemoveUploads(
-            s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true }) },
+            s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true, SentAgain = false }) },
             source.Id,
             outputs);
     }

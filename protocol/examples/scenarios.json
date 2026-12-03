@@ -2445,5 +2445,162 @@
         "out": [{"kind":"deliver","job":"3","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":500}]
       }
     ]
+  },
+  {
+    "name": "a source sent again that is rejected before it is answered frees the head, which is sent",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}]
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource"}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","job":"3","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":500}],
+        "state": {"waiting":["3"]}
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"cancelTimer","timer":"waiting"},{"kind":"closeSocket","ordered":true},{"kind":"deliver","job":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"deliver","job":"3","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500}]
+      },
+      {
+        "atMs": 800,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}]
+      },
+      {
+        "atMs": 800,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"2","type":"setSource"}},{"kind":"deliver","job":"2","message":{"type":"reconnected"},"ordered":true},{"kind":"deliver","job":"3","message":{"type":"reconnected"},"ordered":true}],
+        "state": {"waiting":["3"],"phase":"open","timers":[]}
+      },
+      {
+        "atMs": 900,
+        "in": {"kind":"message","message":{"type":"result","id":"4"}},
+        "out": []
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"invalid_request","message":"bad url"}},
+        "out": [{"kind":"closeJob","job":"2","error":{"kind":"command_rejected","error":"invalid_request"},"fromCaller":false},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "state": {"waiting":["3"],"sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "a head refused with overloaded and then with queue_full waits for its backoff and is sent again",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":500}]
+      },
+      {
+        "atMs": 700,
+        "in": {"kind":"elapsed","timer":"waiting"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}]
+      },
+      {
+        "atMs": 750,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+      },
+      {
+        "atMs": 1250,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}]
+      },
+      {
+        "atMs": 1300,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"startTimer","timer":"waiting","delayMs":1000}],
+        "state": {"waiting":["2"],"timers":["waiting"]}
+      },
+      {
+        "atMs": 2300,
+        "in": {"kind":"elapsed","timer":"waiting"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"waiting":["2"],"timers":[]}
+      },
+      {
+        "atMs": 2400,
+        "in": {"kind":"message","message":{"type":"result","id":"2"}},
+        "out": [],
+        "state": {"waiting":[],"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "an accepted live source refused after its resend goes ahead of the head that is being sent, and is sent after the head's result",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","live":true}}]
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource"}}]
+      },
+      {
+        "atMs": 150,
+        "in": {"kind":"message","message":{"type":"result","id":"2"}},
+        "out": []
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","job":"3","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":500}]
+      },
+      {
+        "atMs": 250,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+      },
+      {
+        "atMs": 700,
+        "in": {"kind":"elapsed","timer":"waiting"},
+        "out": [{"kind":"send","command":{"id":"3","type":"setSource"}}]
+      },
+      {
+        "atMs": 750,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","live":true}}]
+      },
+      {
+        "atMs": 800,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","job":"2","message":{"type":"queued","position":1,"waiting":2}}],
+        "state": {"waiting":["2","3"]}
+      },
+      {
+        "atMs": 850,
+        "in": {"kind":"message","message":{"type":"result","id":"3"}},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","live":true}}],
+        "state": {"waiting":["2"]}
+      },
+      {
+        "atMs": 900,
+        "in": {"kind":"message","message":{"type":"result","id":"2"}},
+        "out": [],
+        "state": {"waiting":[],"sources":[{"id":"2"},{"id":"3"}]}
+      }
+    ]
   }
 ]
