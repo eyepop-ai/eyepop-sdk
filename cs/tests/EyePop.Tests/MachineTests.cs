@@ -19,7 +19,7 @@ public class MachineTests
         foreach (var variant in variants)
         {
             var message = (JobMessage)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(variant);
-            Machine.JobId(message);
+            Assert.Null(Record.Exception(() => Machine.JobId(message)));
         }
     }
 

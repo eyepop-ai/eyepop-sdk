@@ -6,10 +6,9 @@ namespace EyePop.Tests;
 
 public class MessageTests
 {
-    private static readonly string Valid = Path.Combine(AppContext.BaseDirectory, "protocol-examples", "sdk", "valid");
+    private static readonly string Valid = ProtocolExamples.Folder("sdk", "valid");
 
-    public static IEnumerable<object[]> Files(string prefix) =>
-        Directory.GetFiles(Valid, prefix + "*.json").Select(f => new object[] { Path.GetFileName(f) });
+    public static IEnumerable<object[]> Files(string prefix) => ProtocolExamples.FileNames(Valid, prefix);
 
     public static IEnumerable<object[]> ReconnectingFiles() => Files("reconnecting-");
     public static IEnumerable<object[]> ReconnectedFiles() => Files("reconnected-");

@@ -1,4 +1,5 @@
 using Xunit;
+using static EyePop.Tests.Refusal;
 
 namespace EyePop.Tests;
 
@@ -6,9 +7,6 @@ public class ConfigTests
 {
     private static readonly Uri Auth = new("https://compute.example.com");
     private static readonly Uri Pipeline = new("https://pipeline.example.com");
-
-    private static ErrorKind KindOf(Action refused) =>
-        Assert.Throws<EyePopException>(refused).Kind;
 
     [Theory]
     [InlineData("")]
