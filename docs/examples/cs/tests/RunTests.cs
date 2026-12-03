@@ -11,7 +11,7 @@ public class RunTests
     private static (Run Run, StringWriter Output) NewRun(Options options)
     {
         var output = new StringWriter();
-        var config = Config.Create(new Uri("https://pipeline.example.com"), Auth.Anonymous);
+        var config = Config.FromEnvironment(new Dictionary<string, string> { ["EYEPOP_ENV"] = "local" });
         return (new Run(config, new Source(new Media.Url("https://example.com/a.jpg")), options, default, output), output);
     }
 

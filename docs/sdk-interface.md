@@ -12,7 +12,7 @@ The pipeline API's WebSocket, `GET /api/v1/pipeline`, and the one HTTP call that
 
 All values are immutable. A value that holds a raw JSON field exposes it unchanged.
 
-**Config**: what a Pipeline needs, built once and passed in.
+**Config**: what a Pipeline needs, built once by `configFromEnvironment` and passed in.
 - `pipelineUrl`, the pipeline API root.
 - `auth`, either `Exchange{authUrl, apiKey}` or `Anonymous`.
 - `accountUuid`, optional, sent on the exchange (as 32 hex digits, no hyphens: the auth service refuses the hyphenated form with 403) so the token carries the account claim. A token without it runs the socket unbilled.

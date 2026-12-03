@@ -124,7 +124,7 @@ The `Pipeline` reconnects automatically when the socket fails. It notifies each 
 
 ## C# API notes
 
-- Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. The environment type is `EyePopEnvironment`. A source is `Source(Media, options)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
+- Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. A source is `Source(Media, options)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
 - `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous. `Status()` returns a `PipelineStatus`.
 - `Job.Messages()` and `Job.Predictions()` return `IAsyncEnumerable`. A second call throws `InvalidOperationException`.
 - `Pipeline` and `Job` are `IAsyncDisposable`: disposing a Pipeline is `close()`, disposing a Job is `cancel()`.
