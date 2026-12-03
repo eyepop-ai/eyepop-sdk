@@ -252,7 +252,7 @@ internal static partial class Machine
                 return Ended(state, end, moment, outputs);
             case JobMessage job:
                 var jobId = JobId(job);
-                if (OpenJob(state, jobId) is { } target)
+                if (OpenJob(state, jobId) is not null)
                 {
                     outputs.Add(new Output.Deliver(jobId, job));
                     // Anything the server says about a source means it took it.

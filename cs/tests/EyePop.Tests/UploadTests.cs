@@ -83,7 +83,7 @@ public class UploadTests
         var second = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(34_464, second.Count);
 
-        session.Feed(Session.Reply(first, new byte[100], true));
+        session.Feed(Session.Reply(second, new byte[100], true));
         Assert.Equal(1, Kind(session.Of<Output.Send>().First()));
         var uploaded = session.Sent().Single();
         Assert.Equal("uploaded", uploaded["type"]!.GetValue<string>());
