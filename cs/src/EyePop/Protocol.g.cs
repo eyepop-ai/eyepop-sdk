@@ -166,7 +166,9 @@ internal static class Wire
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    public static JsonNode? Tree(JsonNode? value, out bool unicode)
+    public static JsonNode? Tree(JsonNode? value, out bool unicode) => Tree(value, out unicode, HasUnreadField);
+
+    internal static JsonNode? Tree(JsonNode? value, out bool unicode, bool hasUnreadField)
     {
         unicode = true;
         var buffer = new ArrayBufferWriter<byte>();
@@ -179,11 +181,11 @@ internal static class Wire
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException)
         {
-            return Copy(value, out unicode);
+            return Copy(value, out unicode, hasUnreadField);
         }
         var scan = Scan(buffer.WrittenSpan);
         if (scan == Read.Clean) return value;
-        if (scan == Read.Replaced) return Copy(value, out unicode);
+        if (scan == Read.Replaced) return Copy(value, out unicode, hasUnreadField);
         using var document = JsonDocument.Parse(buffer.WrittenMemory, new JsonDocumentOptions { MaxDepth = WireRules.MaxDepth });
         return Rebuild(document.RootElement.Clone());
     }
@@ -192,12 +194,12 @@ internal static class Wire
     {
     }
 
-    private static JsonNode? Copy(JsonNode? value, out bool unicode)
+    private static JsonNode? Copy(JsonNode? value, out bool unicode, bool hasUnreadField)
     {
         unicode = true;
         try
         {
-            return Copy(value, WireRules.MaxDepth, ref unicode);
+            return Copy(value, WireRules.MaxDepth, ref unicode, hasUnreadField);
         }
         catch (Exception error) when (error is TooDeep or ArgumentException or InvalidOperationException)
         {
@@ -206,30 +208,30 @@ internal static class Wire
         }
     }
 
-    internal static bool ReadsUnreadObjects = true;
-
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jsonElement")]
     private static extern ref JsonElement? Unread(JsonObject obj);
 
-    private static JsonElement? Element(JsonObject obj)
+    // A runtime without the private field throws on every read, so it is probed once.
+    private static readonly bool HasUnreadField = ProbeUnreadField();
+
+    private static bool ProbeUnreadField()
     {
-        if (!ReadsUnreadObjects) return null;
         try
         {
-            return Unread(obj);
+            _ = Unread(new JsonObject());
+            return true;
         }
         catch (MissingFieldException)
         {
-            ReadsUnreadObjects = false;
-            return null;
+            return false;
         }
     }
 
-    private static JsonNode? Copy(JsonNode? node, int levels, ref bool unicode)
+    private static JsonNode? Copy(JsonNode? node, int levels, ref bool unicode, bool hasUnreadField)
     {
         switch (node)
         {
-            case JsonObject obj when Element(obj) is { } element:
+            case JsonObject obj when hasUnreadField && Unread(obj) is { } element:
                 return Copy(element, levels, ref unicode);
             case JsonObject obj:
                 if (levels == 0) throw new TooDeep();
@@ -237,13 +239,13 @@ internal static class Wire
                 foreach (var property in obj)
                 {
                     unicode &= Unicode(property.Key);
-                    properties.Add(KeyValuePair.Create(property.Key, Copy(property.Value, levels - 1, ref unicode)));
+                    properties.Add(KeyValuePair.Create(property.Key, Copy(property.Value, levels - 1, ref unicode, hasUnreadField)));
                 }
                 return new JsonObject(properties);
             case JsonArray array:
                 if (levels == 0) throw new TooDeep();
                 var items = new JsonNode?[array.Count];
-                for (var i = 0; i < items.Length; i++) items[i] = Copy(array[i], levels - 1, ref unicode);
+                for (var i = 0; i < items.Length; i++) items[i] = Copy(array[i], levels - 1, ref unicode, hasUnreadField);
                 return new JsonArray(items);
             case JsonValue leaf when leaf.TryGetValue<JsonElement>(out var element):
                 return Copy(element, levels, ref unicode);

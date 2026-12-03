@@ -195,19 +195,9 @@ public class ProtocolDecodingTests
     [Theory]
     [InlineData("""{"type":"credit","id":"\ufffd","bytes":1,"bytes":2}""")]
     [InlineData("""{"\ud800":1,"type":"credit","id":"c1","bytes":1}""")]
-    public void Without_the_element_accessor_a_parsed_object_it_cannot_read_decodes_to_an_empty_unknown(string text)
+    public void Without_the_element_accessor_a_parsed_object_it_cannot_read_has_no_tree(string text)
     {
-        Wire.ReadsUnreadObjects = false;
-        try
-        {
-            var message = Assert.IsType<UnknownMessage>(MessageWire.Decode(JsonNode.Parse(text)));
-
-            Assert.Empty(message.Raw);
-        }
-        finally
-        {
-            Wire.ReadsUnreadObjects = true;
-        }
+        Assert.Null(Wire.Tree(JsonNode.Parse(text), out _, hasUnreadField: false));
     }
 
     [Fact]
