@@ -255,7 +255,7 @@ internal static partial class Machine
                 {
                     outputs.Add(new Output.Deliver(jobId, job));
                     // Anything the server says about a source means it took it.
-                    return target.SentAgain ? state with { Sources = state.Sources.Replace(target, target with { SentAgain = false }) } : state;
+                    return SourceTaken(state, jobId, moment, outputs);
                 }
                 return state;
             case ErrorMessage error:
@@ -369,7 +369,7 @@ internal static partial class Machine
             new TimerKind.Resend(source.Id),
             outputs);
         // Nothing left to send: the timer of the waiting list has no head to try.
-        return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(s, new TimerKind.Waiting(), outputs) : s, source.Id, outputs);
+        return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(s with { WaitAttempt = 0 }, new TimerKind.Waiting(), outputs) : s, source.Id, outputs);
     }
 
     private static State ScheduleResend(State state, OpenSource source, Moment moment, List<Output> outputs)
@@ -589,7 +589,8 @@ internal static partial class Machine
                 s = Start(s, source, outputs, again: true);
             }
         }
-        s = TrySendHead(s, moment, outputs);
+        // The wait bound counts the time spent reconnecting, like the give-up limit.
+        s = TrySendHead(ExpireWaiting(s, moment, outputs), moment, outputs);
         if (s.AfterFailure)
         {
             foreach (var source in s.Sources) outputs.Add(new Output.Deliver(source.Id, new Reconnected()));

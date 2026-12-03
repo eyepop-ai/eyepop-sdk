@@ -28,16 +28,16 @@ internal static partial class Machine
                 ? ArmWaiting(RemoveUploads(state with { Probe = null }, source.Id, outputs), moment, outputs)
                 : state;
         }
-        // A source sent again was on the server before, so the limit on newcomers does not apply to it.
-        if (!source.SentAgain && state.Waiting.Count >= state.Settings.WaitingLimit)
+        // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
+        if (!source.Accepted && state.Waiting.Count >= state.Settings.WaitingLimit)
         {
             CloseJob(source, QueueFull, outputs);
             return Without(state, source, outputs);
         }
-        // A source sent again came from the server's own queue, so it is ahead of the ones that waited before the drop.
-        var index = source.SentAgain ? state.Waiting.Count(w => w.Returned) : state.Waiting.Count;
+        // An accepted source came from the server's own queue, so it is ahead of the ones that waited before the drop.
+        var index = source.Accepted ? state.Waiting.Count(w => w.Returned) : state.Waiting.Count;
         var s = RemoveUploads(state with { Sources = state.Sources.Replace(source, source with { SentAgain = false }) }, source.Id, outputs);
-        return ArmWaiting(Enqueue(s, source, index, moment, outputs, returned: source.SentAgain), moment, outputs);
+        return ArmWaiting(Enqueue(s, source, index, moment, outputs, returned: source.Accepted), moment, outputs);
     }
 
     // The timer is the backoff before the head is tried again, or the time left to the first wait bound if that is sooner.
@@ -104,7 +104,7 @@ internal static partial class Machine
             return state;
         }
         var again = source.SentAgain;
-        var s = again ? state with { Sources = state.Sources.Replace(source, source with { SentAgain = false }) } : state;
+        var s = state with { Sources = state.Sources.Replace(source, source with { SentAgain = false, Accepted = true }) };
         if (s.Probe == id)
         {
             // Progress: the clock of every source still waiting starts again.
@@ -124,7 +124,7 @@ internal static partial class Machine
     private static State AfterStep(State before, State after, Moment moment, List<Output> outputs)
     {
         var freed = outputs.OfType<Output.CloseJob>().Any(c =>
-            before.Sources.Any(s => s.Id == c.JobId) && !before.Waiting.Any(w => w.Id == c.JobId));
+            before.Sources.Any(s => s.Id == c.JobId && s.Accepted) && !before.Waiting.Any(w => w.Id == c.JobId));
         var headGone = before.Probe is { } probe && after.Probe is null && !after.Waiting.Any(w => w.Id == probe);
         return freed || headGone ? TrySendHead(after, moment, outputs) : after;
     }

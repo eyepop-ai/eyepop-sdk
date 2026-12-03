@@ -31,8 +31,8 @@ internal sealed record ArmedTimer(int Id, TimerKind Kind);
 /// Stopping: the caller cancelled it (Cancelled) or its own upload stream failed (StreamFailure). It is never sent
 /// again, so its Job ends when the server answers or at the next reconnect, in the way <see cref="Machine"/> decides.
 /// </summary>
-/// <remarks>Sent again: sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</remarks>
-internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null, bool SentAgain = false)
+/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit. Sent again: sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</remarks>
+internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null, bool SentAgain = false, bool Accepted = false)
 {
     public bool Stopping => Cancelled || StreamFailure is not null;
 }
