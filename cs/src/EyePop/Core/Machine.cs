@@ -344,6 +344,11 @@ internal static partial class Machine
             }
             if (error.Error == "overloaded")
             {
+                // A waiting source is on the wire only as the probe: any other answer for it is not one to a send, and a resend for it would be sent twice.
+                if (state.Probe != errorId && state.Waiting.Any(w => w.Id == errorId))
+                {
+                    return state;
+                }
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
                 if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
