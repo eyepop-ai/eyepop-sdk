@@ -15,9 +15,6 @@ internal sealed class Link(ISocket socket, int epoch)
 
     public ISocket Socket { get; } = socket;
 
-    /// <summary>The core accepted this link, so its loops own the socket. Under the Pipeline's lock.</summary>
-    public bool Accepted { get; set; }
-
     /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
     public int Epoch { get; } = epoch;
     public Channel<Frame> Outbox { get; } = Channel.CreateUnbounded<Frame>(new UnboundedChannelOptions { SingleReader = true });
