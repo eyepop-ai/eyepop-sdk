@@ -122,7 +122,7 @@ public sealed class Pipeline : IAsyncDisposable
     public Job SetSource(Source source)
     {
         Job? job = null;
-        Post(new Input.SetSource(source), id => _jobs[id] = job = new Job(this, id));
+        Post(new Input.SetSource(source), id => _jobs[id] = job = new Job(id, _demand, () => Post(new Input.StopSource(id))));
         // The core issues an id for every SetSource, so the callback has run.
         return job!;
     }
@@ -204,14 +204,6 @@ public sealed class Pipeline : IAsyncDisposable
         ct.ThrowIfCancellationRequested();
         return _answers.Ask(issued => Post(command, issued), ct);
     }
-
-    internal void Stop(Job job) => Post(new Input.StopSource(job.Id));
-
-    internal void BeginPull() => _demand.BeginPull();
-
-    internal void EndPull() => _demand.EndPull();
-
-    internal void Wake() => _demand.Signal();
 
     /// <summary>
     /// Steps the core with the input, routes what it answers and returns the state it left. Every step runs under
