@@ -1,75 +1,111 @@
-# Use the EyePop C# SDK in your project
+# EyePop C# SDK
 
-After this page you have a .NET console program that sends an image to EyePop and prints the people it finds.
+The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide adds it to an existing ASP.NET Core app.
 
 You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, and its API will change.
 
-## Your first prediction
-
-Create a project, add the package and download the sample image, which shows nine people:
+## Add the package
 
 ```sh
-dotnet new console -o hello-eyepop
-cd hello-eyepop
 dotnet add package EyePop.Sdk --prerelease
-curl -LO https://raw.githubusercontent.com/eyepop-ai/eyepop-sdk/main/docs/examples/media/sample.jpg
-export EYEPOP_API_KEY=<your key>
 ```
 
-Replace `Program.cs` with:
+Store the API key where the app already keeps secrets. This guide reads it from the `EyePop:ApiKey` configuration key:
+
+```sh
+dotnet user-secrets set EyePop:ApiKey <your key>
+```
+
+In deployment, set the environment variable `EyePop__ApiKey` instead.
+
+## Connect once at startup
+
+A `Pipeline` is one long-lived connection that serves many requests. Connect it once, register it as a singleton, and close it when the app stops. In `Program.cs`:
 
 ```csharp
-using System.Collections;
 using EyePop;
 using EyePop.Protocol;
 
-var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
-    .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-var config = Config.FromEnvironment(environment);
+var builder = WebApplication.CreateBuilder(args);
+
+var config = Config.FromEnvironment(
+    new Dictionary<string, string>(),
+    new ConfigArgs(ApiKey: builder.Configuration["EyePop:ApiKey"]));
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
-var image = new Source(new Media.Upload("image/jpeg", UploadContent.FromBytes(File.ReadAllBytes("sample.jpg"))));
 
-try
-{
-    await using var pipeline = await Pipeline.ConnectAsync(config, pop);
-    await using var job = pipeline.SetSource(image);
+await using var pipeline = await Pipeline.ConnectAsync(config, pop);
+builder.Services.AddSingleton(pipeline);
 
-    await foreach (var prediction in job.Predictions())
-    {
-        foreach (var obj in prediction.Objects ?? [])
-        {
-            Console.WriteLine($"{obj.ClassLabel} {obj.Confidence:P0} at ({obj.X:F0}, {obj.Y:F0}), {obj.Width:F0}x{obj.Height:F0}");
-        }
-    }
-}
-catch (EyePopException e)
-{
-    Console.Error.WriteLine($"{e.Kind}: {e.Message}");
-}
+var app = builder.Build();
+// ... map your endpoints
+await app.RunAsync();
 ```
 
-Run it with `dotnet run`. It prints one line per person, such as `person 94% at (21, 227), 216x632`.
+- `Config.FromEnvironment` reads only the dictionary you give it, never the process environment, and values in the `ConfigArgs` take precedence. To use the `EYEPOP_API_KEY` environment variable instead, pass the process environment as the dictionary.
+- The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
+- A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
+- `ConnectAsync` returns once the pipeline is ready. It throws `EyePopException` if the configuration is wrong or the key is refused, so the app fails at startup rather than on the first request.
+- `await using` closes the pipeline when `RunAsync` returns.
 
-## What the code does
+## Analyze a request
 
-- `Config.FromEnvironment` reads `EYEPOP_API_KEY` from the dictionary it is given, here the process environment. The pipeline exchanges the key for a token when it connects; your code never handles the token.
-- A `Pop` is what the pipeline runs: here, the `eyepop.person:latest` ability.
-- `Pipeline.ConnectAsync` opens the socket and applies the pop. It returns when the pipeline is ready.
-- `SetSource` returns a `Job` at once. The server's answer, a refusal included, arrives through the Job.
-- `Job.Predictions()` yields one `Prediction` per processed frame, and ends when the source ends.
-- `await using` closes the Job and then the Pipeline, even if an exception is thrown.
+Inject the `Pipeline` into a handler and open a `Job` for each source. This endpoint accepts an image in the request body and returns the people found in it:
 
-`X` and `Y` are the top-left corner of the box and `Width` and `Height` its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the image size.
+```csharp
+app.MapPost("/people", async (HttpRequest request, Pipeline pipeline, CancellationToken ct) =>
+{
+    using var body = new MemoryStream();
+    await request.Body.CopyToAsync(body, ct);
+    var source = new Source(new Media.Upload(request.ContentType!, UploadContent.FromBytes(body.ToArray())));
+
+    var people = new List<object>();
+    try
+    {
+        await using var job = pipeline.SetSource(source);
+        await foreach (var prediction in job.Predictions().WithCancellation(ct))
+        {
+            foreach (var obj in prediction.Objects ?? [])
+            {
+                people.Add(new { obj.Confidence, obj.X, obj.Y, obj.Width, obj.Height });
+            }
+        }
+    }
+    catch (EyePopException e)
+    {
+        return Results.Problem(e.Message, statusCode: StatusCodes.Status502BadGateway);
+    }
+    return Results.Ok(people);
+});
+```
+
+Try it with any JPEG:
+
+```sh
+curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://localhost:5000/people
+```
+
+- `SetSource` returns a `Job` immediately. The server's response, including a refusal, arrives through the Job.
+- `Job.Predictions()` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction.
+- `ct` is the request's `RequestAborted` token. When the client disconnects, the loop stops and `await using` cancels the Job.
+- `X` and `Y` are the top-left corner of the bounding box, and `Width` and `Height` are its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the size of the image.
+
+Many requests can share the `Pipeline`. Each `SetSource` opens its own Job, and a Job reads only its own results.
+
+## Throughput
+
+A `Pipeline` processes its sources one after another, in the order you set them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
+
+A `Pipeline` holds at most 256 open sources. Past that, `SetSource` fails its Job with `CommandRejected`.
 
 ## Other sources
 
-- **Video:** upload an MP4 the same way, with `"video/mp4"`. `Predictions()` yields one prediction per frame, with `Timestamp` in nanoseconds, and ends with the video.
-- **A public URL:** `new Source(new Media.Url("https://..."))`. The EyePop server fetches it, so it must be reachable from the internet.
+- **Video:** send an MP4 the same way, using `"video/mp4"`. `Predictions()` yields one prediction per frame, each with a `Timestamp` in nanoseconds, and ends when the video does.
+- **A public URL:** `new Source(new Media.Url("https://..."))`. The EyePop server fetches the URL, so it must be reachable from the internet.
 - **Large files:** `UploadContent.FromStream(() => File.OpenRead(path), length)` reads the file only when it is sent.
 
 ## Errors
 
-An `EyePopException` carries a `Kind`. The SDK throws it only when a retry would fail the same way.
+An `EyePopException` carries a `Kind`. The SDK throws it only when retrying would fail the same way.
 
 | Kind | Meaning |
 |------|---------|
@@ -79,23 +115,21 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when a retry would
 | `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch. |
 | `Closed` | The pipeline was already closed. |
 
-## Two rules for real programs
+## Rules for real programs
 
-- Read every Job you open. The socket is read only while a Job is read, so a Job nobody reads holds up the others.
-- A Job has one reader. Call either `Predictions()` or `Messages()`, once.
+- Read every Job you open. The SDK reads the socket only while a Job is being read, so an unread Job blocks the others.
+- A Job has one reader. Call `Predictions()` or `Messages()`, and only once.
 
-The `Pipeline` reconnects on its own when the socket fails. It tells each open Job through `reconnecting` and `reconnected` messages, which `Job.Messages()` delivers.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Job with `reconnecting` and `reconnected` messages, which `Job.Messages()` delivers.
 
-## C# names
+## C# API notes
 
-- `Config.FromEnvironment(map)` reads only the map it is given, never the process environment. A `ConfigArgs` passed with it wins over the map.
-- The failure is `EyePopException` with a `Kind`. The public message union is `JobMessage`, `Environment` is `EyePopEnvironment`, and a source is `Source(Media, options)` where `Media` is `Url`, `Asset`, `Upload` or `Group`.
-- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous, and `Status()` returns a `PipelineStatus`.
-- `Job.Messages()` and `Job.Predictions()` are `IAsyncEnumerable`; a second call throws `InvalidOperationException`.
+- Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. The environment type is `EyePopEnvironment`. A source is `Source(Media, options)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
+- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous. `Status()` returns a `PipelineStatus`.
+- `Job.Messages()` and `Job.Predictions()` return `IAsyncEnumerable`. A second call throws `InvalidOperationException`.
 - `Pipeline` and `Job` are `IAsyncDisposable`: disposing a Pipeline is `close()`, disposing a Job is `cancel()`.
 
 ## Go further
 
 - [Examples](../examples/README.md): runnable scenarios, such as key points and captions.
 - [SDK interface](../sdk-interface.md): every type and rule, including sources, `Pop`, errors, reconnects and backpressure.
-- [`cs/README.md`](../../cs/README.md): the package readme that NuGet shows.
