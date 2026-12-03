@@ -38,8 +38,8 @@ public enum GraphFormat
 /// <param name="State">Where the Pipeline stands with its socket.</param>
 /// <param name="Reconnects">The number of reconnect attempts that followed a failure, failed attempts included.</param>
 /// <param name="LastError">The latest failure: the cause of a reconnect, a Job's closing error, or a failed command. Null when there has been none.</param>
-/// <param name="Malformed">The number of frames the SDK skipped because they were not JSON or a known message lacked required fields.</param>
-/// <param name="LastMalformed">The latest skipped frame, as text; null when there has been none.</param>
+/// <param name="Malformed">The number of frames the SDK skipped: binary frames, text that is not JSON, JSON that is not an object with a string <c>type</c>, and a known message with a missing or wrong field.</param>
+/// <param name="LastMalformed">Why the latest frame was skipped, as the decoder words it, such as <c>not JSON</c>; null when there has been none.</param>
 /// <param name="Waiting">The number of sources waiting for room on the socket.</param>
 public sealed record PipelineStatus(string Id, PipelineState State, int Reconnects, EyePopException? LastError, int Malformed, string? LastMalformed, int Waiting = 0);
 
@@ -85,15 +85,15 @@ public sealed class Pipeline : IAsyncDisposable
     public string Id { get; }
 
     /// <summary>
-    /// Opens the socket, sets the pop and returns when the server has applied it. Failures a retry can fix
-    /// are retried until <paramref name="ct"/> is cancelled. A failure that cannot be fixed, or a cancelled
-    /// call, closes the Pipeline before it is thrown.
+    /// Opens the socket, sets the pop and returns when the server has applied it. It retries failures a retry can fix, until
+    /// <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or reconnecting has failed for 15 minutes, when it
+    /// throws the last failure. Any failure or cancellation closes the Pipeline before it is thrown.
     /// </summary>
     /// <param name="config">Where to connect and how to authenticate.</param>
     /// <param name="pop">What the pipeline runs.</param>
-    /// <param name="ct">Stops connecting. Retrying a failure a retry can fix goes on until it is cancelled.</param>
+    /// <param name="ct">Stops connecting.</param>
     /// <returns>The connected Pipeline. Close it when you are done.</returns>
-    /// <exception cref="EyePopException">A failure a retry cannot fix: the key was refused (<see cref="ErrorKind.ExchangeFailed"/>), the socket upgrade was refused (<see cref="ErrorKind.UpgradeRefused"/>), or the server refused the pop (<see cref="ErrorKind.CommandRejected"/>).</exception>
+    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     public static Task<Pipeline> ConnectAsync(Config config, Pop pop, CancellationToken ct = default) =>
         ConnectAsync(config, pop, Dependencies.For(config), ct);
@@ -132,7 +132,8 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Replaces the pop in place, under the sources already running or queued. Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
     /// <param name="pop">The new pop.</param>
     /// <param name="ct">Stops waiting for the answer. A command already sent is not recalled.</param>
-    /// <exception cref="EyePopException">The server refused the pop (<see cref="ErrorKind.CommandRejected"/>) or the Pipeline is closed (<see cref="ErrorKind.Closed"/>).</exception>
+    /// <exception cref="EyePopException">The server refused the pop (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled before the answer arrived.</exception>
     public async Task SetPopAsync(Pop pop, CancellationToken ct = default) =>
         await CommandAsync(new Input.SetPop(pop), ct).ConfigureAwait(false);
 
@@ -140,13 +141,15 @@ public sealed class Pipeline : IAsyncDisposable
     /// <param name="format">The graph format.</param>
     /// <param name="verbose">Sent to the server as its <c>verbose</c> option. Null sends none.</param>
     /// <param name="ct">Stops waiting for the answer.</param>
-    /// <exception cref="EyePopException">The server refused the command (<see cref="ErrorKind.CommandRejected"/>) or the Pipeline is closed (<see cref="ErrorKind.Closed"/>).</exception>
+    /// <exception cref="EyePopException">The server refused the command (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or a refused <see cref="SetPopAsync"/> left the Pipeline without a pop, which fails every command at once with that same <see cref="ErrorKind.CommandRejected"/> until a <see cref="SetPopAsync"/> succeeds.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled before the answer arrived.</exception>
     public Task<JsonNode> GetGraphAsync(GraphFormat format, bool? verbose = null, CancellationToken ct = default) =>
         CommandAsync(new Input.GetGraph(ToCore(format), verbose), ct);
 
     /// <summary>Completes when the server answers.</summary>
     /// <param name="ct">Stops waiting for the answer.</param>
-    /// <exception cref="EyePopException">The Pipeline is closed (<see cref="ErrorKind.Closed"/>).</exception>
+    /// <exception cref="EyePopException">The Pipeline is closed (<see cref="ErrorKind.Closed"/>), or a refused <see cref="SetPopAsync"/> left it without a pop and this fails at once with that <see cref="ErrorKind.CommandRejected"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled before the answer arrived.</exception>
     public async Task PingAsync(CancellationToken ct = default) =>
         await CommandAsync(new Input.Ping(), ct).ConfigureAwait(false);
 
@@ -169,6 +172,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     /// <summary>Sends quit, ends every Job normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit. Calling it again is safe.</summary>
     /// <param name="ct">Stops waiting for the close to finish.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled while waiting.</exception>
     public async Task CloseAsync(CancellationToken ct = default)
     {
         lock (_lock)

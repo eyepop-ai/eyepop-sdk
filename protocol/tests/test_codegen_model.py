@@ -390,6 +390,12 @@ def test_csharp_documents_a_type_its_property_and_its_enum_values_from_the_descr
     assert "/// <summary>not much</summary>\n    Low," in source
 
 
+def test_csharp_prefixes_every_line_of_a_multiline_description():
+    source = generate({"thing": thing(name={"type": "string", "description": "first\nsecond"})}, (), None)["csharp"]
+
+    assert '/// <param name="Name">first\n/// second</param>' in source
+
+
 def test_value_descriptions_must_cover_every_enum_value():
     with schema_error("bad_value_descriptions", "thing.json#/properties/level"):
         parse({"thing": thing(level={"enum": ["low", "high"], "x-valueDescriptions": {"low": "not much"}})}, ())

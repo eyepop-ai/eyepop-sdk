@@ -77,7 +77,7 @@ public sealed record Config
     /// </summary>
     /// <param name="environment">The variables to read, such as the process environment copied into a dictionary.</param>
     /// <param name="args">Values that win over <paramref name="environment"/>.</param>
-    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: a URL or the account UUID cannot be read, a URL is not https (or http to a loopback host), EYEPOP_ENV is unknown, or an auth URL has no API key or the reverse.</exception>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: a URL or the account UUID cannot be read, a URL is not https (or http to a loopback host) or holds user info, EYEPOP_ENV is unknown, or an auth URL has no API key or the reverse.</exception>
     public static Config FromEnvironment(IReadOnlyDictionary<string, string> environment, ConfigArgs? args = null)
     {
         args ??= new ConfigArgs();

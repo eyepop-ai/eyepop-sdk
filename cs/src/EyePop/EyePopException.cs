@@ -11,7 +11,7 @@ public enum ErrorKind
     ConnectionFailed,
     /// <summary>The pipeline refused the socket upgrade. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     UpgradeRefused,
-    /// <summary>The server refused a command, or the source ended in error. <see cref="EyePopException.Error"/> holds the server's code, such as <c>queue_full</c> or <c>live_source_open</c>.</summary>
+    /// <summary>The server refused a command, or the source ended in error. <see cref="EyePopException.Error"/> holds the server's code, such as <c>queue_full</c> or <c>live_source_open</c>, or <c>end_error</c> when the source ended with end reason error.</summary>
     CommandRejected,
     /// <summary>The Pipeline was closed, or the server closed the socket in a way the SDK does not retry. <see cref="EyePopException.CloseCode"/> and <see cref="EyePopException.Error"/> hold the close code and reason when the server closed it.</summary>
     Closed,
@@ -31,7 +31,7 @@ public sealed class EyePopException : Exception
     /// <summary>The WebSocket close code, when the server closed the socket.</summary>
     public int? CloseCode { get; }
 
-    /// <summary>The server's error code for a refused command, or the close reason when the server closed the socket.</summary>
+    /// <summary>The server's error code for a refused command, the close reason when the server closed the socket, or <c>end_error</c> when the source ended with end reason error.</summary>
     public string? Error { get; }
 
     /// <summary>Creates the exception. The SDK builds these itself; the constructor is public so tests can build one.</summary>

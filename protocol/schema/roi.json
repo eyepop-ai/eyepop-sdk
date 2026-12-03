@@ -19,12 +19,12 @@
     },
     {
       "type": "object",
-      "description": "A region bounded by a ring of points. Frames are cropped to its bounding box, and what is inside the box but outside the ring is blacked out.",
+      "description": "A region bounded by a ring of points.",
       "properties": {
         "type": { "const": "contour" },
         "points": {
           "type": "array",
-          "description": "The ring's points in order. The ring closes on its own: do not repeat the first point.",
+          "description": "The ring's points, in order.",
           "items": {
             "type": "object",
             "description": "A point of a contour region.",

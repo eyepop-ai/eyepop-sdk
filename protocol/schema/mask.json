@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/mask.json",
   "title": "mask",
-  "description": "The bitmap and the world coordinates are base64 text; the world coordinates are three little-endian float32 per mask pixel.",
+  "description": "The bitmap and the world coordinates are base64 text.",
   "type": "object",
   "properties": {
     "width": { "type": "integer", "description": "Width of the bitmap, in pixels." },

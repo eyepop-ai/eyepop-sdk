@@ -24,7 +24,8 @@ def docs(summary: str | None, params: Sequence[tuple[str, str | None]] = (), ind
     lines = [f"<summary>{xml(summary)}</summary>"] if summary else []
     lines += [f'<param name="{name}">{xml(text)}</param>' for name, text in params if text]
     lines += extra
-    return "".join(f"{indent}/// {line}\n" for line in lines)
+    # A description may span lines; a bare line would end the comment and leave the rest as code.
+    return "".join(f"{indent}/// {part}\n" for line in lines for part in line.split("\n"))
 
 
 FROM_JSON_THROWS = '<exception cref="FormatException">The JSON does not match the schema.</exception>'

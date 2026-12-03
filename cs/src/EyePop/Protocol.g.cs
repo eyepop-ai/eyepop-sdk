@@ -866,7 +866,7 @@ public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : Jo
 }
 
 
-/// <summary>The source ended. It is the last message of the Job.</summary>
+/// <summary>The source ended. It is the last message of a Job that ends normally. A Job that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.</summary>
 /// <param name="Id">The id of the Job the message belongs to.</param>
 /// <param name="Reason">Why the source ended.</param>
 /// <param name="Message">Text for the reason, when the pipeline gives one.</param>
@@ -979,7 +979,7 @@ public sealed record InferenceComponent(string? Ability = null, string? AbilityU
 }
 
 
-/// <summary>The bitmap and the world coordinates are base64 text; the world coordinates are three little-endian float32 per mask pixel.</summary>
+/// <summary>The bitmap and the world coordinates are base64 text.</summary>
 /// <param name="Width">Width of the bitmap, in pixels.</param>
 /// <param name="Height">Height of the bitmap, in pixels.</param>
 /// <param name="Stride">Bytes per row of the bitmap.</param>
@@ -1093,7 +1093,7 @@ internal sealed record Pong(string Id, JsonObject? Raw = null) : IMessage
 
 
 /// <summary>What the pipeline runs: its components, and settings for the whole pipeline.</summary>
-/// <param name="Components">The components to run. Top-level components run in parallel on the full frame.</param>
+/// <param name="Components">The components to run.</param>
 /// <param name="PostTransform">A JSONata expression the pipeline applies to the result before it returns it.</param>
 /// <param name="Defaults">Source options every source of this pop takes, unless the source sets its own.</param>
 /// <param name="DepthMap">The depth ability whose frame-level map feeds world coordinates.</param>
@@ -1408,9 +1408,9 @@ public sealed record PredictedText(string? Text = null, double? Confidence = nul
 /// <param name="Timestamp">When the frame occurs, in nanoseconds from the start of the media.</param>
 /// <param name="Seconds">The timestamp in seconds.</param>
 /// <param name="Offset">A media-specific offset. For video, the frame number.</param>
-/// <param name="Duration">Length of the chunk of media this prediction came from, in nanoseconds.</param>
-/// <param name="CapturedAt">When the media was captured, as nanoseconds since the Unix epoch. Present only when the source gives it.</param>
-/// <param name="SourceId">Identifies the source media: an asset UUID, a URL or a file name.</param>
+/// <param name="Duration">The length of media this prediction covers, as the pipeline reports it.</param>
+/// <param name="CapturedAt">When the media was captured, as the pipeline reports it. Present only when the source gives it.</param>
+/// <param name="SourceId">Identifies the source media, as the pipeline reports it.</param>
 /// <param name="SourceWidth">Width in pixels of the coordinate system of every coordinate in this prediction: the source frame.</param>
 /// <param name="SourceHeight">Height in pixels of the coordinate system of every coordinate in this prediction: the source frame.</param>
 /// <param name="ComputeUnits">Compute units the frame's remote calls used, in whole units. Absent when they used none.</param>
@@ -2036,8 +2036,8 @@ public sealed record RoiContourPoint(double X, double Y, JsonObject? Raw = null)
 }
 
 
-/// <summary>A region bounded by a ring of points. Frames are cropped to its bounding box, and what is inside the box but outside the ring is blacked out.</summary>
-/// <param name="Points">The ring's points in order. The ring closes on its own: do not repeat the first point.</param>
+/// <summary>A region bounded by a ring of points.</summary>
+/// <param name="Points">The ring's points, in order.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record RoiContour(IReadOnlyList<RoiContourPoint> Points, JsonObject? Raw = null) : Roi
 {

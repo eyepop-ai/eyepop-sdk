@@ -8,7 +8,7 @@ namespace EyePop;
 /// </summary>
 public abstract record UploadContent
 {
-    /// <summary>The number of bytes, or null when not known. A known length of 8 MiB or less is sent in one message; anything else is sent in chunks.</summary>
+    /// <summary>The number of bytes, or null when not known. A known length of 8 MiB or less is sent in one message, unless the upload is a member of a <see cref="Media.Group"/>; anything else is sent in chunks.</summary>
     public abstract long? Length { get; }
 
     private UploadContent() { }
@@ -48,7 +48,7 @@ public abstract record Media
         private protected Member() { }
     }
 
-    /// <summary>A file the EyePop server fetches from a URL, so it must be reachable from the internet.</summary>
+    /// <summary>A URL the EyePop server can reach.</summary>
     public sealed record Url : Member
     {
         /// <summary>The URL, as given.</summary>
