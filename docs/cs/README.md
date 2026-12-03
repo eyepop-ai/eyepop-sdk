@@ -1,6 +1,6 @@
 # EyePop C# SDK
 
-The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide adds it to an existing ASP.NET Core app.
+The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide adds it to an existing ASP.NET Core app, after a console example that shows the whole flow.
 
 You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, and its API will change.
 
@@ -42,11 +42,17 @@ await app.RunAsync();
 ```
 
 - `Config.FromEnvironment` reads only the dictionary you give it, never the process environment, and values in the `ConfigArgs` take precedence. To use the `EYEPOP_API_KEY` environment variable instead, pass the process environment as the dictionary.
-- For a pipeline other than production, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`, or pass `PipelineUrl` and `AuthUrl` in the `ConfigArgs`. `EYEPOP_ENV=local` uses a pipeline at `http://127.0.0.1:9002` that needs no API key: set no API key, or `FromEnvironment` throws `InvalidConfig`. `EYEPOP_ACCOUNT_UUID`, or `AccountUuid` in the `ConfigArgs`, sets the account the token is issued for.
+- For a pipeline other than production, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`, or pass `PipelineUrl` and `AuthUrl` in the `ConfigArgs`. `EYEPOP_ENV=local` uses a pipeline at `http://127.0.0.1:9002` that needs no API key: Setting `EYEPOP_API_KEY` with `EYEPOP_ENV=local` throws `InvalidConfig`. `EYEPOP_ACCOUNT_UUID`, or `AccountUuid` in the `ConfigArgs`, sets the account the token is issued for.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
 - `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig` if the configuration is wrong.
-- `ConnectAsync` returns once the pipeline is ready. It throws `ExchangeFailed` if the key is refused, and `UpgradeRefused` or `CommandRejected` if the server refuses the socket or the pop. If the network is unreachable it retries for up to 15 minutes, then throws `ConnectionFailed`. It throws `OperationCanceledException` if its token is cancelled. The app fails at startup rather than on the first request.
+- `ConnectAsync` returns once the pipeline is ready, so the app fails at startup rather than on the first request. It throws:
+  - `ExchangeFailed` if the key is refused.
+  - `UpgradeRefused` if the server refuses the socket.
+  - `CommandRejected` if the server refuses the pop.
+  - `Closed` if the server closes the socket in a way the SDK does not retry, such as close code 1009.
+  - `OperationCanceledException` if its token is cancelled.
+- It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes. Then it throws the last failure, normally `ConnectionFailed`.
 - `await using` closes the pipeline when `RunAsync` returns.
 
 ## Console example
@@ -132,7 +138,7 @@ A `Pipeline` holds at most 256 open sources. Past that, `SetSource` waits instea
 - **Options:** `new Source(media, new SourceOptions(Fps: "1/1", Live: true))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
 - **Cancel:** `job.Cancel()` stops a source. Disposing a `Job` does the same.
 
-The SDK closes an upload's stream soon after its `Job` ends, and always by the time `CloseAsync` returns. Do not change the array you pass to `UploadContent.FromBytes` until the `Job` ends, because the SDK does not copy it.
+The SDK closes each upload stream once it has read it to the end, if the stream throws, when the `Job` ends or is cancelled, and when a reconnect replaces the socket (the SDK then opens the stream again). It has closed every stream by the time `CloseAsync` returns. Do not change the array you pass to `UploadContent.FromBytes` until the `Job` ends, because the SDK does not copy it.
 
 ## Errors
 
@@ -142,7 +148,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 |------|---------|
 | `InvalidConfig` | The configuration is wrong, such as a missing `EYEPOP_API_KEY`. |
 | `ExchangeFailed` | The API key was refused or could not be exchanged for a token. |
-| `ConnectionFailed` | The pipeline stayed unreachable for 15 minutes of reconnecting. |
+| `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Job` or `ConnectAsync` fails with it only when reconnecting gives up after 15 minutes. |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
 | `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or the source ended with reason `Error`. `Error` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
 | `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
@@ -152,14 +158,14 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 - Read every Job you open. The SDK reads the socket only while a Job is being read, so an unread Job blocks the others.
 - A Job has one reader. Call `Predictions()` or `Messages()`, and only once.
 
-The `Pipeline` reconnects automatically when the socket fails. It notifies each open Job with `Reconnecting` and `Reconnected` messages. If reconnecting fails for 15 minutes, it gives up and the Jobs end with `ConnectionFailed`.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Job with `Reconnecting` and `Reconnected` messages. If reconnecting fails for 15 minutes, it gives up and the Jobs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
 `Job.Predictions()` skips `Queued`, `Reconnecting` and `Reconnected`, and every other message that is not a prediction. Use `Job.Messages()` to see them. `Messages()` delivers an `End` with reason `Error` as a message instead of throwing.
 
 ## C# API notes
 
 - Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. A source is `Source(Media, SourceOptions?)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
-- C# has no `ability(name, params)` helper. Build a `Pop` as in the examples above, with `new Pop([new InferenceComponent(Ability: "eyepop.person:latest")])`, or from JSON with `Pop.FromJson`.
+- C# has no `ability(name, params)` helper. Build a `Pop` as in the examples above, or from JSON with `Pop.FromJson`.
 - `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous. `Status()` returns a `PipelineStatus` with `Id`, `State`, `Reconnects`, `Waiting`, `LastError`, `Malformed` and `LastMalformed`.
 - `Job.Messages()` and `Job.Predictions()` return `IAsyncEnumerable`. A second call throws `InvalidOperationException`.
 - `Pipeline` and `Job` are `IAsyncDisposable`: disposing a `Pipeline` is `CloseAsync()`, disposing a `Job` is `Cancel()`.
