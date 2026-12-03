@@ -57,7 +57,7 @@ For any other deployment, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`: with only
 - `status()`: the Pipeline `id`, `state` (`connecting`, `open`, `backingOff`, `idle`, `closed`), the number of reconnects (every attempt that followed a failure, failed attempts included), the number of sources waiting for room, the latest Error (the cause of a reconnect, even when no source is open, a Job's closing error, or a failed command), and the number of malformed frames with the last one.
 - `close()`: ends the Pipeline; see "Backpressure and closing". After it, every later command fails with `closed`, and every command still pending fails with `closed` too.
 - A command given while no socket is open is kept and sent when one opens. After a refused `setPop` while no pop is held, later commands fail at once with that error until a `setPop` succeeds.
-- A message whose `type` the SDK does not know is ignored, so a newer server does not break an older SDK. A frame that is not JSON, or a known message missing required fields, is skipped, logged and counted as a malformed frame in `status()`; the socket stays open.
+- A message whose `type` the SDK does not know is ignored, so a newer server does not break an older SDK. A frame that is not JSON, or a known message missing required fields, is skipped and counted as a malformed frame in `status()`, with the last one; the socket stays open.
 
 **Job**: the handle of one Source.
 - `id`: chosen by the SDK, numbered per Pipeline, and unique for the Pipeline's life. A caller never passes one.
