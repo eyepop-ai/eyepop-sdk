@@ -3,7 +3,7 @@ using System.Text;
 namespace EyePop;
 
 /// <summary>A named pair of pipeline and auth URLs. A null auth URL means no exchange: the pipeline takes anonymous sockets.</summary>
-public sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? AuthUrl)
+internal sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? AuthUrl)
 {
     public static readonly EyePopEnvironment Production = new("production", new("https://pipeline.eyepop.ai"), new("https://compute.eyepop.ai"));
     public static readonly EyePopEnvironment Local = new("local", new("http://127.0.0.1:9002"), null);
@@ -18,7 +18,7 @@ public sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? AuthUr
     private static EyePopException Refusal(string message) => new(ErrorKind.InvalidConfig, message);
 }
 
-public abstract record Auth
+internal abstract record Auth
 {
     public static readonly Auth Anonymous = new AnonymousAuth();
 
@@ -54,7 +54,7 @@ public abstract record Auth
 public sealed record Config
 {
     public Uri PipelineUrl { get; }
-    public Auth Auth { get; }
+    internal Auth Auth { get; }
     public Guid? AccountUuid { get; }
 
     private Config(Uri pipelineUrl, Auth auth, Guid? accountUuid)
@@ -64,7 +64,7 @@ public sealed record Config
         AccountUuid = accountUuid;
     }
 
-    public static Config Create(Uri pipelineUrl, Auth auth, Guid? accountUuid = null) =>
+    internal static Config Create(Uri pipelineUrl, Auth auth, Guid? accountUuid = null) =>
         new(Urls.Checked(pipelineUrl), auth ?? throw new EyePopException(ErrorKind.InvalidConfig, "a config needs an auth"), accountUuid);
 
     /// <summary>

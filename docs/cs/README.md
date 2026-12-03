@@ -42,6 +42,7 @@ await app.RunAsync();
 ```
 
 - `Config.FromEnvironment` reads only the dictionary you give it, never the process environment, and values in the `ConfigArgs` take precedence. To use the `EYEPOP_API_KEY` environment variable instead, pass the process environment as the dictionary.
+- For a pipeline other than production, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`, or pass `PipelineUrl` and `AuthUrl` in the `ConfigArgs`. `EYEPOP_ENV=local` uses a pipeline at `http://127.0.0.1:9002` that needs no API key. `EYEPOP_ACCOUNT_UUID`, or `AccountUuid` in the `ConfigArgs`, sets the account the token is issued for.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
 - `ConnectAsync` returns once the pipeline is ready. It throws `EyePopException` if the configuration is wrong or the key is refused, so the app fails at startup rather than on the first request.
@@ -124,7 +125,7 @@ The `Pipeline` reconnects automatically when the socket fails. It notifies each 
 
 ## C# API notes
 
-- Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. The environment type is `EyePopEnvironment`. A source is `Source(Media, options)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
+- Errors are thrown as `EyePopException`, with a `Kind`. Job messages are of type `JobMessage`. A source is `Source(Media, options)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
 - `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `SetSource` and `Job.Cancel()` are synchronous. `Status()` returns a `PipelineStatus`.
 - `Job.Messages()` and `Job.Predictions()` return `IAsyncEnumerable`. A second call throws `InvalidOperationException`.
 - `Pipeline` and `Job` are `IAsyncDisposable`: disposing a Pipeline is `close()`, disposing a Job is `cancel()`.

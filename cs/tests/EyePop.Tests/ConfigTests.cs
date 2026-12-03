@@ -44,6 +44,15 @@ public class ConfigTests
         Assert.DoesNotContain("secret-key", config.ToString());
     }
 
+    [Fact]
+    public void The_exchange_does_not_print_the_api_key()
+    {
+        var exchange = new EyePop.Auth.Exchange(Auth, "secret-key");
+
+        Assert.DoesNotContain("secret-key", exchange.ToString());
+        Assert.DoesNotContain("secret-key", Config.Create(Pipeline, exchange).Auth.ToString());
+    }
+
     private static Config FromEnv(Dictionary<string, string> env, ConfigArgs? args = null) =>
         Config.FromEnvironment(env, args);
 
