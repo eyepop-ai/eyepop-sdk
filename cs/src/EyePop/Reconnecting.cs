@@ -15,7 +15,7 @@ public sealed record Reconnecting(EyePopException Cause, int Attempt, TimeSpan D
 
 /// <summary>
 /// Added by the Pipeline, never sent by the server: the source was refused for lack of room and waits its turn. A Job gets it
-/// once, when its source starts to wait. Position 1 is the head of the waiting list; Waiting counts the sources waiting then.
+/// when its source starts to wait, and again when a source sent again after a reconnect goes back to the list. Position 1 is the head of the waiting list; Waiting counts the sources waiting then.
 /// </summary>
 public sealed record Queued(int Position, int Waiting) : JobMessage
 {

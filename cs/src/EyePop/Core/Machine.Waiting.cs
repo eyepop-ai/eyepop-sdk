@@ -28,7 +28,8 @@ internal static partial class Machine
                 ? ArmWaiting(RemoveUploads(state with { Probe = null }, source.Id, outputs), moment, outputs)
                 : state;
         }
-        if (state.Waiting.Count >= state.Settings.WaitingLimit)
+        // A source sent again was on the server before, so the limit on newcomers does not apply to it.
+        if (!source.SentAgain && state.Waiting.Count >= state.Settings.WaitingLimit)
         {
             CloseJob(source, QueueFull, outputs);
             return Without(state, source, outputs);
@@ -86,6 +87,11 @@ internal static partial class Machine
             return state;
         }
         var head = state.Sources.First(s => s.Id == state.Waiting[0].Id);
+        // Cancelled while it was being sent, and the socket dropped before the server answered: it is not sent again.
+        if (head.Stopping)
+        {
+            return TrySendHead(EndStopped(state, head, outputs), moment, outputs);
+        }
         var s = CancelTimer(state with { Probe = head.Id }, new TimerKind.Waiting(), outputs);
         return Start(s, head, outputs);
     }
@@ -124,11 +130,16 @@ internal static partial class Machine
     }
 
     // The server drops the running source and every source it queued; the ones waiting here were never queued there.
-    private static State Preempt(State state, string except, List<Output> outputs)
+    private static State Preempt(State state, List<Output> outputs)
     {
-        foreach (var waiter in state.Waiting.Where(w => w.Id != except))
+        foreach (var waiter in state.Waiting)
         {
             var source = state.Sources.First(s => s.Id == waiter.Id);
+            if (source.Stopping)
+            {
+                state = EndStopped(state, source, outputs);
+                continue;
+            }
             outputs.Add(new Output.Deliver(source.Id, new End(source.Id, EndReason.Preempted)));
             CloseJob(source, null, outputs);
             state = Without(state, source, outputs);

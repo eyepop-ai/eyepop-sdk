@@ -109,8 +109,14 @@ internal static partial class Machine
             return s;
         }
         var open = new OpenSource(id, source);
-        // A source set while others wait comes after them, so it is not sent; a preempting one drops the queue and goes first.
-        if (!s.Waiting.IsEmpty && !source.Options.Preempt)
+        // The server drops what it queued when a preempting source arrives, and the waiting sources are all the SDK has of its own.
+        // Only the ones set before it end, and only once: a resend of the source does not.
+        if (source.Options.Preempt)
+        {
+            s = Preempt(s, outputs);
+        }
+        // A source set while others wait comes after them, so it is not sent; a preempting one goes first.
+        else if (!s.Waiting.IsEmpty)
         {
             if (s.Waiting.Count >= s.Settings.WaitingLimit)
             {
@@ -570,19 +576,24 @@ internal static partial class Machine
         {
             outputs.Add(new Output.Send(FrameCodec.Encode(pending.Command)));
         }
-        foreach (var listed in s.Sources)
+        foreach (var source in s.Sources)
         {
-            // A waiting source is not sent: the head goes after the sources sent again are answered. A preempting source may have ended it.
-            if (s.Sources.FirstOrDefault(x => x.Id == listed.Id) is not { } source || s.Waiting.Any(w => w.Id == source.Id))
+            // A stopping source ends here even when it waits (the head, cancelled while it was being sent). Any other waiting
+            // source is not sent: the head goes after the sources sent again are answered.
+            if (source.Stopping)
             {
-                continue;
+                s = EndStopped(s, source, outputs);
             }
-            s = source.Stopping ? EndStopped(s, source, outputs) : Start(s, source, outputs, again: true);
+            else if (!s.Waiting.Any(w => w.Id == source.Id))
+            {
+                s = Start(s, source, outputs, again: true);
+            }
         }
+        s = TrySendHead(s, moment, outputs);
         if (s.AfterFailure)
         {
             foreach (var source in s.Sources) outputs.Add(new Output.Deliver(source.Id, new Reconnected()));
         }
-        return TrySendHead(s with { AfterFailure = false }, moment, outputs);
+        return s with { AfterFailure = false };
     }
 }

@@ -71,10 +71,10 @@ A Job is a pure demux of the socket's messages by source `id`. The Pipeline has 
 
 ## Sources and ordering
 
-The SDK sends every command as it is called and keeps no queue and no ordering policy of its own. The pipeline owns the source queue. The SDK remembers only the pop and the sources that have not ended, to send them again after a reconnect.
+The SDK sends every command as it is called and keeps no ordering policy of its own, except for a `setSource` the server refuses for lack of room, which waits (below). The pipeline owns the source queue. The SDK remembers the pop, the sources that have not ended, to send them again after a reconnect, and the waiting list.
 - Sources run in the order the pipeline queues them. A second `setSource` does not clear the first: both Jobs run. To end one, call `cancel()` on its Job.
 - A socket holds at most 256 open sources, and the server refuses one more with `queue_full`. A `setSource` that is refused that way, or that is set while others are waiting, waits in the Pipeline's waiting list instead of failing its Job:
-  - The list is first in, first out, and its Job gets one `queued` message, with its `position` (1 is the head) and the number `waiting`, when the source starts to wait. Later changes of position are not sent; `status()` reports the number waiting.
+  - The list is first in, first out, and its Job gets a `queued` message, with its `position` (1 is the head) and the number `waiting`, when the source starts to wait (again, if a resent source goes back to the list). Later changes of position are not sent; `status()` reports the number waiting.
   - A source set while the list is empty is sent at once and waits only if the server refuses it. A source set while the list is not empty joins the tail and is not sent.
   - When a slot may be free (one of the Pipeline's Jobs ends, or the backoff timer runs out) only the head is sent. The next is sent after the head's `result`, so a refused head is not overtaken by a later source. The backoff is the one of "Supervision", and starts again when the head is accepted.
   - The list holds at most 256 sources (a setting). A source set while it is full ends at once with `command_rejected`, error `queue_full`.

@@ -12,9 +12,7 @@ internal static partial class Machine
     private static State Start(State state, OpenSource open, List<Output> outputs, bool again = false)
     {
         var header = ToCommand(open.Id, open.Source);
-        // The server drops what it queued, and the waiting sources are all the SDK has of its own.
-        var s = open.Source.Options.Preempt ? Preempt(state, open.Id, outputs) : state;
-        s = s with { Sources = s.Sources.Replace(open, open with { AwaitingResend = false, SentAgain = again }) };
+        var s = state with { Sources = state.Sources.Replace(open, open with { AwaitingResend = false, SentAgain = again }) };
         switch (open.Source.Media)
         {
             case Media.Upload upload when upload.Content.Length is <= CombinedLimit and { } length:
