@@ -265,6 +265,53 @@ public class PipelineHardeningTests
     }
 
     [Fact]
+    public async Task CloseAsync_waits_for_a_stream_whose_Dispose_blocks()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var stream = new BlockingDisposeStream();
+        await UploadInFlight(pipeline, socket, stream);
+
+        var close = pipeline.CloseAsync();
+        try
+        {
+            Assert.True(stream.Entered.Wait(TimeSpan.FromSeconds(5)));
+            await Task.Delay(200);
+            Assert.False(close.IsCompleted);
+        }
+        finally
+        {
+            stream.Release.Set();
+        }
+
+        await close.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed class ThrowingDisposeStream : MemoryStream
+    {
+        public ThrowingDisposeStream() : base(new byte[10_000]) { }
+
+        protected override void Dispose(bool disposing) => throw new IOException("dispose failed");
+    }
+
+    [Fact]
+    public async Task A_stream_whose_Dispose_throws_fails_neither_the_Pipeline_nor_CloseAsync()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var job = pipeline.SetSource(Chunked(() => new ThrowingDisposeStream()));
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        await socket.SentOfType("setSource");
+        socket.Say(new { type = "send", id = job.Id, credit = 100 });
+        await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
+
+        await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(PipelineState.Closed, pipeline.Status().State);
+        Assert.Null(pipeline.Status().LastError);
+    }
+
+    [Fact]
     public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_socket_is_replaced()
     {
         var rig = new Rig();
@@ -718,7 +765,7 @@ public class PipelineHardeningTests
     }
 
     [Fact]
-    public async Task A_stream_that_fails_while_it_is_read_is_closed_at_once()
+    public async Task A_stream_that_fails_while_it_is_read_is_closed()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -730,7 +777,7 @@ public class PipelineHardeningTests
         socket.Say(new { type = "send", id = job.Id, credit = 100 });
         await socket.SentOfType("stopSource");
 
-        Assert.True(stream.Closed);
+        await Eventually.True(() => stream.Closed);
     }
 
     [Theory]
@@ -753,7 +800,7 @@ public class PipelineHardeningTests
 
         var error = await Assert.ThrowsAsync<IOException>(() => read);
         Assert.Equal("read failed", error.Message);
-        Assert.True(stream.Closed);
+        await Eventually.True(() => stream.Closed);
     }
 
     [Theory]
