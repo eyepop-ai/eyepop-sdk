@@ -36,16 +36,4 @@ public class SummaryTests
     [Fact]
     public void Texts_without_text_are_skipped() =>
         Assert.Equal("prediction caption=\"b\"", Line("""{"texts":[{"confidence":0.5},{"text":"b"}]}"""));
-
-    [Fact]
-    public void A_caption_can_come_from_the_tokens() =>
-        Assert.Equal("prediction caption=\"a silver car\"", Line("""{"tokens":{"text":"a silver car"}}"""));
-
-    [Fact]
-    public void Texts_win_over_tokens() =>
-        Assert.Equal("prediction caption=\"x\"", Line("""{"texts":[{"text":"x"}],"tokens":{"text":"y"}}"""));
-
-    [Fact]
-    public void A_caption_that_is_not_a_string_is_left_out() =>
-        Assert.Equal("prediction empty", Line("""{"tokens":{"text":5}}"""));
 }

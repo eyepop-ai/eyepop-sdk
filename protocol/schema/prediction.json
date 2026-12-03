@@ -22,7 +22,7 @@
     "keyPoints": { "type": "array", "items": { "$ref": "predictedKeyPoints.json" }, "description": "Groups of key points found in the frame." },
     "meshes": { "type": "array", "items": { "$ref": "predictedMesh.json" }, "description": "Meshes found in the frame." },
     "depth": { "$ref": "depth.json", "description": "The frame-level depth map." },
-    "tokens": { "type": "object", "description": "Token output of the pipeline, as raw JSON. The SDK does not type it." },
+    "tokens": { "type": "array", "items": { "$ref": "predictedTokens.json" }, "description": "Model token sequences found in the frame." },
     "details": { "type": "array", "items": { "type": "object" }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." },
     "track_events": { "type": "array", "items": { "$ref": "trackEvent.json" }, "description": "Tracks that started or ended at this frame." }
   }

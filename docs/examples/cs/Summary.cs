@@ -25,12 +25,9 @@ public static class Summary
         return parts.Count == 0 ? "prediction empty" : "prediction " + string.Join(" ", parts);
     }
 
-    // A vision language model answers in texts[], which is what the live pipeline sends; the protocol's own
-    // example puts the text in tokens.text. Both are read, texts first. tokens is free-form JSON, so only a string counts.
+    // A vision language model answers in texts[].
     private static string? Caption(Prediction prediction) =>
-        prediction.Texts?.Select(t => t.Text).OfType<string>().FirstOrDefault()
-        ?? (prediction.Tokens is { } tokens && tokens.TryGetPropertyValue("text", out var node)
-            && node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null);
+        prediction.Texts?.Select(t => t.Text).OfType<string>().FirstOrDefault();
 
     private static IEnumerable<PredictedObject> Flatten(IReadOnlyList<PredictedObject>? objects) =>
         (objects ?? []).SelectMany(o => Flatten(o.Objects).Prepend(o));

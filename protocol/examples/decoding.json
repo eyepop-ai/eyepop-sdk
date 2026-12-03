@@ -36,6 +36,7 @@
   {"file": "valid/message-prediction-mask-contour.json", "union": "message", "variant": "prediction", "unchanged": true},
   {"file": "valid/message-prediction-selected.json", "union": "message", "variant": "prediction", "unchanged": true},
   {"file": "valid/message-prediction-tracking.json", "union": "message", "variant": "prediction", "unchanged": true},
+  {"file": "valid/message-prediction-tokens.json", "union": "message", "variant": "prediction", "unchanged": true},
   {"file": "valid/message-prediction-vlm-details.json", "union": "message", "variant": "prediction", "unchanged": true},
   {"file": "valid/message-result-getGraph.json", "union": "message", "variant": "result", "unchanged": true},
   {"file": "valid/message-result.json", "union": "message", "variant": "result", "unchanged": true},
