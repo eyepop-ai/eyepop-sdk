@@ -2656,5 +2656,49 @@
         "state": {"waiting":[],"sources":[{"id":"2"}]}
       }
     ]
+   },
+  {
+    "name": "a failed first connect with no source open records its cause as the last error",
+    "steps": [
+      {
+        "atMs": 0,
+        "in": {"kind":"setPop","pop":{"components":[]}},
+        "out": [{"kind":"issued","id":"1"},{"kind":"connect","epoch":1,"exchange":true}],
+        "state": {"phase":"connecting","epoch":1,"reconnects":0,"lastError":null}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":2,"exchange":true,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"lastError":{"kind":"upgrade_refused","status":503}}
+      }
+    ]
+  },
+  {
+    "name": "a failed attempt while a setPop is pending replaces the last error with its cause",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setPop","pop":{"components":[{"type":"source"}]}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","pop":{"components":[{"type":"source"}]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"lastError":{"kind":"closed","closeCode":1001}}
+      },
+      {
+        "atMs": 2000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":3,"reconnects":2,"lastError":{"kind":"upgrade_refused","status":503}}
+      }
+    ]
   }
 ]

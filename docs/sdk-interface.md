@@ -54,7 +54,7 @@ For any other deployment, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`: with only
 - `setPop(pop)`: sent in order like any command, and completes when the server answers `result`. It changes the pop in place, under the sources already running or queued. If it fails, the Pipeline keeps the last pop that applied.
 - `getGraph(format, verbose?) → graph`: the server's answer, as raw JSON.
 - `ping()`: completes when the server answers `pong`.
-- `status()`: the Pipeline `id`, `state` (`connecting`, `open`, `backingOff`, `idle`, `closed`), the number of reconnects (every attempt that followed a failure, failed attempts included), the number of sources waiting for room, the last Error, and the number of malformed frames with the last one.
+- `status()`: the Pipeline `id`, `state` (`connecting`, `open`, `backingOff`, `idle`, `closed`), the number of reconnects (every attempt that followed a failure, failed attempts included), the number of sources waiting for room, the last Error (the cause of the latest reconnect, even when no source is open), and the number of malformed frames with the last one.
 - `close()`: ends the Pipeline; see "Backpressure and closing". After it, every later command fails with `closed`, and every command still pending fails with `closed` too.
 - A command given while no socket is open is kept and sent when one opens. After a refused `setPop` while no pop is held, later commands fail at once with that error until a `setPop` succeeds.
 - A message whose `type` the SDK does not know is ignored, so a newer server does not break an older SDK. A frame that is not JSON, or a known message missing required fields, is skipped, logged and counted as a malformed frame in `status()`; the socket stays open.

@@ -526,7 +526,7 @@ internal static partial class Machine
         {
             return Terminate(s, retry.Cause, socketFailed: true, outputs);
         }
-        s = CancelTimers(s with { Reconnects = s.Reconnects + 1 }, outputs);
+        s = CancelTimers(s with { Reconnects = s.Reconnects + 1, LastError = retry.Cause }, outputs);
         outputs.Add(new Output.CloseSocket());
         if (gaveUp)
         {

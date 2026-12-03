@@ -331,6 +331,7 @@
             "phase": {"enum": ["idle", "connecting", "backingOff", "open", "closed"]},
             "epoch": {"type": "integer", "minimum": 0},
             "reconnects": {"type": "integer", "minimum": 0},
+            "lastError": {"description": "What status() reports as the last error.", "oneOf": [{"$ref": "#/$defs/cause"}, {"type": "null"}]},
             "timers": {"type": "array", "items": {"$ref": "#/$defs/timer"}},
             "waiting": {"type": "array", "description": "The ids of the sources in the waiting list, head first.", "items": {"type": "string", "minLength": 1}},
             "sources": {
