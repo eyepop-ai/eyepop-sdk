@@ -703,8 +703,8 @@ public class PipelineHardeningTests
         bool? free = null;
         var content = UploadContent.FromStream(() =>
         {
-            // Status takes the lock: from another thread it answers only if this thread does not hold it.
-            free = Task.Run(() => pipeline.Status()).Wait(TimeSpan.FromSeconds(2));
+            // Sending a command steps the core under the lock: from another thread it returns only if this thread does not hold it.
+            free = Task.Run(() => { _ = pipeline.PingAsync(); }).Wait(TimeSpan.FromSeconds(2));
             return new MemoryStream(new byte[10]);
         }, 10);
 
