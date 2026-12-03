@@ -22,12 +22,12 @@ internal static partial class Machine
     private static Step Refuse(Step step, OpenSource source, Moment moment)
     {
         var state = step.State;
-        if (state.Waiting.Any(w => w.Id == source.Id))
+        if (state.Waiting.Contains(source.Id))
         {
             // Only the head is ever sent from the list, so only its refusal means anything.
             // The resend of an overloaded head is answered by this refusal too, so the head no longer waits for an answer.
-            return state.Probe == source.Id
-                ? ArmWaiting(RemoveUploads(step.With(state with { Probe = null, Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id), moment)
+            return state.Waiting.Probe == source.Id
+                ? ArmWaiting(RemoveUploads(step.With(state with { Waiting = state.Waiting.WithoutProbe(), Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id), moment)
                 : step;
         }
         // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
@@ -36,7 +36,7 @@ internal static partial class Machine
             return Without(CloseJob(step, source, QueueFull), source);
         }
         // An accepted source came from the server's own queue, so it is ahead of the ones that waited before the drop.
-        var index = source.Accepted ? state.Waiting.Count(w => w.Returned) : state.Waiting.Count;
+        var index = source.Accepted ? state.Waiting.Waiters.Count(w => w.Returned) : state.Waiting.Count;
         var cleared = RemoveUploads(step.With(state with { Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id);
         return ArmWaiting(Enqueue(cleared, source, index, moment, returned: source.Accepted), moment);
     }
@@ -45,7 +45,7 @@ internal static partial class Machine
     private static Step ArmWaiting(Step step, Moment moment)
     {
         var state = step.State;
-        if (state.Phase != Phase.Open || state.Probe is not null || state.Timers.Any(t => t.Kind is TimerKind.Waiting))
+        if (state.Phase != Phase.Open || state.Waiting.Probe is not null || state.Timers.IsArmed<TimerKind.Waiting>())
         {
             return step;
         }
@@ -55,13 +55,13 @@ internal static partial class Machine
         {
             return expired;
         }
-        var delay = BackoffPolicy.Delay(s.WaitAttempt, moment.Random, s.Settings);
-        foreach (var waiter in s.Waiting.Where(w => !IsLive(s, w.Id)))
+        var delay = BackoffPolicy.Delay(s.Waiting.Attempt, moment.Random, s.Settings);
+        foreach (var waiter in s.Waiting.Waiters.Where(w => !IsLive(s, w.Id)))
         {
             var left = waiter.Since + s.Settings.WaitBound - moment.Elapsed;
             delay = left < delay ? left : delay;
         }
-        return Arm(expired.With(s with { WaitAttempt = s.WaitAttempt + 1 }), delay, new TimerKind.Waiting());
+        return Arm(expired.With(s with { Waiting = s.Waiting.AttemptCounted() }), delay, new TimerKind.Waiting());
     }
 
     private static bool IsLive(State state, string id) => state.Sources.FirstOrDefault(s => s.Id == id)?.Source.Options.Live ?? false;
@@ -70,10 +70,10 @@ internal static partial class Machine
     private static Step ExpireWaiting(Step step, Moment moment)
     {
         var expiring = step;
-        foreach (var waiter in step.State.Waiting)
+        foreach (var waiter in step.State.Waiting.Waiters)
         {
             var state = expiring.State;
-            if (waiter.Id == state.Probe || IsLive(state, waiter.Id) || moment.Elapsed - waiter.Since < state.Settings.WaitBound)
+            if (waiter.Id == state.Waiting.Probe || IsLive(state, waiter.Id) || moment.Elapsed - waiter.Since < state.Settings.WaitBound)
             {
                 continue;
             }
@@ -88,17 +88,17 @@ internal static partial class Machine
     private static Step TrySendHead(Step step, Moment moment)
     {
         var state = step.State;
-        if (state.Phase != Phase.Open || state.Waiting.IsEmpty || state.Probe is not null || state.Sources.Any(s => s.Send == SendState.SentAgain))
+        if (state.Phase != Phase.Open || state.Waiting.IsEmpty || state.Waiting.Probe is not null || state.Sources.Any(s => s.Send == SendState.SentAgain))
         {
             return step;
         }
-        var head = state.Sources.First(s => s.Id == state.Waiting[0].Id);
+        var head = state.Sources.First(s => s.Id == state.Waiting.Waiters[0].Id);
         // Cancelled while it was being sent, and the socket dropped before the server answered: it is not sent again.
         if (head.Stopping)
         {
             return TrySendHead(EndStopped(step, head), moment);
         }
-        return Start(CancelTimer(step.With(state with { Probe = head.Id }), new TimerKind.Waiting()), head);
+        return Start(CancelTimer(step.With(state with { Waiting = state.Waiting.Probing(head.Id) }), new TimerKind.Waiting()), head);
     }
 
     // The server answered result, or said something about the source: it took it.
@@ -112,17 +112,12 @@ internal static partial class Machine
         var s = source is { Accepted: true, Send: not SendState.SentAgain }
             ? state
             : state with { Sources = state.Sources.Replace(source, source with { Send = SendState.Sent, Accepted = true }) };
-        if (s.Probe != id)
+        if (s.Waiting.Probe != id)
         {
             return step.With(s);
         }
         // Progress: the clock of every source still waiting starts again.
-        s = s with
-        {
-            Probe = null,
-            WaitAttempt = 0,
-            Waiting = s.Waiting.Where(w => w.Id != id).Select(w => w with { Since = moment.Elapsed }).ToImmutableList(),
-        };
+        s = s with { Waiting = s.Waiting.Taken(id, moment.Elapsed) };
         return TrySendHead(step.With(s), moment);
     }
 
@@ -136,18 +131,18 @@ internal static partial class Machine
             return after;
         }
         var freed = after.Outputs.OfType<Output.CloseJob>().Any(c =>
-            before.Sources.Any(s => s.Id == c.JobId && s.Accepted) && !before.Waiting.Any(w => w.Id == c.JobId));
+            before.Sources.Any(s => s.Id == c.JobId && s.Accepted) && !before.Waiting.Contains(c.JobId));
         var expired = ExpireWaiting(after, moment);
         var sent = freed ? TrySendHead(expired, moment) : expired;
         var s = sent.State;
-        return s.Probe is null && !s.Timers.Any(t => t.Kind is TimerKind.Waiting) ? TrySendHead(sent, moment) : sent;
+        return s.Waiting.Probe is null && !s.Timers.IsArmed<TimerKind.Waiting>() ? TrySendHead(sent, moment) : sent;
     }
 
     // The server drops the running source and every source it queued; the ones waiting here were never queued there.
     private static Step Preempt(Step step)
     {
         var preempting = step;
-        foreach (var waiter in step.State.Waiting)
+        foreach (var waiter in step.State.Waiting.Waiters)
         {
             var source = preempting.State.Sources.First(s => s.Id == waiter.Id);
             if (source.Stopping)
@@ -158,6 +153,6 @@ internal static partial class Machine
             var delivered = preempting.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Preempted)));
             preempting = Without(CloseJob(delivered, source, null), source);
         }
-        return CancelTimer(preempting.With(preempting.State with { WaitAttempt = 0 }), new TimerKind.Waiting());
+        return CancelTimer(preempting.With(preempting.State with { Waiting = preempting.State.Waiting.AttemptsReset() }), new TimerKind.Waiting());
     }
 }

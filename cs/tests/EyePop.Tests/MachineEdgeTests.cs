@@ -272,10 +272,10 @@ public class MachineEdgeTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url(live: true));
         session.Fail(new Failure.SocketClosed(1001, null));
-        var before = session.State.HealthySince;
+        var before = session.State.Series.HealthySince;
 
         session.Feed(new Input.StopSource(id), advanceSeconds: 5);
 
-        Assert.Equal(before, session.State.HealthySince);
+        Assert.Equal(before, session.State.Series.HealthySince);
     }
 }

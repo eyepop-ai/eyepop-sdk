@@ -34,8 +34,8 @@ internal static partial class Machine
             Input.Reading when state.Phase == Phase.Open => Listen(step, moment),
             Input.Received i when state.Phase == Phase.Open => Receive(step.With(Heard(state)), i.Message, moment),
             Input.Failed i when state.Phase is Phase.Open or Phase.Connecting => Fail(step, i.Failure, moment),
-            Input.Malformed i when state.Phase == Phase.Open => step.With(Heard(state) with { Malformed = state.Malformed + 1, LastMalformed = i.Reason }),
-            Input.Exchanged i when state.Phase == Phase.Connecting => step.With(state with { TokenExpiresAt = i.ExpiresAt, ExchangeOwed = false }),
+            Input.Malformed i when state.Phase == Phase.Open => step.With(Heard(state) with { Diagnostics = state.Diagnostics.FrameSkipped(i.Reason) }),
+            Input.Exchanged i when state.Phase == Phase.Connecting => step.With(state with { Credential = state.Credential.Exchanged(i.ExpiresAt) }),
             Input.Opened when state.Phase == Phase.Connecting => Open(step, moment),
             Input.Elapsed i => Elapse(step, i.TimerId, moment),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(step, i),
@@ -60,7 +60,7 @@ internal static partial class Machine
                 _ => null,
             })
             .LastOrDefault(e => e is not null);
-        return error is null ? step : step.With(step.State with { LastError = error });
+        return error is null ? step : step.With(step.State with { Diagnostics = step.State.Diagnostics.Failed(error) });
     }
 
     // close() is final: later commands fail with closed instead of vanishing.
@@ -151,14 +151,14 @@ internal static partial class Machine
         // A whole read still holds its header: its setSource was never sent, so the server does not know the source.
         var unsent = state.Uploads.Any(t => t.Id == source.Id && t.Header is not null);
         // A waiting source is not on the server, except the head while it is being sent.
-        var waiting = state.Waiting.Any(w => w.Id == source.Id) && state.Probe != source.Id;
+        var waiting = state.Waiting.Contains(source.Id) && state.Waiting.Probe != source.Id;
         if (state.Phase == Phase.Open && source.Send != SendState.AwaitingResend && !unsent && !waiting)
         {
             return RemoveUploads(step.Emit(new Output.Send(FrameCodec.Encode(new StopSource(source.Id)))), source.Id);
         }
         // The server has no such source right now (or has not seen it yet), so it will never answer with an end. A source that waited out
         // a resend delay left the healthy clock stopped; it was in effect sent now.
-        return EndStopped(source.Send == SendState.AwaitingResend ? step.With(state with { HealthySince = moment.Elapsed }) : step, source);
+        return EndStopped(source.Send == SendState.AwaitingResend ? step.With(state with { Series = state.Series with { HealthySince = moment.Elapsed } }) : step, source);
     }
 
     private static Step EndStopped(Step step, OpenSource source) =>
@@ -191,12 +191,12 @@ internal static partial class Machine
     }
 
     private static Step Connect(Step step, Moment moment) =>
-        EmitConnect(step.With(step.State with { ReconnectingSince = moment.Elapsed, AfterFailure = false, Attempt = 0, HealthySince = null, UpgradeRetried = false }), moment);
+        EmitConnect(step.With(step.State with { Series = ReconnectSeries.Begin(moment.Elapsed) }), moment);
 
     private static Step EmitConnect(Step step, Moment moment)
     {
         var state = step.State;
-        var exchange = state.ExchangeOwed || state.TokenExpiresAt is not { } expires || expires - moment.Now < state.Settings.TokenMargin;
+        var exchange = state.Credential.MustExchange(moment.Now, state.Settings.TokenMargin);
         return step
             .Emit(new Output.Connect(state.Epoch + 1, exchange))
             .With(state with { Phase = Phase.Connecting, Epoch = state.Epoch + 1 });
@@ -330,7 +330,7 @@ internal static partial class Machine
             if (error.Error == "overloaded")
             {
                 // A waiting source is on the wire only as the probe: any other answer for it is not one to a send, and a resend for it would be sent twice.
-                if (state.Probe != errorId && state.Waiting.Any(w => w.Id == errorId))
+                if (state.Waiting.Probe != errorId && state.Waiting.Contains(errorId))
                 {
                     return step;
                 }
@@ -343,7 +343,7 @@ internal static partial class Machine
             }
             return Without(CloseJob(step, source, rejected), source);
         }
-        return step.With(state with { LastError = rejected });
+        return step.With(state with { Diagnostics = state.Diagnostics.Failed(rejected) });
     }
 
     private static Step Without(Step step, OpenSource source)
@@ -354,13 +354,12 @@ internal static partial class Machine
                 state with
                 {
                     Sources = state.Sources.Remove(source),
-                    Waiting = state.Waiting.RemoveAll(w => w.Id == source.Id),
-                    Probe = state.Probe == source.Id ? null : state.Probe,
+                    Waiting = state.Waiting.Without(source.Id),
                 }),
             new TimerKind.Resend(source.Id));
         // Nothing left to send: the timer of the waiting list has no head to try.
         var s = cancelled.State;
-        return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(cancelled.With(s with { WaitAttempt = 0 }), new TimerKind.Waiting()) : cancelled, source.Id);
+        return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(cancelled.With(s with { Waiting = s.Waiting.AttemptsReset() }), new TimerKind.Waiting()) : cancelled, source.Id);
     }
 
     private static Step ScheduleResend(Step step, OpenSource source, Moment moment)
@@ -370,7 +369,7 @@ internal static partial class Machine
         var armed = Arm(step.With(s), delay, new TimerKind.Resend(source.Id));
         var a = armed.State;
         return RemoveUploads(
-            armed.With(a with { ReconnectingSince = series, Sources = a.Sources.Replace(source, source with { Send = SendState.AwaitingResend }) }),
+            armed.With(a with { Series = a.Series with { ReconnectingSince = series }, Sources = a.Sources.Replace(source, source with { Send = SendState.AwaitingResend }) }),
             source.Id);
     }
 
@@ -382,23 +381,23 @@ internal static partial class Machine
             return step;
         }
         // A waiting source is sent again as the probe, which has its own gate: marking it would make the head wait for an answer it is already waiting for.
-        return Start(step.With(state with { HealthySince = moment.Elapsed }), source, again: !state.Waiting.Any(w => w.Id == id));
+        return Start(step.With(state with { Series = state.Series with { HealthySince = moment.Elapsed } }), source, again: !state.Waiting.Contains(id));
     }
 
     private static int CurrentAttempt(State state, Moment moment) =>
-        state.Phase == Phase.Open && state.HealthySince is { } since && moment.Elapsed - since >= state.Settings.HealthyDuration
+        state.Phase == Phase.Open && state.Series.HealthySince is { } since && moment.Elapsed - since >= state.Settings.HealthyDuration
             ? 0
-            : state.Attempt;
+            : state.Series.Attempt;
 
     private static TimeSpan SeriesStart(State state, Moment moment) =>
-        CurrentAttempt(state, moment) == 0 ? moment.Elapsed : state.ReconnectingSince ?? moment.Elapsed;
+        CurrentAttempt(state, moment) == 0 ? moment.Elapsed : state.Series.ReconnectingSince ?? moment.Elapsed;
 
     // The healthy time starts when the resend goes out, not while it waits out its delay.
     private static (State State, TimeSpan Delay) NextBackoff(State state, Moment moment)
     {
         var attempt = CurrentAttempt(state, moment);
         var delay = BackoffPolicy.Delay(attempt, moment.Random, state.Settings);
-        return (state with { Attempt = attempt + 1, HealthySince = null }, delay);
+        return (state with { Series = state.Series.Retried(attempt) }, delay);
     }
 
     private static Step Fail(Step step, Failure failure, Moment moment)
@@ -408,7 +407,7 @@ internal static partial class Machine
             failure,
             new Circumstances(
                 PopPending: state.Pending.Any(p => p.Command is SetPop),
-                UpgradeRetried: state.UpgradeRetried,
+                UpgradeRetried: state.Series.UpgradeRetried,
                 HasWork: state.Sources.Count > 0 || state.Pending.Count > 0));
         switch (verdict)
         {
@@ -470,7 +469,7 @@ internal static partial class Machine
     {
         var ended = step.State.Sources.Aggregate(step, (acc, source) => EndJob(acc, source, cause));
         var failed = FailPending(ended, cause);
-        return GoIdle(failed.With(failed.State with { LastError = cause }), Phase.Idle, socketFailed);
+        return GoIdle(failed.With(failed.State with { Diagnostics = failed.State.Diagnostics.Failed(cause) }), Phase.Idle, socketFailed);
     }
 
     // A command a reconnect sent for the pop has no caller waiting for it.
@@ -487,9 +486,7 @@ internal static partial class Machine
         {
             Phase = phase,
             Sources = ImmutableList<OpenSource>.Empty,
-            Waiting = ImmutableList<Waiter>.Empty,
-            Probe = null,
-            WaitAttempt = 0,
+            Waiting = new WaitingList(),
             Pending = ImmutableList<PendingCommand>.Empty,
             Uploads = ImmutableList<UploadTask>.Empty,
         });
@@ -501,24 +498,26 @@ internal static partial class Machine
     private static Step RetryWithNewToken(Step step, Verdict.RetryWithNewToken retry, Moment moment)
     {
         var state = step.State;
-        var owing = step.With(state with { ExchangeOwed = true, UpgradeRetried = state.UpgradeRetried || retry.AfterUpgradeRefusal });
+        var owing = step.With(state with
+        {
+            Credential = state.Credential.Owed(),
+            Series = state.Series with { UpgradeRetried = state.Series.UpgradeRetried || retry.AfterUpgradeRefusal },
+        });
         return Reconnect(owing, retry.Cause, moment, attempt => BackoffPolicy.ReconnectFirstAtOnce(attempt, moment.Random, floor: null, state.Settings));
     }
 
     private static Step Reconnect(Step step, EyePopException cause, Moment moment, Func<int, TimeSpan> delayAfter)
     {
         var state = step.State;
-        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.ReconnectingSince ?? moment.Elapsed;
+        var since = state.Phase == Phase.Open ? SeriesStart(state, moment) : state.Series.ReconnectingSince ?? moment.Elapsed;
         var attempt = CurrentAttempt(state, moment);
         var delay = delayAfter(attempt);
         var s = state with
         {
             Phase = Phase.Connecting,
-            Attempt = attempt + 1,
-            ReconnectingSince = since,
-            AfterFailure = true,
+            Series = state.Series.Failed(attempt, since),
             Uploads = ImmutableList<UploadTask>.Empty,
-            Probe = null,
+            Waiting = state.Waiting.WithoutProbe(),
         };
 
         var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;
@@ -526,7 +525,7 @@ internal static partial class Machine
         {
             return Terminate(step.With(s), cause, socketFailed: true);
         }
-        var reconnecting = CancelTimers(step.With(s with { Reconnects = s.Reconnects + 1, LastError = cause })).Emit(new Output.CloseSocket());
+        var reconnecting = CancelTimers(step.With(s with { Diagnostics = s.Diagnostics.Reconnecting(cause) })).Emit(new Output.CloseSocket());
         if (gaveUp)
         {
             var ended = reconnecting.State.Sources
@@ -536,7 +535,7 @@ internal static partial class Machine
             reconnecting = ended.With(g with
             {
                 Sources = g.Sources.RemoveAll(x => !x.Source.Options.Live),
-                Waiting = g.Waiting.RemoveAll(w => !g.Sources.Any(x => x.Id == w.Id && x.Source.Options.Live)),
+                Waiting = g.Waiting.Keeping(w => g.Sources.Any(x => x.Id == w.Id && x.Source.Options.Live)),
             });
         }
 
@@ -554,15 +553,11 @@ internal static partial class Machine
         var s = state with
         {
             Phase = Phase.Open,
-            ListeningSince = null,
-            Probed = false,
-            HealthySince = moment.Elapsed,
-            UpgradeRetried = false,
+            Listening = Listening.None,
+            Series = state.Series.Opened(moment.Elapsed),
             Uploads = ImmutableList<UploadTask>.Empty,
             Pending = state.Pending.RemoveAll(p => p.SentByReconnect),
-            Probe = null,
-            WaitAttempt = 0,
-            Waiting = state.Waiting.Select(w => w with { Returned = false }).ToImmutableList(),
+            Waiting = state.Waiting.Reopened(),
         };
         if (s.Pop is { } pop)
         {
@@ -581,17 +576,17 @@ internal static partial class Machine
             {
                 opening = EndStopped(opening, source);
             }
-            else if (!opening.State.Waiting.Any(w => w.Id == source.Id))
+            else if (!opening.State.Waiting.Contains(source.Id))
             {
                 opening = Start(opening, source, again: true);
             }
         }
         // The wait bound counts the time spent reconnecting, like the give-up limit.
         opening = TrySendHead(ExpireWaiting(opening, moment), moment);
-        if (opening.State.AfterFailure)
+        if (opening.State.Series.AfterFailure)
         {
             opening = opening.State.Sources.Aggregate(opening, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new Reconnected())));
         }
-        return opening.With(opening.State with { AfterFailure = false });
+        return opening.With(opening.State with { Series = opening.State.Series.Recovered() });
     }
 }

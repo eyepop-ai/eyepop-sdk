@@ -13,11 +13,11 @@ public class MachineStatusTests
         var terminal = Session.Opened();
         terminal.SetSource(Session.Url());
         terminal.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-        Assert.Equal(0, terminal.State.Reconnects);
+        Assert.Equal(0, terminal.State.Diagnostics.Reconnects);
 
         var idle = Session.Opened();
         idle.Fail(new Failure.SocketClosed(1000, "idle"));
-        Assert.Equal(0, idle.State.Reconnects);
+        Assert.Equal(0, idle.State.Diagnostics.Reconnects);
         Assert.Equal(Phase.Idle, idle.State.Phase);
     }
 
@@ -31,8 +31,8 @@ public class MachineStatusTests
         session.Feed(new Input.Malformed(session.State.Epoch, "missing id"));
 
         Assert.Empty(session.Out);
-        Assert.Equal(2, session.State.Malformed);
-        Assert.Equal("missing id", session.State.LastMalformed);
+        Assert.Equal(2, session.State.Diagnostics.Malformed);
+        Assert.Equal("missing id", session.State.Diagnostics.LastMalformed);
         Assert.Equal(Phase.Open, session.State.Phase);
     }
 
@@ -44,7 +44,7 @@ public class MachineStatusTests
 
         session.Feed(new Input.Malformed(session.State.Epoch, "late"));
 
-        Assert.Equal(0, session.State.Malformed);
+        Assert.Equal(0, session.State.Diagnostics.Malformed);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class MachineStatusTests
 
         session.Fail(new Failure.SocketClosed(1001, "going away"));
 
-        Assert.Equal(1001, session.State.LastError!.CloseCode);
+        Assert.Equal(1001, session.State.Diagnostics.LastError!.CloseCode);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class MachineStatusTests
 
         session.Fail(new Failure.SocketClosed(1001, null));
 
-        Assert.Equal(1001, session.State.LastError!.CloseCode);
+        Assert.Equal(1001, session.State.Diagnostics.LastError!.CloseCode);
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public class MachineStatusTests
         var finished = session.SetSource(Session.Url());
 
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
-        Assert.Equal("invalid_request", session.State.LastError!.Error);
+        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
 
         session.Heard(new End(finished, EndReason.Eos));
-        Assert.Equal("invalid_request", session.State.LastError!.Error);
+        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public class MachineStatusTests
         session.Feed(new Input.Failed(session.State.Epoch, new Failure.SocketClosed(1008, "credential_expired")));
         session.Fail(new Failure.Exchange(403));
 
-        Assert.Equal(ErrorKind.ExchangeFailed, session.State.LastError!.Kind);
-        Assert.Equal(403, session.State.LastError.Status);
+        Assert.Equal(ErrorKind.ExchangeFailed, session.State.Diagnostics.LastError!.Kind);
+        Assert.Equal(403, session.State.Diagnostics.LastError.Status);
         Assert.Equal(Phase.Idle, session.State.Phase);
     }
 
@@ -104,7 +104,7 @@ public class MachineStatusTests
 
         session.Heard(new ErrorMessage("internal", "oops", id));
 
-        Assert.Equal("internal", session.State.LastError!.Error);
+        Assert.Equal("internal", session.State.Diagnostics.LastError!.Error);
     }
 
     [Fact]
@@ -115,6 +115,6 @@ public class MachineStatusTests
 
         session.Feed(new Input.Ping());
 
-        Assert.Equal(ErrorKind.Closed, session.State.LastError!.Kind);
+        Assert.Equal(ErrorKind.Closed, session.State.Diagnostics.LastError!.Kind);
     }
 }

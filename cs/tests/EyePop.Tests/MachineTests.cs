@@ -116,8 +116,8 @@ public class MachineTests
         session.Heard(new ErrorMessage("internal", "boom"));
 
         Assert.Empty(session.Out);
-        Assert.Equal(ErrorKind.CommandRejected, session.State.LastError!.Kind);
-        Assert.Equal("internal", session.State.LastError.Error);
+        Assert.Equal(ErrorKind.CommandRejected, session.State.Diagnostics.LastError!.Kind);
+        Assert.Equal("internal", session.State.Diagnostics.LastError.Error);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class MachineTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("overloaded", "busy", id));
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
         session.Fail(new Failure.SocketClosed(1001, null));
         session.Open();
 

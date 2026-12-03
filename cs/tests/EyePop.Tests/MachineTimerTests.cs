@@ -19,10 +19,10 @@ public class MachineTimerTests
     public void A_timer_gets_an_id_of_its_own_and_is_forgotten_when_it_elapses()
     {
         var (session, id) = WaitingToResend();
-        var first = Assert.Single(session.State.Timers);
+        var first = Assert.Single(session.State.Timers.Armed);
 
         session.Elapsed(new TimerKind.Resend(id));
-        var second = session.Heard(new ErrorMessage("overloaded", "busy", id)).State.Timers.Single();
+        var second = session.Heard(new ErrorMessage("overloaded", "busy", id)).State.Timers.Armed.Single();
 
         Assert.NotEqual(first.Id, second.Id);
     }
@@ -43,12 +43,12 @@ public class MachineTimerTests
     public void A_reconnect_cancels_the_timer_of_a_source_waiting_to_be_sent_again()
     {
         var (session, _) = WaitingToResend();
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
 
         session.Fail(new Failure.SocketClosed(1001, null));
 
         Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
-        Assert.Equal(new TimerKind.Backoff(), Assert.Single(session.State.Timers).Kind);
+        Assert.Equal(new TimerKind.Backoff(), Assert.Single(session.State.Timers.Armed).Kind);
         Assert.True(session.Out.FindIndex(o => o is Output.CancelTimer) < session.Out.FindIndex(o => o is Output.StartTimer));
     }
 
@@ -56,35 +56,35 @@ public class MachineTimerTests
     public void Quit_and_a_terminal_failure_cancel_every_timer()
     {
         var (quit, _) = WaitingToResend();
-        var quitTimer = quit.State.Timers.Single().Id;
+        var quitTimer = quit.State.Timers.Armed.Single().Id;
         quit.Feed(new Input.Quit());
         Assert.Equal(quitTimer, Assert.Single(quit.Of<Output.CancelTimer>()).Id);
-        Assert.Empty(quit.State.Timers);
+        Assert.Empty(quit.State.Timers.Armed);
 
         var (terminal, _) = WaitingToResend();
-        var terminalTimer = terminal.State.Timers.Single().Id;
+        var terminalTimer = terminal.State.Timers.Armed.Single().Id;
         terminal.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
         Assert.Equal(terminalTimer, Assert.Single(terminal.Of<Output.CancelTimer>()).Id);
-        Assert.Empty(terminal.State.Timers);
+        Assert.Empty(terminal.State.Timers.Armed);
     }
 
     [Fact]
     public void Cancelling_a_source_that_waits_to_be_sent_again_cancels_its_timer()
     {
         var (session, id) = WaitingToResend();
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
 
         session.Feed(new Input.StopSource(id));
 
         Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
-        Assert.Empty(session.State.Timers);
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]
     public void A_timer_cancelled_by_a_reconnect_that_elapses_anyway_does_not_send_the_source_twice()
     {
         var (session, _) = WaitingToResend();
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
         session.Fail(new Failure.SocketClosed(1001, null));
         session.Open();
         var before = session.State;
@@ -114,7 +114,7 @@ public class MachineTimerTests
         Assert.Equal(Phase.Connecting, session.State.Phase);
         Assert.Single(session.Of<Output.Connect>());
         Assert.Empty(session.Of<Output.StartTimer>());
-        Assert.Empty(session.State.Timers);
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]
@@ -135,13 +135,13 @@ public class MachineTimerTests
     public void Quit_while_backing_off_cancels_the_timer_and_a_late_elapse_connects_nothing()
     {
         var session = BackingOff();
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
 
         session.Feed(new Input.Quit());
 
         Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
         Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Empty(session.State.Timers);
+        Assert.Empty(session.State.Timers.Armed);
 
         session.Feed(new Input.Elapsed(timer));
         Assert.Empty(session.Out);
@@ -152,7 +152,7 @@ public class MachineTimerTests
     public void A_backoff_that_elapses_twice_asks_for_one_connect()
     {
         var session = BackingOff();
-        var timer = session.State.Timers.Single().Id;
+        var timer = session.State.Timers.Armed.Single().Id;
         session.Feed(new Input.Elapsed(timer));
         Assert.Single(session.Of<Output.Connect>());
 

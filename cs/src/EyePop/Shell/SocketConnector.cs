@@ -114,7 +114,7 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
             case Outcome<Token>.Ok exchanged:
                 var state = post(new Input.Exchanged(connect.Epoch, exchanged.Value.ExpiresAt));
                 // Only a token the core took is the one its expiry describes.
-                if (state.TokenExpiresAt == exchanged.Value.ExpiresAt && state.Epoch == connect.Epoch)
+                if (state.Credential.ExpiresAt == exchanged.Value.ExpiresAt && state.Epoch == connect.Epoch)
                 {
                     lock (_gate)
                     {
@@ -131,7 +131,7 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
     // that step (the exchange that took it is still storing it) does not match yet, so the attempt exchanges again.
     private Token? HeldToken()
     {
-        var expiresAt = current().TokenExpiresAt;
+        var expiresAt = current().Credential.ExpiresAt;
         lock (_gate)
         {
             return _token is { } token && token.ExpiresAt == expiresAt ? token : null;

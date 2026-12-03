@@ -19,7 +19,7 @@ public class SupervisionTests
         Assert.NotNull(session.ConnectDelay);
         if (delay is { } d) Assert.Equal(d, session.ConnectDelay);
         // The token of these sessions is fresh, so only a forced exchange is owed. A connect at once says so; a wait keeps it in the state.
-        var forced = session.Of<Output.Connect>().Select(c => c.Exchange).Concat(session.Of<Output.Connect>().Any() ? [] : [session.State.ExchangeOwed]).Single();
+        var forced = session.Of<Output.Connect>().Select(c => c.Exchange).Concat(session.Of<Output.Connect>().Any() ? [] : [session.State.Credential.ExchangeOwed]).Single();
         Assert.Equal(forceExchange, forced);
         Assert.Empty(session.Of<Output.CloseJob>());
         Assert.DoesNotContain(session.Out, o => o is Output.GoIdle);
@@ -248,7 +248,7 @@ public class SupervisionTests
         session.Open();
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), advanceSeconds: 2, random: 1.0);
         Assert.Equal(TimeSpan.FromSeconds(2), session.ConnectDelay);
-        Assert.True(session.State.ExchangeOwed);
+        Assert.True(session.State.Credential.ExchangeOwed);
     }
 
     [Fact]

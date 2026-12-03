@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using EyePop.Protocol;
 
 namespace EyePop.Core;
@@ -9,37 +8,36 @@ internal static partial class Machine
     private static Step Arm(Step step, TimeSpan delay, TimerKind kind)
     {
         var state = step.State;
-        return step
-            .Emit(new Output.StartTimer(state.NextTimer, delay))
-            .With(state with { NextTimer = state.NextTimer + 1, Timers = state.Timers.Add(new ArmedTimer(state.NextTimer, kind)) });
+        var (timers, id) = state.Timers.Arm(kind);
+        return step.Emit(new Output.StartTimer(id, delay)).With(state with { Timers = timers });
     }
 
     private static Step CancelTimer(Step step, TimerKind kind)
     {
         var state = step.State;
-        if (state.Timers.FirstOrDefault(t => t.Kind == kind) is not { } timer)
+        if (state.Timers.Armed.FirstOrDefault(t => t.Kind == kind) is not { } timer)
         {
             return step;
         }
-        return step.Emit(new Output.CancelTimer(timer.Id)).With(state with { Timers = state.Timers.Remove(timer) });
+        return step.Emit(new Output.CancelTimer(timer.Id)).With(state with { Timers = state.Timers.Without(timer) });
     }
 
     private static Step CancelTimers(Step step)
     {
         var state = step.State;
-        var cancelled = state.Timers.Aggregate(step, (acc, timer) => acc.Emit(new Output.CancelTimer(timer.Id)));
-        return state.Timers.IsEmpty ? cancelled : cancelled.With(state with { Timers = ImmutableList<ArmedTimer>.Empty });
+        var cancelled = state.Timers.Armed.Aggregate(step, (acc, timer) => acc.Emit(new Output.CancelTimer(timer.Id)));
+        return state.Timers.Armed.IsEmpty ? cancelled : cancelled.With(state with { Timers = state.Timers.Cleared() });
     }
 
     // A timer the step cancelled can still elapse: it is gone from the state, so nothing is left to decide.
     private static Step Elapse(Step step, int id, Moment moment)
     {
         var state = step.State;
-        if (state.Timers.FirstOrDefault(t => t.Id == id) is not { } timer)
+        if (state.Timers.Armed.FirstOrDefault(t => t.Id == id) is not { } timer)
         {
             return step;
         }
-        var elapsed = step.With(state with { Timers = state.Timers.Remove(timer) });
+        var elapsed = step.With(state with { Timers = state.Timers.Without(timer) });
         var phase = elapsed.State.Phase;
         return timer.Kind switch
         {

@@ -164,7 +164,7 @@ public sealed class Pipeline : IAsyncDisposable
             Phase.BackingOff => PipelineState.BackingOff,
             _ => throw new InvalidOperationException("Phase is a closed set"),
         };
-        return new PipelineStatus(Id, phase, state.Reconnects, state.LastError, state.Malformed, state.LastMalformed, state.Waiting.Count);
+        return new PipelineStatus(Id, phase, state.Diagnostics.Reconnects, state.Diagnostics.LastError, state.Diagnostics.Malformed, state.Diagnostics.LastMalformed, state.Waiting.Count);
     }
 
     /// <summary>Sends quit, ends every Job normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit. Calling it again is safe.</summary>

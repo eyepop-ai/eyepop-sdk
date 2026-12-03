@@ -171,7 +171,7 @@ public class MachineWaitingRandomTests
             }
             if (repeatsAnswers && !state.Waiting.IsEmpty && rng.Next(6) == 0)
             {
-                var waiter = state.Waiting[rng.Next(state.Waiting.Count)].Id;
+                var waiter = state.Waiting.Waiters[rng.Next(state.Waiting.Count)].Id;
                 return ($"overloaded {waiter} (waiting)", Heard(new ErrorMessage("overloaded", "busy", waiter)));
             }
             switch (rng.Next(21))
@@ -217,36 +217,36 @@ public class MachineWaitingRandomTests
                     var credited = Pick(accepted);
                     return ($"credit {credited}", Heard(new Credit(credited, 64)));
                 default:
-                    return state.Timers.IsEmpty
+                    return state.Timers.Armed.IsEmpty
                         ? ("socket closes", new Input.Failed(state.Epoch, new Failure.SocketClosed(1001, null)))
-                        : ("timer", new Input.Elapsed(state.Timers[rng.Next(state.Timers.Count)].Id));
+                        : ("timer", new Input.Elapsed(state.Timers.Armed[rng.Next(state.Timers.Armed.Count)].Id));
             }
         }
 
         // What the shell does to bring the connection back.
         private (string Name, Input Input) Progress() => state.Phase switch
         {
-            Phase.BackingOff => ("backoff runs out", new Input.Elapsed(state.Timers.First(t => t.Kind is TimerKind.Backoff).Id)),
+            Phase.BackingOff => ("backoff runs out", new Input.Elapsed(state.Timers.Armed.First(t => t.Kind is TimerKind.Backoff).Id)),
             Phase.Connecting => ("opened", new Input.Opened(state.Epoch)),
             _ => ("setSource", new Input.SetSource(Session.Url())),
         };
 
         private void Check()
         {
-            if (state.Waiting.Select(w => w.Id).Distinct().Count() != state.Waiting.Count)
+            if (state.Waiting.Waiters.Select(w => w.Id).Distinct().Count() != state.Waiting.Count)
             {
                 Fail("a source is in the waiting list twice");
             }
-            if (state.Waiting.Any(w => state.Sources.All(s => s.Id != w.Id)))
+            if (state.Waiting.Waiters.Any(w => state.Sources.All(s => s.Id != w.Id)))
             {
                 Fail("a waiting source is not an open source");
             }
-            if (state.Probe is { } probe && state.Waiting.All(w => w.Id != probe))
+            if (state.Waiting.Probe is { } probe && state.Waiting.Waiters.All(w => w.Id != probe))
             {
                 Fail("the probe is not in the waiting list");
             }
             // The flag says a resend is unanswered and the head waits for it. A waiting source is sent only as the probe, which has its own gate.
-            if (state.Waiting.Any(w => state.Sources.First(s => s.Id == w.Id).Send == SendState.SentAgain))
+            if (state.Waiting.Waiters.Any(w => state.Sources.First(s => s.Id == w.Id).Send == SendState.SentAgain))
             {
                 Fail("a source in the waiting list is marked as sent again");
             }
@@ -255,21 +255,21 @@ public class MachineWaitingRandomTests
             {
                 // A whole read has no setSource on the wire until the shell answers its read, so the read stands for the send.
                 bool Out(string id) => outstanding.Contains(id) || reads.Any(r => r.Whole && r.Id == id && r.Epoch == state.Epoch);
-                var moves = state.Probe is { } head
-                    ? Out(head) || state.Timers.Any(t => t.Kind is TimerKind.Resend resend && resend.SourceId == head)
-                    : state.Timers.Any(t => t.Kind is TimerKind.Waiting) || state.Sources.Any(s => s.Send == SendState.SentAgain && Out(s.Id));
+                var moves = state.Waiting.Probe is { } head
+                    ? Out(head) || state.Timers.Armed.Any(t => t.Kind is TimerKind.Resend resend && resend.SourceId == head)
+                    : state.Timers.Armed.Any(t => t.Kind is TimerKind.Waiting) || state.Sources.Any(s => s.Send == SendState.SentAgain && Out(s.Id));
                 if (!moves)
                 {
-                    Fail($"the waiting list is not empty, the socket is open, and nothing will send the head (probe {state.Probe ?? "none"})");
+                    Fail($"the waiting list is not empty, the socket is open, and nothing will send the head (probe {state.Waiting.Probe ?? "none"})");
                 }
             }
-            var order = state.Waiting
+            var order = state.Waiting.Waiters
                 .Where(w => state.Sources.First(s => s.Id == w.Id) is { Accepted: false })
                 .Select(w => joined[w.Id])
                 .ToList();
             if (!order.SequenceEqual(order.Order()))
             {
-                Fail($"sources the server never accepted are out of order in the list: {string.Join(",", state.Waiting.Select(w => w.Id))}");
+                Fail($"sources the server never accepted are out of order in the list: {string.Join(",", state.Waiting.Waiters.Select(w => w.Id))}");
             }
         }
     }

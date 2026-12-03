@@ -84,7 +84,7 @@ public class MachineTokenTests
         var expires = session.Now + TimeSpan.FromMinutes(5);
 
         session.Feed(new Input.Exchanged(session.State.Epoch, expires));
-        Assert.Equal(expires, session.State.TokenExpiresAt);
+        Assert.Equal(expires, session.State.Credential.ExpiresAt);
         Assert.Empty(session.Out);
 
         var closed = new Session().Feed(new Input.Ping()).Feed(new Input.Quit());

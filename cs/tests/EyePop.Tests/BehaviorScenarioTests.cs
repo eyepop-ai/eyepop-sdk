@@ -140,7 +140,7 @@ public class BehaviorScenarioTests
                         break;
                     case Output.StartTimer t:
                         // A timer the same step cancelled is not in the state any more. It has no name a scenario can use, so no scenario can elapse it.
-                        if (state.Timers.FirstOrDefault(x => x.Id == t.Id) is { } armed)
+                        if (state.Timers.Armed.FirstOrDefault(x => x.Id == t.Id) is { } armed)
                         {
                             timerNames[t.Id] = TimerName(armed.Kind);
                             timerIds[timerNames[t.Id]] = t.Id;
@@ -206,10 +206,10 @@ public class BehaviorScenarioTests
                 var other => throw new InvalidOperationException($"no name for phase {other}"),
             },
             ["epoch"] = state.Epoch,
-            ["reconnects"] = state.Reconnects,
-            ["lastError"] = state.LastError is EyePopException e ? Cause(e) : null,
-            ["timers"] = new JsonArray(state.Timers.Select(t => (JsonNode)TimerName(t.Kind)).ToArray()),
-            ["waiting"] = new JsonArray(state.Waiting.Select(w => (JsonNode)w.Id).ToArray()),
+            ["reconnects"] = state.Diagnostics.Reconnects,
+            ["lastError"] = state.Diagnostics.LastError is EyePopException e ? Cause(e) : null,
+            ["timers"] = new JsonArray(state.Timers.Armed.Select(t => (JsonNode)TimerName(t.Kind)).ToArray()),
+            ["waiting"] = new JsonArray(state.Waiting.Waiters.Select(w => (JsonNode)w.Id).ToArray()),
             ["sources"] = new JsonArray(state.Sources.Select(s => (JsonNode)new JsonObject
             {
                 ["id"] = s.Id,

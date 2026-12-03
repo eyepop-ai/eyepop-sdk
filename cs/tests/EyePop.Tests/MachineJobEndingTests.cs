@@ -113,13 +113,13 @@ public class MachineJobEndingTests
     {
         var (session, id, read) = Reading();
         var callers = new EyePopException(ErrorKind.ConnectionFailed, "the caller's own pipeline failed");
-        var before = session.State.LastError;
+        var before = session.State.Diagnostics.LastError;
         session.Feed(Session.UploadFailed(read, callers));
 
         session.Heard(new End(id, EndReason.Stopped));
 
         Assert.Same(callers, Assert.Single(session.Of<Output.CloseJob>()).Error);
-        Assert.Same(before, session.State.LastError);
+        Assert.Same(before, session.State.Diagnostics.LastError);
     }
 
     [Fact]
