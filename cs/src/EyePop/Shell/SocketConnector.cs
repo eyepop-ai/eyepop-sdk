@@ -7,7 +7,7 @@ namespace EyePop.Shell;
 /// hands the socket to <see cref="Links"/>. It keeps the token and the attempt in flight. Thread-safe: both have
 /// their own guard.
 /// </summary>
-internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, BackgroundTasks tasks, Links links, Post post)
+internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, BackgroundTasks tasks, Links links, Post post, Func<State> current)
 {
     private readonly object _gate = new();
     private Token? _token;
@@ -103,12 +103,9 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
         {
             return (null, false);
         }
-        if (!connect.Exchange)
+        if (!connect.Exchange && HeldToken() is { } held)
         {
-            lock (_gate)
-            {
-                return (_token!.Jwt, false);
-            }
+            return (held.Jwt, false);
         }
         switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
         {
@@ -128,6 +125,17 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
                 return (exchanged.Value.Jwt, false);
             default:
                 throw new InvalidOperationException("Outcome is a closed hierarchy");
+        }
+    }
+
+    // The core decided not to exchange because the token whose expiry it holds has time left. A token stored after
+    // that step (the exchange that took it is still storing it) does not match yet, so the attempt exchanges again.
+    private Token? HeldToken()
+    {
+        var expiresAt = current().TokenExpiresAt;
+        lock (_gate)
+        {
+            return _token is { } token && token.ExpiresAt == expiresAt ? token : null;
         }
     }
 

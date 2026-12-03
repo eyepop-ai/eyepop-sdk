@@ -8,6 +8,7 @@ namespace EyePop.Shell;
 /// </summary>
 internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand demand, Post post)
 {
+    private readonly object _gate = new();
     private readonly Dictionary<int, Link> _offered = new();
     private Link? _active;
 
@@ -19,7 +20,7 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
     /// </summary>
     public async Task Attach(Link link)
     {
-        lock (_offered)
+        lock (_gate)
         {
             _offered[link.Epoch] = link;
         }
@@ -40,7 +41,7 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
     public void Accept(int epoch)
     {
         Link link;
-        lock (_offered)
+        lock (_gate)
         {
             link = _offered[epoch];
             _offered.Remove(epoch);
@@ -53,7 +54,7 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
     public void Send(Frame frame)
     {
         Link link;
-        lock (_offered)
+        lock (_gate)
         {
             link = _active!;
         }
@@ -63,7 +64,7 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
     public void Retire(bool graceful)
     {
         Link? link;
-        lock (_offered)
+        lock (_gate)
         {
             link = _active;
             _active = null;
@@ -89,7 +90,7 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
     // True when the core never took the link.
     private bool Withdraw(int epoch)
     {
-        lock (_offered)
+        lock (_gate)
         {
             return _offered.Remove(epoch);
         }

@@ -7,13 +7,14 @@ namespace EyePop.Shell;
 /// <param name="backlog">How many commands wait for an answer, and whether a Job holds a full buffer. Called without the guard held.</param>
 internal sealed class ReadDemand(Func<Backlog> backlog)
 {
+    private readonly object _gate = new();
     private int _pulling;
     private TaskCompletionSource _wake = NewWake();
 
     /// <summary>A Job is read: it wants messages.</summary>
     public void BeginPull()
     {
-        lock (this)
+        lock (_gate)
         {
             _pulling++;
         }
@@ -22,7 +23,7 @@ internal sealed class ReadDemand(Func<Backlog> backlog)
 
     public void EndPull()
     {
-        lock (this)
+        lock (_gate)
         {
             _pulling--;
         }
@@ -33,7 +34,7 @@ internal sealed class ReadDemand(Func<Backlog> backlog)
     public void Signal()
     {
         TaskCompletionSource woken;
-        lock (this)
+        lock (_gate)
         {
             woken = _wake;
             _wake = NewWake();
@@ -48,7 +49,7 @@ internal sealed class ReadDemand(Func<Backlog> backlog)
             // The signal is taken before the inputs are read, so a change after that wakes the next round.
             int pulling;
             Task changed;
-            lock (this)
+            lock (_gate)
             {
                 pulling = _pulling;
                 changed = _wake.Task;

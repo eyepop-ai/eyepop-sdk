@@ -73,12 +73,12 @@ public sealed class Pipeline : IAsyncDisposable
         Id = Guid.NewGuid().ToString();
         Post post = input => Post(input);
         Func<State> current = () => Volatile.Read(ref _state);
-        _background = new BackgroundTasks(post, current);
+        _background = new BackgroundTasks(post, FailCurrentSocket);
         _demand = new ReadDemand(ReadBacklog);
         _answers = new PendingAnswers(_demand);
         _timers = new Timers(deps.Time, _background, post);
         _links = new Links(deps, _background, _demand, post);
-        _connector = new SocketConnector(config.PipelineUrl, deps, _background, _links, post);
+        _connector = new SocketConnector(config.PipelineUrl, deps, _background, _links, post, current);
         _uploads = new UploadReaders(_background, post, current);
     }
 
@@ -154,11 +154,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>A snapshot of the Pipeline's state. It does not wait for the server.</summary>
     public PipelineStatus Status()
     {
-        State state;
-        lock (_lock)
-        {
-            state = _state;
-        }
+        var state = Volatile.Read(ref _state);
         var phase = state.Phase switch
         {
             Phase.Open => PipelineState.Open,
@@ -306,6 +302,16 @@ public sealed class Pipeline : IAsyncDisposable
     {
         _uploads.CloseAll();
         _links.Retire(graceful);
+    }
+
+    // Work that belongs to no socket fails the current one. The epoch is read in the same hold of the lock that
+    // reports it, so a step in between cannot aim the failure at a newer socket.
+    private void FailCurrentSocket(Failure failure)
+    {
+        lock (_lock)
+        {
+            Post(new Input.Failed(_state.Epoch, failure));
+        }
     }
 
     private Backlog ReadBacklog()
