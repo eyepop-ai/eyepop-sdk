@@ -875,6 +875,52 @@ public class PipelineHardeningTests
 
         Assert.Equal(pipeline.Id, pipeline.Status().Id);
     }
+
+    [Fact]
+    public async Task Two_uploads_started_together_are_each_sent()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        Source Upload(byte marker) =>
+            new(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream(new[] { marker }), 1)));
+
+        pipeline.SetSource(Upload(7));
+        pipeline.SetSource(Upload(8));
+
+        await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Count() == 2);
+        var markers = socket.Sent.OfType<BinaryFrame>().Select(f => f.Bytes.Span[^1]).Order();
+        Assert.Equal(new byte[] { 7, 8 }, markers);
+    }
+
+    [Fact]
+    public async Task A_bug_a_replaced_socket_throws_late_does_not_replace_the_new_socket()
+    {
+        var rig = new Rig();
+        rig.Sockets.NextIgnoresToken = true;
+        var (pipeline, first) = await rig.Open();
+        var job = pipeline.SetSource(LiveUrl);
+        var messages = job.Messages().GetAsyncEnumerator();
+        var next = messages.MoveNextAsync().AsTask();
+        await first.SentOfType("setSource");
+        first.FailSends = true;
+        pipeline.PingAsync().ContinueWith(_ => { }).Ignore();
+        Assert.True(await next);
+        await rig.AdvanceUntilConnect();
+        var second = await rig.Sockets.Socket(1);
+        await Rig.Answer(second, "setPop");
+        Assert.IsType<Reconnected>(await Take(messages));
+        var pulled = messages.MoveNextAsync().AsTask();
+
+        first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");
+        first.Say(Rig.Prediction(job.Id, 99));
+        await Eventually.Settle();
+        second.Say(Rig.Prediction(job.Id, 1));
+
+        Assert.True(await pulled.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, Assert.IsType<PredictionMessage>(messages.Current).Prediction.Timestamp);
+        Assert.Equal(PipelineState.Open, pipeline.Status().State);
+        Assert.Equal(2, rig.Sockets.Attempts);
+    }
 }
 
 internal static class TaskExtensions
