@@ -168,7 +168,9 @@
         {"const": "message-too-big", "description": "An inbound message over 64 MiB"},
         {"const": "liveness", "description": "No message for at least the liveness window (default 60 s)"},
         {"const": "overloaded-setsource", "description": "`error` `overloaded` for a `setSource`"},
-        {"const": "command-rejected", "description": "Any other `error` for a command, such as `queue_full` or `live_source_open`"},
+        {"const": "queue-full-setsource", "description": "`error` `queue_full` for a `setSource`"},
+        {"const": "queue-full-given-up", "description": "A `setSource` set while the waiting list is full, or a finite one that waited 15 minutes without progress"},
+        {"const": "command-rejected", "description": "Any other `error` for a command, such as `live_source_open`, or `queue_full` for any command but `setSource`"},
         {"const": "live-source-ended", "description": "`end` with reason `eos` or `error` on a live source"},
         {"const": "finite-source-ended", "description": "`end` on a finite source"},
         {"const": "overloaded-finite-given-up", "description": "`error` `overloaded` for a finite source, still refused after the give-up window"}
@@ -252,7 +254,9 @@
               "healthyMs": {"type": "integer", "minimum": 1},
               "giveUpMs": {"type": "integer", "minimum": 1},
               "refreshMs": {"type": "integer", "minimum": 1},
-              "silentMs": {"type": "integer", "minimum": 1}
+              "silentMs": {"type": "integer", "minimum": 1},
+              "waitingLimit": {"type": "integer", "minimum": 1},
+              "waitBoundMs": {"type": "integer", "minimum": 1}
             }
           },
           "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
@@ -280,11 +284,12 @@
               "properties": {
                 "kind": {"const": "setSource"},
                 "live": {"type": "boolean"},
+                "preempt": {"type": "boolean", "description": "The source asks to drop the running source and everything queued (mode preempt)."},
                 "upload": {"type": "object", "additionalProperties": false, "required": ["contentType"], "properties": {"contentType": {"type": "string", "minLength": 1}, "length": {"type": "integer", "minimum": 0}}}
               }
             },
             {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "stopSource"}, "id": {"type": "string", "minLength": 1}}},
-            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["ping", "quit"]}}},
+            {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["ping", "quit", "getGraph"]}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "message"], "properties": {"kind": {"const": "message"}, "message": {"type": "object", "required": ["type"]}, "epoch": {"type": "integer", "minimum": 0}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "failure"], "properties": {"kind": {"const": "failed"}, "failure": {"$ref": "#/$defs/failure"}, "epoch": {"type": "integer", "minimum": 0}}},
             {"type": "object", "additionalProperties": false, "required": ["kind", "expiresInMs"], "properties": {"kind": {"const": "exchanged"}, "expiresInMs": {"type": "integer"}, "epoch": {"type": "integer", "minimum": 0}}},
@@ -327,6 +332,7 @@
             "epoch": {"type": "integer", "minimum": 0},
             "reconnects": {"type": "integer", "minimum": 0},
             "timers": {"type": "array", "items": {"$ref": "#/$defs/timer"}},
+            "waiting": {"type": "array", "description": "The ids of the sources in the waiting list, head first.", "items": {"type": "string", "minLength": 1}},
             "sources": {
               "type": "array",
               "items": {
@@ -346,9 +352,9 @@
       }
     },
     "timer": {
-      "description": "What a timer is for: the wait before a reconnect, the liveness check, or the wait before the source with this id is sent again.",
+      "description": "What a timer is for: the wait before a reconnect, the liveness check, the wait before the head of the waiting list is sent again, or the wait before the source with this id is sent again.",
       "type": "string",
-      "pattern": "^(backoff|liveness|resend:.+)$"
+      "pattern": "^(backoff|liveness|waiting|resend:.+)$"
     },
     "cause": {
       "description": "An SDK error as far as a fixture compares it.",

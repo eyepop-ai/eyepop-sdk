@@ -95,7 +95,7 @@ Many requests can share the `Pipeline`. Each `SetSource` opens its own Job, and 
 
 A `Pipeline` processes its sources one after another, in the order you set them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, `SetSource` fails its Job with `CommandRejected`.
+A `Pipeline` holds at most 256 open sources. Past that, `SetSource` waits instead of failing: the Job gets a `Queued` message and starts when there is room. Up to 256 new sources can wait (a source the server held before a reconnect can push the list past that), and `Status().Waiting` counts them. When the waiting list is full, `SetSource` fails its Job with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 

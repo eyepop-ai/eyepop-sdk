@@ -97,7 +97,11 @@ public sealed record SourceOptions(
     Roi? Roi = null,
     Camera? Camera = null,
     string? Fps = null,
-    bool Live = false);
+    bool Live = false)
+{
+    // No public mode option yet: the core carries the preempt rule so that a language that adds one behaves the same.
+    internal bool Preempt { get; init; }
+}
 
 public sealed record Source
 {

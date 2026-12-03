@@ -17,6 +17,9 @@ internal abstract record TimerKind
     /// <summary>Checks that a socket the shell is reading from has not gone silent. It is armed lazily: see <see cref="State.ListeningSince"/>.</summary>
     public sealed record Liveness : TimerKind;
 
+    /// <summary>The backoff before the head of the waiting list is sent again.</summary>
+    public sealed record Waiting : TimerKind;
+
     /// <summary>The backoff before a source is sent again.</summary>
     public sealed record Resend(string SourceId) : TimerKind;
 }
@@ -28,10 +31,14 @@ internal sealed record ArmedTimer(int Id, TimerKind Kind);
 /// Stopping: the caller cancelled it (Cancelled) or its own upload stream failed (StreamFailure). It is never sent
 /// again, so its Job ends when the server answers or at the next reconnect, in the way <see cref="Machine"/> decides.
 /// </summary>
-internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null)
+/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit. Sent again: sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</remarks>
+internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null, bool SentAgain = false, bool Accepted = false)
 {
     public bool Stopping => Cancelled || StreamFailure is not null;
 }
+
+/// <summary>A source refused for lack of room, in the waiting list. Since is when its wait bound started counting. Returned: it came back from a resend in this connect, so it stays ahead of those that waited before.</summary>
+internal sealed record Waiter(string Id, TimeSpan Since, bool Returned = false);
 
 /// <summary>A command whose answer has not come. A reconnect sends it again.</summary>
 internal sealed record PendingCommand(string Id, Command Command, bool SentByReconnect);
@@ -55,6 +62,15 @@ internal sealed record State
 
     public ImmutableList<OpenSource> Sources { get; init; } = ImmutableList<OpenSource>.Empty;
     public ImmutableList<PendingCommand> Pending { get; init; } = ImmutableList<PendingCommand>.Empty;
+    /// <summary>Sources the server refused for lack of room, first in first out. Each is also in <see cref="Sources"/>.</summary>
+    public ImmutableList<Waiter> Waiting { get; init; } = ImmutableList<Waiter>.Empty;
+
+    /// <summary>The head of the waiting list, sent and not answered yet. Only one waiter is sent at a time.</summary>
+    public string? Probe { get; init; }
+
+    /// <summary>Refusals of the waiting list's head since it was last accepted, which sets the backoff before the next try.</summary>
+    public int WaitAttempt { get; init; }
+
     public ImmutableList<UploadTask> Uploads { get; init; } = ImmutableList<UploadTask>.Empty;
 
     /// <summary>Ids of commands and Jobs share one counter, so no id repeats for the Pipeline's life.</summary>

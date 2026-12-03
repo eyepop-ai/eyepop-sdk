@@ -42,7 +42,7 @@ internal static partial class Machine
             // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
             _ => state,
         };
-        return (WithLastError(next, outputs), outputs);
+        return (WithLastError(AfterStep(state, next, moment, outputs), outputs), outputs);
     }
 
     // The last error among the outputs is what the Pipeline reports as its last one.
@@ -109,6 +109,22 @@ internal static partial class Machine
             return s;
         }
         var open = new OpenSource(id, source);
+        // The server drops what it queued when a preempting source arrives, and the waiting sources are all the SDK has of its own.
+        // Only the ones set before it end, and only once: a resend of the source does not.
+        if (source.Options.Preempt)
+        {
+            s = Preempt(s, outputs);
+        }
+        // A source set while others wait comes after them, so it is not sent; a preempting one goes first.
+        else if (!s.Waiting.IsEmpty)
+        {
+            if (s.Waiting.Count >= s.Settings.WaitingLimit)
+            {
+                outputs.Add(new Output.CloseJob(id, QueueFull));
+                return s;
+            }
+            return Enqueue(s with { Sources = s.Sources.Add(open) }, open, s.Waiting.Count, moment, outputs);
+        }
         s = s with { Sources = s.Sources.Add(open) };
         return s.Phase switch
         {
@@ -135,7 +151,9 @@ internal static partial class Machine
     {
         // A whole read still holds its header: its setSource was never sent, so the server does not know the source.
         var unsent = state.Uploads.Any(t => t.Id == source.Id && t.Header is not null);
-        if (state.Phase == Phase.Open && !source.AwaitingResend && !unsent)
+        // A waiting source is not on the server, except the head while it is being sent.
+        var waiting = state.Waiting.Any(w => w.Id == source.Id) && state.Probe != source.Id;
+        if (state.Phase == Phase.Open && !source.AwaitingResend && !unsent && !waiting)
         {
             outputs.Add(new Output.Send(FrameCodec.Encode(new StopSource(source.Id))));
             return RemoveUploads(state, source.Id, outputs);
@@ -199,7 +217,7 @@ internal static partial class Machine
     private static SetSource ToCommand(string id, Source source)
     {
         var o = source.Options;
-        var command = new SetSource(id, Params: o.Params, Fps: o.Fps, Roi: o.Roi, Camera: o.Camera, Live: o.Live ? true : null);
+        var command = new SetSource(id, Params: o.Params, Fps: o.Fps, Roi: o.Roi, Camera: o.Camera, Live: o.Live ? true : null, Mode: o.Preempt ? SetSourceMode.Preempt : null);
         return source.Media switch
         {
             Media.Url url => command with { Url = url.Address },
@@ -222,9 +240,9 @@ internal static partial class Machine
         switch (message)
         {
             case Result r:
-                return Answer(state, r.Id, r.ToJson(), outputs);
+                return Answer(state, r.Id, r.ToJson(), moment, outputs);
             case Pong p:
-                return Answer(state, p.Id, p.ToJson(), outputs);
+                return Answer(state, p.Id, p.ToJson(), moment, outputs);
             case Send send:
                 return AddCredit(state, send.Id, send.Member, send.Credit, outputs);
             case Credit credit:
@@ -233,9 +251,11 @@ internal static partial class Machine
                 return Ended(state, end, moment, outputs);
             case JobMessage job:
                 var jobId = JobId(job);
-                if (OpenJob(state, jobId) is not null)
+                if (OpenJob(state, jobId) is { } target)
                 {
                     outputs.Add(new Output.Deliver(jobId, job));
+                    // Anything the server says about a source means it took it.
+                    return SourceTaken(state, jobId, moment, outputs);
                 }
                 return state;
             case ErrorMessage error:
@@ -259,11 +279,11 @@ internal static partial class Machine
     private static OpenSource? OpenJob(State state, string id) =>
         state.Sources.FirstOrDefault(s => s.Id == id && !s.AwaitingResend);
 
-    private static State Answer(State state, string id, JsonNode answer, List<Output> outputs)
+    private static State Answer(State state, string id, JsonNode answer, Moment moment, List<Output> outputs)
     {
         if (state.Pending.FirstOrDefault(p => p.Id == id) is not { } pending)
         {
-            return state;
+            return SourceTaken(state, id, moment, outputs);
         }
         var s = state with { Pending = state.Pending.Remove(pending) };
         if (pending.Command is SetPop setPop)
@@ -317,6 +337,10 @@ internal static partial class Machine
             {
                 return EndStopped(state, source, outputs);
             }
+            if (error.Error == "queue_full" && !source.Source.Options.Preempt)
+            {
+                return Refuse(state, source, moment, outputs);
+            }
             if (error.Error == "overloaded")
             {
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
@@ -333,8 +357,20 @@ internal static partial class Machine
         return state with { LastError = rejected };
     }
 
-    private static State Without(State state, OpenSource source, List<Output> outputs) =>
-        RemoveUploads(CancelTimer(state with { Sources = state.Sources.Remove(source) }, new TimerKind.Resend(source.Id), outputs), source.Id, outputs);
+    private static State Without(State state, OpenSource source, List<Output> outputs)
+    {
+        var s = CancelTimer(
+            state with
+            {
+                Sources = state.Sources.Remove(source),
+                Waiting = state.Waiting.RemoveAll(w => w.Id == source.Id),
+                Probe = state.Probe == source.Id ? null : state.Probe,
+            },
+            new TimerKind.Resend(source.Id),
+            outputs);
+        // Nothing left to send: the timer of the waiting list has no head to try.
+        return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(s with { WaitAttempt = 0 }, new TimerKind.Waiting(), outputs) : s, source.Id, outputs);
+    }
 
     private static State ScheduleResend(State state, OpenSource source, Moment moment, List<Output> outputs)
     {
@@ -342,7 +378,7 @@ internal static partial class Machine
         var (s, delay) = NextBackoff(state, moment);
         s = Arm(s, delay, new TimerKind.Resend(source.Id), outputs);
         return RemoveUploads(
-            s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true }) },
+            s with { ReconnectingSince = series, Sources = s.Sources.Replace(source, source with { AwaitingResend = true, SentAgain = false }) },
             source.Id,
             outputs);
     }
@@ -353,7 +389,8 @@ internal static partial class Machine
         {
             return state;
         }
-        return Start(state with { HealthySince = moment.Elapsed }, source, outputs);
+        // A waiting source is sent again as the probe, which has its own gate: marking it would make the head wait for an answer it is already waiting for.
+        return Start(state with { HealthySince = moment.Elapsed }, source, outputs, again: !state.Waiting.Any(w => w.Id == id));
     }
 
     private static int CurrentAttempt(State state, Moment moment) =>
@@ -459,6 +496,9 @@ internal static partial class Machine
         {
             Phase = phase,
             Sources = ImmutableList<OpenSource>.Empty,
+            Waiting = ImmutableList<Waiter>.Empty,
+            Probe = null,
+            WaitAttempt = 0,
             Pending = ImmutableList<PendingCommand>.Empty,
             Uploads = ImmutableList<UploadTask>.Empty,
         };
@@ -478,6 +518,7 @@ internal static partial class Machine
             UpgradeRetried = state.UpgradeRetried || retry.UpgradeRetry,
             ExchangeOwed = state.ExchangeOwed || retry.ForceExchange,
             Uploads = ImmutableList<UploadTask>.Empty,
+            Probe = null,
         };
 
         var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;
@@ -493,7 +534,11 @@ internal static partial class Machine
             {
                 EndJob(finite, retry.Cause, outputs);
             }
-            s = s with { Sources = s.Sources.RemoveAll(x => !x.Source.Options.Live) };
+            s = s with
+            {
+                Sources = s.Sources.RemoveAll(x => !x.Source.Options.Live),
+                Waiting = s.Waiting.RemoveAll(w => !s.Sources.Any(x => x.Id == w.Id && x.Source.Options.Live)),
+            };
         }
 
         foreach (var source in s.Sources)
@@ -518,6 +563,9 @@ internal static partial class Machine
             UpgradeRetried = false,
             Uploads = ImmutableList<UploadTask>.Empty,
             Pending = state.Pending.RemoveAll(p => p.SentByReconnect),
+            Probe = null,
+            WaitAttempt = 0,
+            Waiting = state.Waiting.Select(w => w with { Returned = false }).ToImmutableList(),
         };
         if (s.Pop is { } pop)
         {
@@ -531,8 +579,19 @@ internal static partial class Machine
         }
         foreach (var source in s.Sources)
         {
-            s = source.Stopping ? EndStopped(s, source, outputs) : Start(s, source, outputs);
+            // A stopping source ends here even when it waits (the head, cancelled while it was being sent). Any other waiting
+            // source is not sent: the head goes after the sources sent again are answered.
+            if (source.Stopping)
+            {
+                s = EndStopped(s, source, outputs);
+            }
+            else if (!s.Waiting.Any(w => w.Id == source.Id))
+            {
+                s = Start(s, source, outputs, again: true);
+            }
         }
+        // The wait bound counts the time spent reconnecting, like the give-up limit.
+        s = TrySendHead(ExpireWaiting(s, moment, outputs), moment, outputs);
         if (s.AfterFailure)
         {
             foreach (var source in s.Sources) outputs.Add(new Output.Deliver(source.Id, new Reconnected()));

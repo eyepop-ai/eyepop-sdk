@@ -57,6 +57,8 @@ public class BehaviorScenarioTests
             GiveUpDuration = Ms("giveUpMs", defaults.GiveUpDuration),
             TokenMargin = Ms("refreshMs", defaults.TokenMargin),
             Liveness = Ms("silentMs", defaults.Liveness),
+            WaitingLimit = s["waitingLimit"]?.GetValue<int>() ?? defaults.WaitingLimit,
+            WaitBound = Ms("waitBoundMs", defaults.WaitBound),
         };
     }
 
@@ -100,6 +102,7 @@ public class BehaviorScenarioTests
                 case "setSource": return new Input.SetSource(SourceOf(input));
                 case "stopSource": return new Input.StopSource(input["id"]!.GetValue<string>());
                 case "ping": return new Input.Ping();
+                case "getGraph": return new Input.GetGraph(GetGraphFormat.Dot);
                 case "quit": return new Input.Quit();
                 case "message": return new Input.Received(Epoch(), MessageWire.Decode(input["message"]));
                 case "failed": return new Input.Failed(Epoch(), BehaviorFixtures.FailureOf(input["failure"]!));
@@ -120,7 +123,7 @@ public class BehaviorScenarioTests
             Media media = input["upload"] is { } upload
                 ? new Media.Upload(upload["contentType"]!.GetValue<string>(), UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
                 : new Media.Url("https://example.com/a.jpg");
-            return new Source(media, new SourceOptions(Live: input["live"]?.GetValue<bool>() ?? false));
+            return new Source(media, new SourceOptions(Live: input["live"]?.GetValue<bool>() ?? false) { Preempt = input["preempt"]?.GetValue<bool>() ?? false });
         }
 
         private void Remember(IReadOnlyList<Output> outputs)
@@ -155,6 +158,7 @@ public class BehaviorScenarioTests
         {
             TimerKind.Backoff => "backoff",
             TimerKind.Liveness => "liveness",
+            TimerKind.Waiting => "waiting",
             TimerKind.Resend r => $"resend:{r.SourceId}",
             _ => throw new InvalidOperationException("TimerKind is a closed hierarchy"),
         };
@@ -204,6 +208,7 @@ public class BehaviorScenarioTests
             ["epoch"] = state.Epoch,
             ["reconnects"] = state.Reconnects,
             ["timers"] = new JsonArray(state.Timers.Select(t => (JsonNode)TimerName(t.Kind)).ToArray()),
+            ["waiting"] = new JsonArray(state.Waiting.Select(w => (JsonNode)w.Id).ToArray()),
             ["sources"] = new JsonArray(state.Sources.Select(s => (JsonNode)new JsonObject
             {
                 ["id"] = s.Id,

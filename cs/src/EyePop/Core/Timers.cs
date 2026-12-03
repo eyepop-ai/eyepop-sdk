@@ -43,6 +43,7 @@ internal static partial class Machine
         {
             TimerKind.Backoff when s.Phase == Phase.BackingOff => EmitConnect(s, moment, outputs),
             TimerKind.Liveness when s.Phase == Phase.Open => Watch(s, moment, outputs),
+            TimerKind.Waiting when s.Phase == Phase.Open => TrySendHead(ExpireWaiting(s, moment, outputs), moment, outputs),
             TimerKind.Resend resend when s.Phase == Phase.Open => Resend(s, resend.SourceId, moment, outputs),
             _ => s,
         };

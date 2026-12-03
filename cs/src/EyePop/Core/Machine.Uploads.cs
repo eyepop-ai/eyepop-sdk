@@ -9,10 +9,10 @@ internal static partial class Machine
     private const long CombinedLimit = 8 * 1024 * 1024;
     private const long ChunkSize = 64 * 1024;
 
-    private static State Start(State state, OpenSource open, List<Output> outputs)
+    private static State Start(State state, OpenSource open, List<Output> outputs, bool again = false)
     {
         var header = ToCommand(open.Id, open.Source);
-        var s = state with { Sources = state.Sources.Replace(open, open with { AwaitingResend = false }) };
+        var s = state with { Sources = state.Sources.Replace(open, open with { AwaitingResend = false, SentAgain = again }) };
         switch (open.Source.Media)
         {
             case Media.Upload upload when upload.Content.Length is <= CombinedLimit and { } length:

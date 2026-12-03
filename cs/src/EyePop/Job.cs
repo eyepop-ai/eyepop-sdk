@@ -14,7 +14,7 @@ public sealed class Job : IAsyncDisposable
 
     private readonly Pipeline _owner;
     // Unbounded, but the Pipeline stops reading the socket while this holds BufferLimit messages: only the
-    // Pipeline's own reconnecting and reconnected messages can go past it, and they are few.
+    // Pipeline's own queued, reconnecting and reconnected messages can go past it, and they are few.
     private readonly Channel<JobMessage> _queue = Channel.CreateUnbounded<JobMessage>(new UnboundedChannelOptions { SingleReader = true });
     private int _buffered;
     private int _taken;
