@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/pop.json",
   "title": "pop",
+  "description": "What the pipeline runs: its components, and settings for the whole pipeline.",
   "type": "object",
   "properties": {
-    "components": { "type": "array", "items": { "$ref": "popComponent.json" } },
-    "postTransform": { "type": "string" },
-    "defaults": { "$ref": "sourceDefaults.json" },
-    "depthMap": { "$ref": "popDepthMap.json" }
+    "components": { "type": "array", "items": { "$ref": "popComponent.json" }, "description": "The components to run." },
+    "postTransform": { "type": "string", "description": "A JSONata expression the pipeline applies to the result before it returns it." },
+    "defaults": { "$ref": "sourceDefaults.json", "description": "Source options every source of this pop takes, unless the source sets its own." },
+    "depthMap": { "$ref": "popDepthMap.json", "description": "The depth ability whose frame-level map feeds world coordinates." }
   },
   "required": ["components"],
   "additionalProperties": false

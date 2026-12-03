@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictedKeyPoint.json",
   "title": "predictedKeyPoint",
+  "description": "One key point. Its coordinates are in source pixels, with the origin at the top left of the frame.",
   "allOf": [{ "$ref": "point.json" }],
   "type": "object",
   "properties": {
-    "classLabel": { "type": "string" },
-    "confidence": { "type": "number" },
-    "category": { "type": "string" },
-    "visible": { "type": "boolean" }
+    "classLabel": { "type": "string", "description": "The key point's name." },
+    "confidence": { "type": "number", "description": "The model's confidence." },
+    "category": { "type": "string", "description": "The category of the key point." },
+    "visible": { "type": "boolean", "description": "Whether the key point is visible." }
   }
 }

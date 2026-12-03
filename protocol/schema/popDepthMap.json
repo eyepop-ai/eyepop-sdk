@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popDepthMap.json",
   "title": "popDepthMap",
+  "description": "The depth ability that makes the frame-level depth map for world coordinates. Set exactly one of the ability's name and its UUID.",
   "type": "object",
   "properties": {
-    "ability": { "type": "string" },
-    "abilityUuid": { "type": "string" },
-    "toWorld": { "type": "boolean" }
+    "ability": { "type": "string", "description": "The depth ability's name or alias." },
+    "abilityUuid": { "type": "string", "description": "The depth ability's UUID." },
+    "toWorld": { "type": "boolean", "description": "When true, each prediction also carries the depth map, with its world-coordinate point cloud." }
   },
   "oneOf": [{ "required": ["ability"] }, { "required": ["abilityUuid"] }],
   "additionalProperties": false

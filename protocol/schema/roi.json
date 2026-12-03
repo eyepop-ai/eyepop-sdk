@@ -2,28 +2,36 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/roi.json",
   "title": "roi",
+  "description": "A region that crops every frame before inference. Coordinates are source pixels, with the origin at the top left of the frame.",
   "oneOf": [
     {
       "type": "object",
+      "description": "A rectangular region.",
       "properties": {
         "type": { "const": "rectangle" },
-        "x": { "type": "number" },
-        "y": { "type": "number" },
-        "width": { "type": "number" },
-        "height": { "type": "number" }
+        "x": { "type": "number", "description": "Left edge, in source pixels." },
+        "y": { "type": "number", "description": "Top edge, in source pixels." },
+        "width": { "type": "number", "description": "Width, in source pixels." },
+        "height": { "type": "number", "description": "Height, in source pixels." }
       },
       "required": ["type", "x", "y", "width", "height"],
       "additionalProperties": false
     },
     {
       "type": "object",
+      "description": "A region bounded by a ring of points.",
       "properties": {
         "type": { "const": "contour" },
         "points": {
           "type": "array",
+          "description": "The ring's points, in order.",
           "items": {
             "type": "object",
-            "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+            "description": "A point of a contour region.",
+            "properties": {
+              "x": { "type": "number", "description": "Distance from the left edge, in source pixels." },
+              "y": { "type": "number", "description": "Distance from the top edge, in source pixels." }
+            },
             "required": ["x", "y"],
             "additionalProperties": false
           }

@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/inferenceComponent.json",
   "title": "inferenceComponent",
+  "description": "A component that runs an ability.",
   "type": "object",
   "properties": {
     "type": { "const": "inference" },
-    "id": { "type": "integer" }
+    "id": { "type": "integer", "description": "The component's id, which component parameters name to set values for one source." }
   },
   "required": ["type"],
   "allOf": [{ "$ref": "ability.json" }]

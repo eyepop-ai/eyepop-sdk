@@ -2,17 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/sourceDefaults.json",
   "title": "sourceDefaults",
+  "description": "Source options a pop applies to every source. A source's own options replace them.",
   "type": "object",
   "properties": {
-    "camera": { "$ref": "camera.json" },
-    "fps": { "type": "string" },
-    "roi": { "$ref": "roi.json" },
-    "motionDetect": { "type": "boolean" },
-    "motionSensitivity": { "type": "number" },
-    "motionThreshold": { "type": "number" },
-    "motionGap": { "type": "integer" },
-    "motionGridX": { "type": "integer" },
-    "motionGridY": { "type": "integer" }
+    "camera": { "$ref": "camera.json", "description": "Calibration of the camera that made the source." },
+    "fps": { "type": "string", "description": "How often a video or live stream is processed, as a fraction string: `1/1` is one frame per second, `1/2` one every two seconds. Unset, every frame is processed." },
+    "roi": { "$ref": "roi.json", "description": "A region that crops every frame before inference." },
+    "motionDetect": { "type": "boolean", "description": "Whether to pause inference while the scene is still." },
+    "motionSensitivity": { "type": "number", "description": "How readily a grid cell counts as moved, from 0.0 to 1.0." },
+    "motionThreshold": { "type": "number", "description": "The fraction of grid cells that must have moved to count as motion, from 0.0 to 1.0." },
+    "motionGap": { "type": "integer", "description": "Seconds of stillness before motion counts as over." },
+    "motionGridX": { "type": "integer", "description": "Grid cells across the frame." },
+    "motionGridY": { "type": "integer", "description": "Grid cells down the frame." }
   },
   "additionalProperties": false
 }

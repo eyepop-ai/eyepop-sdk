@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/usage.json",
   "title": "usage",
+  "description": "The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep.",
   "type": "object",
   "properties": {
     "type": { "const": "usage" },
-    "id": { "$ref": "id.json" },
-    "milliComputeUnits": { "type": "integer", "minimum": 0 }
+    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units used so far." }
   },
   "required": ["type", "id", "milliComputeUnits"]
 }

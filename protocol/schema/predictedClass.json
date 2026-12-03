@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictedClass.json",
   "title": "predictedClass",
+  "description": "A label with a confidence.",
   "type": "object",
   "properties": {
-    "classLabel": { "type": "string" },
-    "confidence": { "type": "number" },
-    "category": { "type": "string" }
+    "classLabel": { "type": "string", "description": "The label." },
+    "confidence": { "type": "number", "description": "The model's confidence." },
+    "category": { "type": "string", "description": "The category of the label." }
   }
 }

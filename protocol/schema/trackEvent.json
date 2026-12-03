@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/trackEvent.json",
   "title": "trackEvent",
+  "description": "A track that started or ended at a frame.",
   "type": "object",
   "properties": {
-    "track_id": { "type": "integer" },
-    "is_ended": { "type": "boolean" },
-    "started_at": { "type": "integer" },
-    "ended_at": { "type": "integer" }
+    "track_id": { "type": "integer", "description": "The track's id, as the track id of its objects." },
+    "is_ended": { "type": "boolean", "description": "True when the track ended." },
+    "started_at": { "type": "integer", "description": "When the track started, in nanoseconds. Absent when not known." },
+    "ended_at": { "type": "integer", "description": "When the track ended, in nanoseconds. Absent when not known." }
   }
 }

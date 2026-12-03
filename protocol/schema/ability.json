@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/ability.json",
   "title": "ability",
+  "description": "An ability to run, named by name or by UUID. Set exactly one.",
   "type": "object",
   "properties": {
-    "ability": { "type": "string" },
-    "abilityUuid": { "type": "string" },
-    "params": { "type": "object" }
+    "ability": { "type": "string", "description": "The ability's name or alias, such as `eyepop.person:latest`." },
+    "abilityUuid": { "type": "string", "description": "The ability's UUID." },
+    "params": { "type": "object", "description": "Parameters for the ability, as a JSON object." }
   },
   "oneOf": [{ "required": ["ability"] }, { "required": ["abilityUuid"] }]
 }

@@ -2,13 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/end.json",
   "title": "end",
+  "description": "The source ended. It is the last message of a Job that ends normally. A Job that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.",
   "type": "object",
   "properties": {
     "type": { "const": "end" },
-    "id": { "$ref": "id.json" },
-    "reason": { "enum": ["eos", "error", "preempted", "stopped"] },
-    "message": { "type": "string" },
-    "milliComputeUnits": { "type": "integer", "minimum": 0 }
+    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "reason": {
+      "enum": ["eos", "error", "preempted", "stopped"],
+      "description": "Why the source ended.",
+      "x-valueDescriptions": {
+        "eos": "The source ran to its end.",
+        "error": "The source failed. The message says why.",
+        "preempted": "A source that preempts the queue ended this one while it waited.",
+        "stopped": "The source was cancelled."
+      }
+    },
+    "message": { "type": "string", "description": "Text for the reason, when the pipeline gives one." },
+    "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units the source's remote calls used in all. Absent when none." }
   },
   "required": ["type", "id", "reason"]
 }

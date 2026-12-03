@@ -2,51 +2,57 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/camera.json",
   "title": "camera",
+  "description": "Calibration of the camera that made a source, used to turn depth into world coordinates. Exactly one of the intrinsics and the horizontal field of view describes the lens.",
   "type": "object",
   "properties": {
     "intrinsics": {
+      "description": "The lens as a pinhole model. The values are fractions of the frame, not pixels.",
       "type": "object",
       "properties": {
-        "fx": { "type": "number" },
-        "fy": { "type": "number" },
-        "cx": { "type": "number" },
-        "cy": { "type": "number" }
+        "fx": { "type": "number", "description": "Focal length as a fraction of the frame width." },
+        "fy": { "type": "number", "description": "Focal length as a fraction of the frame height." },
+        "cx": { "type": "number", "description": "Principal point across the frame, as a fraction of the width from 0 to 1. A centred lens is 0.5." },
+        "cy": { "type": "number", "description": "Principal point down the frame, as a fraction of the height from 0 to 1. A centred lens is 0.5." }
       },
       "required": ["fx", "fy", "cx", "cy"],
       "additionalProperties": false
     },
-    "hfovDegrees": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180 },
+    "hfovDegrees": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180, "description": "Horizontal field of view in degrees, above 0 and below 180. A shorthand for the intrinsics." },
     "distortion": {
+      "description": "OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default, is a rectilinear lens.",
       "type": "object",
       "properties": {
-        "k1": { "type": "number" },
-        "k2": { "type": "number" },
-        "p1": { "type": "number" },
-        "p2": { "type": "number" },
-        "k3": { "type": "number" }
+        "k1": { "type": "number", "description": "First radial coefficient." },
+        "k2": { "type": "number", "description": "Second radial coefficient." },
+        "p1": { "type": "number", "description": "First tangential coefficient." },
+        "p2": { "type": "number", "description": "Second tangential coefficient." },
+        "k3": { "type": "number", "description": "Third radial coefficient." }
       },
       "additionalProperties": false
     },
     "extrinsics": {
+      "description": "Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame.",
       "type": "object",
       "properties": {
         "rotation": {
+          "description": "The camera's rotation as a unit quaternion.",
           "type": "object",
           "properties": {
-            "w": { "type": "number" },
-            "x": { "type": "number" },
-            "y": { "type": "number" },
-            "z": { "type": "number" }
+            "w": { "type": "number", "description": "Scalar part of the quaternion." },
+            "x": { "type": "number", "description": "X part of the quaternion." },
+            "y": { "type": "number", "description": "Y part of the quaternion." },
+            "z": { "type": "number", "description": "Z part of the quaternion." }
           },
           "required": ["w", "x", "y", "z"],
           "additionalProperties": false
         },
         "translation": {
+          "description": "Where the camera sits, in metres.",
           "type": "object",
           "properties": {
-            "x": { "type": "number" },
-            "y": { "type": "number" },
-            "z": { "type": "number" }
+            "x": { "type": "number", "description": "X position in metres." },
+            "y": { "type": "number", "description": "Y position in metres." },
+            "z": { "type": "number", "description": "Z position in metres." }
           },
           "required": ["x", "y", "z"],
           "additionalProperties": false

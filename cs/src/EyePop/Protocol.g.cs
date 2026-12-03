@@ -401,13 +401,24 @@ internal static class PublicTypes
 }
 
 
+/// <summary>Why the source ended.</summary>
 public enum EndReason
 {
-    Eos, Error, Preempted, Stopped,
+    /// <summary>The source ran to its end.</summary>
+    Eos,
+    /// <summary>The source failed. The message says why.</summary>
+    Error,
+    /// <summary>A source that preempts the queue ended this one while it waited.</summary>
+    Preempted,
+    /// <summary>The source was cancelled.</summary>
+    Stopped,
 }
 
+/// <summary>Reads and writes EndReason as the string the pipeline uses.</summary>
 public static class EndReasonWire
 {
+    /// <summary>Reads a <see cref="EndReason"/> from its JSON string.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static EndReason FromJson(JsonNode? value) =>
         Wire.String(value) switch
         {
@@ -418,6 +429,8 @@ public static class EndReasonWire
             var other => throw new FormatException($"unexpected value {other}"),
         };
 
+    /// <summary>The string the pipeline uses for the value.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="EndReason"/>.</exception>
     public static string ToWire(this EndReason value) =>
         value switch
         {
@@ -432,7 +445,9 @@ public static class EndReasonWire
 
 internal enum GetGraphFormat
 {
-    Dot, Png, Pdf,
+    Dot,
+    Png,
+    Pdf,
 }
 
 internal static class GetGraphFormatWire
@@ -459,7 +474,8 @@ internal static class GetGraphFormatWire
 
 internal enum SetSourceMode
 {
-    Queue, Preempt,
+    Queue,
+    Preempt,
 }
 
 internal static class SetSourceModeWire
@@ -482,8 +498,15 @@ internal static class SetSourceModeWire
 }
 
 
+/// <summary>An ability to run, named by name or by UUID. Set exactly one.</summary>
+/// <param name="AbilityValue">The ability's name or alias, such as <c>eyepop.person:latest</c>.</param>
+/// <param name="AbilityUuid">The ability's UUID.</param>
+/// <param name="Params">Parameters for the ability, as a JSON object.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Ability(string? AbilityValue = null, string? AbilityUuid = null, JsonObject? Params = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Ability"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Ability FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -491,6 +514,7 @@ public sealed record Ability(string? AbilityValue = null, string? AbilityUuid = 
         return new Ability(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.Optional(obj, "params", Wire.Free), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -505,14 +529,23 @@ public sealed record Ability(string? AbilityValue = null, string? AbilityUuid = 
 }
 
 
+/// <summary>The lens as a pinhole model. The values are fractions of the frame, not pixels.</summary>
+/// <param name="Fx">Focal length as a fraction of the frame width.</param>
+/// <param name="Fy">Focal length as a fraction of the frame height.</param>
+/// <param name="Cx">Principal point across the frame, as a fraction of the width from 0 to 1. A centred lens is 0.5.</param>
+/// <param name="Cy">Principal point down the frame, as a fraction of the height from 0 to 1. A centred lens is 0.5.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record CameraIntrinsics(double Fx, double Fy, double Cx, double Cy, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="CameraIntrinsics"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static CameraIntrinsics FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new CameraIntrinsics(Wire.Required(obj, "fx", Wire.Number), Wire.Required(obj, "fy", Wire.Number), Wire.Required(obj, "cx", Wire.Number), Wire.Required(obj, "cy", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -525,14 +558,24 @@ public sealed record CameraIntrinsics(double Fx, double Fy, double Cx, double Cy
 }
 
 
+/// <summary>OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default, is a rectilinear lens.</summary>
+/// <param name="K1">First radial coefficient.</param>
+/// <param name="K2">Second radial coefficient.</param>
+/// <param name="P1">First tangential coefficient.</param>
+/// <param name="P2">Second tangential coefficient.</param>
+/// <param name="K3">Third radial coefficient.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record CameraDistortion(double? K1 = null, double? K2 = null, double? P1 = null, double? P2 = null, double? K3 = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="CameraDistortion"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static CameraDistortion FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new CameraDistortion(Wire.OptionalValue(obj, "k1", Wire.Number), Wire.OptionalValue(obj, "k2", Wire.Number), Wire.OptionalValue(obj, "p1", Wire.Number), Wire.OptionalValue(obj, "p2", Wire.Number), Wire.OptionalValue(obj, "k3", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -551,14 +594,23 @@ public sealed record CameraDistortion(double? K1 = null, double? K2 = null, doub
 }
 
 
+/// <summary>The camera's rotation as a unit quaternion.</summary>
+/// <param name="W">Scalar part of the quaternion.</param>
+/// <param name="X">X part of the quaternion.</param>
+/// <param name="Y">Y part of the quaternion.</param>
+/// <param name="Z">Z part of the quaternion.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record CameraExtrinsicsRotation(double W, double X, double Y, double Z, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="CameraExtrinsicsRotation"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static CameraExtrinsicsRotation FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new CameraExtrinsicsRotation(Wire.Required(obj, "w", Wire.Number), Wire.Required(obj, "x", Wire.Number), Wire.Required(obj, "y", Wire.Number), Wire.Required(obj, "z", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -571,14 +623,22 @@ public sealed record CameraExtrinsicsRotation(double W, double X, double Y, doub
 }
 
 
+/// <summary>Where the camera sits, in metres.</summary>
+/// <param name="X">X position in metres.</param>
+/// <param name="Y">Y position in metres.</param>
+/// <param name="Z">Z position in metres.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record CameraExtrinsicsTranslation(double X, double Y, double Z, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="CameraExtrinsicsTranslation"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static CameraExtrinsicsTranslation FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new CameraExtrinsicsTranslation(Wire.Required(obj, "x", Wire.Number), Wire.Required(obj, "y", Wire.Number), Wire.Required(obj, "z", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -590,14 +650,21 @@ public sealed record CameraExtrinsicsTranslation(double X, double Y, double Z, J
 }
 
 
+/// <summary>Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame.</summary>
+/// <param name="Rotation">The camera's rotation as a unit quaternion.</param>
+/// <param name="Translation">Where the camera sits, in metres.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record CameraExtrinsics(CameraExtrinsicsRotation? Rotation = null, CameraExtrinsicsTranslation? Translation = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="CameraExtrinsics"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static CameraExtrinsics FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new CameraExtrinsics(Wire.Optional(obj, "rotation", CameraExtrinsicsRotation.FromJson), Wire.Optional(obj, "translation", CameraExtrinsicsTranslation.FromJson), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -610,8 +677,16 @@ public sealed record CameraExtrinsics(CameraExtrinsicsRotation? Rotation = null,
 }
 
 
+/// <summary>Calibration of the camera that made a source, used to turn depth into world coordinates. Exactly one of the intrinsics and the horizontal field of view describes the lens.</summary>
+/// <param name="Intrinsics">The lens as a pinhole model. The values are fractions of the frame, not pixels.</param>
+/// <param name="HfovDegrees">Horizontal field of view in degrees, above 0 and below 180. A shorthand for the intrinsics.</param>
+/// <param name="Distortion">OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default, is a rectilinear lens.</param>
+/// <param name="Extrinsics">Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Camera(CameraIntrinsics? Intrinsics = null, double? HfovDegrees = null, CameraDistortion? Distortion = null, CameraExtrinsics? Extrinsics = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Camera"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Camera FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -619,6 +694,7 @@ public sealed record Camera(CameraIntrinsics? Intrinsics = null, double? HfovDeg
         return new Camera(Wire.Optional(obj, "intrinsics", CameraIntrinsics.FromJson), Wire.OptionalValue(obj, "hfovDegrees", Wire.Limit(Wire.Number, exclusiveMinimum: 0.0, exclusiveMaximum: 180.0)), Wire.Optional(obj, "distortion", CameraDistortion.FromJson), Wire.Optional(obj, "extrinsics", CameraExtrinsics.FromJson), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -635,14 +711,21 @@ public sealed record Camera(CameraIntrinsics? Intrinsics = null, double? HfovDeg
 }
 
 
+/// <summary>Parameters for one inference component, set for one source.</summary>
+/// <param name="ComponentId">The id of the inference component the values are for.</param>
+/// <param name="Values">The parameter values, as a JSON object.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record ComponentParams(long ComponentId, JsonObject Values, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="ComponentParams"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static ComponentParams FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new ComponentParams(Wire.Required(obj, "componentId", Wire.Integer), Wire.Required(obj, "values", Wire.Free), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -653,14 +736,21 @@ public sealed record ComponentParams(long ComponentId, JsonObject Values, JsonOb
 }
 
 
+/// <summary>A closed outline of points in source pixels, with optional holes.</summary>
+/// <param name="Points">The points of the outer ring, in order.</param>
+/// <param name="Cutouts">Inner rings cut out of the contour, each a list of points.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Contour(IReadOnlyList<Point>? Points = null, IReadOnlyList<IReadOnlyList<Point>>? Cutouts = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Contour"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Contour FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Contour(Wire.Optional(obj, "points", Wire.List(Point.FromJson)), Wire.Optional(obj, "cutouts", Wire.List(Wire.List(Point.FromJson))), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -695,14 +785,24 @@ internal sealed record Credit(string Id, long Bytes, long? Member = null, JsonOb
 }
 
 
+/// <summary>A frame-level depth map. The values and the world coordinates are base64 text. Semantic is an open string, so a value a newer pipeline adds is kept.</summary>
+/// <param name="Width">Width of the map, in pixels.</param>
+/// <param name="Height">Height of the map, in pixels.</param>
+/// <param name="Semantic">What the values mean. An open string.</param>
+/// <param name="Values">The map's values, as base64 text.</param>
+/// <param name="World">World coordinates of the map's pixels, as base64 text. Present when the pop's depth map sets to-world.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Depth(long? Width = null, long? Height = null, string? Semantic = null, string? Values = null, string? World = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Depth"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Depth FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Depth(Wire.OptionalValue(obj, "width", Wire.Integer), Wire.OptionalValue(obj, "height", Wire.Integer), Wire.Optional(obj, "semantic", Wire.String), Wire.Optional(obj, "values", Wire.String), Wire.Optional(obj, "world", Wire.String), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -739,8 +839,14 @@ internal sealed record Done(JsonObject? Raw = null) : IMessage
 }
 
 
+/// <summary>Live sources only: the pipeline dropped predictions because the client read too slowly.</summary>
+/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Count">The number of predictions dropped.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : JobMessage, IMessage
 {
+    /// <summary>Reads a <see cref="Dropped"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new Dropped FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -748,6 +854,7 @@ public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : Jo
         return new Dropped(Wire.Required(obj, "id", Wire.Limit(Wire.String, minLength: 1)), Wire.Required(obj, "count", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -759,8 +866,16 @@ public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : Jo
 }
 
 
+/// <summary>The source ended. It is the last message of a Job that ends normally. A Job that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.</summary>
+/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Reason">Why the source ended.</param>
+/// <param name="Message">Text for the reason, when the pipeline gives one.</param>
+/// <param name="MilliComputeUnits">Milli compute units the source's remote calls used in all. Absent when none.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record End(string Id, EndReason Reason, string? Message = null, long? MilliComputeUnits = null, JsonObject? Raw = null) : JobMessage, IMessage
 {
+    /// <summary>Reads a <see cref="End"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new End FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -768,6 +883,7 @@ public sealed record End(string Id, EndReason Reason, string? Message = null, lo
         return new End(Wire.Required(obj, "id", Wire.Limit(Wire.String, minLength: 1)), Wire.Required(obj, "reason", EndReasonWire.FromJson), Wire.Optional(obj, "message", Wire.String), Wire.OptionalValue(obj, "milliComputeUnits", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -827,8 +943,16 @@ internal sealed record GetGraph(string Id, GetGraphFormat Format, bool? Verbose 
 }
 
 
+/// <summary>A component that runs an ability.</summary>
+/// <param name="Ability">The ability's name or alias, such as <c>eyepop.person:latest</c>.</param>
+/// <param name="AbilityUuid">The ability's UUID.</param>
+/// <param name="Params">Parameters for the ability, as a JSON object.</param>
+/// <param name="Id">The component's id, which component parameters name to set values for one source.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record InferenceComponent(string? Ability = null, string? AbilityUuid = null, JsonObject? Params = null, long? Id = null, JsonObject? Raw = null) : PopComponent
 {
+    /// <summary>Reads a <see cref="InferenceComponent"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new InferenceComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -837,6 +961,7 @@ public sealed record InferenceComponent(string? Ability = null, string? AbilityU
         return new InferenceComponent(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.Optional(obj, "params", Wire.Free), Wire.OptionalValue(obj, "id", Wire.Integer), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -854,14 +979,24 @@ public sealed record InferenceComponent(string? Ability = null, string? AbilityU
 }
 
 
+/// <summary>The bitmap and the world coordinates are base64 text.</summary>
+/// <param name="Width">Width of the bitmap, in pixels.</param>
+/// <param name="Height">Height of the bitmap, in pixels.</param>
+/// <param name="Stride">Bytes per row of the bitmap.</param>
+/// <param name="Bitmap">The bitmap, as base64 text.</param>
+/// <param name="World">World coordinates of the mask pixels, as base64 text.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Mask(long? Width = null, long? Height = null, long? Stride = null, string? Bitmap = null, string? World = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Mask"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Mask FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Mask(Wire.OptionalValue(obj, "width", Wire.Integer), Wire.OptionalValue(obj, "height", Wire.Integer), Wire.OptionalValue(obj, "stride", Wire.Integer), Wire.Optional(obj, "bitmap", Wire.String), Wire.Optional(obj, "world", Wire.String), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -899,14 +1034,25 @@ internal sealed record Ping(string Id, JsonObject? Raw = null) : Command
 }
 
 
+/// <summary>A point in source pixels, with the origin at the top left of the frame. Z is model-relative depth; the world coordinates are in metres and absent for a point the pipeline could not place.</summary>
+/// <param name="X">Distance from the left edge of the frame, in source pixels.</param>
+/// <param name="Y">Distance from the top edge of the frame, in source pixels.</param>
+/// <param name="Z">Model-relative depth.</param>
+/// <param name="WorldX">X in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="WorldY">Y in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="WorldZ">Z in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Point(double? X = null, double? Y = null, double? Z = null, double? WorldX = null, double? WorldY = null, double? WorldZ = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Point"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Point FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Point(Wire.OptionalValue(obj, "x", Wire.Number), Wire.OptionalValue(obj, "y", Wire.Number), Wire.OptionalValue(obj, "z", Wire.Number), Wire.OptionalValue(obj, "worldX", Wire.Number), Wire.OptionalValue(obj, "worldY", Wire.Number), Wire.OptionalValue(obj, "worldZ", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -946,14 +1092,23 @@ internal sealed record Pong(string Id, JsonObject? Raw = null) : IMessage
 }
 
 
+/// <summary>What the pipeline runs: its components, and settings for the whole pipeline.</summary>
+/// <param name="Components">The components to run.</param>
+/// <param name="PostTransform">A JSONata expression the pipeline applies to the result before it returns it.</param>
+/// <param name="Defaults">Source options every source of this pop takes, unless the source sets its own.</param>
+/// <param name="DepthMap">The depth ability whose frame-level map feeds world coordinates.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Pop(IReadOnlyList<PopComponent> Components, string? PostTransform = null, SourceDefaults? Defaults = null, PopDepthMap? DepthMap = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Pop"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Pop FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Pop(Wire.Required(obj, "components", Wire.List(PopComponent.FromJson)), Wire.Optional(obj, "postTransform", Wire.String), Wire.Optional(obj, "defaults", SourceDefaults.FromJson), Wire.Optional(obj, "depthMap", PopDepthMap.FromJson), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -969,8 +1124,15 @@ public sealed record Pop(IReadOnlyList<PopComponent> Components, string? PostTra
 }
 
 
+/// <summary>The depth ability that makes the frame-level depth map for world coordinates. Set exactly one of the ability's name and its UUID.</summary>
+/// <param name="Ability">The depth ability's name or alias.</param>
+/// <param name="AbilityUuid">The depth ability's UUID.</param>
+/// <param name="ToWorld">When true, each prediction also carries the depth map, with its world-coordinate point cloud.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = null, bool? ToWorld = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PopDepthMap"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PopDepthMap FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -978,6 +1140,7 @@ public sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = n
         return new PopDepthMap(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.OptionalValue(obj, "toWorld", Wire.Boolean), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -992,14 +1155,22 @@ public sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = n
 }
 
 
+/// <summary>A label with a confidence.</summary>
+/// <param name="ClassLabel">The label.</param>
+/// <param name="Confidence">The model's confidence.</param>
+/// <param name="Category">The category of the label.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedClass(string? ClassLabel = null, double? Confidence = null, string? Category = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedClass"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedClass FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedClass(Wire.Optional(obj, "classLabel", Wire.String), Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1014,14 +1185,29 @@ public sealed record PredictedClass(string? ClassLabel = null, double? Confidenc
 }
 
 
+/// <summary>One key point. Its coordinates are in source pixels, with the origin at the top left of the frame.</summary>
+/// <param name="X">Distance from the left edge of the frame, in source pixels.</param>
+/// <param name="Y">Distance from the top edge of the frame, in source pixels.</param>
+/// <param name="Z">Model-relative depth.</param>
+/// <param name="WorldX">X in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="WorldY">Y in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="WorldZ">Z in metres. Absent for a point the pipeline could not place.</param>
+/// <param name="ClassLabel">The key point's name.</param>
+/// <param name="Confidence">The model's confidence.</param>
+/// <param name="Category">The category of the key point.</param>
+/// <param name="Visible">Whether the key point is visible.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedKeyPoint(double? X = null, double? Y = null, double? Z = null, double? WorldX = null, double? WorldY = null, double? WorldZ = null, string? ClassLabel = null, double? Confidence = null, string? Category = null, bool? Visible = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedKeyPoint"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedKeyPoint FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedKeyPoint(Wire.OptionalValue(obj, "x", Wire.Number), Wire.OptionalValue(obj, "y", Wire.Number), Wire.OptionalValue(obj, "z", Wire.Number), Wire.OptionalValue(obj, "worldX", Wire.Number), Wire.OptionalValue(obj, "worldY", Wire.Number), Wire.OptionalValue(obj, "worldZ", Wire.Number), Wire.Optional(obj, "classLabel", Wire.String), Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), Wire.OptionalValue(obj, "visible", Wire.Boolean), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1050,14 +1236,22 @@ public sealed record PredictedKeyPoint(double? X = null, double? Y = null, doubl
 }
 
 
+/// <summary>A group of key points, such as the joints of one body.</summary>
+/// <param name="Confidence">The model's confidence for the group.</param>
+/// <param name="Category">The category of the group.</param>
+/// <param name="Points">The key points, with coordinates in source pixels.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedKeyPoints(double? Confidence = null, string? Category = null, IReadOnlyList<PredictedKeyPoint>? Points = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedKeyPoints"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedKeyPoints FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedKeyPoints(Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), Wire.Optional(obj, "points", Wire.List(PredictedKeyPoint.FromJson)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1072,14 +1266,22 @@ public sealed record PredictedKeyPoints(double? Confidence = null, string? Categ
 }
 
 
+/// <summary>A mesh of points. Its coordinates are in source pixels, with the origin at the top left of the frame.</summary>
+/// <param name="Confidence">The model's confidence for the mesh.</param>
+/// <param name="Category">The category of the mesh.</param>
+/// <param name="Points">The mesh's points.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedMesh(double? Confidence = null, string? Category = null, IReadOnlyList<Point>? Points = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedMesh"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedMesh FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedMesh(Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), Wire.Optional(obj, "points", Wire.List(Point.FromJson)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1094,14 +1296,38 @@ public sealed record PredictedMesh(double? Confidence = null, string? Category =
 }
 
 
+/// <summary>An object found in a frame. Its box is in source pixels, with the origin at the top left of the frame. Results for the object nest inside it.</summary>
+/// <param name="ClassLabel">The object's class, such as person.</param>
+/// <param name="Confidence">The model's confidence.</param>
+/// <param name="Category">The category of the result.</param>
+/// <param name="X">Left edge of the bounding box, in source pixels.</param>
+/// <param name="Y">Top edge of the bounding box, in source pixels.</param>
+/// <param name="Width">Width of the bounding box, in source pixels.</param>
+/// <param name="Height">Height of the bounding box, in source pixels.</param>
+/// <param name="Orientation">The object's orientation, as the pipeline reports it.</param>
+/// <param name="TrackId">The track the object belongs to, when the pipeline tracks it. It stays the same across frames.</param>
+/// <param name="GlobalObjectId">The pipeline's global id for the object, when it assigns one.</param>
+/// <param name="Outline">The object's outline, as points in source pixels.</param>
+/// <param name="Contours">The object's contours, in source pixels.</param>
+/// <param name="Mask">The object's segmentation mask.</param>
+/// <param name="Objects">Objects found inside this object.</param>
+/// <param name="Classes">Further labels for the object.</param>
+/// <param name="Texts">Text found in the object.</param>
+/// <param name="KeyPoints">Groups of key points found on the object.</param>
+/// <param name="Meshes">Meshes found on the object.</param>
+/// <param name="Details">Further results of the abilities, as raw JSON objects. The SDK does not type them.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedObject(string? ClassLabel = null, double? Confidence = null, string? Category = null, double? X = null, double? Y = null, double? Width = null, double? Height = null, double? Orientation = null, long? TrackId = null, long? GlobalObjectId = null, IReadOnlyList<Point>? Outline = null, IReadOnlyList<Contour>? Contours = null, Mask? Mask = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, IReadOnlyList<JsonObject>? Details = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedObject"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedObject FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedObject(Wire.Optional(obj, "classLabel", Wire.String), Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), Wire.OptionalValue(obj, "x", Wire.Number), Wire.OptionalValue(obj, "y", Wire.Number), Wire.OptionalValue(obj, "width", Wire.Number), Wire.OptionalValue(obj, "height", Wire.Number), Wire.OptionalValue(obj, "orientation", Wire.Number), Wire.OptionalValue(obj, "trackId", Wire.Integer), Wire.OptionalValue(obj, "globalObjectId", Wire.Integer), Wire.Optional(obj, "outline", Wire.List(Point.FromJson)), Wire.Optional(obj, "contours", Wire.List(Contour.FromJson)), Wire.Optional(obj, "mask", Mask.FromJson), Wire.Optional(obj, "objects", Wire.List(PredictedObject.FromJson)), Wire.Optional(obj, "classes", Wire.List(PredictedClass.FromJson)), Wire.Optional(obj, "texts", Wire.List(PredictedText.FromJson)), Wire.Optional(obj, "keyPoints", Wire.List(PredictedKeyPoints.FromJson)), Wire.Optional(obj, "meshes", Wire.List(PredictedMesh.FromJson)), Wire.Optional(obj, "details", Wire.List(Wire.Free)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1148,14 +1374,22 @@ public sealed record PredictedObject(string? ClassLabel = null, double? Confiden
 }
 
 
+/// <summary>Text read from a frame or an object.</summary>
+/// <param name="Text">The text.</param>
+/// <param name="Confidence">The model's confidence.</param>
+/// <param name="Category">The category of the text.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictedText(string? Text = null, double? Confidence = null, string? Category = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="PredictedText"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PredictedText FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new PredictedText(Wire.Optional(obj, "text", Wire.String), Wire.OptionalValue(obj, "confidence", Wire.Number), Wire.Optional(obj, "category", Wire.String), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1170,14 +1404,39 @@ public sealed record PredictedText(string? Text = null, double? Confidence = nul
 }
 
 
+/// <summary>One processed frame, prediction format v4. Every member is optional and unknown members are kept. The raw output, features and embeddings are not typed: they stay in the original JSON.</summary>
+/// <param name="Timestamp">When the frame occurs, in nanoseconds from the start of the media.</param>
+/// <param name="Seconds">The timestamp in seconds.</param>
+/// <param name="Offset">A media-specific offset. For video, the frame number.</param>
+/// <param name="Duration">The length of media this prediction covers, as the pipeline reports it.</param>
+/// <param name="CapturedAt">When the media was captured, as the pipeline reports it. Present only when the source gives it.</param>
+/// <param name="SourceId">Identifies the source media, as the pipeline reports it.</param>
+/// <param name="SourceWidth">Width in pixels of the coordinate system of every coordinate in this prediction: the source frame.</param>
+/// <param name="SourceHeight">Height in pixels of the coordinate system of every coordinate in this prediction: the source frame.</param>
+/// <param name="ComputeUnits">Compute units the frame's remote calls used, in whole units. Absent when they used none.</param>
+/// <param name="MilliComputeUnits">The same in milli compute units.</param>
+/// <param name="Selected">True on a selected prediction. It describes an earlier frame and arrives after later ones, so skip it when counting frames. The track id of its selected object links it to the predictions of that track.</param>
+/// <param name="Objects">The objects found in the frame.</param>
+/// <param name="Classes">Labels for the frame as a whole.</param>
+/// <param name="Texts">Text found in the frame.</param>
+/// <param name="KeyPoints">Groups of key points found in the frame.</param>
+/// <param name="Meshes">Meshes found in the frame.</param>
+/// <param name="Depth">The frame-level depth map.</param>
+/// <param name="Tokens">Token output of the pipeline, as raw JSON. The SDK does not type it.</param>
+/// <param name="Details">Further results of the abilities, as raw JSON objects. The SDK does not type them.</param>
+/// <param name="TrackEvents">Tracks that started or ended at this frame.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Prediction(long? Timestamp = null, double? Seconds = null, long? Offset = null, long? Duration = null, long? CapturedAt = null, string? SourceId = null, long? SourceWidth = null, long? SourceHeight = null, double? ComputeUnits = null, long? MilliComputeUnits = null, bool? Selected = null, IReadOnlyList<PredictedObject>? Objects = null, IReadOnlyList<PredictedClass>? Classes = null, IReadOnlyList<PredictedText>? Texts = null, IReadOnlyList<PredictedKeyPoints>? KeyPoints = null, IReadOnlyList<PredictedMesh>? Meshes = null, Depth? Depth = null, JsonObject? Tokens = null, IReadOnlyList<JsonObject>? Details = null, IReadOnlyList<TrackEvent>? TrackEvents = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="Prediction"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Prediction FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Prediction(Wire.OptionalValue(obj, "timestamp", Wire.Integer), Wire.OptionalValue(obj, "seconds", Wire.Number), Wire.OptionalValue(obj, "offset", Wire.Integer), Wire.OptionalValue(obj, "duration", Wire.Integer), Wire.OptionalValue(obj, "captured_at", Wire.Integer), Wire.Optional(obj, "source_id", Wire.String), Wire.OptionalValue(obj, "source_width", Wire.Integer), Wire.OptionalValue(obj, "source_height", Wire.Integer), Wire.OptionalValue(obj, "compute_units", Wire.Number), Wire.OptionalValue(obj, "milli_compute_units", Wire.Integer), Wire.OptionalValue(obj, "selected", Wire.Boolean), Wire.Optional(obj, "objects", Wire.List(PredictedObject.FromJson)), Wire.Optional(obj, "classes", Wire.List(PredictedClass.FromJson)), Wire.Optional(obj, "texts", Wire.List(PredictedText.FromJson)), Wire.Optional(obj, "keyPoints", Wire.List(PredictedKeyPoints.FromJson)), Wire.Optional(obj, "meshes", Wire.List(PredictedMesh.FromJson)), Wire.Optional(obj, "depth", Depth.FromJson), Wire.Optional(obj, "tokens", Wire.Free), Wire.Optional(obj, "details", Wire.List(Wire.Free)), Wire.Optional(obj, "track_events", Wire.List(TrackEvent.FromJson)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1226,8 +1485,14 @@ public sealed record Prediction(long? Timestamp = null, double? Seconds = null, 
 }
 
 
+/// <summary>A prediction for one processed frame of the source.</summary>
+/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Prediction">The prediction. If its typed members cannot be read, they are all empty and the original JSON is kept.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObject? Raw = null) : JobMessage, IMessage
 {
+    /// <summary>Reads a <see cref="PredictionMessage"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new PredictionMessage FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1235,6 +1500,7 @@ public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObj
         return new PredictionMessage(Wire.Required(obj, "id", Wire.Limit(Wire.String, minLength: 1)), Wire.Required(obj, "prediction", Wire.Tolerant(Prediction.FromJson, value => new Prediction(Raw: Wire.Snapshot(value)))), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1285,14 +1551,20 @@ internal sealed record Quit(string Id, JsonObject? Raw = null) : Command
 }
 
 
+/// <summary>A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON.</summary>
+/// <param name="Type">The component's kind.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record RawComponent(string Type, JsonObject? Raw = null) : PopComponent
 {
+    /// <summary>Reads a <see cref="RawComponent"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new RawComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new RawComponent(Wire.Required(obj, "type", Wire.String), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1482,14 +1754,28 @@ internal sealed record SetSource(string Id, string? Url = null, string? AssetUui
 }
 
 
+/// <summary>Source options a pop applies to every source. A source's own options replace them.</summary>
+/// <param name="Camera">Calibration of the camera that made the source.</param>
+/// <param name="Fps">How often a video or live stream is processed, as a fraction string: <c>1/1</c> is one frame per second, <c>1/2</c> one every two seconds. Unset, every frame is processed.</param>
+/// <param name="Roi">A region that crops every frame before inference.</param>
+/// <param name="MotionDetect">Whether to pause inference while the scene is still.</param>
+/// <param name="MotionSensitivity">How readily a grid cell counts as moved, from 0.0 to 1.0.</param>
+/// <param name="MotionThreshold">The fraction of grid cells that must have moved to count as motion, from 0.0 to 1.0.</param>
+/// <param name="MotionGap">Seconds of stillness before motion counts as over.</param>
+/// <param name="MotionGridX">Grid cells across the frame.</param>
+/// <param name="MotionGridY">Grid cells down the frame.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record SourceDefaults(Camera? Camera = null, string? Fps = null, Roi? Roi = null, bool? MotionDetect = null, double? MotionSensitivity = null, double? MotionThreshold = null, long? MotionGap = null, long? MotionGridX = null, long? MotionGridY = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="SourceDefaults"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static SourceDefaults FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new SourceDefaults(Wire.Optional(obj, "camera", Camera.FromJson), Wire.Optional(obj, "fps", Wire.String), Wire.Optional(obj, "roi", Roi.FromJson), Wire.OptionalValue(obj, "motionDetect", Wire.Boolean), Wire.OptionalValue(obj, "motionSensitivity", Wire.Number), Wire.OptionalValue(obj, "motionThreshold", Wire.Number), Wire.OptionalValue(obj, "motionGap", Wire.Integer), Wire.OptionalValue(obj, "motionGridX", Wire.Integer), Wire.OptionalValue(obj, "motionGridY", Wire.Integer), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1516,8 +1802,13 @@ public sealed record SourceDefaults(Camera? Camera = null, string? Fps = null, R
 }
 
 
+/// <summary>The pipeline began to play the source.</summary>
+/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Start(string Id, JsonObject? Raw = null) : JobMessage, IMessage
 {
+    /// <summary>Reads a <see cref="Start"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new Start FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1525,6 +1816,7 @@ public sealed record Start(string Id, JsonObject? Raw = null) : JobMessage, IMes
         return new Start(Wire.Required(obj, "id", Wire.Limit(Wire.String, minLength: 1)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1554,14 +1846,23 @@ internal sealed record StopSource(string Id, JsonObject? Raw = null) : Command
 }
 
 
+/// <summary>A track that started or ended at a frame.</summary>
+/// <param name="TrackId">The track's id, as the track id of its objects.</param>
+/// <param name="IsEnded">True when the track ended.</param>
+/// <param name="StartedAt">When the track started, in nanoseconds. Absent when not known.</param>
+/// <param name="EndedAt">When the track ended, in nanoseconds. Absent when not known.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record TrackEvent(long? TrackId = null, bool? IsEnded = null, long? StartedAt = null, long? EndedAt = null, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="TrackEvent"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static TrackEvent FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new TrackEvent(Wire.OptionalValue(obj, "track_id", Wire.Integer), Wire.OptionalValue(obj, "is_ended", Wire.Boolean), Wire.OptionalValue(obj, "started_at", Wire.Integer), Wire.OptionalValue(obj, "ended_at", Wire.Integer), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1599,8 +1900,14 @@ internal sealed record Uploaded(string Id, long? Member = null, JsonObject? Raw 
 }
 
 
+/// <summary>The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep.</summary>
+/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="MilliComputeUnits">Milli compute units used so far.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record Usage(string Id, long MilliComputeUnits, JsonObject? Raw = null) : JobMessage, IMessage
 {
+    /// <summary>Reads a <see cref="Usage"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new Usage FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1608,6 +1915,7 @@ public sealed record Usage(string Id, long MilliComputeUnits, JsonObject? Raw = 
         return new Usage(Wire.Required(obj, "id", Wire.Limit(Wire.String, minLength: 1)), Wire.Required(obj, "milliComputeUnits", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1672,8 +1980,16 @@ internal sealed record GroupMemberUpload(GroupMemberUploadUpload Upload, JsonObj
 }
 
 
+/// <summary>A rectangular region.</summary>
+/// <param name="X">Left edge, in source pixels.</param>
+/// <param name="Y">Top edge, in source pixels.</param>
+/// <param name="Width">Width, in source pixels.</param>
+/// <param name="Height">Height, in source pixels.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record RoiRectangle(double X, double Y, double Width, double Height, JsonObject? Raw = null) : Roi
 {
+    /// <summary>Reads a <see cref="RoiRectangle"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new RoiRectangle FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1681,6 +1997,7 @@ public sealed record RoiRectangle(double X, double Y, double Width, double Heigh
         return new RoiRectangle(Wire.Required(obj, "x", Wire.Number), Wire.Required(obj, "y", Wire.Number), Wire.Required(obj, "width", Wire.Number), Wire.Required(obj, "height", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1694,14 +2011,21 @@ public sealed record RoiRectangle(double X, double Y, double Width, double Heigh
 }
 
 
+/// <summary>A point of a contour region.</summary>
+/// <param name="X">Distance from the left edge, in source pixels.</param>
+/// <param name="Y">Distance from the top edge, in source pixels.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record RoiContourPoint(double X, double Y, JsonObject? Raw = null)
 {
+    /// <summary>Reads a <see cref="RoiContourPoint"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static RoiContourPoint FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new RoiContourPoint(Wire.Required(obj, "x", Wire.Number), Wire.Required(obj, "y", Wire.Number), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1712,8 +2036,13 @@ public sealed record RoiContourPoint(double X, double Y, JsonObject? Raw = null)
 }
 
 
+/// <summary>A region bounded by a ring of points.</summary>
+/// <param name="Points">The ring's points, in order.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record RoiContour(IReadOnlyList<RoiContourPoint> Points, JsonObject? Raw = null) : Roi
 {
+    /// <summary>Reads a <see cref="RoiContour"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new RoiContour FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1721,6 +2050,7 @@ public sealed record RoiContour(IReadOnlyList<RoiContourPoint> Points, JsonObjec
         return new RoiContour(Wire.Required(obj, "points", Wire.List(RoiContourPoint.FromJson)), obj);
     }
 
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1793,10 +2123,14 @@ internal abstract record GroupMember
 }
 
 
+/// <summary>A message a Job delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected.</summary>
 public abstract record JobMessage
 {
+    /// <summary>Writes the value as JSON.</summary>
     public abstract JsonNode ToJson();
 
+    /// <summary>Reads a JobMessage from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static JobMessage FromJson(JsonNode? value)
     {
         var obj = Wire.Object(value);
@@ -1857,10 +2191,14 @@ internal sealed record UnknownMessage(JsonObject Raw) : IMessage
 }
 
 
+/// <summary>One component of a pop: an inference component, or a component of a kind the SDK does not type.</summary>
 public abstract record PopComponent
 {
+    /// <summary>Writes the value as JSON.</summary>
     public abstract JsonNode ToJson();
 
+    /// <summary>Reads a PopComponent from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PopComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Object(value);
@@ -1870,10 +2208,14 @@ public abstract record PopComponent
 }
 
 
+/// <summary>A region that crops every frame before inference. Coordinates are source pixels, with the origin at the top left of the frame.</summary>
 public abstract record Roi
 {
+    /// <summary>Writes the value as JSON.</summary>
     public abstract JsonNode ToJson();
 
+    /// <summary>Reads a Roi from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Roi FromJson(JsonNode? value)
     {
         var obj = Wire.Object(value);

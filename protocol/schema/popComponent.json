@@ -2,5 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popComponent.json",
   "title": "popComponent",
+  "description": "One component of a pop: an inference component, or a component of a kind the SDK does not type.",
   "oneOf": [{ "$ref": "inferenceComponent.json" }, { "$ref": "rawComponent.json" }]
 }

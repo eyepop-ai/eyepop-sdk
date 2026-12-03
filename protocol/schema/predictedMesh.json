@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictedMesh.json",
   "title": "predictedMesh",
+  "description": "A mesh of points. Its coordinates are in source pixels, with the origin at the top left of the frame.",
   "type": "object",
   "properties": {
-    "confidence": { "type": "number" },
-    "category": { "type": "string" },
-    "points": { "type": "array", "items": { "$ref": "point.json" } }
+    "confidence": { "type": "number", "description": "The model's confidence for the mesh." },
+    "category": { "type": "string", "description": "The category of the mesh." },
+    "points": { "type": "array", "items": { "$ref": "point.json" }, "description": "The mesh's points." }
   }
 }
