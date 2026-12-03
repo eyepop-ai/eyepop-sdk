@@ -18,22 +18,26 @@ internal sealed class UploadReaders
         return reader;
     }
 
-    // Only the reader that was stored under the token may remove and dispose it: one that was forgotten already was disposed then.
-    public void Forget(int token, UploadReader reader)
+    // Only the reader that was stored under the token may be taken: one that was taken already is disposed by whoever took it.
+    // The caller disposes what is returned, outside its lock: the caller's stream runs code in Dispose.
+    public List<UploadReader> Take(int token, UploadReader reader)
     {
         if (_readers.TryGetValue(token, out var stored) && ReferenceEquals(stored, reader))
         {
             _readers.Remove(token);
-            reader.Dispose();
+            return [reader];
         }
+        return [];
     }
 
-    /// <summary>Disposes the readers of one Job, or of every Job.</summary>
-    public void Dispose(string? jobId = null)
+    /// <summary>Takes the readers of one Job, or of every Job.</summary>
+    public List<UploadReader> TakeAll(string? jobId = null)
     {
-        foreach (var (token, reader) in _readers.Where(r => jobId is null || r.Value.JobId == jobId).ToList())
+        var taken = _readers.Where(r => jobId is null || r.Value.JobId == jobId).ToList();
+        foreach (var (token, _) in taken)
         {
-            Forget(token, reader);
+            _readers.Remove(token);
         }
+        return taken.Select(r => r.Value).ToList();
     }
 }

@@ -88,7 +88,7 @@ The SDK sends every command as it is called and keeps no ordering policy of its 
 
 ## Uploads
 
-A known length of 8 MiB or less goes as one combined message. Anything else is chunked under the server's credit in 64 KiB frames, one upload at a time, and the SDK sends `uploaded` after the last chunk. The caller never sees `send`, `credit` or `uploaded`. Credit arrives through the reader, so an upload moves only while its Job (or a command) is being pulled. The SDK closes a source's stream when its Job ends, when its socket is replaced and when the Pipeline closes. If the caller's own stream fails to open or read, the SDK stops that source and its Job ends with that failure, not with an Error kind. A file path is a per-language helper that builds the stream, not part of this contract.
+A known length of 8 MiB or less goes as one combined message. Anything else is chunked under the server's credit in 64 KiB frames, one upload at a time, and the SDK sends `uploaded` after the last chunk. The caller never sees `send`, `credit` or `uploaded`. Credit arrives through the reader, so an upload moves only while its Job (or a command) is being pulled. The SDK closes a source's stream soon after its Job ends or its socket is replaced, and always by the time close returns. If the caller's own stream fails to open or read, the SDK stops that source and its Job ends with that failure, not with an Error kind. A file path is a per-language helper that builds the stream, not part of this contract.
 
 ## Backpressure and closing
 
