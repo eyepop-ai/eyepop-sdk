@@ -234,3 +234,11 @@ internal abstract record Output
 /// a jump of the wall clock cannot end a window early), and a random value in [0, 1).
 /// </summary>
 internal sealed record Moment(DateTimeOffset Now, double Random, TimeSpan Elapsed);
+
+/// <summary>The state after a step so far, and the outputs it has produced, in order.</summary>
+internal sealed record Step(State State, ImmutableList<Output> Outputs)
+{
+    public Step Emit(Output output) => this with { Outputs = Outputs.Add(output) };
+
+    public Step With(State state) => this with { State = state };
+}
