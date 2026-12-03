@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/depth.json",
   "title": "depth",
-  "description": "`values` and `world` are base64 text. `semantic` is an open string: a generated enum would reject a value a newer pipeline adds.",
+  "description": "A frame-level depth map. The values and the world coordinates are base64 text. Semantic is an open string, so a value a newer pipeline adds is kept.",
   "type": "object",
   "properties": {
-    "width": { "type": "integer" },
-    "height": { "type": "integer" },
-    "semantic": { "type": "string" },
-    "values": { "type": "string" },
-    "world": { "type": "string" }
+    "width": { "type": "integer", "description": "Width of the map, in pixels." },
+    "height": { "type": "integer", "description": "Height of the map, in pixels." },
+    "semantic": { "type": "string", "description": "What the values mean. An open string." },
+    "values": { "type": "string", "description": "The map's values, as base64 text." },
+    "world": { "type": "string", "description": "World coordinates of the map's pixels, as base64 text. Present when the pop's depth map sets to-world." }
   }
 }

@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/componentParams.json",
   "title": "componentParams",
+  "description": "Parameters for one inference component, set for one source.",
   "type": "object",
   "properties": {
-    "componentId": { "type": "integer" },
-    "values": { "type": "object" }
+    "componentId": { "type": "integer", "description": "The id of the inference component the values are for." },
+    "values": { "type": "object", "description": "The parameter values, as a JSON object." }
   },
   "required": ["componentId", "values"]
 }

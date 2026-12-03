@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictedKeyPoints.json",
   "title": "predictedKeyPoints",
+  "description": "A group of key points, such as the joints of one body.",
   "type": "object",
   "properties": {
-    "confidence": { "type": "number" },
-    "category": { "type": "string" },
-    "points": { "type": "array", "items": { "$ref": "predictedKeyPoint.json" } }
+    "confidence": { "type": "number", "description": "The model's confidence for the group." },
+    "category": { "type": "string", "description": "The category of the group." },
+    "points": { "type": "array", "items": { "$ref": "predictedKeyPoint.json" }, "description": "The key points, with coordinates in source pixels." }
   }
 }

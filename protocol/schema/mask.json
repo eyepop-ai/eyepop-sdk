@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/mask.json",
   "title": "mask",
-  "description": "`bitmap` and `world` are base64 text; `world` is three little-endian float32 per mask pixel.",
+  "description": "The bitmap and the world coordinates are base64 text; the world coordinates are three little-endian float32 per mask pixel.",
   "type": "object",
   "properties": {
-    "width": { "type": "integer" },
-    "height": { "type": "integer" },
-    "stride": { "type": "integer" },
-    "bitmap": { "type": "string" },
-    "world": { "type": "string" }
+    "width": { "type": "integer", "description": "Width of the bitmap, in pixels." },
+    "height": { "type": "integer", "description": "Height of the bitmap, in pixels." },
+    "stride": { "type": "integer", "description": "Bytes per row of the bitmap." },
+    "bitmap": { "type": "string", "description": "The bitmap, as base64 text." },
+    "world": { "type": "string", "description": "World coordinates of the mask pixels, as base64 text." }
   }
 }

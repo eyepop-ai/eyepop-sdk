@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/predictionMessage.json",
   "title": "predictionMessage",
+  "description": "A prediction for one processed frame of the source.",
   "type": "object",
   "properties": {
     "type": { "const": "prediction" },
-    "id": { "$ref": "id.json" },
-    "prediction": { "$ref": "prediction.json", "x-tolerant": true }
+    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "prediction": { "$ref": "prediction.json", "x-tolerant": true, "description": "The prediction. If its typed members cannot be read, they are all empty and the original JSON is kept." }
   },
   "required": ["type", "id", "prediction"]
 }

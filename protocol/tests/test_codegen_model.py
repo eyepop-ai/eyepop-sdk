@@ -373,10 +373,26 @@ def test_a_string_type_beside_const_or_enum_is_accepted_and_changes_nothing(keyw
     assert parse({"thing": thing(level={"type": "string", **plain})}, ()) == parse({"thing": thing(level=plain)}, ())
 
 
-def test_a_description_leaves_the_generated_output_unchanged():
-    described = thing(name={"type": "string", "description": "what it is called"})
+def test_a_description_changes_only_the_csharp_output():
+    described = generate({"thing": thing(name={"type": "string", "description": "what it is called"})}, (), None)
+    plain = generate({"thing": thing(name={"type": "string"})}, (), None)
 
-    assert generate({"thing": described}, (), None) == generate({"thing": thing(name={"type": "string"})}, (), None)
+    assert {lang for lang in plain if described[lang] != plain[lang]} == {"csharp"}
+
+
+def test_csharp_documents_a_type_its_property_and_its_enum_values_from_the_descriptions():
+    schema_ = {"thing": thing(name={"type": "string", "description": "what <it> is called"}, level={"enum": ["low", "high"], "x-valueDescriptions": {"low": "not much", "high": "a lot"}}) | {"description": "A thing."}}
+
+    source = generate(schema_, (), None)["csharp"]
+
+    assert "/// <summary>A thing.</summary>" in source
+    assert '/// <param name="Name">what &lt;it&gt; is called</param>' in source
+    assert "/// <summary>not much</summary>\n    Low," in source
+
+
+def test_value_descriptions_must_cover_every_enum_value():
+    with schema_error("bad_value_descriptions", "thing.json#/properties/level"):
+        parse({"thing": thing(level={"enum": ["low", "high"], "x-valueDescriptions": {"low": "not much"}})}, ())
 
 
 @pytest.mark.parametrize(
@@ -384,7 +400,6 @@ def test_a_description_leaves_the_generated_output_unchanged():
     [
         ("additionalProperties", True, "object"),
         ("title", "a thing", "value"),
-        ("description", "a thing", "value"),
         ("$comment", "a note", "object"),
         ("examples", ["a"], "value"),
         ("deprecated", True, "value"),

@@ -2,9 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/rawComponent.json",
   "title": "rawComponent",
+  "description": "A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON.",
   "type": "object",
   "properties": {
-    "type": { "type": "string", "not": { "const": "inference" } }
+    "type": { "type": "string", "not": { "const": "inference" }, "description": "The component's kind." }
   },
   "required": ["type"]
 }

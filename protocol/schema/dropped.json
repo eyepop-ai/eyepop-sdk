@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/dropped.json",
   "title": "dropped",
+  "description": "Live sources only: the pipeline dropped predictions because the client read too slowly.",
   "type": "object",
   "properties": {
     "type": { "const": "dropped" },
-    "id": { "$ref": "id.json" },
-    "count": { "type": "integer", "minimum": 0 }
+    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "count": { "type": "integer", "minimum": 0, "description": "The number of predictions dropped." }
   },
   "required": ["type", "id", "count"]
 }

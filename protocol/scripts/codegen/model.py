@@ -23,6 +23,9 @@ class Const:
 class Enum:
     values: tuple[str, ...]
     name: str
+    # Documentation only: a description of the enum and one per value (`x-valueDescriptions`), for the emitters that write doc comments.
+    doc: str | None = None
+    value_docs: tuple[str, ...] = ()
 
     @property
     def value_names(self) -> tuple[str, ...]:
@@ -73,6 +76,8 @@ class Field:
     # Set by `x-tolerant` on a `$ref` to an object with no required member: a value that cannot be read leaves that object
     # empty with only its raw JSON, so one bad nested value does not fail the whole message.
     tolerant: bool = False
+    # The schema's `description`, for the emitters that write doc comments.
+    doc: str | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +86,7 @@ class Object:
     fields: tuple[Field, ...]
     exactly_one: tuple[str, ...] = ()
     closed: bool = False
+    doc: str | None = None
 
     @property
     def consts(self) -> tuple[Field, ...]:
@@ -121,6 +127,7 @@ class Union:
     variants: tuple[Variant, ...]
     open: bool
     selectors: tuple[str, ...]
+    doc: str | None = None
 
 
 @dataclass(frozen=True)
@@ -414,7 +421,10 @@ def check(schemas: Mapping[str, dict], name: str) -> None:
             if not isinstance(node["const"], str) or node.get("type", "string") != "string":
                 fail(path, "bad_const", "`const` must be a string")
         elif "enum" in node:
-            allow(node, path, {"enum", "type"})
+            allow(node, path, {"enum", "type", "x-valueDescriptions"})
+            described = node.get("x-valueDescriptions")
+            if described is not None and (not isinstance(described, dict) or set(described) != set(node["enum"]) or not all(isinstance(d, str) for d in described.values())):
+                fail(path, "bad_value_descriptions", "`x-valueDescriptions` must map every `enum` value to a string")
             if not node["enum"] or not all(isinstance(v, str) for v in node["enum"]) or node.get("type", "string") != "string":
                 fail(path, "bad_enum", "`enum` must list one or more strings")
         elif node.get("type") == "array":
@@ -521,14 +531,14 @@ class Builder:
     def add_object(self, name: str, body: dict, where: str, origin: str) -> str:
         properties, required, exactly_one, places = flatten(self.schemas, body, where)
         fields = tuple(
-            Field(key, self.type_of(prop, name + pascal(key), places[key], origin), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True)
+            Field(key, self.type_of(prop, name + pascal(key), places[key], origin), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True, prop.get("description"))
             for key, prop in properties.items()
         )
         for f in fields:
             if isinstance(f.type, Const):
                 check_literal(places[f.name], f"const property key {f.name!r} of {name}", f.name)
         check_fields(name, where, [f for f in fields if not isinstance(f.type, Const)], places, self.namings)
-        self.objects[self.claim(name, origin)] = Object(name, fields, exactly_one, body.get("additionalProperties") is False)
+        self.objects[self.claim(name, origin)] = Object(name, fields, exactly_one, body.get("additionalProperties") is False, body.get("description"))
         return name
 
     def type_of(self, prop: dict, hint: str, where: str, origin: str) -> Type:
@@ -539,7 +549,8 @@ class Builder:
             check_literal(where, f"const value {prop['const']!r}", prop["const"])
             return Const(prop["const"])
         if "enum" in prop:
-            enum = Enum(tuple(prop["enum"]), self.claim(hint, origin))
+            descriptions = prop.get("x-valueDescriptions", {})
+            enum = Enum(tuple(prop["enum"]), self.claim(hint, origin), prop.get("description"), tuple(descriptions.get(v) for v in prop["enum"]) if descriptions else ())
             check_values(enum, where, self.namings)
             return enum
         if prop["type"] == "array":
@@ -567,7 +578,7 @@ class Builder:
 
     def union_of(self, name: str, body: dict, roots: Sequence[str]) -> Union:
         variants = variants_of(name, [self.objects[n] for n in self.variant_names(name, body)])
-        return Union(pascal(name), variants, name in roots, tuple(v.match.name for v in variants if isinstance(v.match, Key)))
+        return Union(pascal(name), variants, name in roots, tuple(v.match.name for v in variants if isinstance(v.match, Key)), body.get("description"))
 
 
 def parse(

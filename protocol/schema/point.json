@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/point.json",
   "title": "point",
-  "description": "A point in source pixels. `z` is model-relative depth; `worldX`, `worldY` and `worldZ` are metres and absent for a point the pipeline could not place.",
+  "description": "A point in source pixels, with the origin at the top left of the frame. Z is model-relative depth; the world coordinates are in metres and absent for a point the pipeline could not place.",
   "type": "object",
   "properties": {
-    "x": { "type": "number" },
-    "y": { "type": "number" },
-    "z": { "type": "number" },
-    "worldX": { "type": "number" },
-    "worldY": { "type": "number" },
-    "worldZ": { "type": "number" }
+    "x": { "type": "number", "description": "Distance from the left edge of the frame, in source pixels." },
+    "y": { "type": "number", "description": "Distance from the top edge of the frame, in source pixels." },
+    "z": { "type": "number", "description": "Model-relative depth." },
+    "worldX": { "type": "number", "description": "X in metres. Absent for a point the pipeline could not place." },
+    "worldY": { "type": "number", "description": "Y in metres. Absent for a point the pipeline could not place." },
+    "worldZ": { "type": "number", "description": "Z in metres. Absent for a point the pipeline could not place." }
   }
 }

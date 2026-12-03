@@ -63,6 +63,7 @@ public sealed class Job : IAsyncDisposable
     /// </summary>
     public void Cancel() => _owner.Stop(this);
 
+    /// <summary>Cancels the Job, as <see cref="Cancel"/> does, and stops reading it. A Job nobody reads stops holding up the others.</summary>
     public ValueTask DisposeAsync()
     {
         Cancel();

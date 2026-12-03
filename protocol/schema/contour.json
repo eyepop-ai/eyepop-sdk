@@ -2,9 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/contour.json",
   "title": "contour",
+  "description": "A closed outline of points in source pixels, with optional holes.",
   "type": "object",
   "properties": {
-    "points": { "type": "array", "items": { "$ref": "point.json" } },
-    "cutouts": { "type": "array", "items": { "type": "array", "items": { "$ref": "point.json" } } }
+    "points": { "type": "array", "items": { "$ref": "point.json" }, "description": "The points of the outer ring, in order." },
+    "cutouts": { "type": "array", "items": { "type": "array", "items": { "$ref": "point.json" } }, "description": "Inner rings cut out of the contour, each a list of points." }
   }
 }

@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/start.json",
   "title": "start",
+  "description": "The pipeline began to play the source.",
   "type": "object",
   "properties": {
     "type": { "const": "start" },
-    "id": { "$ref": "id.json" }
+    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." }
   },
   "required": ["type", "id"]
 }
