@@ -207,6 +207,7 @@ public class BehaviorScenarioTests
             },
             ["epoch"] = state.Epoch,
             ["reconnects"] = state.Reconnects,
+            ["lastError"] = state.LastError is EyePopException e ? Cause(e) : null,
             ["timers"] = new JsonArray(state.Timers.Select(t => (JsonNode)TimerName(t.Kind)).ToArray()),
             ["waiting"] = new JsonArray(state.Waiting.Select(w => (JsonNode)w.Id).ToArray()),
             ["sources"] = new JsonArray(state.Sources.Select(s => (JsonNode)new JsonObject

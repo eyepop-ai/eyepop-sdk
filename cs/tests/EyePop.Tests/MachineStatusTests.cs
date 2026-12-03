@@ -59,13 +59,13 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void A_reconnect_with_no_job_to_tell_leaves_the_last_error_alone()
+    public void A_reconnect_with_no_job_to_tell_still_records_its_cause_as_the_last_error()
     {
         var session = Session.Opened();
 
         session.Fail(new Failure.SocketClosed(1001, null));
 
-        Assert.Null(session.State.LastError);
+        Assert.Equal(1001, session.State.LastError!.CloseCode);
     }
 
     [Fact]
