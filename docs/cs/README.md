@@ -51,12 +51,13 @@ await app.RunAsync();
 
 ## Console example
 
-Outside a web app, connect, read the predictions and close the `Pipeline` yourself. `await using` closes it when `Main` ends, and `CloseAsync()` closes it at a point you choose.
+Outside a web app, connect, read the predictions and let `await using` close the `Pipeline` when the program ends. The sample uploads a local JPEG, from the first argument or `photo.jpg`.
 
 ```csharp
 using EyePop;
 using EyePop.Protocol;
 
+var path = args.Length > 0 ? args[0] : "photo.jpg";
 var environment = Environment.GetEnvironmentVariables()
     .Cast<System.Collections.DictionaryEntry>()
     .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
@@ -64,12 +65,11 @@ var config = Config.FromEnvironment(environment);
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
 
 await using var pipeline = await Pipeline.ConnectAsync(config, pop);
-await using var job = pipeline.SetSource(new Source(new Media.Url("https://example.com/photo.jpg")));
+await using var job = pipeline.SetSource(new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path)))));
 await foreach (var prediction in job.Predictions())
 {
     Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
 }
-await pipeline.CloseAsync();
 ```
 
 Set `EYEPOP_API_KEY` before you run it.
