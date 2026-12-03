@@ -53,7 +53,11 @@ internal sealed class ClientWebSocketFactory(TimeProvider time, int maxMessageBy
 
 internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMessageBytes) : ISocket
 {
+    private const int ReadBufferBytes = 16 * 1024;
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
+
+    // One read loop per socket calls ReceiveAsync, never concurrently, so the buffer is shared by its calls.
+    private readonly byte[] _buffer = new byte[ReadBufferBytes];
 
     public async Task SendAsync(Frame frame, CancellationToken ct)
     {
@@ -76,12 +80,11 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
     public async Task<Outcome<Frame>> ReceiveAsync(CancellationToken ct)
     {
         var message = new MemoryStream();
-        var buffer = new byte[16 * 1024];
         try
         {
             while (true)
             {
-                var result = await socket.ReceiveAsync(buffer, ct).ConfigureAwait(false);
+                var result = await socket.ReceiveAsync(_buffer, ct).ConfigureAwait(false);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     return new Outcome<Frame>.Failed(new Failure.SocketClosed((int?)result.CloseStatus, result.CloseStatusDescription));
@@ -91,7 +94,7 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
                     await CloseTooBig().ConfigureAwait(false);
                     return new Outcome<Frame>.Failed(new Failure.SocketClosed((int)WebSocketCloseStatus.MessageTooBig, "message_too_big"));
                 }
-                message.Write(buffer, 0, result.Count);
+                message.Write(_buffer, 0, result.Count);
                 if (result.EndOfMessage)
                 {
                     return new Outcome<Frame>.Ok(result.MessageType == WebSocketMessageType.Text

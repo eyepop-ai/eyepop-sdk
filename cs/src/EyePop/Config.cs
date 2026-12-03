@@ -81,12 +81,12 @@ public sealed record Config
     public static Config FromEnvironment(IReadOnlyDictionary<string, string> environment, ConfigArgs? args = null)
     {
         args ??= new ConfigArgs();
-        string? Get(string name) => environment.TryGetValue(name, out var value) ? Set(value) : null;
+        string? Get(string name) => environment.TryGetValue(name, out var value) ? NonBlank(value) : null;
 
         var row = Get("EYEPOP_ENV") is { } name ? EyePopEnvironment.Named(name) : EyePopEnvironment.Production;
-        var pipelineUrl = ParseUrl(Set(args.PipelineUrl) ?? Get("EYEPOP_URL")) ?? row.PipelineUrl;
-        var authUrl = ParseUrl(Set(args.AuthUrl) ?? Get("EYEPOP_AUTH_URL")) ?? row.AuthUrl;
-        var apiKey = Set(args.ApiKey) ?? Get("EYEPOP_API_KEY");
+        var pipelineUrl = ParseUrl(NonBlank(args.PipelineUrl) ?? Get("EYEPOP_URL")) ?? row.PipelineUrl;
+        var authUrl = ParseUrl(NonBlank(args.AuthUrl) ?? Get("EYEPOP_AUTH_URL")) ?? row.AuthUrl;
+        var apiKey = NonBlank(args.ApiKey) ?? Get("EYEPOP_API_KEY");
 
         Auth auth = (authUrl, apiKey) switch
         {
@@ -96,10 +96,10 @@ public sealed record Config
             var (url, key) => new Auth.Exchange(url, key),
         };
 
-        return Create(pipelineUrl, auth, ParseGuid(Set(args.AccountUuid) ?? Get("EYEPOP_ACCOUNT_UUID")));
+        return Create(pipelineUrl, auth, ParseGuid(NonBlank(args.AccountUuid) ?? Get("EYEPOP_ACCOUNT_UUID")));
     }
 
-    private static string? Set(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     // TryCreate trims whitespace; the contract does not.
     private static Uri? ParseUrl(string? text) =>

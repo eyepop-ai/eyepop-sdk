@@ -157,11 +157,12 @@ public sealed class Pipeline : IAsyncDisposable
         var state = Volatile.Read(ref _state);
         var phase = state.Phase switch
         {
+            Phase.Idle => PipelineState.Idle,
             Phase.Open => PipelineState.Open,
             Phase.Closed => PipelineState.Closed,
             Phase.Connecting => PipelineState.Connecting,
             Phase.BackingOff => PipelineState.BackingOff,
-            _ => PipelineState.Idle,
+            _ => throw new InvalidOperationException("Phase is a closed set"),
         };
         return new PipelineStatus(Id, phase, state.Reconnects, state.LastError, state.Malformed, state.LastMalformed, state.Waiting.Count);
     }

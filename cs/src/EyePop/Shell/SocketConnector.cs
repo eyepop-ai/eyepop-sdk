@@ -38,8 +38,7 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
         var ct = cts.Token;
         try
         {
-            var jwt = await CurrentJwt(connect, ct).ConfigureAwait(false);
-            if (jwt.Failed)
+            if (await CurrentJwt(connect, ct).ConfigureAwait(false) is not Outcome<string?>.Ok jwt)
             {
                 return;
             }
@@ -97,21 +96,21 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
     }
 
     // Failed: the exchange failed and was reported. The core says whether to exchange; the token itself stays here.
-    private async Task<(string? Value, bool Failed)> CurrentJwt(Output.Connect connect, CancellationToken ct)
+    private async Task<Outcome<string?>> CurrentJwt(Output.Connect connect, CancellationToken ct)
     {
         if (deps.Exchange is not { } exchange)
         {
-            return (null, false);
+            return new Outcome<string?>.Ok(null);
         }
         if (!connect.Exchange && HeldToken() is { } held)
         {
-            return (held.Jwt, false);
+            return new Outcome<string?>.Ok(held.Jwt);
         }
         switch (await exchange.ExchangeAsync(ct).ConfigureAwait(false))
         {
             case Outcome<Token>.Failed failed:
                 Fail(connect.Epoch, failed.Failure);
-                return (null, true);
+                return new Outcome<string?>.Failed(failed.Failure);
             case Outcome<Token>.Ok exchanged:
                 var state = post(new Input.Exchanged(connect.Epoch, exchanged.Value.ExpiresAt));
                 // Only a token the core took is the one its expiry describes.
@@ -122,7 +121,7 @@ internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, Backgr
                         _token = exchanged.Value;
                     }
                 }
-                return (exchanged.Value.Jwt, false);
+                return new Outcome<string?>.Ok(exchanged.Value.Jwt);
             default:
                 throw new InvalidOperationException("Outcome is a closed hierarchy");
         }

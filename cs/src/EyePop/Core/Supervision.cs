@@ -53,7 +53,7 @@ internal static class Supervision
     public static Verdict Classify(Failure failure, Circumstances circumstances) => failure switch
     {
         Failure.Exchange { Status: null } => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the token exchange could not connect")),
-        Failure.Exchange { Status: var status, RetryAfter: var after } when Retryable(status!.Value) =>
+        Failure.Exchange { Status: int status, RetryAfter: var after } when Retryable(status) =>
             new Verdict.Retry(new(ErrorKind.ExchangeFailed, "the token exchange failed", status: status), after),
         Failure.Exchange { Status: var status } =>
             new Verdict.Terminal(new(ErrorKind.ExchangeFailed, "the token exchange was refused", status: status)),
@@ -62,7 +62,7 @@ internal static class Supervision
         Failure.Upgrade { Status: 401 or 403 } refused => circumstances.UpgradeRetried
             ? new Verdict.Terminal(new(ErrorKind.UpgradeRefused, "the socket upgrade was refused", status: refused.Status))
             : new Verdict.RetryWithNewToken(new(ErrorKind.UpgradeRefused, "the socket upgrade was refused", status: refused.Status), AfterUpgradeRefusal: true),
-        Failure.Upgrade { Status: var status, RetryAfter: var after } when Retryable(status!.Value) =>
+        Failure.Upgrade { Status: int status, RetryAfter: var after } when Retryable(status) =>
             new Verdict.Retry(new(ErrorKind.UpgradeRefused, "the pipeline cannot take a socket now", status: status), after),
         Failure.Upgrade { Status: var status } =>
             new Verdict.Terminal(new(ErrorKind.UpgradeRefused, "the socket upgrade was refused", status: status)),
@@ -79,7 +79,9 @@ internal static class Supervision
         Failure.SocketClosed { Code: null } => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the socket dropped")),
         Failure.SocketClosed closed => new Verdict.Retry(Closed(closed)),
 
-        _ => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the socket went silent")),
+        Failure.SilentFailure => new Verdict.Retry(new(ErrorKind.ConnectionFailed, "the socket went silent")),
+
+        _ => throw new InvalidOperationException("Failure is a closed hierarchy"),
     };
 
     private static bool Retryable(int status) => status == 429 || status >= 500;

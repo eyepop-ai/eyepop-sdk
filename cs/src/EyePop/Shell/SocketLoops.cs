@@ -63,7 +63,7 @@ internal static class SocketLoops
     private static Input Decode(int epoch, Frame frame) => FrameCodec.Decode(frame) switch
     {
         Decoded.Ok ok => new Input.Received(epoch, ok.Message),
-        Malformed malformed => new Input.Malformed(epoch, malformed.Reason),
+        Decoded.Malformed malformed => new Input.Malformed(epoch, malformed.Reason),
         _ => throw new InvalidOperationException("Decoded is a closed hierarchy"),
     };
 }

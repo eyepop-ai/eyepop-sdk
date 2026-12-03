@@ -106,11 +106,11 @@ public class FrameCodecTests
     [InlineData("""{"type":"send","id":"s1","credit":"many"}""")]
     [InlineData("""{"type":"error","id":"s1"}""")]
     public void A_frame_that_is_not_a_message_or_a_known_type_missing_fields_is_malformed(string text) =>
-        Assert.IsType<Malformed>(FrameCodec.Decode(new TextFrame(text)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(text)));
 
     [Fact]
     public void A_binary_frame_from_the_server_is_malformed() =>
-        Assert.IsType<Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
 
     [Fact]
     public void A_message_nested_a_few_hundred_levels_deep_is_not_malformed()
@@ -127,7 +127,7 @@ public class FrameCodecTests
     {
         var deep = new string('[', 100_000) + new string(']', 100_000);
 
-        Assert.IsType<Malformed>(FrameCodec.Decode(new TextFrame(deep)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(deep)));
     }
 
     [Fact]

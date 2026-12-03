@@ -31,9 +31,9 @@ public abstract record UploadContent
         public override long? Length => Bytes.Length;
     }
 
-    internal sealed record StreamContent(Func<Stream> Open, long? Known) : UploadContent
+    internal sealed record StreamContent(Func<Stream> Open, long? KnownLength) : UploadContent
     {
-        public override long? Length => Known;
+        public override long? Length => KnownLength;
     }
 }
 
