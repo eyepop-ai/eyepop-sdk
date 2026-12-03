@@ -14,10 +14,11 @@ public class MachineWaitingRandomTests
 {
     private const int Seeds = 2000;
     private const int Steps = 150;
+    private const int RepeatedAnswerSeeds = 500;
 
     public static IEnumerable<object[]> SeedsToRun() => Enumerable.Range(1, Seeds).Select(seed => new object[] { seed });
 
-    public static IEnumerable<object[]> FewerSeedsToRun() => Enumerable.Range(1, 500).Select(seed => new object[] { seed });
+    public static IEnumerable<object[]> FewerSeedsToRun() => Enumerable.Range(1, RepeatedAnswerSeeds).Select(seed => new object[] { seed });
 
     [Theory]
     [MemberData(nameof(SeedsToRun))]
@@ -27,6 +28,8 @@ public class MachineWaitingRandomTests
         run.Go();
     }
 
+    // Covers only the duplicate-send property, for answers a server never gives (repeated ones, and overloaded for a waiter that is not being sent).
+    // Check() is skipped: with such answers the list may legitimately wait on nothing the legal-server checks know of.
     [Theory]
     [MemberData(nameof(FewerSeedsToRun))]
     public void No_setSource_is_sent_twice_on_a_socket_when_the_server_repeats_answers(int seed)
@@ -51,7 +54,6 @@ public class MachineWaitingRandomTests
         private readonly HashSet<string> outstanding = new();
         private readonly HashSet<string> accepted = new();
         private readonly List<IMessage> answered = new();
-        private readonly HashSet<string> chunked = new();
         private readonly List<Output.ReadUpload> reads = new();
 
         public Run(int seed, bool repeatsAnswers)
@@ -98,6 +100,7 @@ public class MachineWaitingRandomTests
                 joined[queued.JobId] = ++joins;
             }
             reads.AddRange(outputs.OfType<Output.ReadUpload>());
+            reads.RemoveAll(r => !state.Uploads.Any(u => u.Id == r.Id && u.Token == r.Token));
             foreach (var send in outputs.OfType<Output.Send>())
             {
                 if (SetSourceId(send.Frame) is { } id)
@@ -210,8 +213,8 @@ public class MachineWaitingRandomTests
                     return rng.Next(5) == 0
                         ? ($"upload failed {read.Id}", Session.UploadFailed(read, new IOException("read failed")))
                         : ($"upload read {read.Id} whole={read.Whole}", Session.Reply(read, new byte[Math.Min(read.Count, 10)], last: rng.Next(3) == 0));
-                case 18 when open.Count > 0:
-                    var credited = Pick(open);
+                case 18 when accepted.Count > 0:
+                    var credited = Pick(accepted);
                     return ($"credit {credited}", Heard(new Credit(credited, 64)));
                 default:
                     return state.Timers.IsEmpty
@@ -247,19 +250,18 @@ public class MachineWaitingRandomTests
             {
                 Fail("a source in the waiting list is marked as sent again");
             }
-            if (state.Phase == Phase.Open && !state.Waiting.IsEmpty && state.Probe is null
-                && !state.Sources.Any(s => s.SentAgain) && !state.Timers.Any(t => t.Kind is TimerKind.Waiting))
+            // With the socket open and sources waiting, what will move the list is named for the probe, or for the lack of one.
+            if (state.Phase == Phase.Open && !state.Waiting.IsEmpty)
             {
-                Fail("the waiting list is not empty, the socket is open, nothing is out and no timer is armed");
-            }
-            // Out is a setSource on this socket for a source still open, a whole read the shell has yet to answer (its setSource goes after), or a resend timer.
-            var open = state.Sources.Select(s => s.Id).ToHashSet();
-            var answerOut = outstanding.Any(open.Contains)
-                || reads.Any(r => r.Whole && r.Epoch == state.Epoch && open.Contains(r.Id))
-                || state.Timers.Any(t => t.Kind is TimerKind.Resend or TimerKind.Waiting);
-            if (state.Phase == Phase.Open && !state.Waiting.IsEmpty && !answerOut)
-            {
-                Fail("the waiting list is not empty, the socket is open, and no setSource is out and no timer will send one");
+                // A whole read has no setSource on the wire until the shell answers its read, so the read stands for the send.
+                bool Out(string id) => outstanding.Contains(id) || reads.Any(r => r.Whole && r.Id == id && r.Epoch == state.Epoch);
+                var moves = state.Probe is { } head
+                    ? Out(head) || state.Timers.Any(t => t.Kind is TimerKind.Resend resend && resend.SourceId == head)
+                    : state.Timers.Any(t => t.Kind is TimerKind.Waiting) || state.Sources.Any(s => s.SentAgain && Out(s.Id));
+                if (!moves)
+                {
+                    Fail($"the waiting list is not empty, the socket is open, and nothing will send the head (probe {state.Probe ?? "none"})");
+                }
             }
             var order = state.Waiting
                 .Where(w => state.Sources.First(s => s.Id == w.Id) is { Accepted: false })

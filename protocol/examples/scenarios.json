@@ -2772,6 +2772,18 @@
         "in": {"kind":"elapsed","timer":"waiting"},
         "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}],
         "state": {"waiting":["2"],"timers":[]}
+      },
+      {
+        "atMs": 750,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"deliver","job":"3","message":{"type":"queued","position":2,"waiting":2}}],
+        "state": {"waiting":["2","3"]}
+      },
+      {
+        "atMs": 800,
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"overloaded","message":"busy"}},
+        "out": [],
+        "state": {"waiting":["2","3"],"timers":[]}
       }
     ]
   },
