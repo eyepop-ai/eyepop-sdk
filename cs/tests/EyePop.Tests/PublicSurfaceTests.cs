@@ -20,7 +20,7 @@ public class PublicSurfaceTests
             {
                 "Auth", "Auth+AnonymousAuth", "Auth+Exchange", "Client", "Config", "ConfigArgs", "ErrorKind",
                 "EyePopEnvironment", "EyePopException", "GraphFormat", "Job", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
-                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Reconnected", "Reconnecting", "Source", "SourceOptions", "UploadContent",
+                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Source", "SourceOptions", "UploadContent",
             },
             exported);
     }

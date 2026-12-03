@@ -184,12 +184,30 @@ public class PipelineTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var job = pipeline.SetSource(Url);
-        socket.Say(new { type = "error", id = job.Id, error = "queue_full", message = "full" });
+        socket.Say(new { type = "error", id = job.Id, error = "invalid_request", message = "bad" });
 
         var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in job.Messages()) { } });
 
         Assert.Equal(ErrorKind.CommandRejected, error.Kind);
-        Assert.Equal("queue_full", error.Error);
+        Assert.Equal("invalid_request", error.Error);
+        Assert.Equal(PipelineState.Open, pipeline.Status().State);
+    }
+
+    [Fact]
+    public async Task A_source_the_server_refuses_with_queue_full_waits_with_a_queued_message_and_status_counts_it()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var job = pipeline.SetSource(Url);
+        socket.Say(new { type = "error", id = job.Id, error = "queue_full", message = "full" });
+
+        await foreach (var message in job.Messages())
+        {
+            Assert.Equal(new Queued(1, 1), message);
+            break;
+        }
+
+        Assert.Equal(1, pipeline.Status().Waiting);
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 

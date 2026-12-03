@@ -1,0 +1,138 @@
+using System.Collections.Immutable;
+using EyePop.Protocol;
+
+namespace EyePop.Core;
+
+/// <summary>
+/// The waiting list: a source the server refuses with queue_full waits here instead of failing its Job. Only the head is
+/// sent, and only when a slot may be free: a Job of the Pipeline ended, or the backoff timer ran out.
+/// </summary>
+internal static partial class Machine
+{
+    private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the server refused the command", error: "queue_full");
+
+    private static State Enqueue(State state, OpenSource source, int index, Moment moment, List<Output> outputs, bool returned = false)
+    {
+        var waiting = state.Waiting.Insert(index, new Waiter(source.Id, moment.Elapsed, returned));
+        outputs.Add(new Output.Deliver(source.Id, new Queued(index + 1, waiting.Count)));
+        return state with { Waiting = waiting };
+    }
+
+    // The server refused the source for lack of room.
+    private static State Refuse(State state, OpenSource source, Moment moment, List<Output> outputs)
+    {
+        if (state.Waiting.Any(w => w.Id == source.Id))
+        {
+            // Only the head is ever sent from the list, so only its refusal means anything.
+            return state.Probe == source.Id
+                ? ArmWaiting(RemoveUploads(state with { Probe = null }, source.Id, outputs), moment, outputs)
+                : state;
+        }
+        if (state.Waiting.Count >= state.Settings.WaitingLimit)
+        {
+            CloseJob(source, QueueFull, outputs);
+            return Without(state, source, outputs);
+        }
+        // A source sent again came from the server's own queue, so it is ahead of the ones that waited before the drop.
+        var index = source.SentAgain ? state.Waiting.Count(w => w.Returned) : state.Waiting.Count;
+        var s = RemoveUploads(state with { Sources = state.Sources.Replace(source, source with { SentAgain = false }) }, source.Id, outputs);
+        return ArmWaiting(Enqueue(s, source, index, moment, outputs, returned: source.SentAgain), moment, outputs);
+    }
+
+    // The timer is the backoff before the head is tried again, or the time left to the first wait bound if that is sooner.
+    private static State ArmWaiting(State state, Moment moment, List<Output> outputs)
+    {
+        if (state.Phase != Phase.Open || state.Probe is not null || state.Timers.Any(t => t.Kind is TimerKind.Waiting))
+        {
+            return state;
+        }
+        var s = ExpireWaiting(state, moment, outputs);
+        if (s.Waiting.IsEmpty)
+        {
+            return s;
+        }
+        var delay = BackoffPolicy.Delay(s.WaitAttempt, moment.Random, s.Settings);
+        foreach (var waiter in s.Waiting.Where(w => !IsLive(s, w.Id)))
+        {
+            var left = waiter.Since + s.Settings.WaitBound - moment.Elapsed;
+            delay = left < delay ? left : delay;
+        }
+        return Arm(s with { WaitAttempt = s.WaitAttempt + 1 }, delay, new TimerKind.Waiting(), outputs);
+    }
+
+    private static bool IsLive(State state, string id) => state.Sources.FirstOrDefault(s => s.Id == id)?.Source.Options.Live ?? false;
+
+    // A live source waits without a bound, and the head being sent has an answer coming.
+    private static State ExpireWaiting(State state, Moment moment, List<Output> outputs)
+    {
+        foreach (var waiter in state.Waiting)
+        {
+            if (waiter.Id == state.Probe || IsLive(state, waiter.Id) || moment.Elapsed - waiter.Since < state.Settings.WaitBound)
+            {
+                continue;
+            }
+            var source = state.Sources.First(s => s.Id == waiter.Id);
+            CloseJob(source, new EyePopException(ErrorKind.CommandRejected, "the source waited too long for room", error: "queue_full"), outputs);
+            state = Without(state, source, outputs);
+        }
+        return state;
+    }
+
+    // The head of the list, when nothing else is in the way: it is the only one sent, and not while a source sent again is unanswered.
+    private static State TrySendHead(State state, Moment moment, List<Output> outputs)
+    {
+        if (state.Phase != Phase.Open || state.Waiting.IsEmpty || state.Probe is not null || state.Sources.Any(s => s.SentAgain))
+        {
+            return state;
+        }
+        var head = state.Sources.First(s => s.Id == state.Waiting[0].Id);
+        var s = CancelTimer(state with { Probe = head.Id }, new TimerKind.Waiting(), outputs);
+        return Start(s, head, outputs);
+    }
+
+    // The server answered result: it took the source.
+    private static State SourceTaken(State state, string id, Moment moment, List<Output> outputs)
+    {
+        if (OpenJob(state, id) is not { } source)
+        {
+            return state;
+        }
+        var again = source.SentAgain;
+        var s = again ? state with { Sources = state.Sources.Replace(source, source with { SentAgain = false }) } : state;
+        if (s.Probe == id)
+        {
+            // Progress: the clock of every source still waiting starts again.
+            s = s with
+            {
+                Probe = null,
+                WaitAttempt = 0,
+                Waiting = s.Waiting.Where(w => w.Id != id).Select(w => w with { Since = moment.Elapsed }).ToImmutableList(),
+            };
+            return TrySendHead(s, moment, outputs);
+        }
+        // The last source sent again was answered: the head may go, unless a refusal already set its backoff.
+        return again && !s.Timers.Any(t => t.Kind is TimerKind.Waiting) ? TrySendHead(s, moment, outputs) : s;
+    }
+
+    // A Job of the Pipeline ended, or the head left the list without an answer: a slot may be free.
+    private static State AfterStep(State before, State after, Moment moment, List<Output> outputs)
+    {
+        var freed = outputs.OfType<Output.CloseJob>().Any(c =>
+            before.Sources.Any(s => s.Id == c.JobId) && !before.Waiting.Any(w => w.Id == c.JobId));
+        var headGone = before.Probe is { } probe && after.Probe is null && !after.Waiting.Any(w => w.Id == probe);
+        return freed || headGone ? TrySendHead(after, moment, outputs) : after;
+    }
+
+    // The server drops the running source and every source it queued; the ones waiting here were never queued there.
+    private static State Preempt(State state, string except, List<Output> outputs)
+    {
+        foreach (var waiter in state.Waiting.Where(w => w.Id != except))
+        {
+            var source = state.Sources.First(s => s.Id == waiter.Id);
+            outputs.Add(new Output.Deliver(source.Id, new End(source.Id, EndReason.Preempted)));
+            CloseJob(source, null, outputs);
+            state = Without(state, source, outputs);
+        }
+        return CancelTimer(state with { WaitAttempt = 0 }, new TimerKind.Waiting(), outputs);
+    }
+}

@@ -2221,6 +2221,39 @@ func (v PredictionMessage) ToJSON() any {
 func (PredictionMessage) isJobMessage() {}
 func (PredictionMessage) isMessage()    {}
 
+type queuedMessage struct {
+	Position int64
+	Waiting  int64
+	Raw      map[string]any
+}
+
+func queuedMessageFromJSON(value any) (queuedMessage, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return queuedMessage{}, err
+	}
+	if _, err := required(obj, "type", parseConst("queued")); err != nil {
+		return queuedMessage{}, err
+	}
+	v0, err := required(obj, "position", limitNumeric(parseInteger, at(1), noBound, noBound))
+	if err != nil {
+		return queuedMessage{}, err
+	}
+	v1, err := required(obj, "waiting", limitNumeric(parseInteger, at(1), noBound, noBound))
+	if err != nil {
+		return queuedMessage{}, err
+	}
+	return queuedMessage{Position: v0, Waiting: v1, Raw: copyMap(obj)}, nil
+}
+
+func (v queuedMessage) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["position"] = v.Position
+	out["waiting"] = v.Waiting
+	out["type"] = "queued"
+	return out
+}
+
 type quit struct {
 	ID  string
 	Raw map[string]any

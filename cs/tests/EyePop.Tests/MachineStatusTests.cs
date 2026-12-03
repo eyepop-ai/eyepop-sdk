@@ -75,11 +75,11 @@ public class MachineStatusTests
         var refused = session.SetSource(Session.Url());
         var finished = session.SetSource(Session.Url());
 
-        session.Heard(new ErrorMessage("queue_full", "no", refused));
-        Assert.Equal("queue_full", session.State.LastError!.Error);
+        session.Heard(new ErrorMessage("invalid_request", "no", refused));
+        Assert.Equal("invalid_request", session.State.LastError!.Error);
 
         session.Heard(new End(finished, EndReason.Eos));
-        Assert.Equal("queue_full", session.State.LastError!.Error);
+        Assert.Equal("invalid_request", session.State.LastError!.Error);
     }
 
     [Fact]

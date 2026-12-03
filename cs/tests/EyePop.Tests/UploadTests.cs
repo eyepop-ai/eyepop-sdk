@@ -263,7 +263,7 @@ public class UploadTests
         {
             case "stop": session.Feed(new Input.StopSource(a)); break;
             case "end": session.Heard(new End(a, EndReason.Stopped)); break;
-            case "rejected": session.Heard(new ErrorMessage("queue_full", "no", a)); break;
+            case "rejected": session.Heard(new ErrorMessage("invalid_request", "no", a)); break;
             default: session.Heard(new ErrorMessage("overloaded", "busy", a)); break;
         }
 

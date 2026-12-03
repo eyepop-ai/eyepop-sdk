@@ -11,9 +11,9 @@ public enum GraphFormat { Dot, Png, Pdf }
 
 /// <summary>
 /// What <see cref="Pipeline.Status"/> reports. Reconnects counts every attempt that followed a failure, failed attempts included.
-/// The malformed frames are the ones the SDK skipped.
+/// The malformed frames are the ones the SDK skipped. Waiting is the number of sources waiting for room on the socket.
 /// </summary>
-public sealed record PipelineStatus(string Id, PipelineState State, int Reconnects, EyePopException? LastError, int Malformed, string? LastMalformed);
+public sealed record PipelineStatus(string Id, PipelineState State, int Reconnects, EyePopException? LastError, int Malformed, string? LastMalformed, int Waiting = 0);
 
 /// <summary>
 /// One pop and its sources, over one socket at a time. It outlives its socket: when one fails for a reason a
@@ -113,7 +113,7 @@ public sealed class Pipeline : IAsyncDisposable
                 Phase.BackingOff => PipelineState.BackingOff,
                 _ => PipelineState.Idle,
             };
-            return new PipelineStatus(Id, state, _state.Reconnects, _state.LastError, _state.Malformed, _state.LastMalformed);
+            return new PipelineStatus(Id, state, _state.Reconnects, _state.LastError, _state.Malformed, _state.LastMalformed, _state.Waiting.Count);
         }
     }
 

@@ -10,5 +10,13 @@
   "reconnecting-no-cause.json": {
     "path": "",
     "keyword": "required"
+  },
+  "queued-position-zero.json": {
+    "path": "/position",
+    "keyword": "minimum"
+  },
+  "queued-no-waiting.json": {
+    "path": "",
+    "keyword": "required"
   }
 }

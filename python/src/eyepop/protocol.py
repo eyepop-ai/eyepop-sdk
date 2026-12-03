@@ -1297,6 +1297,27 @@ class PredictionMessage:
 
 
 @dataclass(frozen=True)
+class _QueuedMessage:
+    position: int
+    waiting: int
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _QueuedMessage:
+        obj = _object(value)
+        _required(obj, 'type', _const('queued'))
+        return _QueuedMessage(position=_required(obj, 'position', _limit(_integer, minimum=1)), waiting=_required(obj, 'waiting', _limit(_integer, minimum=1)), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['position'] = _dump(self.position)
+        out['waiting'] = _dump(self.waiting)
+        out['type'] = 'queued'
+        return out
+
+
+
+@dataclass(frozen=True)
 class _Quit:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)

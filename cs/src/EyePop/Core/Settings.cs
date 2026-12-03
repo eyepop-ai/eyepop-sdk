@@ -8,6 +8,12 @@ internal sealed record Settings
     public TimeSpan HealthyDuration { get; init; } = TimeSpan.FromSeconds(30);
     public TimeSpan GiveUpDuration { get; init; } = TimeSpan.FromMinutes(15);
 
+    /// <summary>The most sources that may wait for room. The server's own limit on open sources, which is why it is the default.</summary>
+    public int WaitingLimit { get; init; } = 256;
+
+    /// <summary>How long the waiting list may go without its head being accepted before a finite waiting source gives up.</summary>
+    public TimeSpan WaitBound { get; init; } = TimeSpan.FromMinutes(15);
+
     /// <summary>A token with less than this left is exchanged again before a connect.</summary>
     public TimeSpan TokenMargin { get; init; } = TimeSpan.FromSeconds(60);
 

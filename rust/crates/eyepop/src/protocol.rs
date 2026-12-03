@@ -1726,6 +1726,34 @@ impl PredictionMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct QueuedMessage {
+    pub position: i64,
+    pub waiting: i64,
+    pub raw: Map<String, Value>,
+}
+
+impl QueuedMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<QueuedMessage, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("queued"))?;
+        Ok(QueuedMessage {
+            position: required(obj, "position", limit(parse_integer, |n| *n as f64, Some(1.0), None, None))?,
+            waiting: required(obj, "waiting", limit(parse_integer, |n| *n as f64, Some(1.0), None, None))?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("position".to_string(), Value::from(*(&self.position)));
+        out.insert("waiting".to_string(), Value::from(*(&self.waiting)));
+        out.insert("type".to_string(), Value::from("queued"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Quit {
     pub id: String,
     pub raw: Map<String, Value>,

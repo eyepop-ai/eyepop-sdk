@@ -1246,6 +1246,26 @@ public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObj
 }
 
 
+internal sealed record QueuedMessage(long Position, long Waiting, JsonObject? Raw = null)
+{
+    public static QueuedMessage FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        Wire.Required(obj, "type", Wire.Const("queued"));
+        return new QueuedMessage(Wire.Required(obj, "position", Wire.Limit(Wire.Integer, minimum: 1.0)), Wire.Required(obj, "waiting", Wire.Limit(Wire.Integer, minimum: 1.0)), obj);
+    }
+
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["position"] = JsonValue.Create(Position);
+        result["waiting"] = JsonValue.Create(Waiting);
+        result["type"] = "queued";
+        return result;
+    }
+}
+
+
 internal sealed record Quit(string Id, JsonObject? Raw = null) : Command
 {
     public static new Quit FromJson(JsonNode? value)
