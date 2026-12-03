@@ -45,7 +45,8 @@ internal static partial class Machine
         return (WithLastError(AfterStep(state, next, moment, outputs), outputs), outputs);
     }
 
-    // The last error among the outputs is what the Pipeline reports as its last one.
+    // The last error among the outputs is what the Pipeline reports as its last one. A reconnect and a Terminate record their cause
+    // themselves, since no output may carry it when no source is open.
     private static State WithLastError(State state, List<Output> outputs)
     {
         var error = outputs
@@ -475,7 +476,7 @@ internal static partial class Machine
             EndJob(source, cause, outputs);
         }
         FailPending(state, cause, outputs);
-        return GoIdle(state, Phase.Idle, socketFailed, outputs);
+        return GoIdle(state with { LastError = cause }, Phase.Idle, socketFailed, outputs);
     }
 
     // A command a reconnect sent for the pop has no caller waiting for it.

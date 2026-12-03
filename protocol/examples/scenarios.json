@@ -2656,7 +2656,7 @@
         "state": {"waiting":[],"sources":[{"id":"2"}]}
       }
     ]
-   },
+  },
   {
     "name": "a failed first connect with no source open records its cause as the last error",
     "steps": [
@@ -2698,6 +2698,52 @@
         "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
         "state": {"phase":"connecting","epoch":3,"reconnects":2,"lastError":{"kind":"upgrade_refused","status":503}}
+      }
+    ]
+  },
+  {
+    "name": "a reconnect replaces the error of a failed command as the last error",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setPop","pop":{"components":[{"type":"source"}]}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","pop":{"components":[{"type":"source"}]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"pop_invalid","message":"no such ability"}},
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "state": {"phase":"open","lastError":{"kind":"command_rejected","error":"pop_invalid"}}
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"lastError":{"kind":"closed","closeCode":1001}}
+      }
+    ]
+  },
+  {
+    "name": "the attempt that gives up with no source open records its cause as the last error",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "settings": {"giveUpMs":900000},
+    "steps": [
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","epoch":2,"reconnects":1,"lastError":{"kind":"closed","closeCode":1001}}
+      },
+      {
+        "atMs": 1000000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"goIdle","socketFailed":true}],
+        "state": {"phase":"idle","reconnects":1,"lastError":{"kind":"upgrade_refused","status":503}}
       }
     ]
   }

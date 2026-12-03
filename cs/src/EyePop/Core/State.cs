@@ -122,7 +122,7 @@ internal sealed record State
 
     public string? LastMalformed { get; init; }
 
-    /// <summary>The last error the step reported to a Job or a command, or the server sent that belongs to neither.</summary>
+    /// <summary>The latest error: the cause of a reconnect or of the end of the Pipeline (even with no source open), what a step reported to a Job or a command, or what the server sent that belongs to neither.</summary>
     public EyePopException? LastError { get; init; }
 
     public static State Initial(Settings settings) => new() { Settings = settings };
