@@ -24,6 +24,6 @@ internal static class BackoffPolicy
     }
 
     /// <summary>Like <see cref="Reconnect"/>, but at once for the first failure of a series only; an endless run of them would hammer the server.</summary>
-    public static TimeSpan ReconnectNow(int attempt, double random, TimeSpan? floor, Settings settings) =>
+    public static TimeSpan ReconnectFirstAtOnce(int attempt, double random, TimeSpan? floor, Settings settings) =>
         attempt == 0 ? TimeSpan.Zero : Reconnect(attempt, random, floor, settings);
 }

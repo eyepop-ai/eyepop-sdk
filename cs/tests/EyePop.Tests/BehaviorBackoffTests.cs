@@ -26,7 +26,7 @@ public class BehaviorBackoffTests
         var attempt = c["attempt"]!.GetValue<int>();
         var random = c["random"]!.GetValue<double>();
         var got = c["immediate"]?.GetValue<bool>() ?? false
-            ? BackoffPolicy.ReconnectNow(attempt, random, floor, settings)
+            ? BackoffPolicy.ReconnectFirstAtOnce(attempt, random, floor, settings)
             : BackoffPolicy.Reconnect(attempt, random, floor, settings);
 
         var want = Ms(c["delayMs"]!);

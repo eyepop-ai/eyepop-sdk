@@ -502,7 +502,7 @@ internal static partial class Machine
     {
         var state = step.State;
         var owing = step.With(state with { ExchangeOwed = true, UpgradeRetried = state.UpgradeRetried || retry.AfterUpgradeRefusal });
-        return Reconnect(owing, retry.Cause, moment, attempt => BackoffPolicy.ReconnectNow(attempt, moment.Random, null, state.Settings));
+        return Reconnect(owing, retry.Cause, moment, attempt => BackoffPolicy.ReconnectFirstAtOnce(attempt, moment.Random, floor: null, state.Settings));
     }
 
     private static Step Reconnect(Step step, EyePopException cause, Moment moment, Func<int, TimeSpan> delayAfter)
