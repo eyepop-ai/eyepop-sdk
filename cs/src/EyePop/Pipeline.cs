@@ -271,7 +271,7 @@ public sealed class Pipeline : IAsyncDisposable
                 {
                     closed.Complete(close.Error);
                 }
-                _uploads.Dispose(close.JobId);
+                DisposeOutsideLock(_uploads.TakeAll(close.JobId));
                 break;
             case Output.Completed completed:
                 if (_commands.Remove(completed.CommandId, out var answer))
@@ -510,7 +510,7 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void RetireLink(bool graceful)
     {
-        _uploads.Dispose();
+        DisposeOutsideLock(_uploads.TakeAll());
         if (_link is not { } link)
         {
             return;
@@ -639,7 +639,7 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 if (last || read.Whole)
                 {
-                    _uploads.Forget(read.Token, reader);
+                    DisposeOutsideLock(_uploads.Take(read.Token, reader));
                 }
                 // The core drops the answer to a read for a socket that has been replaced.
                 Apply(new Input.UploadRead(read.Epoch, read.Id, read.Token, read.Member, data, last || read.Whole));
@@ -655,7 +655,7 @@ public sealed class Pipeline : IAsyncDisposable
             // the report when the read is stale; the stream closes either way.
             lock (_lock)
             {
-                _uploads.Forget(read.Token, reader);
+                DisposeOutsideLock(_uploads.Take(read.Token, reader));
                 Apply(new Input.UploadFailed(read.Epoch, read.Id, read.Token, e));
             }
         }
@@ -674,6 +674,19 @@ public sealed class Pipeline : IAsyncDisposable
                 return null;
             }
             return _uploads.For(read);
+        }
+    }
+
+    // Always under _lock. The caller's stream runs code in Dispose, so it never runs inside the lock.
+    private void DisposeOutsideLock(List<UploadReader> readers)
+    {
+        if (readers.Count > 0)
+        {
+            Spawn(() =>
+            {
+                readers.ForEach(reader => reader.Dispose());
+                return Task.CompletedTask;
+            }, epoch: null);
         }
     }
 

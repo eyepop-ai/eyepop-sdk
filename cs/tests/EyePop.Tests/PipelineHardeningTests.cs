@@ -208,6 +208,90 @@ public class PipelineHardeningTests
         Assert.True(stream.Closed);
     }
 
+    private sealed class BlockingDisposeStream : MemoryStream
+    {
+        public readonly ManualResetEventSlim Entered = new();
+        public readonly ManualResetEventSlim Release = new();
+
+        public BlockingDisposeStream() : base(new byte[10_000]) { }
+
+        protected override void Dispose(bool disposing)
+        {
+            Entered.Set();
+            Release.Wait();
+            base.Dispose(disposing);
+        }
+    }
+
+    // A caller's stream whose Dispose blocks must not stall the Pipeline: Status() from another thread has to answer meanwhile.
+    private static async Task AssertPipelineAnswersWhileDisposeBlocks(Pipeline pipeline, BlockingDisposeStream stream)
+    {
+        try
+        {
+            await Task.Run(() => stream.Entered.Wait(TimeSpan.FromSeconds(5))).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(stream.Entered.IsSet);
+            var status = Task.Run(pipeline.Status);
+            await status.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        finally
+        {
+            stream.Release.Set();
+        }
+    }
+
+    private static async Task<(Job, FakeSocket)> UploadInFlight(Pipeline pipeline, FakeSocket socket, BlockingDisposeStream stream)
+    {
+        var job = pipeline.SetSource(Chunked(() => stream));
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        await socket.SentOfType("setSource");
+        socket.Say(new { type = "send", id = job.Id, credit = 100 });
+        await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
+        return (job, socket);
+    }
+
+    [Fact]
+    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_Job_ends()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var stream = new BlockingDisposeStream();
+        var (job, _) = await UploadInFlight(pipeline, socket, stream);
+
+        job.Cancel();
+        await socket.SentOfType("stopSource");
+        socket.Say(new { type = "end", id = job.Id, reason = "stopped" });
+
+        await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
+    }
+
+    [Fact]
+    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_socket_is_replaced()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var stream = new BlockingDisposeStream();
+        await UploadInFlight(pipeline, socket, stream);
+
+        socket.Close(1001, "going away");
+
+        await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
+    }
+
+    [Fact]
+    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_upload_ends()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var stream = new BlockingDisposeStream();
+        var job = pipeline.SetSource(Chunked(() => stream));
+        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        await socket.SentOfType("setSource");
+        // More credit than the stream holds: the read reaches the end of the stream, which ends the upload.
+        socket.Say(new { type = "send", id = job.Id, credit = 20_000 });
+
+        await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
+    }
+
     [Fact]
     public async Task A_message_a_replaced_socket_still_delivers_is_dropped()
     {
