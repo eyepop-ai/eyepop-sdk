@@ -46,18 +46,7 @@ It prints the number of people it found. `await using` closes the `Pipeline` whe
 
 ## Run the examples
 
-The repository has a runnable example app with more scenarios, such as key points and captions. It builds the SDK from source, so clone the repository and run it from the root:
-
-```sh
-git clone https://github.com/eyepop-ai/eyepop-sdk.git
-cd eyepop-sdk
-export EYEPOP_API_KEY=<your key>
-dotnet run --project docs/examples/cs              # the objects scenario on the bundled sample image
-dotnet run --project docs/examples/cs -- all       # every scenario in turn
-dotnet run --project docs/examples/cs -- --help    # every command and option
-```
-
-[The examples README](../examples/README.md) lists the scenarios.
+The repository has a runnable example app with more scenarios, such as key points and captions. Clone [the repository](https://github.com/eyepop-ai/eyepop-sdk) and follow [the examples README](../examples/README.md).
 
 ## Add it to an ASP.NET Core app
 
