@@ -9,7 +9,7 @@ namespace EyePop.Core;
 /// </summary>
 internal static partial class Machine
 {
-    private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the server refused the command", error: "queue_full");
+    private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the waiting list is full", error: "queue_full");
 
     private static Step Enqueue(Step step, OpenSource source, int index, Moment moment, bool returned = false)
     {

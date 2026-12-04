@@ -17,7 +17,6 @@ internal sealed class BackgroundTasks(Post post, Action<Failure> failCurrentSock
 
     public bool Cancelled => _lifetime.IsCancellationRequested;
 
-    /// <summary>How many tasks run now.</summary>
     public int Count
     {
         get
