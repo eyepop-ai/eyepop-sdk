@@ -8,17 +8,25 @@ namespace EyePop.Tests;
 public class MachineStatusTests
 {
     [Fact]
-    public void A_terminal_failure_and_an_idle_close_are_not_reconnects()
+    public void A_terminal_failure_is_not_a_reconnect()
     {
-        var terminal = Session.Opened();
-        terminal.SetSource(Session.Url());
-        terminal.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-        Assert.Equal(0, terminal.State.Diagnostics.Reconnects);
+        var session = Session.Opened();
+        session.SetSource(Session.Url());
 
-        var idle = Session.Opened();
-        idle.Fail(new Failure.SocketClosed(1000, "idle"));
-        Assert.Equal(0, idle.State.Diagnostics.Reconnects);
-        Assert.Equal(Phase.Idle, idle.State.Phase);
+        session.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
+
+        Assert.Equal(0, session.State.Diagnostics.Reconnects);
+    }
+
+    [Fact]
+    public void An_idle_close_is_not_a_reconnect()
+    {
+        var session = Session.Opened();
+
+        session.Fail(new Failure.SocketClosed(1000, "idle"));
+
+        Assert.Equal(0, session.State.Diagnostics.Reconnects);
+        Assert.Equal(Phase.Idle, session.State.Phase);
     }
 
     [Fact]
@@ -69,16 +77,26 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void The_error_a_Job_ends_with_is_the_last_error_and_a_normal_end_keeps_it()
+    public void The_error_a_Job_ends_with_is_the_last_error()
+    {
+        var session = Session.Opened();
+        var refused = session.SetSource(Session.Url());
+
+        session.Heard(new ErrorMessage("invalid_request", "no", refused));
+
+        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
+    }
+
+    [Fact]
+    public void A_normal_end_keeps_the_last_error()
     {
         var session = Session.Opened();
         var refused = session.SetSource(Session.Url());
         var finished = session.SetSource(Session.Url());
-
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
-        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
 
         session.Heard(new End(finished, EndReason.Eos));
+
         Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
     }
 

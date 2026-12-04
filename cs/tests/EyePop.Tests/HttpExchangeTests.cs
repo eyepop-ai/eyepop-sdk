@@ -43,17 +43,43 @@ public class HttpExchangeTests
         Assert.Equal(time.GetUtcNow() + TimeSpan.FromSeconds(seconds), token.ExpiresAt);
     }
 
-    [Fact]
-    public async Task Posts_the_key_as_a_bearer_credential_and_returns_the_token_with_its_expiry()
+    private static async Task<(Token, HttpRequestMessage, FakeTime)> ExchangeOnce()
     {
         var (exchange, stub, time) = Exchange(_ => Json(HttpStatusCode.OK, """{"access_token":"the-jwt","expires_in":3600}"""));
-
         var token = Reported.Ok(await exchange.ExchangeAsync(default));
+        return (token, stub.Seen!, time);
+    }
 
-        Assert.Equal(HttpMethod.Post, stub.Seen!.Method);
-        Assert.Equal("https://auth.example.com/base/v1/auth/authenticate", stub.Seen.RequestUri!.ToString());
-        Assert.Equal($"Bearer {ApiKey}", stub.Seen.Headers.Authorization!.ToString());
+    [Fact]
+    public async Task Posts_to_the_authenticate_endpoint()
+    {
+        var (_, request, _) = await ExchangeOnce();
+
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("https://auth.example.com/base/v1/auth/authenticate", request.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task Sends_the_key_as_a_bearer_credential()
+    {
+        var (_, request, _) = await ExchangeOnce();
+
+        Assert.Equal($"Bearer {ApiKey}", request.Headers.Authorization!.ToString());
+    }
+
+    [Fact]
+    public async Task Returns_the_jwt_the_server_issued()
+    {
+        var (token, _, _) = await ExchangeOnce();
+
         Assert.Equal("the-jwt", token.Jwt);
+    }
+
+    [Fact]
+    public async Task Returns_an_expiry_of_expires_in_seconds_from_now()
+    {
+        var (token, _, time) = await ExchangeOnce();
+
         Assert.Equal(time.GetUtcNow() + TimeSpan.FromHours(1), token.ExpiresAt);
     }
 

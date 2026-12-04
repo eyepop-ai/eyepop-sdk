@@ -76,28 +76,48 @@ public class MachineLivenessTests
         Assert.Equal(TimeSpan.FromSeconds(5), LivenessDelay(session));
     }
 
+    private static Session ReadingSession() => Session.Opened().Reading();
+
     [Fact]
-    public void Leaving_the_open_phase_cancels_the_liveness_timer()
+    public void Quit_cancels_the_liveness_timer()
     {
-        Session Reading() => Session.Opened().Reading();
+        var session = ReadingSession();
 
-        var quit = Reading();
-        quit.Feed(new Input.Quit());
-        Assert.Empty(quit.State.Timers.Armed);
+        session.Feed(new Input.Quit());
 
-        var reconnect = Reading();
-        reconnect.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
-        Assert.DoesNotContain(reconnect.State.Timers.Armed, t => t.Kind is TimerKind.Liveness);
-        Assert.Single(reconnect.Of<Output.CancelTimer>());
+        Assert.Empty(session.State.Timers.Armed);
+    }
 
-        var terminal = Reading();
-        terminal.SetSource(Session.Url());
-        terminal.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-        Assert.Empty(terminal.State.Timers.Armed);
+    [Fact]
+    public void A_reconnect_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
 
-        var idle = Reading();
-        idle.Fail(new Failure.SocketClosed(1000, "idle"));
-        Assert.Empty(idle.State.Timers.Armed);
+        session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
+
+        Assert.DoesNotContain(session.State.Timers.Armed, t => t.Kind is TimerKind.Liveness);
+        Assert.Single(session.Of<Output.CancelTimer>());
+    }
+
+    [Fact]
+    public void A_terminal_failure_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
+        session.SetSource(Session.Url());
+
+        session.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
+
+        Assert.Empty(session.State.Timers.Armed);
+    }
+
+    [Fact]
+    public void Going_idle_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
+
+        session.Fail(new Failure.SocketClosed(1000, "idle"));
+
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]

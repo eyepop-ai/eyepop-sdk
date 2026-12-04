@@ -62,12 +62,16 @@ public class ConfigTests
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(new Uri("https://user:pass@pipeline.example.com"), EyePop.Auth.Anonymous)));
 
     [Fact]
-    public void A_missing_url_or_auth_is_invalid_config_not_a_null_reference()
-    {
+    public void A_missing_pipeline_url_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(null!, EyePop.Auth.Anonymous)));
+
+    [Fact]
+    public void A_missing_auth_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(Pipeline, null!)));
+
+    [Fact]
+    public void A_missing_auth_url_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new EyePop.Auth.Exchange(null!, "k")));
-    }
 
     [Fact]
     public void A_url_without_a_key_says_to_set_the_environment_or_the_key()

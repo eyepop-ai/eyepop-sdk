@@ -19,16 +19,24 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void When_the_first_pop_is_refused_other_commands_fail_with_that_error_but_a_new_setPop_goes_out()
+    public void When_the_first_pop_is_refused_other_commands_fail_with_that_error()
     {
         var session = FirstPopRefused();
 
         session.Feed(new Input.Ping());
+
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal("pop_invalid", failed.Error.Error);
         Assert.Empty(session.Sent());
+    }
+
+    [Fact]
+    public void A_new_setPop_goes_out_after_the_first_pop_was_refused()
+    {
+        var session = FirstPopRefused();
 
         session.Feed(new Input.SetPop(AnotherPop));
+
         var retry = Assert.Single(session.Sent());
         Assert.Equal("setPop", retry["type"]!.GetValue<string>());
         Assert.Empty(session.Of<Output.CommandFailed>());
@@ -71,7 +79,7 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_fails_it_and_a_ping_does_not_hide_it()
+    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_fails_the_setPop_not_a_ping_pending_with_it()
     {
         var session = Session.Opened();
         session.Feed(new Input.Ping());
@@ -84,6 +92,16 @@ public class MachineEdgeTests
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(setPop, failed.CommandId);
         Assert.Contains(session.State.Pending, p => p.Id == ping);
+    }
+
+    [Fact]
+    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_reconnects_without_blocking_later_commands()
+    {
+        var session = Session.Opened();
+        session.Feed(new Input.SetPop(AnotherPop));
+
+        session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
+
         Assert.Contains(session.Out, o => o is Output.CloseSocket);
         Assert.NotNull(session.ConnectDelay);
         // A pop had applied before, so nothing blocks later commands.
@@ -133,34 +151,55 @@ public class MachineEdgeTests
         Assert.Same(before, session.State);
     }
 
-    [Fact]
-    public void An_answer_for_another_id_leaves_the_pending_command_alone()
+    /// <summary>A server message about an id the test picks, named for the theory's report.</summary>
+    public sealed class MessageAbout
+    {
+        private readonly string _name;
+        private readonly Func<string, IMessage> _make;
+
+        internal MessageAbout(string name, Func<string, IMessage> make) => (_name, _make) = (name, make);
+
+        internal IMessage For(string id) => _make(id);
+
+        public override string ToString() => _name;
+    }
+
+    public static TheoryData<MessageAbout> AnswersToACommand => new()
+    {
+        new MessageAbout("result", id => new Result(id)),
+        new MessageAbout("pong", id => new Pong(id)),
+    };
+
+    [Theory]
+    [MemberData(nameof(AnswersToACommand))]
+    public void An_answer_for_another_id_leaves_the_pending_command_alone(MessageAbout answer)
     {
         var session = Session.Opened();
         session.Feed(new Input.Ping());
         var before = session.State;
 
-        session.Heard(new Result("no-such-id"));
-        Assert.Empty(session.Out);
-        Assert.Same(before, session.State);
+        session.Heard(answer.For("no-such-id"));
 
-        session.Heard(new Pong("no-such-id"));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
     }
 
-    [Fact]
-    public void Credit_for_another_id_does_not_wake_the_open_upload()
+    public static TheoryData<MessageAbout> GrantsOfUploadBytes => new()
+    {
+        new MessageAbout("credit", id => new Credit(id, 1000)),
+        new MessageAbout("send", id => new Send(id, 1000)),
+    };
+
+    [Theory]
+    [MemberData(nameof(GrantsOfUploadBytes))]
+    public void Upload_bytes_granted_for_another_id_do_not_wake_the_open_upload(MessageAbout grant)
     {
         var session = Session.Opened();
         session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var before = session.State;
 
-        session.Heard(new Credit("no-such-id", 1000));
-        Assert.Empty(session.Out);
-        Assert.Same(before, session.State);
+        session.Heard(grant.For("no-such-id"));
 
-        session.Heard(new Send("no-such-id", 1000));
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);
     }
@@ -206,35 +245,21 @@ public class MachineEdgeTests
         Assert.Equal(100, read.Count);
     }
 
-    [Fact]
-    public void A_socket_that_stayed_open_for_exactly_the_healthy_window_starts_the_backoff_again()
+    [Theory]
+    [InlineData(30, true)]
+    [InlineData(29, false)]
+    public void A_socket_open_for_the_healthy_window_starts_the_backoff_again(double secondsOpen, bool backoffStartsAgain)
     {
-        var healthy = TimeSpan.FromSeconds(30);
-        var session = new Session(State.Initial(new Settings { InitialDelay = TimeSpan.FromSeconds(1), HealthyDuration = healthy }));
+        var session = new Session(State.Initial(new Settings { InitialDelay = TimeSpan.FromSeconds(1), HealthyDuration = TimeSpan.FromSeconds(30) }));
         session.Feed(new Input.Ping());
         session.Fail(new Failure.Upgrade(null));
         session.Fail(new Failure.Upgrade(null));
         session.Open(advanceSeconds: 5);
 
-        session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 30, random: 0.99);
+        session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: secondsOpen, random: 0.99);
 
-        // Attempt 0 again: the delay is drawn from the initial delay, not the doubled one.
-        Assert.True(session.ConnectDelay <= TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
-    public void A_socket_that_stayed_open_a_moment_less_than_the_healthy_window_keeps_its_backoff()
-    {
-        var healthy = TimeSpan.FromSeconds(30);
-        var session = new Session(State.Initial(new Settings { InitialDelay = TimeSpan.FromSeconds(1), HealthyDuration = healthy }));
-        session.Feed(new Input.Ping());
-        session.Fail(new Failure.Upgrade(null));
-        session.Fail(new Failure.Upgrade(null));
-        session.Open(advanceSeconds: 5);
-
-        session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 29, random: 0.99);
-
-        Assert.True(session.ConnectDelay > TimeSpan.FromSeconds(1));
+        // Attempt 0 again draws the delay from the initial delay, not the doubled one.
+        Assert.Equal(backoffStartsAgain, session.ConnectDelay <= TimeSpan.FromSeconds(1));
     }
 
     [Fact]
