@@ -141,10 +141,10 @@ fn problem(case: &Value, text: &str) -> Option<String> {
             case["unchanged"]
         ));
     }
-    if let Some(keeps) = case["keeps"].as_str() {
-        if !encoded.to_string().contains(keeps) {
-            return Some(format!("encoded {encoded}, want it to contain {keeps}"));
-        }
+    if let Some(keeps) = case["keeps"].as_str()
+        && !encoded.to_string().contains(keeps)
+    {
+        return Some(format!("encoded {encoded}, want it to contain {keeps}"));
     }
     None
 }

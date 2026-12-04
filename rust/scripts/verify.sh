@@ -12,7 +12,7 @@ cat >Cargo.toml <<TOML
 [package]
 name = "verify"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 eyepop = "=$version"
