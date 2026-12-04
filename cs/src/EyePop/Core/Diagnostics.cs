@@ -1,6 +1,6 @@
 namespace EyePop.Core;
 
-/// <summary>What <c>status()</c> reports besides the phase.</summary>
+/// <summary>What <see cref="Pipeline.Status"/> reports besides the phase.</summary>
 internal sealed record Diagnostics
 {
     /// <summary>Every reconnect the step began: each attempt that followed a failure, failed attempts included. A terminal failure, going idle and a give-up are not one.</summary>

@@ -1,6 +1,6 @@
 namespace EyePop.Core;
 
-/// <summary>The supervision settings. Each default is the one the docs state.</summary>
+/// <summary>The supervision settings. Each default is the one docs/sdk-interface.md states.</summary>
 internal sealed record Settings
 {
     public TimeSpan InitialDelay { get; init; } = TimeSpan.FromSeconds(1);

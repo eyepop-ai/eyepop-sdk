@@ -27,6 +27,4 @@ Each runs on `docs/examples/media/sample.jpg`, which shows nine people, unless `
 | `keypoints` | person, then `eyepop.person.2d-body-points:latest` on each person crop | the objects, and the number of key point sets |
 | `caption` | `eyepop.vlm.image:latest` with the prompt in `params.prompt` | the caption |
 
-`EYEPOP_ENV=local` runs against a local pipeline with no key; `EYEPOP_URL` and `EYEPOP_AUTH_URL` point the example at any other deployment.
-
 Exit codes: `0` every scenario passed, `1` a scenario failed, `2` the command line or environment is wrong.

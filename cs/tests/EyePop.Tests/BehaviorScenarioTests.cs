@@ -120,11 +120,16 @@ public class BehaviorScenarioTests
 
         private static Source SourceOf(JsonNode input)
         {
-            Media media = input["upload"] is { } upload
-                ? new Media.Upload(upload["contentType"]!.GetValue<string>(), UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
-                : new Media.Url("https://example.com/a.jpg");
+            Media media = input["group"] is JsonArray group
+                ? new Media.Group(group.Select(member => MemberOf(member!)).ToList())
+                : MemberOf(input);
             return new Source(media, new SourceOptions(Live: input["live"]?.GetValue<bool>() ?? false) { Preempt = input["preempt"]?.GetValue<bool>() ?? false });
         }
+
+        private static Media.Member MemberOf(JsonNode input) =>
+            input["upload"] is { } upload
+                ? new Media.Upload(upload["contentType"]!.GetValue<string>(), UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
+                : new Media.Url("https://example.com/a.jpg");
 
         private void Remember(IReadOnlyList<Output> outputs)
         {

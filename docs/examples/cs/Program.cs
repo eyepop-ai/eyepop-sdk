@@ -2,8 +2,6 @@ using System.Collections;
 using EyePop;
 using EyePop.Examples;
 
-// Exit codes: 0 every scenario passed, 1 a scenario failed, 2 the command line or environment is wrong.
-
 Options options;
 try
 {
@@ -45,6 +43,18 @@ switch (ConfigSetup.Load(environment))
         throw new InvalidOperationException("Result is a closed hierarchy");
 }
 
+Source source;
+try
+{
+    source = Run.SourceFor(options);
+    if (options.Command is Command.Pop { File: var popFile } && !File.Exists(popFile)) throw new ExampleFailure($"file not found: {popFile}");
+}
+catch (ExampleFailure e)
+{
+    Console.Error.WriteLine(e.Message);
+    return 2;
+}
+
 (string Name, Func<Run, Task> Execute)[] scenarios = options.Command switch
 {
     Command.All => Scenarios.All,
@@ -61,7 +71,7 @@ foreach (var (name, execute) in scenarios)
     Run? run = null;
     try
     {
-        run = new Run(config, Run.SourceFor(options), options, timeout.Token);
+        run = new Run(config, source, options, timeout.Token);
         await execute(run);
         Console.WriteLine($"PASS {name}");
     }

@@ -285,7 +285,13 @@
                 "kind": {"const": "setSource"},
                 "live": {"type": "boolean"},
                 "preempt": {"type": "boolean", "description": "The source asks to drop the running source and everything queued (mode preempt)."},
-                "upload": {"type": "object", "additionalProperties": false, "required": ["contentType"], "properties": {"contentType": {"type": "string", "minLength": 1}, "length": {"type": "integer", "minimum": 0}}}
+                "upload": {"type": "object", "additionalProperties": false, "required": ["contentType"], "properties": {"contentType": {"type": "string", "minLength": 1}, "length": {"type": "integer", "minimum": 0}}},
+                "group": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "The source is a group of these members, in order: an upload, or a url when upload is absent.",
+                  "items": {"type": "object", "additionalProperties": false, "properties": {"upload": {"type": "object", "additionalProperties": false, "required": ["contentType"], "properties": {"contentType": {"type": "string", "minLength": 1}, "length": {"type": "integer", "minimum": 0}}}}}
+                }
               }
             },
             {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "stopSource"}, "id": {"type": "string", "minLength": 1}}},

@@ -6,7 +6,7 @@ namespace EyePop.Core;
 
 /// <summary>
 /// The Pipeline's decisions as one pure function: the failure table, backoff, the token, liveness and what is stale.
-/// It holds the pop, the open sources, upload credit, the timers it armed and what status() reports; it sends
+/// It holds the pop, the open sources, upload credit, the timers it armed and what Status() reports; it sends
 /// nothing, reads nothing and has no clock. The shell applies the outputs in order.
 /// </summary>
 internal static partial class Machine
@@ -221,7 +221,8 @@ internal static partial class Machine
     private static GroupMember ToGroupMember(Media.Member member) => member switch
     {
         Media.Url url => new GroupMemberUrl(url.Address),
-        Media.Upload upload => new GroupMemberUpload(new GroupMemberUploadUpload(upload.ContentType, upload.Content.Length)),
+        // A group goes as a text setSource with chunked members, and the server takes bytes only on a combined group's member.
+        Media.Upload upload => new GroupMemberUpload(new GroupMemberUploadUpload(upload.ContentType)),
         _ => throw new InvalidOperationException("Member is a closed hierarchy"),
     };
 
@@ -306,7 +307,7 @@ internal static partial class Machine
     private static Step Refused(Step step, ErrorMessage error, Moment moment)
     {
         var state = step.State;
-        var rejected = new EyePopException(ErrorKind.CommandRejected, "the server refused the command", error: error.Error);
+        var rejected = new EyePopException(ErrorKind.CommandRejected, $"the server refused the command: {error.Message}", error: error.Error);
         if (state.Pending.FirstOrDefault(p => p.Id == error.Id) is { } pending)
         {
             var s = state with { Pending = state.Pending.Remove(pending) };

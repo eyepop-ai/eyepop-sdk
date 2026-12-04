@@ -38,7 +38,7 @@ public sealed class Job : IAsyncDisposable
     internal bool Abandoned => Volatile.Read(ref _abandoned) == 1;
 
     /// <summary>
-    /// That source's start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.
+    /// That source's queued, start, prediction, dropped, usage and end, and the Pipeline's reconnecting and reconnected.
     /// The enumeration fails with the exception the caller's own upload stream threw, not an <see cref="EyePopException"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">Messages or Predictions was already called: a Job has one reader.</exception>

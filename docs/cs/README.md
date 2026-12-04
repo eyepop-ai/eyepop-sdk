@@ -42,7 +42,6 @@ await app.RunAsync();
 ```
 
 - `Config.FromEnvironment` reads only the dictionary you give it, never the process environment, and values in the `ConfigArgs` take precedence. To use the `EYEPOP_API_KEY` environment variable instead, pass the process environment as the dictionary.
-- For a pipeline other than production, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`, or pass `PipelineUrl` and `AuthUrl` in the `ConfigArgs`. `EYEPOP_ENV=local` uses a pipeline at `http://127.0.0.1:9002` that needs no API key; setting `EYEPOP_API_KEY` with it throws `InvalidConfig`. `EYEPOP_ACCOUNT_UUID`, or `AccountUuid` in the `ConfigArgs`, sets the account the token is issued for.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
 - `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig` if the configuration is wrong.

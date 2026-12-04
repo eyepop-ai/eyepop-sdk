@@ -189,7 +189,6 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Closes the Pipeline, as <see cref="CloseAsync"/> does.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
 
-    /// <summary>How many background tasks run now. The soak test checks it stays flat across reconnects.</summary>
     internal int BackgroundTasks => _background.Count;
 
     private static GetGraphFormat ToCore(GraphFormat format) => format switch
