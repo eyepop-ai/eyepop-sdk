@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codegen import csharp, generate, go, python, rust
+from codegen import csharp, generate, go, python, rust, typescript
 from codegen.model import WIRE_RULES, Naming, SchemaError
 from conftest import holder, loose, ping, schema
 
@@ -66,10 +66,10 @@ def test_the_missing_features_of_every_emitter_are_named_and_no_emitter_writes_f
     assert written == []
 
 
-@pytest.mark.parametrize("emitter", [python, rust, go, csharp], ids=lambda e: e.__name__.split(".")[-1])
+@pytest.mark.parametrize("emitter", [python, rust, go, csharp, typescript], ids=lambda e: e.__name__.split(".")[-1])
 def test_a_real_emitter_declares_every_feature_the_model_can_use(emitter):
     assert emitter.FEATURES == {"tolerant", "visibility", *WIRE_RULES}
 
 
-def test_the_four_real_emitters_generate_schemas_that_use_every_feature():
-    assert set(generate(TOLERANT, ROOTS, ["message", "holder", "loose"])) == {"python", "rust", "go", "csharp"}
+def test_the_five_real_emitters_generate_schemas_that_use_every_feature():
+    assert set(generate(TOLERANT, ROOTS, ["message", "holder", "loose"])) == {"python", "rust", "go", "csharp", "node"}

@@ -11,6 +11,7 @@ TARGETS = {
     "rust": ROOT.parent / "rust" / "crates" / "eyepop" / "src" / "protocol.rs",
     "go": ROOT.parent / "go" / "protocol.go",
     "csharp": ROOT.parent / "cs" / "src" / "EyePop" / "Protocol.g.cs",
+    "node": ROOT.parent / "node" / "packages" / "pipeline" / "src" / "protocol.ts",
 }
 FORMATTERS = {"go": ["gofmt"]}
 

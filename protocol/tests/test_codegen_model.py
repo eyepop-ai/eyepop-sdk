@@ -373,11 +373,11 @@ def test_a_string_type_beside_const_or_enum_is_accepted_and_changes_nothing(keyw
     assert parse({"thing": thing(level={"type": "string", **plain})}, ()) == parse({"thing": thing(level=plain)}, ())
 
 
-def test_a_description_changes_only_the_csharp_output():
+def test_a_description_changes_only_the_csharp_and_node_output():
     described = generate({"thing": thing(name={"type": "string", "description": "what it is called"})}, (), None)
     plain = generate({"thing": thing(name={"type": "string"})}, (), None)
 
-    assert {lang for lang in plain if described[lang] != plain[lang]} == {"csharp"}
+    assert {lang for lang in plain if described[lang] != plain[lang]} == {"csharp", "node"}
 
 
 def test_csharp_documents_a_type_its_property_and_its_enum_values_from_the_descriptions():

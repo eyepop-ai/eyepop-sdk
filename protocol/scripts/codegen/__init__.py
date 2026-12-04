@@ -4,12 +4,12 @@ from pathlib import Path
 from types import ModuleType
 
 from .model import SchemaError, parse
-from . import csharp, go, python, rust
+from . import csharp, go, python, rust, typescript
 
 ROOTS = ("command", "message")
 
 
-EMITTERS = {"python": python, "rust": rust, "go": go, "csharp": csharp}
+EMITTERS = {"python": python, "rust": rust, "go": go, "csharp": csharp, "node": typescript}
 
 
 def generate(

@@ -11,12 +11,14 @@ on:
       - 'rust/crates/eyepop/src/protocol.rs'
       - 'go/protocol.go'
       - 'cs/src/EyePop/Protocol.g.cs'
+      - 'node/packages/pipeline/src/protocol.ts'
       - 'docs/sdk-interface.md'
       - 'cs/tests/EyePop.Tests/Behavior*Tests.cs'
       - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
       - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
       - 'python/tests/test_protocol.py'
       - 'go/protocol_examples_test.go'
+      - 'node/packages/pipeline/test/protocol-decoding.test.ts'
       - 'rust/crates/eyepop/src/lib.rs'
   push:
     branches: [main]
@@ -38,6 +40,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: task check
         working-directory: protocol

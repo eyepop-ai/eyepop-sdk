@@ -56,6 +56,7 @@ LENGTH_TESTS = {
     "go/protocol_examples_test.go": "func TestAStringLengthCountsCodePoints(",
     "rust/crates/eyepop/src/lib.rs": "fn a_string_length_counts_code_points(",
     "cs/tests/EyePop.Tests/ProtocolDecodingTests.cs": "public void A_string_length_counts_code_points(",
+    "node/packages/pipeline/test/protocol-decoding.test.ts": "test('a string length counts code points'",
 }
 
 

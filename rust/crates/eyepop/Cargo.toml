@@ -2,8 +2,8 @@
 name = "eyepop"
 version = "0.0.0"
 edition = "2024"
-# Edition 2024 needs rustc 1.85.
-rust-version = "1.85"
+# The latest stable: the crate has no older floor. Bump with the setup-rust pin and devbox.lock.
+rust-version = "1.99"
 license = "MIT"
 description = "EyePop SDK for Rust"
 readme = "README.md"
