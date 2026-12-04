@@ -732,6 +732,18 @@
     ]
   },
   {
+    "name": "a group's upload members go in chunks, so its setSource gives no member a length",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","group":[{"upload":{"contentType":"image/png","length":2048}},{},{"upload":{"contentType":"image/jpeg"}}]},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","group":[{"upload":{"contentType":"image/png","bytes":null}},{"url":"https://example.com/a.jpg"},{"upload":{"contentType":"image/jpeg","bytes":null}}]}}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
     "name": "a stream failure of a whole read that was never sent ends its Job at once with that failure and sends nothing",
     "after": "a pipeline connects, opens its socket and sends the pending setPop",
     "steps": [

@@ -108,6 +108,16 @@ public class MachineTests
     }
 
     [Fact]
+    public void A_refused_command_carries_the_servers_reason()
+    {
+        var session = Session.Opened();
+
+        session.Heard(new ErrorMessage("invalid_request", "a group is never live"));
+
+        Assert.Contains("a group is never live", session.State.Diagnostics.LastError!.Message);
+    }
+
+    [Fact]
     public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_job_or_command()
     {
         var session = Session.Opened();

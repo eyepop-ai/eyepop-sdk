@@ -171,13 +171,14 @@ public class UploadTests
     }
 
     [Fact]
-    public void A_group_sends_one_header_describing_each_member()
+    public void A_group_sends_one_header_describing_each_member_without_a_length()
     {
         var (session, _) = MixedGroup();
 
         var header = Assert.Single(session.Sent());
         var members = header["group"]!.AsArray();
-        Assert.Equal(2048, members[0]!["upload"]!["bytes"]!.GetValue<int>());
+        Assert.Equal("image/png", members[0]!["upload"]!["contentType"]!.GetValue<string>());
+        Assert.Null(members[0]!["upload"]!["bytes"]);
         Assert.Equal("https://example.com/a.jpg", members[1]!["url"]!.GetValue<string>());
         Assert.Null(members[2]!["upload"]!["bytes"]);
     }
