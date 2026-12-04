@@ -219,3 +219,29 @@ def test_csharp_lists_the_names_of_the_public_types_it_wrote():
 
     # `shown` has an enum, whose static reader class is public too; a type the list does not name is left out.
     assert 'Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "ShownLevelWire", "Start" };' in source
+
+
+def node(public) -> str:
+    return generate(SCHEMAS, ROOTS, public)["node"]
+
+
+def test_node_lists_the_names_of_the_public_types_it_wrote():
+    source = node(["shown", "part", "start", "runMessage"])
+
+    assert "new Set(['Part', 'RunMessage', 'Shown', 'ShownLevel', 'Start'])" in source
+
+
+def test_node_lists_the_unknown_variant_of_a_public_open_union():
+    source = node(["start", "runMessage", "pong", "message"])
+
+    assert "'UnknownMessage'" in source
+
+
+def test_node_writes_every_type_so_the_package_can_hold_back_the_internal_ones():
+    source = node(["shown", "part", "start", "runMessage"])
+
+    assert "export interface Shown {" in source
+    assert "export interface Hidden {" in source
+    assert "export type HiddenMode = 'a' | 'b'" in source
+    assert "export function decodeCommand(" in source
+    assert "export interface UnknownCommand {" in source

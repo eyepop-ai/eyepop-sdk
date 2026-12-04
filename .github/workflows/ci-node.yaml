@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: &paths
       - 'node/**'
+      - 'protocol/**'
       - 'scripts/**'
       - '.github/workflows/ci-node.yaml'
       - '.github/actions/setup-node/**'
