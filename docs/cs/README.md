@@ -1,10 +1,65 @@
 # EyePop C# SDK
 
-The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide adds it to an existing ASP.NET Core app, after a console example that shows the whole flow.
+The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide starts a console app from nothing, then adds the SDK to an ASP.NET Core app.
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, and its API will change.
 
-## Add the package
+## Start a console app
+
+Create a project and add the package:
+
+```sh
+dotnet new console -o PeopleCounter
+cd PeopleCounter
+dotnet add package EyePop.Sdk --prerelease
+```
+
+Replace `Program.cs` with:
+
+```csharp
+using EyePop;
+using EyePop.Protocol;
+
+var path = args.Length > 0 ? args[0] : "photo.jpg";
+var environment = Environment.GetEnvironmentVariables()
+    .Cast<System.Collections.DictionaryEntry>()
+    .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
+var config = Config.FromEnvironment(environment);
+var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
+
+await using var pipeline = await Pipeline.ConnectAsync(config, pop);
+var source = new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path))));
+await foreach (var prediction in pipeline.Run(source))
+{
+    Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
+}
+```
+
+Run it on any JPEG:
+
+```sh
+export EYEPOP_API_KEY=<your key>
+dotnet run -- path/to/photo.jpg
+```
+
+It prints the number of people it found. `await using` closes the `Pipeline` when the program ends.
+
+## Run the examples
+
+The repository has a runnable example app with more scenarios, such as key points and captions. It builds the SDK from source, so clone the repository and run it from the root:
+
+```sh
+git clone https://github.com/eyepop-ai/eyepop-sdk.git
+cd eyepop-sdk
+export EYEPOP_API_KEY=<your key>
+dotnet run --project docs/examples/cs              # the objects scenario on the bundled sample image
+dotnet run --project docs/examples/cs -- all       # every scenario in turn
+dotnet run --project docs/examples/cs -- --help    # every command and option
+```
+
+[The examples README](../examples/README.md) lists the scenarios.
+
+## Add it to an ASP.NET Core app
 
 ```sh
 dotnet add package EyePop.Sdk --prerelease
@@ -53,31 +108,6 @@ await app.RunAsync();
   - `OperationCanceledException` if its token is cancelled.
 - It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes. Then it throws the last failure, normally `ConnectionFailed`.
 - `await using` closes the pipeline when `RunAsync` returns.
-
-## Console example
-
-Outside a web app, connect, read the predictions and let `await using` close the `Pipeline` when the program ends. The sample uploads a local JPEG, from the first argument or `photo.jpg`.
-
-```csharp
-using EyePop;
-using EyePop.Protocol;
-
-var path = args.Length > 0 ? args[0] : "photo.jpg";
-var environment = Environment.GetEnvironmentVariables()
-    .Cast<System.Collections.DictionaryEntry>()
-    .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-var config = Config.FromEnvironment(environment);
-var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
-
-await using var pipeline = await Pipeline.ConnectAsync(config, pop);
-var source = new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path))));
-await foreach (var prediction in pipeline.Run(source))
-{
-    Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
-}
-```
-
-Set `EYEPOP_API_KEY` before you run it.
 
 ## Analyze a request
 
@@ -171,5 +201,4 @@ Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every ot
 
 ## Go further
 
-- [Examples](../examples/README.md): runnable scenarios, such as key points and captions.
 - [SDK interface](../sdk-interface.md): every type and rule, including sources, `Pop`, errors, reconnects and backpressure.

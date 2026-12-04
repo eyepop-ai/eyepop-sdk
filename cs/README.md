@@ -4,9 +4,15 @@
 
 > **Pre-release.** 4.x is in development and its API will change.
 
-```
+Start a console app:
+
+```sh
+dotnet new console -o PeopleCounter
+cd PeopleCounter
 dotnet add package EyePop.Sdk --prerelease
 ```
+
+Replace `Program.cs` with:
 
 ```csharp
 using EyePop;
@@ -25,6 +31,13 @@ await foreach (var prediction in pipeline.Run(source))
 {
     Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
 }
+```
+
+Run it on any JPEG:
+
+```sh
+export EYEPOP_API_KEY=<your key>
+dotnet run -- path/to/photo.jpg
 ```
 
 See the [C# guide](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/cs/README.md) to get started.
