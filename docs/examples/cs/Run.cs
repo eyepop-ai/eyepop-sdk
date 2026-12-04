@@ -14,7 +14,7 @@ public sealed class Run(Config config, Source source, Options options, Cancellat
     /// <summary>How many predictions arrived: a timeout with none points at the network.</summary>
     public int Predictions { get; private set; }
 
-    /// <summary>Prints one job message the way every language's example does. A job that ends in error or is preempted fails the scenario.</summary>
+    /// <summary>Prints one job message. A job that ends in error or is preempted fails the scenario.</summary>
     public void Report(JobMessage message)
     {
         switch (message)
