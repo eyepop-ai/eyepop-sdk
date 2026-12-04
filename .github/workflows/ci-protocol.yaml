@@ -11,6 +11,7 @@ on:
       - 'rust/crates/eyepop/src/protocol.rs'
       - 'go/protocol.go'
       - 'cs/src/EyePop/Protocol.g.cs'
+      - 'node/packages/pipeline/src/protocol.ts'
       - 'docs/sdk-interface.md'
       - 'cs/tests/EyePop.Tests/Behavior*Tests.cs'
       - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
