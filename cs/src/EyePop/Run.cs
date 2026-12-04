@@ -35,7 +35,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 
     internal int Buffered => Volatile.Read(ref _buffered);
 
-    /// <summary>Holds the most messages a Run may buffer while somebody may still read it: the Pipeline stops reading the socket.</summary>
+    /// <summary>The buffer is at its limit and a reader may still come, so the Pipeline stops reading the socket.</summary>
     internal bool Full => !Abandoned && Buffered >= BufferLimit;
 
     /// <summary>Nobody will read this Run again: it buffers nothing more and holds nobody else up.</summary>
@@ -104,6 +104,8 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
             {
                 while (_queue.Reader.TryRead(out var message))
                 {
+                    // A cancelled reader stops now, not after the buffer drains: up to 256 messages may be waiting.
+                    ct.ThrowIfCancellationRequested();
                     if (Interlocked.Decrement(ref _buffered) == BufferLimit - 1)
                     {
                         _demand.Signal();

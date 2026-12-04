@@ -50,7 +50,7 @@ For any other deployment, set both `EYEPOP_URL` and `EYEPOP_AUTH_URL`: with only
 
 **Pipeline**: a pop running on the server, and the sources run through it, over one socket at a time.
 - `id`: made by the SDK when the Pipeline opens. It stays the same across reconnects.
-- `run(source) → Run`: runs the pipeline over the source, and sends `setSource`. It returns the Run at once, without waiting for the server. The server may answer late, behind its queue or a resolving `setPop`. A refusal such as `live_source_open` arrives as the Run failing with `command_rejected`, so every outcome of a source goes through its Run. A `queue_full` refusal does not fail the Run: the source waits (see "Sources and ordering").
+- `run(source) → Run`: runs the pipeline over the source; on the wire it is a `setSource`. It returns the Run at once, without waiting for the server. The server may answer late, behind its queue or a resolving `setPop`. A refusal such as `live_source_open` arrives as the Run failing with `command_rejected`, so every outcome of a source goes through its Run. A `queue_full` refusal does not fail the Run: the source waits (see "Sources and ordering").
 - `setPop(pop)`: sent in order like any command, and completes when the server answers `result`. It changes the pop in place, under the sources already running or queued. If it fails, the Pipeline keeps the last pop that applied.
 - `getGraph(format, verbose?) → graph`: the server's answer, as raw JSON.
 - `ping()`: completes when the server answers `pong`.
