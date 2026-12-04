@@ -209,6 +209,40 @@ public class PipelineRunTests
     }
 
     [Fact]
+    public async Task A_Run_read_to_its_end_sends_no_stopSource()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var run = pipeline.Run(Url);
+        socket.Say(Rig.Prediction(run.Id, 1));
+        socket.Say(new { type = "end", id = run.Id, reason = "eos" });
+
+        await foreach (var _ in run) { }
+        // Frames go out in order, so a stopSource from the loop would be sent before this ping.
+        _ = pipeline.PingAsync();
+        await socket.SentOfType("ping");
+
+        Assert.DoesNotContain(socket.SentJson, frame => Type(frame) == "stopSource");
+    }
+
+    [Fact]
+    public async Task A_cancelled_token_cancels_the_Run()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var run = pipeline.Run(Url);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in run.WithCancellation(cts.Token)) { }
+        });
+
+        Assert.Equal(run.Id, Rig.Id(await socket.SentOfType("stopSource")));
+    }
+
+    [Fact]
     public async Task A_cancelled_Run_ends_with_reason_stopped()
     {
         var rig = new Rig();

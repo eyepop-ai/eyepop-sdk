@@ -8,7 +8,7 @@ namespace EyePop;
 /// <summary>
 /// One run of the Pipeline over one Source. Iterate it for the source's predictions, or call <see cref="Messages"/>
 /// for every message. It has one reader, and the Pipeline reads the socket only while a Run is read, so a slow
-/// reader slows the server down. A reader that stops before the end cancels the Run.
+/// reader slows the server down. A loop over it that stops before the end cancels the Run.
 /// </summary>
 public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 {

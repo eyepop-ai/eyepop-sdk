@@ -115,16 +115,16 @@ Try it with any JPEG:
 curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://localhost:5000/people
 ```
 
-- `Run` returns a `Run` immediately. The server's response, including a refusal, arrives through the Run.
+- `pipeline.Run(source)` returns a `Run` at once. The server's response, including a refusal, arrives through the Run.
 - Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If the source ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `Error` set to `end_error`.
 - `ct` is the request's `RequestAborted` token. When the client disconnects, the loop stops, and a loop that stops early cancels its Run.
 - `X` and `Y` are the top-left corner of the bounding box, and `Width` and `Height` are its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the size of the image.
 
-Many requests can share the `Pipeline`. Each call of `Run` starts its own Run, and a Run reads only its own results.
+Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its own Run, and a Run reads only its own results.
 
 ## Throughput
 
-A `Pipeline` processes its sources one after another, in the order you set them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
+A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
 A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `Queued` message and starts when there is room. Up to 256 new sources can wait (a source the server held before a reconnect can push the list past that), and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
