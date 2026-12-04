@@ -69,6 +69,17 @@ internal sealed class Rig
         return (Pipeline, socket);
     }
 
+    /// <summary>
+    /// Returns once the socket has sent every frame the core queued before this call: frames go out in order, so a
+    /// getGraph queued after them is sent last. The command stays unanswered.
+    /// </summary>
+    public static async Task Flushed(Pipeline pipeline, FakeSocket socket)
+    {
+        var earlier = socket.SentJson.Count(j => Frames.Type(j) == "getGraph");
+        _ = pipeline.GetGraphAsync(GraphFormat.Dot).ContinueWith(_ => { });
+        await socket.SentOfType("getGraph", earlier);
+    }
+
     public static async Task Answer(FakeSocket socket, string type, int index = 0)
     {
         var command = await socket.SentOfType(type, index);

@@ -25,6 +25,7 @@ public class CommandCancellationTests
         var calls = socket.ReceiveCalls;
         socket.Say(new { type = "pong", id = "unrelated" });
         await Eventually.True(() => socket.Received == calls);
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
         Assert.Equal(calls, socket.ReceiveCalls);
 
@@ -48,8 +49,8 @@ public class CommandCancellationTests
         cancel.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pipeline.PingAsync(cancel.Token));
-        await Eventually.Settle();
+        await Flushed(pipeline, socket);
 
-        Assert.DoesNotContain(socket.SentJson, j => j["type"]!.GetValue<string>() == "ping");
+        Assert.DoesNotContain(socket.SentJson, j => Type(j) == "ping");
     }
 }

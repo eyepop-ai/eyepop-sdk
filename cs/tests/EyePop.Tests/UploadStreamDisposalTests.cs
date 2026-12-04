@@ -118,7 +118,8 @@ public class UploadStreamDisposalTests
         try
         {
             Assert.True(stream.Entered.Wait(TimeSpan.FromSeconds(5)));
-            await Task.Delay(200);
+            // Close finishing is not an event the Pipeline reports, so a Close that wrongly does not wait can only be waited for.
+            await Eventually.Settle();
             Assert.False(close.IsCompleted);
         }
         finally
@@ -205,8 +206,9 @@ public class UploadStreamDisposalTests
         Assert.True(await next);
         await Eventually.True(() => stream.Disposals == 1);
 
+        var running = pipeline.BackgroundTasks;
         stream.Gate.Set();
-        await Eventually.Settle();
+        await Eventually.True(() => pipeline.BackgroundTasks < running);
 
         Assert.Equal(1, stream.Disposals);
     }

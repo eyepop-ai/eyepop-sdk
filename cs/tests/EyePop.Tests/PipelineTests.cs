@@ -268,6 +268,7 @@ public class PipelineTests
         var before = socket.Received;
         for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(job.Id, i));
 
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
 
         Assert.Equal(before, socket.Received);
@@ -289,6 +290,7 @@ public class PipelineTests
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
 
         await Eventually.True(() => socket.Received - before == 256);
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
         Assert.Equal(256, socket.Received - before);
 
@@ -381,9 +383,8 @@ public class PipelineTests
         await Eventually.True(() => rig.Sockets.Attempts == 2);
 
         await Eventually.True(() => rig.Time.HasTimerWithin(TimeSpan.FromSeconds(31)));
-        rig.Time.Advance(TimeSpan.FromSeconds(29));
-        await Eventually.Settle();
 
+        Assert.False(rig.Time.HasTimerWithin(TimeSpan.FromSeconds(29)));
         Assert.Equal(2, rig.Sockets.Attempts);
         rig.Time.Advance(TimeSpan.FromSeconds(31));
         await rig.Sockets.Socket(1);
@@ -436,7 +437,6 @@ public class PipelineTests
         rig.Time.JumpWallClock(TimeSpan.FromMinutes(2));
         await rig.Elapse(TimeSpan.FromSeconds(31));
         await first.SentOfType("ping");
-        await Eventually.Settle();
 
         Assert.Single(rig.Sockets.Opened);
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
@@ -533,10 +533,9 @@ public class PipelineTests
         first.Close(1001, "going away");
         await next;
 
-        await pipeline.CloseAsync();
-        rig.Time.Advance(TimeSpan.FromMinutes(2));
-        await Eventually.Settle();
+        await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
+        Assert.False(rig.Time.HasTimerWithin(TimeSpan.FromHours(1)));
         Assert.Single(rig.Sockets.Opened);
     }
 

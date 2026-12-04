@@ -15,6 +15,7 @@ internal sealed class FakeSocket : ISocket
     private int _received;
     private int _receiveCalls;
     private int _disposed;
+    private int _blockedSends;
     private volatile bool _failSends;
     private volatile bool _blockSends;
     private volatile Exception? _throwOnReceive;
@@ -32,6 +33,9 @@ internal sealed class FakeSocket : ISocket
 
     /// <summary>How many receives were started: one more than <see cref="Received"/> while the reader waits for a frame.</summary>
     public int ReceiveCalls => Volatile.Read(ref _receiveCalls);
+    /// <summary>How many sends began and are stuck because <see cref="BlockSends"/> is set.</summary>
+    public int BlockedSends => Volatile.Read(ref _blockedSends);
+
     public bool Disposed => Volatile.Read(ref _disposed) == 1;
 
     public IReadOnlyList<Frame> Sent { get { lock (_sent) return _sent.ToArray(); } }
@@ -50,7 +54,11 @@ internal sealed class FakeSocket : ISocket
     public async Task SendAsync(Frame frame, CancellationToken ct)
     {
         if (Disposed || FailSends) throw new IOException("the socket is closed");
-        if (BlockSends) await Task.Delay(Timeout.Infinite, ct);
+        if (BlockSends)
+        {
+            Interlocked.Increment(ref _blockedSends);
+            await Task.Delay(Timeout.Infinite, ct);
+        }
         lock (_sent) _sent.Add(frame);
     }
 

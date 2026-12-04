@@ -67,6 +67,7 @@ public class ReadBufferingTests
         socket.Say(Rig.Prediction(other.Id, 1));
         await Eventually.True(() => socket.Received == before + 1);
         socket.Say(Rig.Prediction(other.Id, 2));
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
 
         Assert.Equal(before + 1, socket.Received);
@@ -85,6 +86,7 @@ public class ReadBufferingTests
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
         await Eventually.True(() => socket.Received - before == 256);
         socket.Say(Rig.Prediction(read.Id, 7));
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
         Assert.False(next.IsCompleted);
 

@@ -81,8 +81,9 @@ public class ReplacedSocketTests
         var pulled = messages.MoveNextAsync().AsTask();
 
         first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");
+        var receives = first.ReceiveCalls;
         first.Say(Rig.Prediction(job.Id, 99));
-        await Eventually.Settle();
+        await Eventually.True(() => first.ReceiveCalls > receives);
         second.Say(Rig.Prediction(job.Id, 1));
 
         Assert.True(await pulled.WaitAsync(TimeSpan.FromSeconds(5)));

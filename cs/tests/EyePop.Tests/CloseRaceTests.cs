@@ -18,7 +18,7 @@ public class CloseRaceTests
         socket.BlockSends = true;
 
         var closing = pipeline.CloseAsync();
-        await Eventually.Settle();
+        await Eventually.True(() => socket.BlockedSends == 1);
         Assert.False(closing.IsCompleted);
         await rig.Elapse(TimeSpan.FromSeconds(6));
 
@@ -79,7 +79,7 @@ public class CloseRaceTests
         var (pipeline, socket) = await rig.Open();
         socket.BlockSends = true;
         var ping = pipeline.PingAsync().ContinueWith(_ => { });
-        await Eventually.Settle();
+        await Eventually.True(() => socket.BlockedSends == 1);
 
         socket.Close(1008, "unexpected_bytes");
         await ping;

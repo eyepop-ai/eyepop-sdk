@@ -20,7 +20,7 @@ internal static class Eventually
         return socket.SentJson.ToList();
     }
 
-    /// <summary>For asserting that something does not happen: lets every runnable task run first.</summary>
+    /// <summary>Only for a negative with no event to wait on first: lets every runnable task run, so the forbidden action had its chance. Say at the call what cannot be observed.</summary>
     public static async Task Settle()
     {
         for (var i = 0; i < 20; i++) await Task.Delay(5);

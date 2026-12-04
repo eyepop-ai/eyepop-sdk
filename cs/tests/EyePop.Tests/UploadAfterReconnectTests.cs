@@ -110,8 +110,10 @@ public class UploadAfterReconnectTests
         await Rig.Answer(second, "setPop");
         await second.SentOfType("setSource");
 
+        var running = pipeline.BackgroundTasks;
         gate.Set();
-        await Eventually.Settle();
+        await Eventually.True(() => pipeline.BackgroundTasks < running);
+        await Flushed(pipeline, second);
 
         Assert.DoesNotContain(second.SentJson, j => Type(j) == "stopSource");
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
