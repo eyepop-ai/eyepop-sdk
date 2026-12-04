@@ -57,6 +57,7 @@ dotnet add package EyePop.Sdk --prerelease
 Store the API key where the app already keeps secrets. This guide reads it from the `EyePop:ApiKey` configuration key:
 
 ```sh
+dotnet user-secrets init
 dotnet user-secrets set EyePop:ApiKey <your key>
 ```
 
@@ -128,10 +129,16 @@ app.MapPost("/people", async (HttpRequest request, Pipeline pipeline, Cancellati
 });
 ```
 
-Try it with any JPEG:
+Start the app on a known port:
 
 ```sh
-curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://localhost:5000/people
+dotnet run --urls http://localhost:5080
+```
+
+Then, from another terminal, send it any JPEG:
+
+```sh
+curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://localhost:5080/people
 ```
 
 - `pipeline.Run(source)` returns a `Run` at once. The server's response, including a refusal, arrives through the Run.
