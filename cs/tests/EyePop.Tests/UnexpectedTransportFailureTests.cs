@@ -77,7 +77,7 @@ public class UnexpectedTransportFailureTests
         var job = pipeline.SetSource(LiveUrl);
         var messages = job.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
-        await Eventually.True(() => first.SentJson.Any(j => Type(j) == "setSource"));
+        await Eventually.True(() => first.ReceiveCalls > first.Received);
 
         // The receive that is pending returns this message; the next one throws.
         first.ThrowOnReceive = new InvalidOperationException("a bug in the transport");
