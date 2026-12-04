@@ -76,7 +76,7 @@ function decodingProblem(testCase: DecodingCase, text: string): string {
 }
 
 describe('decoding.json', () => {
-  test('is read whole', () => {
+  test('reads every case in decoding.json', () => {
     // An independent count catches a case the parse dropped; the floor catches cases deleted from the file.
     expect(cases).toHaveLength(casesText.split('"union"').length - 1)
     expect(cases.length).toBeGreaterThanOrEqual(100)
@@ -129,5 +129,5 @@ test('a decoded value is a snapshot of its input', () => {
 })
 
 test('a string length counts code points', () => {
-  expect([length('\u{1F600}'), length('é')]).toEqual([1, 2])
+  expect([length('\u{1F600}'), length('e\u0301')]).toEqual([1, 2])
 })
