@@ -192,6 +192,24 @@ public class ProtocolDecodingTests
         Assert.Equal(("credit", written), (message.Raw["type"]!.GetValue<string>(), message.ToJson().ToJsonString()));
     }
 
+    // An object built in memory has no parsed element to fall back on, so one too deep to copy has no tree either way.
+    [Fact]
+    public void An_object_with_no_tree_decodes_to_an_empty_unknown()
+    {
+        var root = new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1 };
+        var deepest = root;
+        for (var level = 0; level <= WireRules.MaxDepth; level++)
+        {
+            var next = new JsonObject();
+            deepest["nested"] = next;
+            deepest = next;
+        }
+
+        var message = Assert.IsType<UnknownMessage>(MessageWire.Decode(root));
+
+        Assert.Empty(message.Raw);
+    }
+
     [Theory]
     [InlineData("""{"type":"credit","id":"\ufffd","bytes":1,"bytes":2}""")]
     [InlineData("""{"\ud800":1,"type":"credit","id":"c1","bytes":1}""")]

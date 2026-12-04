@@ -65,15 +65,15 @@ public class UploadStreamDisposalTests
         Assert.True(stream.Closed);
     }
 
-    // A caller's stream whose Dispose blocks must not stall the Pipeline: Status() from another thread has to answer meanwhile.
+    // A caller's stream whose Dispose blocks must not stall the Pipeline: a command from another thread steps the core under the lock, so it has to return meanwhile.
     private static async Task AssertPipelineAnswersWhileDisposeBlocks(Pipeline pipeline, BlockingDisposeStream stream)
     {
         try
         {
             await Task.Run(() => stream.Entered.Wait(TimeSpan.FromSeconds(5))).WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(stream.Entered.IsSet);
-            var status = Task.Run(pipeline.Status);
-            await status.WaitAsync(TimeSpan.FromSeconds(2));
+            var command = Task.Run(() => { _ = pipeline.PingAsync(); });
+            await command.WaitAsync(TimeSpan.FromSeconds(2));
         }
         finally
         {
