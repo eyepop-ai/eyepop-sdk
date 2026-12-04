@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/end.json",
   "title": "end",
-  "description": "The source ended. It is the last message of a Job that ends normally. A Job that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.",
+  "description": "The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.",
   "type": "object",
   "properties": {
     "type": { "const": "end" },
-    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "id": { "$ref": "id.json", "description": "The id of the Run the message belongs to." },
     "reason": {
       "enum": ["eos", "error", "preempted", "stopped"],
       "description": "Why the source ended.",

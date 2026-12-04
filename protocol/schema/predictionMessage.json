@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "prediction" },
-    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "id": { "$ref": "id.json", "description": "The id of the Run the message belongs to." },
     "prediction": { "$ref": "prediction.json", "x-tolerant": true, "description": "The prediction. If its typed members cannot be read, they are all empty and the original JSON is kept." }
   },
   "required": ["type", "id", "prediction"]

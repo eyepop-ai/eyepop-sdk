@@ -12,8 +12,8 @@ internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State
 
     public void StartRead(Output.ReadUpload read) => tasks.Spawn(() => Read(read), read.Epoch);
 
-    /// <summary>Closes the readers of one Job.</summary>
-    public void Close(string jobId) => DisposeInBackground(TakeAll(jobId));
+    /// <summary>Closes the readers of one Run.</summary>
+    public void Close(string runId) => DisposeInBackground(TakeAll(runId));
 
     /// <summary>Closes every reader.</summary>
     public void CloseAll() => DisposeInBackground(TakeAll(null));
@@ -47,11 +47,11 @@ internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State
         }
     }
 
-    // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Job ended), and
-    // nothing is opened for it. The Job can still end after this returns and before the read runs: the reader is
+    // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Run ended), and
+    // nothing is opened for it. The Run can still end after this returns and before the read runs: the reader is
     // disposed then, and its read fails without calling the caller's stream factory (see UploadReader).
-    // The state is checked inside the guard, and the Pipeline publishes a state before it closes the readers of a Job that
-    // ended in it, so a reader is never opened for a Job whose readers were already closed.
+    // The state is checked inside the guard, and the Pipeline publishes a state before it closes the readers of a Run that
+    // ended in it, so a reader is never opened for a Run whose readers were already closed.
     private UploadReader? ReaderFor(Output.ReadUpload read)
     {
         lock (_readers)
@@ -85,12 +85,12 @@ internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State
         }
     }
 
-    // The jobId null takes the readers of every Job.
-    private List<UploadReader> TakeAll(string? jobId)
+    // The runId null takes the readers of every Run.
+    private List<UploadReader> TakeAll(string? runId)
     {
         lock (_readers)
         {
-            var taken = _readers.Where(r => jobId is null || r.Value.JobId == jobId).ToList();
+            var taken = _readers.Where(r => runId is null || r.Value.RunId == runId).ToList();
             foreach (var (token, _) in taken)
             {
                 _readers.Remove(token);

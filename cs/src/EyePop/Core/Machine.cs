@@ -55,7 +55,7 @@ internal static partial class Machine
             .Select(o => o switch
             {
                 Output.Deliver { Message: Reconnecting r } => r.Cause,
-                Output.CloseJob { Error: EyePopException e, FromCaller: false } => e,
+                Output.CloseRun { Error: EyePopException e, FromCaller: false } => e,
                 Output.CommandFailed f => f.Error,
                 _ => null,
             })
@@ -73,8 +73,8 @@ internal static partial class Machine
                 var (command, s) = NewId(step.State);
                 return step.With(s).Emit(new Output.Issued(command)).Emit(new Output.CommandFailed(command, closed));
             case Input.SetSource:
-                var (job, t) = NewId(step.State);
-                return step.With(t).Emit(new Output.Issued(job)).Emit(new Output.CloseJob(job, closed));
+                var (run, t) = NewId(step.State);
+                return step.With(t).Emit(new Output.Issued(run)).Emit(new Output.CloseRun(run, closed));
             default:
                 return step;
         }
@@ -103,7 +103,7 @@ internal static partial class Machine
         var issued = step.With(s).Emit(new Output.Issued(id));
         if (s.PopError is { } popError)
         {
-            return issued.Emit(new Output.CloseJob(id, popError));
+            return issued.Emit(new Output.CloseRun(id, popError));
         }
         var open = new OpenSource(id, source);
         var ready = issued;
@@ -118,7 +118,7 @@ internal static partial class Machine
         {
             if (s.Waiting.Count >= s.Settings.WaitingLimit)
             {
-                return issued.Emit(new Output.CloseJob(id, QueueFull));
+                return issued.Emit(new Output.CloseRun(id, QueueFull));
             }
             return Enqueue(issued.With(s with { Sources = s.Sources.Add(open) }), open, s.Waiting.Count, moment);
         }
@@ -140,7 +140,7 @@ internal static partial class Machine
         }
         var cancelled = source with { Stop = new StopCause.Cancelled() };
         var marked = step.With(state with { Sources = state.Sources.Replace(source, cancelled) });
-        // Its stream failed and it is stopping already: the cancel only changes how its Job ends.
+        // Its stream failed and it is stopping already: the cancel only changes how its Run ends.
         return source.Stopping ? marked : StopOnWire(marked, cancelled, moment);
     }
 
@@ -162,7 +162,7 @@ internal static partial class Machine
     }
 
     private static Step EndStopped(Step step, OpenSource source) =>
-        Without(EndJob(step, source, null), source);
+        Without(EndRun(step, source, null), source);
 
     private static Step Close(Step step)
     {
@@ -173,7 +173,7 @@ internal static partial class Machine
             quitting = step.With(s).Emit(new Output.Send(FrameCodec.Encode(new Quit(id))));
         }
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
-        var closing = quitting.State.Sources.Aggregate(quitting, (acc, source) => CloseJob(acc, source, null));
+        var closing = quitting.State.Sources.Aggregate(quitting, (acc, source) => CloseRun(acc, source, null));
         return GoIdle(FailPending(closing, closed), Phase.Closed, socketFailed: false);
     }
 
@@ -240,12 +240,12 @@ internal static partial class Machine
                 return AddCredit(step, credit.Id, credit.Member, credit.Bytes);
             case End end:
                 return Ended(step, end, moment);
-            case JobMessage job:
-                var jobId = JobId(job);
-                if (OpenJob(step.State, jobId) is not null)
+            case RunMessage run:
+                var runId = RunId(run);
+                if (OpenRun(step.State, runId) is not null)
                 {
                     // Anything the server says about a source means it took it.
-                    return SourceTaken(step.Emit(new Output.Deliver(jobId, job)), jobId, moment);
+                    return SourceTaken(step.Emit(new Output.Deliver(runId, run)), runId, moment);
                 }
                 return step;
             case ErrorMessage error:
@@ -256,17 +256,17 @@ internal static partial class Machine
     }
 
     // The throw is for a variant added to the schema and not here; MachineTests checks every generated one is handled, so it fails the tests, not a Pipeline.
-    internal static string JobId(JobMessage message) => message switch
+    internal static string RunId(RunMessage message) => message switch
     {
         Start m => m.Id,
         PredictionMessage m => m.Id,
         Dropped m => m.Id,
         Usage m => m.Id,
         End m => m.Id,
-        _ => throw new InvalidOperationException($"JobMessage {message.GetType().Name} has no source id"),
+        _ => throw new InvalidOperationException($"RunMessage {message.GetType().Name} has no source id"),
     };
 
-    private static OpenSource? OpenJob(State state, string id) =>
+    private static OpenSource? OpenRun(State state, string id) =>
         state.Sources.FirstOrDefault(s => s.Id == id && s.Send != SendState.AwaitingResend);
 
     private static Step Answer(Step step, string id, JsonNode answer, Moment moment)
@@ -287,7 +287,7 @@ internal static partial class Machine
 
     private static Step Ended(Step step, End end, Moment moment)
     {
-        if (OpenJob(step.State, end.Id) is not { } source)
+        if (OpenRun(step.State, end.Id) is not { } source)
         {
             return step;
         }
@@ -301,7 +301,7 @@ internal static partial class Machine
         {
             return EndStopped(step, source);
         }
-        return Without(CloseJob(step.Emit(new Output.Deliver(end.Id, end)), source, null), source);
+        return Without(CloseRun(step.Emit(new Output.Deliver(end.Id, end)), source, null), source);
     }
 
     private static Step Refused(Step step, ErrorMessage error, Moment moment)
@@ -318,7 +318,7 @@ internal static partial class Machine
             var failed = step.Emit(new Output.CommandFailed(pending.Id, rejected));
             return failed.With(pending.Command is SetPop ? NoPopApplied(s, rejected) : s);
         }
-        if (error.Id is { } errorId && OpenJob(state, errorId) is { } source)
+        if (error.Id is { } errorId && OpenRun(state, errorId) is { } source)
         {
             if (source.Stopping)
             {
@@ -338,11 +338,11 @@ internal static partial class Machine
                 // The server keeps refusing a finite source: after the give-up window the caller learns why.
                 if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
-                    return Without(CloseJob(step, source, rejected), source);
+                    return Without(CloseRun(step, source, rejected), source);
                 }
                 return ScheduleResend(step, source, moment);
             }
-            return Without(CloseJob(step, source, rejected), source);
+            return Without(CloseRun(step, source, rejected), source);
         }
         return step.With(state with { Diagnostics = state.Diagnostics.Failed(rejected) });
     }
@@ -447,28 +447,28 @@ internal static partial class Machine
     private static Step StopForPop(Step step, EyePopException cause, bool socketFailed) =>
         Terminate(step.With(step.State with { Pop = null, PopError = cause }), cause, socketFailed);
 
-    // How a Job ends is decided here and nowhere else: the caller's cancel wins (no error, whatever else happens), then
+    // How a Run ends is decided here and nowhere else: the caller's cancel wins (no error, whatever else happens), then
     // the failure of the caller's own upload stream, then the cause.
-    private static Step CloseJob(Step step, OpenSource source, EyePopException? cause)
+    private static Step CloseRun(Step step, OpenSource source, EyePopException? cause)
     {
         return source.Stop switch
         {
-            StopCause.Cancelled => step.Emit(new Output.CloseJob(source.Id, null)),
-            StopCause.StreamFailed failed => step.Emit(new Output.CloseJob(source.Id, failed.Cause, FromCaller: true)),
-            _ => step.Emit(new Output.CloseJob(source.Id, cause)),
+            StopCause.Cancelled => step.Emit(new Output.CloseRun(source.Id, null)),
+            StopCause.StreamFailed failed => step.Emit(new Output.CloseRun(source.Id, failed.Cause, FromCaller: true)),
+            _ => step.Emit(new Output.CloseRun(source.Id, cause)),
         };
     }
 
     // A source that stopped because the caller asked, or because its stream failed, ends with end reason stopped.
-    private static Step EndJob(Step step, OpenSource source, EyePopException? cause)
+    private static Step EndRun(Step step, OpenSource source, EyePopException? cause)
     {
         var delivered = source.Stopping ? step.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Stopped))) : step;
-        return CloseJob(delivered, source, cause);
+        return CloseRun(delivered, source, cause);
     }
 
     private static Step Terminate(Step step, EyePopException cause, bool socketFailed)
     {
-        var ended = step.State.Sources.Aggregate(step, (acc, source) => EndJob(acc, source, cause));
+        var ended = step.State.Sources.Aggregate(step, (acc, source) => EndRun(acc, source, cause));
         var failed = FailPending(ended, cause);
         return GoIdle(failed.With(failed.State with { Diagnostics = failed.State.Diagnostics.Failed(cause) }), Phase.Idle, socketFailed);
     }
@@ -531,7 +531,7 @@ internal static partial class Machine
         {
             var ended = reconnecting.State.Sources
                 .Where(x => !x.Source.Options.Live)
-                .Aggregate(reconnecting, (acc, finite) => EndJob(acc, finite, cause));
+                .Aggregate(reconnecting, (acc, finite) => EndRun(acc, finite, cause));
             var g = ended.State;
             reconnecting = ended.With(g with
             {

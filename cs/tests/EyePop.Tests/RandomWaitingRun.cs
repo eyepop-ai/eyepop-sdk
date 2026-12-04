@@ -87,7 +87,7 @@ internal sealed class RandomWaitingRun
         }
         foreach (var queued in outputs.OfType<Output.Deliver>().Where(d => d.Message is Queued))
         {
-            joined[queued.JobId] = ++joins;
+            joined[queued.RunId] = ++joins;
         }
         reads.AddRange(outputs.OfType<Output.ReadUpload>());
         reads.RemoveAll(r => !state.Uploads.Any(u => u.Id == r.Id && u.Token == r.Token));

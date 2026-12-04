@@ -18,8 +18,8 @@ public class PublicSurfaceTests
         Assert.Equal(
             new[]
             {
-                "Config", "ConfigArgs", "ErrorKind", "EyePopException", "GraphFormat", "Job", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
-                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Sdk", "Source", "SourceOptions", "UploadContent",
+                "Config", "ConfigArgs", "ErrorKind", "EyePopException", "GraphFormat", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
+                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Run", "Sdk", "Source", "SourceOptions", "UploadContent",
             },
             exported);
     }

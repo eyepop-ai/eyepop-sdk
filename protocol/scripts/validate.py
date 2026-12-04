@@ -15,7 +15,7 @@ from codegen import SchemaError as UnreadableSchema
 ROOT = Path(__file__).resolve().parent.parent
 UNIONS = MappingProxyType({root: f"{root}.json" for root in ROOTS})
 # A public union lists only variants of the union it is a view of.
-SUBSETS = MappingProxyType({"jobMessage": "message"})
+SUBSETS = MappingProxyType({"runMessage": "message"})
 # Messages the SDK makes and the server never sends. They are in no union, so `message` rejects them. Their examples
 # are in `examples/sdk`, and a file name starts with the key.
 SDK_MESSAGES = MappingProxyType({"reconnecting": "reconnectingMessage.json", "reconnected": "reconnectedMessage.json", "queued": "queuedMessage.json"})

@@ -18,7 +18,7 @@ public class UploadAfterReconnectTests
         using var gate = new ManualResetEventSlim();
         var opens = 0;
         // The first stream is short, so its late read ends the upload: that is the read that must not evict the new socket's reader.
-        var job = pipeline.SetSource(Chunked(() =>
+        var run = pipeline.Run(Chunked(() =>
         {
             if (Interlocked.Increment(ref opens) == 1)
             {
@@ -27,10 +27,10 @@ public class UploadAfterReconnectTests
             }
             return new MemoryStream(new byte[100_000]);
         }));
-        var messages = job.Messages().GetAsyncEnumerator();
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
-        first.Say(new { type = "send", id = job.Id, credit = 70_000 });
+        first.Say(new { type = "send", id = run.Id, credit = 70_000 });
         await Eventually.True(() => opens == 1);
 
         first.Close(1001, "going away");
@@ -39,10 +39,10 @@ public class UploadAfterReconnectTests
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
         await second.SentOfType("setSource");
-        second.Say(new { type = "send", id = job.Id, credit = 70_000 });
+        second.Say(new { type = "send", id = run.Id, credit = 70_000 });
         await Eventually.True(() => second.Sent.OfType<BinaryFrame>().Count() == 2);
         gate.Set();
-        second.Say(new { type = "credit", id = job.Id, bytes = 40_000 });
+        second.Say(new { type = "credit", id = run.Id, bytes = 40_000 });
         await second.SentOfType("uploaded");
 
         Assert.Equal(2, opens);
@@ -56,15 +56,15 @@ public class UploadAfterReconnectTests
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
         var opens = 0;
-        var job = pipeline.SetSource(Chunked(() =>
+        var run = pipeline.Run(Chunked(() =>
         {
             Interlocked.Increment(ref opens);
             return new MemoryStream(Enumerable.Range(0, 1000).Select(i => (byte)i).ToArray());
         }));
-        var messages = job.Messages().GetAsyncEnumerator();
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
-        first.Say(new { type = "send", id = job.Id, credit = 400 });
+        first.Say(new { type = "send", id = run.Id, credit = 400 });
         await Eventually.True(() => first.Sent.OfType<BinaryFrame>().Any());
 
         first.Close(1001, "going away");
@@ -73,7 +73,7 @@ public class UploadAfterReconnectTests
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
         await second.SentOfType("setSource");
-        second.Say(new { type = "send", id = job.Id, credit = 2000 });
+        second.Say(new { type = "send", id = run.Id, credit = 2000 });
         await second.SentOfType("uploaded");
 
         Assert.Equal(2, opens);
@@ -89,7 +89,7 @@ public class UploadAfterReconnectTests
         var (pipeline, first) = await rig.Open();
         using var gate = new ManualResetEventSlim();
         var opens = 0;
-        var job = pipeline.SetSource(Chunked(() =>
+        var run = pipeline.Run(Chunked(() =>
         {
             if (Interlocked.Increment(ref opens) == 1)
             {
@@ -98,10 +98,10 @@ public class UploadAfterReconnectTests
             }
             return new MemoryStream(new byte[10]);
         }));
-        var messages = job.Messages().GetAsyncEnumerator();
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
-        first.Say(new { type = "send", id = job.Id, credit = 100 });
+        first.Say(new { type = "send", id = run.Id, credit = 100 });
         await Eventually.True(() => opens == 1);
         first.Close(1001, "going away");
         Assert.True(await next);

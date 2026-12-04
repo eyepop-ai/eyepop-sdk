@@ -29,14 +29,14 @@ public class BehaviorScenarioTests
             chain.Insert(0, scenarios.Single(s => s!["name"]!.GetValue<string>() == after)!);
         }
         var settings = chain.Select(s => s["settings"]).LastOrDefault(s => s is not null);
-        var run = new Run(settings is null ? new Settings() : SettingsOf(settings));
+        var replay = new Replay(settings is null ? new Settings() : SettingsOf(settings));
 
         foreach (var s in chain)
         {
             var steps = s["steps"]!.AsArray();
             for (var i = 0; i < steps.Count; i++)
             {
-                if (run.Step(steps[i]!) is { } problem)
+                if (replay.Step(steps[i]!) is { } problem)
                 {
                     return $"{s["name"]!.GetValue<string>()}, step {i + 1}: {problem}";
                 }
@@ -63,7 +63,7 @@ public class BehaviorScenarioTests
     }
 
     // One replay of a chain of scenarios: the state, the clocks and what the shell would remember (timer ids, the latest read of each upload).
-    private sealed class Run(Settings settings)
+    private sealed class Replay(Settings settings)
     {
         private State state = State.Initial(settings);
         private long atMs;
@@ -172,8 +172,8 @@ public class BehaviorScenarioTests
         {
             Output.Send { Frame: TextFrame text } => new JsonObject { ["kind"] = "send", ["command"] = JsonNode.Parse(text.Text) },
             Output.ReadUpload r => new JsonObject { ["kind"] = "readUpload", ["id"] = r.Id, ["whole"] = r.Whole, ["count"] = r.Count },
-            Output.Deliver d => new JsonObject { ["kind"] = "deliver", ["job"] = d.JobId, ["message"] = d.Message.ToJson() },
-            Output.CloseJob c => new JsonObject { ["kind"] = "closeJob", ["job"] = c.JobId, ["error"] = ErrorOf(c), ["fromCaller"] = c.FromCaller },
+            Output.Deliver d => new JsonObject { ["kind"] = "deliver", ["run"] = d.RunId, ["message"] = d.Message.ToJson() },
+            Output.CloseRun c => new JsonObject { ["kind"] = "closeRun", ["run"] = c.RunId, ["error"] = ErrorOf(c), ["fromCaller"] = c.FromCaller },
             Output.Issued i => new JsonObject { ["kind"] = "issued", ["id"] = i.Id },
             Output.Completed c => new JsonObject { ["kind"] = "completed", ["command"] = c.CommandId, ["result"] = c.Result.DeepClone() },
             Output.CommandFailed f => new JsonObject { ["kind"] = "commandFailed", ["command"] = f.CommandId, ["error"] = Cause(f.Error) },
@@ -188,7 +188,7 @@ public class BehaviorScenarioTests
 
         // fromCaller: the failure is the caller's own stream, not an SDK error, so there is no cause to compare. Any other error that is
         // not an SDK one is a bug, and shows as a kind no fixture can write.
-        private static JsonNode? ErrorOf(Output.CloseJob c) => c.Error switch
+        private static JsonNode? ErrorOf(Output.CloseRun c) => c.Error switch
         {
             _ when c.FromCaller => null,
             null => null,

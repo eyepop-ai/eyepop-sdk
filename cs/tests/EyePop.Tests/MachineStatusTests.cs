@@ -67,7 +67,7 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void A_reconnect_with_no_job_to_tell_still_records_its_cause_as_the_last_error()
+    public void A_reconnect_with_no_run_to_tell_still_records_its_cause_as_the_last_error()
     {
         var session = Session.Opened();
 
@@ -77,7 +77,7 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void The_error_a_Job_ends_with_is_the_last_error()
+    public void The_error_a_Run_ends_with_is_the_last_error()
     {
         var session = Session.Opened();
         var refused = session.SetSource(Session.Url());
@@ -101,7 +101,7 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void A_terminal_failure_is_the_last_error_through_the_Jobs_it_ends()
+    public void A_terminal_failure_is_the_last_error_through_the_Runs_it_ends()
     {
         var session = Session.Opened();
         session.SetSource(Session.Url());

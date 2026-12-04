@@ -9,17 +9,17 @@ namespace EyePop.Tests;
 public class MachineTests
 {
     [Fact]
-    public void Every_generated_job_message_has_a_source_id_the_core_can_read()
+    public void Every_generated_run_message_has_a_source_id_the_core_can_read()
     {
-        var variants = typeof(JobMessage).Assembly.GetTypes()
-            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(JobMessage)) && typeof(IMessage).IsAssignableFrom(t))
+        var variants = typeof(RunMessage).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(RunMessage)) && typeof(IMessage).IsAssignableFrom(t))
             .ToList();
 
         Assert.NotEmpty(variants);
         foreach (var variant in variants)
         {
-            var message = (JobMessage)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(variant);
-            Assert.Null(Record.Exception(() => Machine.JobId(message)));
+            var message = (RunMessage)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(variant);
+            Assert.Null(Record.Exception(() => Machine.RunId(message)));
         }
     }
 
@@ -118,7 +118,7 @@ public class MachineTests
     }
 
     [Fact]
-    public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_job_or_command()
+    public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_run_or_command()
     {
         var session = Session.Opened();
         session.SetSource(Session.Url());

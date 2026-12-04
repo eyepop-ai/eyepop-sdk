@@ -13,8 +13,8 @@ public class ReconnectSoakTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(LiveUrl);
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
 
         for (var i = 1; i <= 25; i++)
         {

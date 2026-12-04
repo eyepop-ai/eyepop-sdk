@@ -3,10 +3,10 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>Sessions with a live Job, and the checks that a failure led to a retry or to the end of the Job.</summary>
+/// <summary>Sessions with a live Run, and the checks that a failure led to a retry or to the end of the Run.</summary>
 internal static class SupervisedSessions
 {
-    public static Session WithLiveJob(out string id)
+    public static Session WithLiveRun(out string id)
     {
         var session = Session.Opened();
         id = session.SetSource(Session.Url(live: true));
@@ -20,14 +20,14 @@ internal static class SupervisedSessions
         // The token of these sessions is fresh, so only a forced exchange is owed. A connect at once says so; a wait keeps it in the state.
         var forced = session.Of<Output.Connect>().Select(c => c.Exchange).Concat(session.Of<Output.Connect>().Any() ? [] : [session.State.Credential.ExchangeOwed]).Single();
         Assert.Equal(forceExchange, forced);
-        Assert.Empty(session.Of<Output.CloseJob>());
+        Assert.Empty(session.Of<Output.CloseRun>());
         Assert.DoesNotContain(session.Out, o => o is Output.GoIdle);
     }
 
     public static void AssertTerminal(Session session, string id, ErrorKind kind)
     {
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(id, closed.JobId);
+        var closed = Assert.Single(session.Of<Output.CloseRun>());
+        Assert.Equal(id, closed.RunId);
         Assert.Equal(kind, closed.Cause().Kind);
         Assert.Single(session.Of<Output.GoIdle>());
         Assert.Null(session.ConnectDelay);

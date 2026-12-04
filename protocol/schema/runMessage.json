@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/runMessage.json",
+  "title": "runMessage",
+  "description": "A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected.",
+  "oneOf": [
+    { "$ref": "start.json" },
+    { "$ref": "predictionMessage.json" },
+    { "$ref": "dropped.json" },
+    { "$ref": "usage.json" },
+    { "$ref": "end.json" }
+  ]
+}

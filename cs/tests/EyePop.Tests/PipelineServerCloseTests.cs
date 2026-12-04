@@ -10,12 +10,12 @@ namespace EyePop.Tests;
 public class PipelineServerCloseTests
 {
     [Fact]
-    public async Task A_close_the_SDK_cannot_retry_ends_every_Job_in_flight_with_closed_and_its_code()
+    public async Task A_close_the_SDK_cannot_retry_ends_every_Run_in_flight_with_closed_and_its_code()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var a = pipeline.SetSource(Url);
-        var b = pipeline.SetSource(Url);
+        var a = pipeline.Run(Url);
+        var b = pipeline.Run(Url);
         var aMessages = a.Messages().GetAsyncEnumerator();
         var next = aMessages.MoveNextAsync().AsTask();
 
@@ -34,16 +34,16 @@ public class PipelineServerCloseTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
         var started = messages.MoveNextAsync().AsTask();
-        first.Say(new { type = "end", id = job.Id, reason = "eos" });
+        first.Say(new { type = "end", id = run.Id, reason = "eos" });
         first.Close(1000, "idle");
         Assert.True(await started);
         await Eventually.True(() => pipeline.Status().State == PipelineState.Idle);
         await messages.DisposeAsync();
 
-        var second = pipeline.SetSource(Url);
+        var second = pipeline.Run(Url);
 
         var socket = await rig.Sockets.Socket(1);
         Assert.Equal(new[] { "setPop", "setSource" }, (await Eventually.Sent(socket, 2)).Select(Type).ToArray());
@@ -56,12 +56,12 @@ public class PipelineServerCloseTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
         socket.Say("not json");
-        socket.Say(Rig.Prediction(job.Id, 5));
+        socket.Say(Rig.Prediction(run.Id, 5));
 
         Assert.True(await next);
         Assert.Equal(1, pipeline.Status().Malformed);

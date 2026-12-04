@@ -14,8 +14,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(Url);
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         await first.SentOfType("setSource");
 
         first.Close(1001, "going away");
@@ -31,8 +31,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(Url);
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         var firstSetSource = await first.SentOfType("setSource");
 
         first.Close(1001, "going away");
@@ -46,12 +46,12 @@ public class PipelineReconnectTests
     }
 
     [Fact]
-    public async Task A_reconnecting_Job_sees_Reconnecting_with_the_close_as_its_cause()
+    public async Task A_reconnecting_Run_sees_Reconnecting_with_the_close_as_its_cause()
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
         first.Close(1001, "going away");
@@ -63,12 +63,12 @@ public class PipelineReconnectTests
     }
 
     [Fact]
-    public async Task A_reconnected_Job_sees_Reconnected_once_the_pop_is_answered()
+    public async Task A_reconnected_Run_sees_Reconnected_once_the_pop_is_answered()
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         first.Close(1001, "going away");
         Assert.True(await next);
@@ -83,7 +83,7 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        _ = pipeline.SetSource(LiveUrl).Messages().GetAsyncEnumerator().MoveNextAsync();
+        _ = pipeline.Run(LiveUrl).Messages().GetAsyncEnumerator().MoveNextAsync();
 
         first.Close(1001, "going away");
         await rig.ReconnectAsync();
@@ -96,8 +96,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open(exchange: true);
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
         first.Close(1008, "credential_expired");
@@ -113,8 +113,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open(exchange: true);
-        var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(LiveUrl);
+        var next = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
 
         first.Close(1001, "going away");
         await next;
@@ -130,8 +130,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(LiveUrl);
+        var next = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         rig.Sockets.FailNext(503, TimeSpan.FromSeconds(30));
         first.Close(1001, "going away");
         await next;
@@ -152,8 +152,8 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(LiveUrl);
+        var next = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
 
         first.Close(1001, "going away");
         Assert.True(await next);

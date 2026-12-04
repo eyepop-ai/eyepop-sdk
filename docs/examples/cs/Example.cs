@@ -3,7 +3,7 @@ using EyePop.Protocol;
 namespace EyePop.Examples;
 
 /// <summary>What one scenario needs to run: where to connect, what to send, and how to print.</summary>
-public sealed class Run(Config config, Source source, Options options, CancellationToken ct, TextWriter? output = null)
+public sealed class Example(Config config, Source source, Options options, CancellationToken ct, TextWriter? output = null)
 {
     private readonly TextWriter _out = output ?? Console.Out;
 
@@ -14,8 +14,8 @@ public sealed class Run(Config config, Source source, Options options, Cancellat
     /// <summary>How many predictions arrived: a timeout with none points at the network.</summary>
     public int Predictions { get; private set; }
 
-    /// <summary>Prints one job message. A job that ends in error or is preempted fails the scenario.</summary>
-    public void Report(JobMessage message)
+    /// <summary>Prints one run message. A run that ends in error or is preempted fails the scenario.</summary>
+    public void Report(RunMessage message)
     {
         switch (message)
         {
@@ -30,9 +30,9 @@ public sealed class Run(Config config, Source source, Options options, Cancellat
                 _out.WriteLine("reconnected");
                 break;
             case End { Reason: EndReason.Error } end:
-                throw new ExampleFailure(end.Message ?? "the job ended with an error");
+                throw new ExampleFailure(end.Message ?? "the run ended with an error");
             case End { Reason: EndReason.Preempted }:
-                throw new ExampleFailure("job was preempted");
+                throw new ExampleFailure("run was preempted");
         }
     }
 

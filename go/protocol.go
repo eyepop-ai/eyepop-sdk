@@ -936,8 +936,8 @@ func (v Dropped) ToJSON() any {
 	return out
 }
 
-func (Dropped) isJobMessage() {}
 func (Dropped) isMessage()    {}
+func (Dropped) isRunMessage() {}
 
 type End struct {
 	ID                string
@@ -992,8 +992,8 @@ func (v End) ToJSON() any {
 	return out
 }
 
-func (End) isJobMessage() {}
 func (End) isMessage()    {}
+func (End) isRunMessage() {}
 
 type errorMessage struct {
 	ID      *string
@@ -2265,8 +2265,8 @@ func (v PredictionMessage) ToJSON() any {
 	return out
 }
 
-func (PredictionMessage) isJobMessage() {}
 func (PredictionMessage) isMessage()    {}
+func (PredictionMessage) isRunMessage() {}
 
 type queuedMessage struct {
 	Position int64
@@ -2867,8 +2867,8 @@ func (v Start) ToJSON() any {
 	return out
 }
 
-func (Start) isJobMessage() {}
 func (Start) isMessage()    {}
+func (Start) isRunMessage() {}
 
 type stopSource struct {
 	ID  string
@@ -3028,8 +3028,8 @@ func (v Usage) ToJSON() any {
 	return out
 }
 
-func (Usage) isJobMessage() {}
 func (Usage) isMessage()    {}
+func (Usage) isRunMessage() {}
 
 type groupMemberUrl struct {
 	URL string
@@ -3336,54 +3336,6 @@ func groupMemberFromJSON(value any) (groupMember, error) {
 	return nil, fmt.Errorf("no variant matches")
 }
 
-type JobMessage interface {
-	ToJSON() any
-	isJobMessage()
-}
-
-func JobMessageFromJSON(value any) (JobMessage, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return nil, err
-	}
-	if obj["type"] == "start" {
-		parsed, err := StartFromJSON(value)
-		if err != nil {
-			return nil, err
-		}
-		return parsed, nil
-	}
-	if obj["type"] == "prediction" {
-		parsed, err := PredictionMessageFromJSON(value)
-		if err != nil {
-			return nil, err
-		}
-		return parsed, nil
-	}
-	if obj["type"] == "dropped" {
-		parsed, err := DroppedFromJSON(value)
-		if err != nil {
-			return nil, err
-		}
-		return parsed, nil
-	}
-	if obj["type"] == "usage" {
-		parsed, err := UsageFromJSON(value)
-		if err != nil {
-			return nil, err
-		}
-		return parsed, nil
-	}
-	if obj["type"] == "end" {
-		parsed, err := EndFromJSON(value)
-		if err != nil {
-			return nil, err
-		}
-		return parsed, nil
-	}
-	return nil, fmt.Errorf("no variant matches")
-}
-
 type message interface {
 	ToJSON() any
 	isMessage()
@@ -3539,6 +3491,54 @@ func RoiFromJSON(value any) (Roi, error) {
 	}
 	if obj["type"] == "contour" {
 		parsed, err := RoiContourFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	return nil, fmt.Errorf("no variant matches")
+}
+
+type RunMessage interface {
+	ToJSON() any
+	isRunMessage()
+}
+
+func RunMessageFromJSON(value any) (RunMessage, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return nil, err
+	}
+	if obj["type"] == "start" {
+		parsed, err := StartFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "prediction" {
+		parsed, err := PredictionMessageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "dropped" {
+		parsed, err := DroppedFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "usage" {
+		parsed, err := UsageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "end" {
+		parsed, err := EndFromJSON(value)
 		if err != nil {
 			return nil, err
 		}

@@ -10,12 +10,12 @@ namespace EyePop.Tests;
 public class PipelineCloseTests
 {
     [Fact]
-    public async Task Close_ends_every_Job_normally()
+    public async Task Close_ends_every_Run_normally()
     {
         var rig = new Rig();
         var (pipeline, _) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(LiveUrl);
+        var next = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
 
         await pipeline.CloseAsync();
 
@@ -52,7 +52,7 @@ public class PipelineCloseTests
         var (pipeline, _) = await rig.Open();
         await pipeline.CloseAsync();
 
-        var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.SetSource(Url).Messages()) { } });
+        var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.Run(Url).Messages()) { } });
 
         Assert.Equal(ErrorKind.Closed, error.Kind);
     }
@@ -62,8 +62,8 @@ public class PipelineCloseTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var next = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(LiveUrl);
+        var next = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         first.Close(1001, "going away");
         await next;
 

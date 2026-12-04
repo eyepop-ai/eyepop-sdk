@@ -60,8 +60,8 @@ public class CloseRaceTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         var setSource = await socket.SentOfType("setSource");
         socket.Say(new { type = "end", id = Rig.Id(setSource), reason = "eos" });

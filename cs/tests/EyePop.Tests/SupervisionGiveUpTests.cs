@@ -15,7 +15,7 @@ public class SupervisionGiveUpTests
         var id = session.SetSource(Session.Url());
         var live = session.SetSource(Session.Url(live: true));
 
-        for (var i = 0; i < 60 && !session.Of<Output.CloseJob>().Any(); i++)
+        for (var i = 0; i < 60 && !session.Of<Output.CloseRun>().Any(); i++)
         {
             session.Heard(new ErrorMessage("overloaded", "busy", id), advanceSeconds: 1, random: 1.0);
             if (session.Of<Output.StartTimer>().SingleOrDefault() is { } resend)
@@ -24,8 +24,8 @@ public class SupervisionGiveUpTests
             }
         }
 
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(id, closed.JobId);
+        var closed = Assert.Single(session.Of<Output.CloseRun>());
+        Assert.Equal(id, closed.RunId);
         Assert.Equal(ErrorKind.CommandRejected, closed.Cause().Kind);
         Assert.Equal("overloaded", closed.Cause().Error);
         Assert.Equal(live, Assert.Single(session.State.Sources).Id);
@@ -37,16 +37,16 @@ public class SupervisionGiveUpTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
 
-        for (var i = 0; i < 60 && !session.Of<Output.CloseJob>().Any(); i++)
+        for (var i = 0; i < 60 && !session.Of<Output.CloseRun>().Any(); i++)
         {
             session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 5, random: 1.0);
-            if (!session.Of<Output.CloseJob>().Any())
+            if (!session.Of<Output.CloseRun>().Any())
             {
                 session.Open(advanceSeconds: 54);
             }
         }
 
-        Assert.Equal(id, Assert.Single(session.Of<Output.CloseJob>()).JobId);
+        Assert.Equal(id, Assert.Single(session.Of<Output.CloseRun>()).RunId);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class SupervisionGiveUpTests
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 16 * 60);
 
-        Assert.Empty(session.Of<Output.CloseJob>());
+        Assert.Empty(session.Of<Output.CloseRun>());
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class SupervisionGiveUpTests
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: 16 * 60, random: 1.0);
 
-        Assert.DoesNotContain(session.Of<Output.CloseJob>(), c => c.JobId == other);
+        Assert.DoesNotContain(session.Of<Output.CloseRun>(), c => c.RunId == other);
         Assert.Equal(TimeSpan.FromSeconds(1), session.ConnectDelay);
     }
 
@@ -116,8 +116,8 @@ public class SupervisionGiveUpTests
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
 
         Assert.Equal(EndReason.Stopped, session.EndReason());
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(cancelled, closed.JobId);
+        var closed = Assert.Single(session.Of<Output.CloseRun>());
+        Assert.Equal(cancelled, closed.RunId);
         Assert.Null(closed.Error);
     }
 
@@ -130,6 +130,6 @@ public class SupervisionGiveUpTests
 
         session.Fail(new Failure.Exchange(401));
 
-        Assert.Null(Assert.Single(session.Of<Output.CloseJob>()).Error);
+        Assert.Null(Assert.Single(session.Of<Output.CloseRun>()).Error);
     }
 }

@@ -9,7 +9,7 @@ public class UploadReaderTests
     public async Task A_disposed_reader_never_calls_the_stream_factory_and_its_read_fails()
     {
         var opened = 0;
-        var reader = UploadReader.For("job", UploadContent.FromStream(() =>
+        var reader = UploadReader.For("run", UploadContent.FromStream(() =>
         {
             opened++;
             return new MemoryStream();
@@ -26,7 +26,7 @@ public class UploadReaderTests
     {
         UploadReader? reader = null;
         var stream = new TrackedStream();
-        reader = UploadReader.For("job", UploadContent.FromStream(() =>
+        reader = UploadReader.For("run", UploadContent.FromStream(() =>
         {
             reader!.Dispose();
             return stream;
@@ -39,7 +39,7 @@ public class UploadReaderTests
     [Fact]
     public async Task A_disposed_reader_of_bytes_fails_too()
     {
-        var reader = UploadReader.For("job", UploadContent.FromBytes(new byte[] { 1, 2, 3 }));
+        var reader = UploadReader.For("run", UploadContent.FromBytes(new byte[] { 1, 2, 3 }));
 
         reader.Dispose();
 
@@ -50,7 +50,7 @@ public class UploadReaderTests
     public async Task Disposing_twice_closes_the_stream_once()
     {
         var closes = 0;
-        var reader = UploadReader.For("job", UploadContent.FromStream(() => new CountingStream(() => closes++)));
+        var reader = UploadReader.For("run", UploadContent.FromStream(() => new CountingStream(() => closes++)));
         await reader.ReadAsync(10, false, CancellationToken.None);
 
         reader.Dispose();
@@ -74,7 +74,7 @@ public class UploadReaderTests
     [Fact]
     public async Task A_stream_that_throws_while_closing_does_not_fail_Dispose()
     {
-        var reader = UploadReader.For("job", UploadContent.FromStream(() => new CountingStream(() => throw new IOException("broken"))));
+        var reader = UploadReader.For("run", UploadContent.FromStream(() => new CountingStream(() => throw new IOException("broken"))));
         await reader.ReadAsync(10, false, CancellationToken.None);
 
         Assert.Null(Record.Exception(reader.Dispose));

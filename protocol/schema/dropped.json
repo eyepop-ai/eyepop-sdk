@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "dropped" },
-    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "id": { "$ref": "id.json", "description": "The id of the Run the message belongs to." },
     "count": { "type": "integer", "minimum": 0, "description": "The number of predictions dropped." }
   },
   "required": ["type", "id", "count"]

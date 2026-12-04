@@ -15,8 +15,8 @@ public class UnexpectedTransportFailureTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         rig.Sockets.HangNext();
         first.Close(1001, "going away");
@@ -35,8 +35,8 @@ public class UnexpectedTransportFailureTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         rig.Sockets.BreakNext();
         first.Close(1001, "going away");
@@ -53,8 +53,8 @@ public class UnexpectedTransportFailureTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open(exchange: true);
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         rig.Exchange.BreakNext();
         first.Close(1008, "credential_expired");
@@ -74,14 +74,14 @@ public class UnexpectedTransportFailureTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await Eventually.True(() => first.ReceiveCalls > first.Received);
 
         // The receive that is pending returns this message; the next one throws.
         first.ThrowOnReceive = new InvalidOperationException("a bug in the transport");
-        first.Say(Rig.Prediction(job.Id, 1));
+        first.Say(Rig.Prediction(run.Id, 1));
 
         Assert.True(await next);
         Assert.IsType<PredictionMessage>(messages.Current);

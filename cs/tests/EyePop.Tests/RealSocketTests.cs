@@ -56,10 +56,10 @@ public sealed class RealSocketTests : LoopbackServer
 
         var finished = Task.Run(async () =>
         {
-            await using var job = pipeline.SetSource(new Source(new Media.Url("rtsp://example/cam")));
+            await using var run = pipeline.Run(new Source(new Media.Url("rtsp://example/cam")));
             try
             {
-                await foreach (var _ in job.Messages().WithCancellation(cancel.Token)) { }
+                await foreach (var _ in run.Messages().WithCancellation(cancel.Token)) { }
             }
             catch (OperationCanceledException) { }
             await pipeline.CloseAsync();

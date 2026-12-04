@@ -15,7 +15,7 @@ internal sealed record ReconnectSeries
     /// <summary>Since when the open socket has served without a failure; read only while a socket is open. Null while a resend waits out its delay.</summary>
     public TimeSpan? HealthySince { get; init; }
 
-    /// <summary>The connect in progress follows a failure, so its Jobs are told they reconnected once it opens.</summary>
+    /// <summary>The connect in progress follows a failure, so its Runs are told they reconnected once it opens.</summary>
     public bool AfterFailure { get; init; }
 
     /// <summary>A refused upgrade was already retried with a new token; another refusal is final.</summary>

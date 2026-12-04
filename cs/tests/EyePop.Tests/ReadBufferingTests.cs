@@ -7,16 +7,16 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A Job nobody reads never stalls the Jobs that are read, and the reader runs only while someone wants messages.</summary>
+/// <summary>A Run nobody reads never stalls the Runs that are read, and the reader runs only while someone wants messages.</summary>
 public class ReadBufferingTests
 {
     [Fact]
-    public async Task A_disposed_Job_does_not_stall_the_Jobs_that_are_read()
+    public async Task A_disposed_Run_does_not_stall_the_Runs_that_are_read()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var abandoned = pipeline.SetSource(Url);
-        var read = pipeline.SetSource(Url);
+        var abandoned = pipeline.Run(Url);
+        var read = pipeline.Run(Url);
         var messages = read.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
@@ -29,12 +29,12 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task A_Job_whose_reader_stopped_does_not_stall_the_Jobs_that_are_read_and_buffers_nothing_more()
+    public async Task A_Run_whose_reader_stopped_does_not_stall_the_Runs_that_are_read_and_buffers_nothing_more()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var left = pipeline.SetSource(Url);
-        var read = pipeline.SetSource(Url);
+        var left = pipeline.Run(Url);
+        var read = pipeline.Run(Url);
         var leftMessages = left.Messages().GetAsyncEnumerator();
         var leftNext = leftMessages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(left.Id, 0));
@@ -51,15 +51,15 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task A_Job_that_ends_its_enumeration_no_longer_makes_the_reader_run()
+    public async Task A_Run_that_ends_its_enumeration_no_longer_makes_the_reader_run()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(Url);
-        var other = pipeline.SetSource(Url);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(Url);
+        var other = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
-        socket.Say(Rig.Prediction(job.Id, 0));
+        socket.Say(Rig.Prediction(run.Id, 0));
         Assert.True(await next);
         await messages.DisposeAsync();
         var before = socket.Received;
@@ -74,12 +74,12 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task A_Job_that_filled_its_buffer_and_is_then_disposed_lets_the_reader_run_again()
+    public async Task A_Run_that_filled_its_buffer_and_is_then_disposed_lets_the_reader_run_again()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var stalled = pipeline.SetSource(Url);
-        var read = pipeline.SetSource(Url);
+        var stalled = pipeline.Run(Url);
+        var read = pipeline.Run(Url);
         var messages = read.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         var before = socket.Received;
@@ -100,26 +100,26 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(Url);
+        var run = pipeline.Run(Url);
         var before = socket.Received;
-        for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(job.Id, i));
+        for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(run.Id, i));
 
         // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
 
         Assert.Equal(before, socket.Received);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var messages = run.Messages().GetAsyncEnumerator();
         Assert.Equal(3, (await Take(messages, 3)).Count);
         await messages.DisposeAsync();
     }
 
     [Fact]
-    public async Task A_Job_nobody_reads_stalls_the_reader_at_256_buffered_messages()
+    public async Task A_Run_nobody_reads_stalls_the_reader_at_256_buffered_messages()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.SetSource(Url);
-        var stalled = pipeline.SetSource(Url);
+        var pulled = pipeline.Run(Url);
+        var stalled = pipeline.Run(Url);
         _ = pulled.Messages().GetAsyncEnumerator().MoveNextAsync();
         var before = socket.Received;
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
@@ -132,12 +132,12 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task A_stalled_Job_delivers_every_buffered_message_in_order_once_read()
+    public async Task A_stalled_Run_delivers_every_buffered_message_in_order_once_read()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.SetSource(Url);
-        var stalled = pipeline.SetSource(Url);
+        var pulled = pipeline.Run(Url);
+        var stalled = pipeline.Run(Url);
         var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         var before = socket.Received;
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
@@ -149,12 +149,12 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task Reading_a_stalled_Job_lets_the_reader_take_every_remaining_message()
+    public async Task Reading_a_stalled_Run_lets_the_reader_take_every_remaining_message()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.SetSource(Url);
-        var stalled = pipeline.SetSource(Url);
+        var pulled = pipeline.Run(Url);
+        var stalled = pipeline.Run(Url);
         var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         var before = socket.Received;
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));

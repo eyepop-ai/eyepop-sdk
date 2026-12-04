@@ -8,7 +8,7 @@ public class PurityTests
 {
     // The shell, which does IO, is the namespace EyePop.Shell and the two public types that drive it. Everything else is core.
     private const string ShellNamespace = "EyePop.Shell";
-    private static readonly Type[] ShellTypes = { typeof(Pipeline), typeof(Job) };
+    private static readonly Type[] ShellTypes = { typeof(Pipeline), typeof(Run) };
 
     private static bool InCore(Type type)
     {
@@ -57,7 +57,7 @@ public class PurityTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            $"A type outside EyePop.Shell, other than Pipeline and Job, is treated as core and must not do IO, read the environment, a clock or a random source: {string.Join("; ", offenders)}");
+            $"A type outside EyePop.Shell, other than Pipeline and Run, is treated as core and must not do IO, read the environment, a clock or a random source: {string.Join("; ", offenders)}");
     }
 
     [Fact]

@@ -5,10 +5,10 @@ using Xunit;
 namespace EyePop.Tests;
 
 /// <summary>
-/// How a Job ends is decided once, in the step: the caller's cancel wins, then the failure of the caller's own
-/// upload stream, then the cause (an Error). The CloseJob output carries the outcome.
+/// How a Run ends is decided once, in the step: the caller's cancel wins, then the failure of the caller's own
+/// upload stream, then the cause (an Error). The CloseRun output carries the outcome.
 /// </summary>
-public class MachineJobEndingTests
+public class MachineRunEndingTests
 {
     private static readonly IOException Broken = new("disk gone");
 
@@ -26,13 +26,13 @@ public class MachineJobEndingTests
     private static void AssertStopped(Session session, string id, Exception? error)
     {
         Assert.Equal(EndReason.Stopped, session.EndReason());
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(id, closed.JobId);
+        var closed = Assert.Single(session.Of<Output.CloseRun>());
+        Assert.Equal(id, closed.RunId);
         Assert.Same(error, closed.Error);
     }
 
     [Fact]
-    public void A_stream_failure_that_the_server_answers_with_an_error_still_ends_the_Job_with_that_failure()
+    public void A_stream_failure_that_the_server_answers_with_an_error_still_ends_the_Run_with_that_failure()
     {
         var (session, id, read) = Reading();
         session.Feed(Session.UploadFailed(read, Broken));
@@ -43,7 +43,7 @@ public class MachineJobEndingTests
     }
 
     [Fact]
-    public void A_stream_failure_ends_the_Job_with_that_failure_when_the_source_is_not_sent_again_after_a_reconnect()
+    public void A_stream_failure_ends_the_Run_with_that_failure_when_the_source_is_not_sent_again_after_a_reconnect()
     {
         var (session, id, read) = Reading();
         session.Feed(Session.UploadFailed(read, Broken));
@@ -55,14 +55,14 @@ public class MachineJobEndingTests
     }
 
     [Fact]
-    public void A_stream_failure_still_ends_the_Job_with_that_failure_when_the_Pipeline_is_closed()
+    public void A_stream_failure_still_ends_the_Run_with_that_failure_when_the_Pipeline_is_closed()
     {
         var (session, _, read) = Reading();
         session.Feed(Session.UploadFailed(read, Broken));
 
         session.Feed(new Input.Quit());
 
-        Assert.Same(Broken, Assert.Single(session.Of<Output.CloseJob>()).Error);
+        Assert.Same(Broken, Assert.Single(session.Of<Output.CloseRun>()).Error);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class MachineJobEndingTests
 
         session.Heard(new End(id, EndReason.Stopped));
 
-        Assert.Same(callers, Assert.Single(session.Of<Output.CloseJob>()).Error);
+        Assert.Same(callers, Assert.Single(session.Of<Output.CloseRun>()).Error);
         Assert.Same(before, session.State.Diagnostics.LastError);
     }
 
@@ -136,7 +136,7 @@ public class MachineJobEndingTests
     }
 
     [Fact]
-    public void Cancelling_a_whole_read_before_it_is_sent_ends_the_Job_stopped_at_once_and_a_late_read_is_ignored()
+    public void Cancelling_a_whole_read_before_it_is_sent_ends_the_Run_stopped_at_once_and_a_late_read_is_ignored()
     {
         var session = Session.Opened();
         var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10)));
@@ -153,6 +153,6 @@ public class MachineJobEndingTests
         session.Feed(Session.Reply(read, new byte[10], last: true));
 
         Assert.Empty(session.Of<Output.Send>());
-        Assert.Empty(session.Of<Output.CloseJob>());
+        Assert.Empty(session.Of<Output.CloseRun>());
     }
 }

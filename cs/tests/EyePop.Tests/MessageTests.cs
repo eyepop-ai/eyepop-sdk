@@ -17,7 +17,7 @@ public class MessageTests
 
     [Theory]
     [MemberData(nameof(ReconnectingFiles))]
-    public void Reconnecting_is_a_job_message_that_writes_the_example_json(string file)
+    public void Reconnecting_is_a_run_message_that_writes_the_example_json(string file)
     {
         var example = Example(file);
         var cause = example["cause"]!;
@@ -29,16 +29,16 @@ public class MessageTests
             cause["closeCode"]?.GetValue<int>(),
             cause["error"]?.GetValue<string>());
 
-        JobMessage message = new Reconnecting(exception, example["attempt"]!.GetValue<int>(), TimeSpan.FromMilliseconds(example["delay"]!.GetValue<long>()));
+        RunMessage message = new Reconnecting(exception, example["attempt"]!.GetValue<int>(), TimeSpan.FromMilliseconds(example["delay"]!.GetValue<long>()));
 
         Assert.True(JsonNode.DeepEquals(example, message.ToJson()));
     }
 
     [Theory]
     [MemberData(nameof(ReconnectedFiles))]
-    public void Reconnected_is_a_job_message_that_writes_the_example_json(string file)
+    public void Reconnected_is_a_run_message_that_writes_the_example_json(string file)
     {
-        JobMessage message = new Reconnected();
+        RunMessage message = new Reconnected();
 
         Assert.True(JsonNode.DeepEquals(Example(file), message.ToJson()));
     }

@@ -13,8 +13,8 @@ internal static class Frames
 
 internal static class OutputExtensions
 {
-    /// <summary>The Error a Job closed with, for the many tests whose Job ends with one.</summary>
-    public static EyePopException Cause(this Output.CloseJob closed) => Assert.IsType<EyePopException>(closed.Error);
+    /// <summary>The Error a Run closed with, for the many tests whose Run ends with one.</summary>
+    public static EyePopException Cause(this Output.CloseRun closed) => Assert.IsType<EyePopException>(closed.Error);
 }
 
 /// <summary>Drives the pure step with a replayable input sequence and a clock the test advances.</summary>
@@ -30,7 +30,7 @@ internal sealed class Session
 
     public Session(State? state = null) => State = state ?? State.Initial(new Settings());
 
-    /// <summary>A session whose socket is open, with a token that lasts an hour, and whose pop (an empty one) has applied. Job ids continue from "2".</summary>
+    /// <summary>A session whose socket is open, with a token that lasts an hour, and whose pop (an empty one) has applied. Run ids continue from "2".</summary>
     public static Session Opened()
     {
         var session = new Session()
@@ -111,7 +111,7 @@ internal sealed class Session
     public static Input.UploadFailed UploadFailed(Output.ReadUpload read, Exception cause) =>
         new(read.Epoch, read.Id, read.Token, cause);
 
-    /// <summary>The reason of the one end message the last step delivered to a Job.</summary>
+    /// <summary>The reason of the one end message the last step delivered to a Run.</summary>
     public EndReason EndReason() => ((End)Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason;
 
     public string Issued() => Of<Output.Issued>().Single().Id;

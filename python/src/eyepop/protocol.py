@@ -1952,22 +1952,6 @@ def _decode_groupmember(value: Any) -> _GroupMember:
 
 
 
-_JOBMESSAGE_VARIANTS: _Variants = [
-    (_tag('start'), Start.from_json),
-    (_tag('prediction'), PredictionMessage.from_json),
-    (_tag('dropped'), Dropped.from_json),
-    (_tag('usage'), Usage.from_json),
-    (_tag('end'), End.from_json),
-]
-
-JobMessage = Start | PredictionMessage | Dropped | Usage | End
-
-
-def decode_jobmessage(value: Any) -> JobMessage:
-    return _dispatch(value, _JOBMESSAGE_VARIANTS)
-
-
-
 @dataclass(frozen=True)
 class _UnknownMessage:
     raw: Mapping[str, Any]
@@ -2028,4 +2012,20 @@ Roi = RoiRectangle | RoiContour
 
 def decode_roi(value: Any) -> Roi:
     return _dispatch(value, _ROI_VARIANTS)
+
+
+
+_RUNMESSAGE_VARIANTS: _Variants = [
+    (_tag('start'), Start.from_json),
+    (_tag('prediction'), PredictionMessage.from_json),
+    (_tag('dropped'), Dropped.from_json),
+    (_tag('usage'), Usage.from_json),
+    (_tag('end'), End.from_json),
+]
+
+RunMessage = Start | PredictionMessage | Dropped | Usage | End
+
+
+def decode_runmessage(value: Any) -> RunMessage:
+    return _dispatch(value, _RUNMESSAGE_VARIANTS)
 

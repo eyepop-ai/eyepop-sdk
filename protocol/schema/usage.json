@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "usage" },
-    "id": { "$ref": "id.json", "description": "The id of the Job the message belongs to." },
+    "id": { "$ref": "id.json", "description": "The id of the Run the message belongs to." },
     "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units used so far." }
   },
   "required": ["type", "id", "milliComputeUnits"]

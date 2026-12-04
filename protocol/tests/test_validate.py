@@ -62,13 +62,13 @@ def test_an_invalid_example_is_checked_against_the_variant_its_tag_names_whateve
     assert check(root) == []
 
 
-def test_a_job_message_with_a_variant_the_message_union_lacks_fails(make_root):
+def test_a_run_message_with_a_variant_the_message_union_lacks_fails(make_root):
     pong = schema("pong", {"type": "object", "properties": {"type": {"const": "pong"}}, "required": ["type"]})
     root = make_root(
         schemas={
             "pong": pong,
             "message": schema("message", {"oneOf": [{"$ref": "ping.json"}]}),
-            "jobMessage": schema("jobMessage", {"oneOf": [{"$ref": "ping.json"}, {"$ref": "pong.json"}]}),
+            "runMessage": schema("runMessage", {"oneOf": [{"$ref": "ping.json"}, {"$ref": "pong.json"}]}),
         },
         valid=valid_ping(),
     )

@@ -6,17 +6,17 @@
     "python@3.12",
     "uv@latest",
     "go@1.21",
-    "dotnet-sdk@8",
     "rustc@latest",
     "cargo@latest",
     "clippy@latest",
     "rustfmt@latest",
     "jq@latest",
     "shellcheck@latest",
-    "actionlint@latest"
+    "actionlint@latest",
+    "dotnet-sdk_10@latest"
   ],
   "env": {
-    "DOTNET_NOLOGO": "1",
+    "DOTNET_NOLOGO":               "1",
     "DOTNET_CLI_TELEMETRY_OPTOUT": "1"
   }
 }

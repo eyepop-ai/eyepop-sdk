@@ -5,13 +5,13 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>What the core does with each kind of failure: retry, retry with a new token, or end the Jobs. The verdict of each failure is the fixture classify.json; these tests prove the Machine acts on each kind of verdict.</summary>
+/// <summary>What the core does with each kind of failure: retry, retry with a new token, or end the Runs. The verdict of each failure is the fixture classify.json; these tests prove the Machine acts on each kind of verdict.</summary>
 public class SupervisionVerdictTests
 {
     [Fact]
-    public void A_retry_verdict_closes_no_job_and_a_forced_exchange_reaches_the_connect()
+    public void A_retry_verdict_closes_no_run_and_a_forced_exchange_reaches_the_connect()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
 
@@ -19,20 +19,20 @@ public class SupervisionVerdictTests
     }
 
     [Fact]
-    public void A_terminal_verdict_ends_the_job_with_the_cause_and_goes_idle()
+    public void A_terminal_verdict_ends_the_run_with_the_cause_and_goes_idle()
     {
-        var session = WithLiveJob(out var id);
+        var session = WithLiveRun(out var id);
 
         session.Fail(new Failure.Exchange(401));
 
         AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-        Assert.Equal(401, session.Of<Output.CloseJob>().Single().Cause().Status);
+        Assert.Equal(401, session.Of<Output.CloseRun>().Single().Cause().Status);
     }
 
     [Fact]
-    public void An_unexpected_failure_tells_the_job_it_is_reconnecting_because_the_connection_failed()
+    public void An_unexpected_failure_tells_the_run_it_is_reconnecting_because_the_connection_failed()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.Unexpected(), random: 1.0);
 
@@ -44,7 +44,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void An_upgrade_that_answers_503_waits_at_least_the_retry_after()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.Upgrade(503, TimeSpan.FromSeconds(30)), random: 0.0);
 
@@ -74,7 +74,7 @@ public class SupervisionVerdictTests
     [MemberData(nameof(RefusalsThatAskForAWait))]
     public void A_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine(Refusal503 refusal)
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(refusal.After(TimeSpan.FromHours(6)), random: 0.0);
 
@@ -84,7 +84,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void An_upgrade_401_exchanges_again_and_retries_at_once()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.Upgrade(401));
 
@@ -94,7 +94,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void A_second_upgrade_refusal_after_the_retry_is_terminal()
     {
-        var session = WithLiveJob(out var id);
+        var session = WithLiveRun(out var id);
         session.Fail(new Failure.Upgrade(401));
 
         session.Fail(new Failure.Upgrade(403));
@@ -105,7 +105,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void An_upgrade_401_after_another_failure_of_the_series_exchanges_again_with_backoff()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Fail(new Failure.Upgrade(503), random: 1.0);
 
         session.Fail(new Failure.Upgrade(401), random: 1.0);
@@ -116,7 +116,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void A_second_401_after_a_backed_off_retry_is_terminal()
     {
-        var session = WithLiveJob(out var id);
+        var session = WithLiveRun(out var id);
         session.Fail(new Failure.Upgrade(503), random: 1.0);
         session.Fail(new Failure.Upgrade(401), random: 1.0);
 
@@ -128,7 +128,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void A_successful_open_gives_the_next_upgrade_refusal_its_retry_back()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Fail(new Failure.Upgrade(401));
         session.Open();
 
@@ -152,7 +152,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void Close_1000_idle_reconnects_when_a_source_is_open()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.SocketClosed(1000, "idle"));
 
@@ -162,7 +162,7 @@ public class SupervisionVerdictTests
     [Fact]
     public void A_terminal_failure_fails_the_pending_commands_too()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Feed(new Input.Ping());
         var ping = session.Issued();
 

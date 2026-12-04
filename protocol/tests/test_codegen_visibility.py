@@ -22,7 +22,7 @@ SCHEMAS = {
     "setPop": obj("setPop", "setPop"),
     "command": union("command", "setPop"),
     "message": union("message", "start", "pong"),
-    "jobMessage": union("jobMessage", "start"),
+    "runMessage": union("runMessage", "start"),
 }
 ROOTS = ("command", "message")
 
@@ -41,7 +41,7 @@ def test_a_public_list_names_a_schema_that_does_not_exist():
 
 
 def test_csharp_marks_what_the_list_does_not_name_internal():
-    source = csharp(["shown", "part", "start", "jobMessage"])
+    source = csharp(["shown", "part", "start", "runMessage"])
 
     assert "public sealed record Shown(" in source
     assert "internal sealed record Hidden(" in source
@@ -53,14 +53,14 @@ def rust(public) -> str:
 
 
 def test_rust_marks_what_the_list_does_not_name_pub_crate():
-    source = rust(["shown", "part", "start", "jobMessage"])
+    source = rust(["shown", "part", "start", "runMessage"])
 
     assert "pub struct Shown {" in source
     assert "pub enum ShownLevel {" in source
     assert "pub(crate) struct Hidden {" in source
     assert "pub(crate) enum HiddenMode {" in source
     assert "pub(crate) enum Command {" in source
-    assert "pub enum JobMessage {" in source
+    assert "pub enum RunMessage {" in source
 
 
 def test_without_a_list_every_rust_type_stays_pub():
@@ -85,14 +85,14 @@ def test_a_public_union_with_an_internal_variant_fails():
 
 
 def test_a_variant_of_a_public_union_and_of_an_internal_one_sits_under_the_public_one():
-    source = csharp(["start", "jobMessage"])
+    source = csharp(["start", "runMessage"])
 
-    assert "public abstract record JobMessage" in source
-    assert "public sealed record Start(string Id, JsonObject? Raw = null) : JobMessage, IMessage" in source
+    assert "public abstract record RunMessage" in source
+    assert "public sealed record Start(string Id, JsonObject? Raw = null) : RunMessage, IMessage" in source
 
 
 def test_an_internal_union_that_holds_public_variants_is_an_interface_not_their_base_type():
-    source = csharp(["start", "jobMessage"])
+    source = csharp(["start", "runMessage"])
 
     assert "internal interface IMessage\n{\n    JsonNode ToJson();\n}" in source
     assert "internal static class MessageWire" in source
@@ -103,7 +103,7 @@ def test_an_internal_union_that_holds_public_variants_is_an_interface_not_their_
 
 
 def test_an_enum_of_an_unlisted_schema_is_internal():
-    source = csharp(["start", "jobMessage"])
+    source = csharp(["start", "runMessage"])
 
     assert "internal enum HiddenMode" in source
     assert "internal static class HiddenModeWire" in source
@@ -129,7 +129,7 @@ def test_a_listed_schema_that_defines_no_type_fails():
     scalar = schema("code", {"type": "string"})
 
     with schema_error("public_no_type", ""):
-        generate({**SCHEMAS, "code": scalar}, ROOTS, ["start", "jobMessage", "code"])
+        generate({**SCHEMAS, "code": scalar}, ROOTS, ["start", "runMessage", "code"])
 
 
 def python(public):
@@ -137,7 +137,7 @@ def python(public):
 
 
 def test_python_prefixes_what_the_list_does_not_name_with_an_underscore():
-    protocol = python(["shown", "part", "start", "jobMessage"])
+    protocol = python(["shown", "part", "start", "runMessage"])
 
     assert hasattr(protocol, "Shown")
     assert hasattr(protocol, "_Hidden")
@@ -146,10 +146,10 @@ def test_python_prefixes_what_the_list_does_not_name_with_an_underscore():
 
 
 def test_python_prefixes_an_internal_union_its_unknown_variant_and_its_decoder():
-    protocol = python(["start", "jobMessage"])
+    protocol = python(["start", "runMessage"])
 
-    assert hasattr(protocol, "JobMessage")
-    assert hasattr(protocol, "decode_jobmessage")
+    assert hasattr(protocol, "RunMessage")
+    assert hasattr(protocol, "decode_runmessage")
     assert hasattr(protocol, "_Message")
     assert hasattr(protocol, "_UnknownMessage")
     assert hasattr(protocol, "_decode_message")
@@ -157,13 +157,13 @@ def test_python_prefixes_an_internal_union_its_unknown_variant_and_its_decoder()
 
 
 def test_a_public_python_type_refers_to_the_types_it_holds_by_their_public_names():
-    protocol = python(["shown", "part", "start", "jobMessage"])
+    protocol = python(["shown", "part", "start", "runMessage"])
 
     assert protocol.Shown.from_json({"id": "s", "level": "low", "part": {"id": "p"}}).part == protocol.Part(id="p")
 
 
 def test_go_unexports_what_the_list_does_not_name():
-    source = go(["shown", "part", "start", "jobMessage"])
+    source = go(["shown", "part", "start", "runMessage"])
 
     assert "type Shown struct" in source
     assert "type hidden struct" in source
@@ -176,7 +176,7 @@ def test_go_unexports_what_the_list_does_not_name():
 
 
 def test_go_unexports_the_enum_of_an_unlisted_schema_and_its_constants():
-    source = go(["start", "jobMessage"])
+    source = go(["start", "runMessage"])
 
     assert "type hiddenMode string" in source
     assert 'hiddenModeA hiddenMode = "a"' in source
@@ -191,9 +191,9 @@ def test_go_exports_the_enum_of_a_listed_schema():
 
 
 def test_go_variant_of_a_public_union_and_of_an_unexported_one_implements_both():
-    source = go(["start", "jobMessage"])
+    source = go(["start", "runMessage"])
 
-    assert "func (Start) isJobMessage() {}" in source
+    assert "func (Start) isRunMessage() {}" in source
     assert "func (Start) isMessage() {}" in source
     assert "type message interface" in source
     assert "func decodeMessage(" in source
@@ -207,7 +207,7 @@ def test_go_without_a_list_every_type_stays_exported():
 
 
 def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
-    source = csharp(["start", "jobMessage"])
+    source = csharp(["start", "runMessage"])
 
     assert 'public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "start", "pong" };' in source
     assert 'KnownTags = new HashSet<string> { "setPop" };' in source
@@ -215,7 +215,7 @@ def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
 
 
 def test_csharp_lists_the_names_of_the_public_types_it_wrote():
-    source = csharp(["shown", "part", "start", "jobMessage"])
+    source = csharp(["shown", "part", "start", "runMessage"])
 
     # `shown` has an enum, whose static reader class is public too; a type the list does not name is left out.
-    assert 'Names = new HashSet<string> { "JobMessage", "Part", "Shown", "ShownLevel", "ShownLevelWire", "Start" };' in source
+    assert 'Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "ShownLevelWire", "Start" };' in source
