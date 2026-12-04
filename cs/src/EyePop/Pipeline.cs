@@ -151,7 +151,8 @@ public sealed class Pipeline : IAsyncDisposable
     public async Task PingAsync(CancellationToken ct = default) =>
         await CommandAsync(new Input.Ping(), ct).ConfigureAwait(false);
 
-    /// <summary>A snapshot of the Pipeline's state. It does not wait for the server, and may show a change a moment before the Jobs and commands it affects see it.</summary>
+    /// <summary>A snapshot of the Pipeline's state. It does not wait for the server.</summary>
+    /// <remarks>It may show a change a moment before the Jobs and commands that change affects see it.</remarks>
     public PipelineStatus Status()
     {
         var state = Volatile.Read(ref _state);
@@ -307,8 +308,8 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // A timer belongs to no socket: if stepping its input throws, the current socket fails, with the epoch read in
-    // the same hold of the lock as the throw, as for any work that belongs to no socket.
+    // A timer belongs to no socket: if stepping its input throws, the current socket fails. The lock is re-entrant,
+    // so this outer hold spans both the throw and the failure, and no other step can come between them.
     private State PostOrFailCurrentSocket(Input input)
     {
         lock (_lock)
@@ -317,9 +318,10 @@ public sealed class Pipeline : IAsyncDisposable
             {
                 return Post(input);
             }
-            catch (Exception) when (!_background.Cancelled)
+            catch (Exception error) when (error is not OperationCanceledException && !_background.Cancelled)
             {
-                return Post(new Input.Failed(_state.Epoch, new Failure.Unexpected()));
+                FailCurrentSocket(new Failure.Unexpected());
+                return _state;
             }
         }
     }

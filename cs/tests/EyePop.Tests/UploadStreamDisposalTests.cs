@@ -72,6 +72,7 @@ public class UploadStreamDisposalTests
         {
             await Task.Run(() => stream.Entered.Wait(TimeSpan.FromSeconds(5))).WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(stream.Entered.IsSet);
+            // Only the step matters: the ping is never answered, so its task is dropped.
             var command = Task.Run(() => { _ = pipeline.PingAsync(); });
             await command.WaitAsync(TimeSpan.FromSeconds(2));
         }

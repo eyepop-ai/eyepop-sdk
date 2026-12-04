@@ -192,7 +192,8 @@ public class ProtocolDecodingTests
         Assert.Equal(("credit", written), (message.Raw["type"]!.GetValue<string>(), message.ToJson().ToJsonString()));
     }
 
-    // An object built in memory has no parsed element to fall back on, so one too deep to copy has no tree either way.
+    // An object built in memory has no parsed text behind it, so when it is too deep to copy, the decoder has no tree
+    // to read and must fall back to an empty unknown.
     [Fact]
     public void An_object_with_no_tree_decodes_to_an_empty_unknown()
     {
