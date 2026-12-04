@@ -3,9 +3,9 @@
   "packages": [
     "go-task@3",
     "nodejs@24",
-    "python@3.12",
+    "python@3.15",
     "uv@latest",
-    "go@1.21",
+    "go@1.27",
     "dotnet-sdk_10@latest",
     "rustc@latest",
     "cargo@latest",

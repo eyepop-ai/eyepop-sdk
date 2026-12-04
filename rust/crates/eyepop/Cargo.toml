@@ -1,7 +1,9 @@
 [package]
 name = "eyepop"
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
+# Edition 2024 needs rustc 1.85.
+rust-version = "1.85"
 license = "MIT"
 description = "EyePop SDK for Rust"
 readme = "README.md"
