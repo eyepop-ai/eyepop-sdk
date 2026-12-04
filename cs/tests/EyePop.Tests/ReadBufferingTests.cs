@@ -94,4 +94,76 @@ public class ReadBufferingTests
 
         Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(5)));
     }
+
+    [Fact]
+    public async Task The_reader_does_not_read_while_nothing_is_pulled_and_no_command_waits()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var job = pipeline.SetSource(Url);
+        var before = socket.Received;
+        for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(job.Id, i));
+
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
+        await Eventually.Settle();
+
+        Assert.Equal(before, socket.Received);
+        var messages = job.Messages().GetAsyncEnumerator();
+        Assert.Equal(3, (await Take(messages, 3)).Count);
+        await messages.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_Job_nobody_reads_stalls_the_reader_at_256_buffered_messages()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var pulled = pipeline.SetSource(Url);
+        var stalled = pipeline.SetSource(Url);
+        _ = pulled.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var before = socket.Received;
+        for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
+
+        await Eventually.True(() => socket.Received - before == 256);
+        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
+        await Eventually.Settle();
+
+        Assert.Equal(256, socket.Received - before);
+    }
+
+    [Fact]
+    public async Task A_stalled_Job_delivers_every_buffered_message_in_order_once_read()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var pulled = pipeline.SetSource(Url);
+        var stalled = pipeline.SetSource(Url);
+        var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var before = socket.Received;
+        for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
+        await Eventually.True(() => socket.Received - before == 256);
+
+        var timestamps = await TimestampsOf(stalled, 300);
+
+        Assert.Equal(Enumerable.Range(0, 300).Select(i => (long?)i), timestamps);
+    }
+
+    [Fact]
+    public async Task Reading_a_stalled_Job_lets_the_reader_take_every_remaining_message()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open();
+        var pulled = pipeline.SetSource(Url);
+        var stalled = pipeline.SetSource(Url);
+        var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var before = socket.Received;
+        for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
+        await Eventually.True(() => socket.Received - before == 256);
+
+        await TimestampsOf(stalled, 300);
+
+        Assert.Equal(300, socket.Received - before);
+        socket.Say(Rig.Prediction(pulled.Id, 1));
+        Assert.True(await pulling);
+    }
 }
