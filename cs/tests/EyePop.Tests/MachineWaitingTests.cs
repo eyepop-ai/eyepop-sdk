@@ -94,9 +94,9 @@ public class MachineWaitingTests
 
         session.Feed(new Input.SetSource(new Source(new Media.Url("https://example.com/b.jpg"), new SourceOptions { Preempt = true })));
 
-        var ends = session.Of<Output.Deliver>().Where(d => d.JobId == head).Select(d => ((End)d.Message).Reason);
+        var ends = session.Of<Output.Deliver>().Where(d => d.RunId == head).Select(d => ((End)d.Message).Reason);
         Assert.Equal(new[] { EndReason.Stopped }, ends);
-        Assert.Single(session.Of<Output.CloseJob>(), c => c.JobId == head);
-        Assert.Single(session.Of<Output.CloseJob>(), c => c.JobId == behind);
+        Assert.Single(session.Of<Output.CloseRun>(), c => c.RunId == head);
+        Assert.Single(session.Of<Output.CloseRun>(), c => c.RunId == behind);
     }
 }

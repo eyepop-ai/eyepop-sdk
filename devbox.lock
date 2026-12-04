@@ -133,41 +133,56 @@
         }
       }
     },
-    "dotnet-sdk@8": {
-      "last_modified": "2026-11-15T01:20:14Z",
-      "resolved": "github:NixOS/nixpkgs/1c872b8c508bbbfebc1b0b74777ff391ce0a574c#dotnet-sdk",
+    "dotnet-sdk_10@latest": {
+      "last_modified": "2026-12-01T01:59:09Z",
+      "resolved": "github:NixOS/nixpkgs/478c8314389ef60a6286b825d8ab363ab62f73bd#dotnet-sdk_10",
       "source": "devbox-search",
-      "version": "8.0.427",
+      "version": "10.0.404",
       "systems": {
         "aarch64-darwin": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/8vahysazcp49xrw6vib5w46xyjfzk4nj-dotnet-sdk-wrapped-8.0.427",
+              "path": "/nix/store/ija7x858730kjkwpnwcxaj6za4mc9bch-dotnet-sdk-wrapped-10.0.404",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/3xbs84kg362vm0988x8zfcmrd78j7kp6-dotnet-sdk-wrapped-10.0.404-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/8vahysazcp49xrw6vib5w46xyjfzk4nj-dotnet-sdk-wrapped-8.0.427"
+          "store_path": "/nix/store/ija7x858730kjkwpnwcxaj6za4mc9bch-dotnet-sdk-wrapped-10.0.404"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/vl4xwkm1bzsmfl79a07x75xw77c14f2l-dotnet-sdk-wrapped-8.0.427",
+              "path": "/nix/store/vz0i3479n2s91anj8pw3n1mvvzgv3dic-dotnet-sdk-wrapped-10.0.404",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/883fli3aj8cmnfmwq35g1lmsciphia12-dotnet-sdk-wrapped-10.0.404-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/vl4xwkm1bzsmfl79a07x75xw77c14f2l-dotnet-sdk-wrapped-8.0.427"
+          "store_path": "/nix/store/vz0i3479n2s91anj8pw3n1mvvzgv3dic-dotnet-sdk-wrapped-10.0.404"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/lzya0qfd42l8rfqh9r27pc9hqwfc9pa5-dotnet-sdk-wrapped-8.0.427",
+              "path": "/nix/store/32qxmpxdcb4syqzdx6lm7v9mbpmzh1yv-dotnet-sdk-wrapped-10.0.404",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/zkqssi7ncfxh648vlb1v208v3vdj4xhv-dotnet-sdk-wrapped-10.0.404-man",
               "default": true
             }
           ],
-          "store_path": "/nix/store/lzya0qfd42l8rfqh9r27pc9hqwfc9pa5-dotnet-sdk-wrapped-8.0.427"
+          "store_path": "/nix/store/32qxmpxdcb4syqzdx6lm7v9mbpmzh1yv-dotnet-sdk-wrapped-10.0.404"
         }
       }
     },

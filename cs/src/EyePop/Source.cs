@@ -14,7 +14,7 @@ public abstract record UploadContent
     private UploadContent() { }
 
     /// <summary>Content held in memory.</summary>
-    /// <param name="bytes">The bytes to send. The SDK does not copy them, so do not change them until the Job ends.</param>
+    /// <param name="bytes">The bytes to send. The SDK does not copy them, so do not change them until the Run ends.</param>
     public static UploadContent FromBytes(ReadOnlyMemory<byte> bytes) => new BytesContent(bytes);
 
     /// <summary>Content read from a stream the SDK opens when it sends, and again if a reconnect sends the upload again.</summary>
@@ -139,7 +139,7 @@ public sealed record SourceOptions(
     internal bool Preempt { get; init; }
 }
 
-/// <summary>What to process, and the options to process it with. Pass it to <see cref="Pipeline.SetSource"/>.</summary>
+/// <summary>What to process, and the options to process it with. Pass it to <see cref="Pipeline.Run(Source)"/>.</summary>
 public sealed record Source
 {
     /// <summary>What to process.</summary>

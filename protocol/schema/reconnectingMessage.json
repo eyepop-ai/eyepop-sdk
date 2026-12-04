@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/reconnectingMessage.json",
   "title": "reconnectingMessage",
-  "description": "Made by the SDK, never sent by the server: a Job sees it before each reconnect attempt.",
+  "description": "Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt.",
   "type": "object",
   "properties": {
     "type": { "const": "reconnecting" },

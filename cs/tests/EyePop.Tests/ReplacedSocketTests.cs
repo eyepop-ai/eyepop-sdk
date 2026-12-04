@@ -16,8 +16,8 @@ public class ReplacedSocketTests
         var rig = new Rig();
         rig.Sockets.NextIgnoresToken = true;
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
         first.FailSends = true;
@@ -29,8 +29,8 @@ public class ReplacedSocketTests
         await Rig.Answer(second, "setPop");
         Assert.IsType<Reconnected>(await messages.NextAsync());
 
-        first.Say(Rig.Prediction(job.Id, 99));
-        second.Say(Rig.Prediction(job.Id, 1));
+        first.Say(Rig.Prediction(run.Id, 99));
+        second.Say(Rig.Prediction(run.Id, 1));
 
         var prediction = Assert.IsType<PredictionMessage>(await messages.NextAsync());
         Assert.Equal(1, prediction.Prediction.Timestamp);
@@ -42,8 +42,8 @@ public class ReplacedSocketTests
         var rig = new Rig();
         rig.Sockets.NextIgnoresToken = true;
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
         first.FailSends = true;
@@ -55,7 +55,7 @@ public class ReplacedSocketTests
         Assert.IsType<Reconnected>(await messages.NextAsync());
 
         first.Close(1008, "unexpected_bytes");
-        second.Say(Rig.Prediction(job.Id, 1));
+        second.Say(Rig.Prediction(run.Id, 1));
 
         Assert.IsType<PredictionMessage>(await messages.NextAsync());
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
@@ -67,8 +67,8 @@ public class ReplacedSocketTests
         var rig = new Rig();
         rig.Sockets.NextIgnoresToken = true;
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        var messages = job.Messages().GetAsyncEnumerator();
+        var run = pipeline.Run(LiveUrl);
+        var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         await first.SentOfType("setSource");
         first.FailSends = true;
@@ -82,9 +82,9 @@ public class ReplacedSocketTests
 
         first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");
         var receives = first.ReceiveCalls;
-        first.Say(Rig.Prediction(job.Id, 99));
+        first.Say(Rig.Prediction(run.Id, 99));
         await Eventually.True(() => first.ReceiveCalls > receives);
-        second.Say(Rig.Prediction(job.Id, 1));
+        second.Say(Rig.Prediction(run.Id, 1));
 
         Assert.True(await pulled.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(1, Assert.IsType<PredictionMessage>(messages.Current).Prediction.Timestamp);

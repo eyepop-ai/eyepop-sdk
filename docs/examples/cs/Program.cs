@@ -46,7 +46,7 @@ switch (ConfigSetup.Load(environment))
 Source source;
 try
 {
-    source = Run.SourceFor(options);
+    source = Example.SourceFor(options);
     if (options.Command is Command.Pop { File: var popFile } && !File.Exists(popFile)) throw new ExampleFailure($"file not found: {popFile}");
 }
 catch (ExampleFailure e)
@@ -55,10 +55,10 @@ catch (ExampleFailure e)
     return 2;
 }
 
-(string Name, Func<Run, Task> Execute)[] scenarios = options.Command switch
+(string Name, Func<Example, Task> Execute)[] scenarios = options.Command switch
 {
     Command.All => Scenarios.All,
-    Command.Pop pop => [("pop", run => Scenarios.Custom(run, pop.File))],
+    Command.Pop pop => [("pop", example => Scenarios.Custom(example, pop.File))],
     Command.Scenario scenario => Scenarios.All.Where(s => s.Name == scenario.Name).ToArray(),
     _ => throw new InvalidOperationException("Command is a closed hierarchy"),
 };
@@ -68,16 +68,16 @@ foreach (var (name, execute) in scenarios)
 {
     // A fresh deadline per scenario, so one slow pop does not eat the next one's time.
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(options.TimeoutSeconds));
-    Run? run = null;
+    Example? example = null;
     try
     {
-        run = new Run(config, source, options, timeout.Token);
-        await execute(run);
+        example = new Example(config, source, options, timeout.Token);
+        await execute(example);
         Console.WriteLine($"PASS {name}");
     }
     catch (Exception e)
     {
-        Console.WriteLine($"FAIL {name}: {Failure.Describe(e, options.TimeoutSeconds, run?.Predictions > 0)}");
+        Console.WriteLine($"FAIL {name}: {Failure.Describe(e, options.TimeoutSeconds, example?.Predictions > 0)}");
         failed = true;
     }
 }

@@ -72,8 +72,8 @@ public class MachineEdgeTests
 
         var id = session.SetSource(Session.Url());
 
-        var closed = Assert.Single(session.Of<Output.CloseJob>());
-        Assert.Equal(id, closed.JobId);
+        var closed = Assert.Single(session.Of<Output.CloseRun>());
+        Assert.Equal(id, closed.RunId);
         Assert.Equal("pop_invalid", closed.Cause().Error);
         Assert.Empty(session.State.Sources);
     }
@@ -135,7 +135,7 @@ public class MachineEdgeTests
         session.Heard(new Dropped(id, 3));
 
         var delivered = Assert.Single(session.Of<Output.Deliver>());
-        Assert.Equal(id, delivered.JobId);
+        Assert.Equal(id, delivered.RunId);
     }
 
     [Fact]

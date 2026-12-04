@@ -5,11 +5,11 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>A setPop the server refuses or stops: which Jobs end and which commands fail until a pop works.</summary>
+/// <summary>A setPop the server refuses or stops: which Runs end and which commands fail until a pop works.</summary>
 public class SupervisionPopRefusalTests
 {
     [Fact]
-    public void The_same_failure_for_the_setPop_a_reconnect_sends_ends_every_job_and_goes_idle()
+    public void The_same_failure_for_the_setPop_a_reconnect_sends_ends_every_run_and_goes_idle()
     {
         var session = Session.Opened();
         var a = session.SetSource(Session.Url(live: true));
@@ -20,8 +20,8 @@ public class SupervisionPopRefusalTests
 
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", replay));
 
-        Assert.Equal(new[] { a, b }.Order(), session.Of<Output.CloseJob>().Select(c => c.JobId).Order());
-        Assert.All(session.Of<Output.CloseJob>(), c => Assert.Equal(ErrorKind.CommandRejected, c.Cause().Kind));
+        Assert.Equal(new[] { a, b }.Order(), session.Of<Output.CloseRun>().Select(c => c.RunId).Order());
+        Assert.All(session.Of<Output.CloseRun>(), c => Assert.Equal(ErrorKind.CommandRejected, c.Cause().Kind));
         Assert.Single(session.Of<Output.GoIdle>());
         Assert.Null(session.State.Pop);
     }
@@ -29,14 +29,14 @@ public class SupervisionPopRefusalTests
     [Fact]
     public void A_setPop_with_a_pop_that_works_brings_an_idle_pipeline_back_and_other_commands_fail_until_then()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Fail(new Failure.SocketClosed(1001, null));
         session.Open();
         var replay = session.Sent().First()["id"]!.GetValue<string>();
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", replay));
 
-        var job = session.SetSource(Session.Url());
-        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Cause().Kind);
+        var run = session.SetSource(Session.Url());
+        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseRun>()).Cause().Kind);
         Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
 
@@ -45,7 +45,7 @@ public class SupervisionPopRefusalTests
         session.Open();
         var sent = Assert.Single(session.Sent());
         Assert.Equal("setPop", sent["type"]!.GetValue<string>());
-        Assert.NotEqual(job, sent["id"]!.GetValue<string>());
+        Assert.NotEqual(run, sent["id"]!.GetValue<string>());
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class SupervisionPopRefusalTests
         session.Heard(new ErrorMessage("pop_invalid", "no such ability", pop));
         session.Feed(new Input.SetSource(Session.Url()));
 
-        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseJob>()).Cause().Kind);
+        Assert.Equal(ErrorKind.CommandRejected, Assert.Single(session.Of<Output.CloseRun>()).Cause().Kind);
         Assert.Empty(session.Of<Output.Send>());
     }
 

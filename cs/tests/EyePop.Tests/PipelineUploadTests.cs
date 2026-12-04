@@ -17,7 +17,7 @@ public class PipelineUploadTests
         var (pipeline, socket) = await rig.Open();
         var content = UploadContent.FromStream(() => new MemoryStream(new byte[] { 1, 2, 3, 4 }), 4);
 
-        pipeline.SetSource(new Source(new Media.Upload("image/jpeg", content)));
+        pipeline.Run(new Source(new Media.Upload("image/jpeg", content)));
 
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
         var frame = socket.Sent.OfType<BinaryFrame>().Single();
@@ -25,15 +25,15 @@ public class PipelineUploadTests
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, frame.Bytes.Span[^4..].ToArray());
     }
 
-    private static async Task<(Job, FakeSocket)> ChunkedUploadWithHeaderSent()
+    private static async Task<(Run, FakeSocket)> ChunkedUploadWithHeaderSent()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var content = UploadContent.FromStream(() => new MemoryStream(new byte[100_000]));
-        var job = pipeline.SetSource(new Source(new Media.Upload("video/mp4", content)));
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
+        var run = pipeline.Run(new Source(new Media.Upload("video/mp4", content)));
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         await socket.SentOfType("setSource");
-        return (job, socket);
+        return (run, socket);
     }
 
     [Fact]
@@ -47,10 +47,10 @@ public class PipelineUploadTests
     [Fact]
     public async Task A_chunked_upload_sends_at_most_64_KiB_per_frame_under_credit()
     {
-        var (job, socket) = await ChunkedUploadWithHeaderSent();
-        socket.Say(new { type = "send", id = job.Id, credit = 70_000 });
+        var (run, socket) = await ChunkedUploadWithHeaderSent();
+        socket.Say(new { type = "send", id = run.Id, credit = 70_000 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Count() == 2);
-        socket.Say(new { type = "credit", id = job.Id, bytes = 40_000 });
+        socket.Say(new { type = "credit", id = run.Id, bytes = 40_000 });
         await socket.SentOfType("uploaded");
 
         var sizes = socket.Sent.OfType<BinaryFrame>().Select(f => f.Bytes.Length - 1).ToArray();
@@ -60,14 +60,14 @@ public class PipelineUploadTests
     }
 
     [Fact]
-    public async Task A_chunked_upload_sends_uploaded_for_its_Job_after_the_last_chunk()
+    public async Task A_chunked_upload_sends_uploaded_for_its_Run_after_the_last_chunk()
     {
-        var (job, socket) = await ChunkedUploadWithHeaderSent();
-        socket.Say(new { type = "send", id = job.Id, credit = 200_000 });
+        var (run, socket) = await ChunkedUploadWithHeaderSent();
+        socket.Say(new { type = "send", id = run.Id, credit = 200_000 });
 
         var uploaded = await socket.SentOfType("uploaded");
 
-        Assert.Equal(job.Id, Rig.Id(uploaded));
+        Assert.Equal(run.Id, Rig.Id(uploaded));
         Assert.Equal("uploaded", Type(socket.SentJson.Last()));
     }
 }

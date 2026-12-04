@@ -8,7 +8,7 @@ A small app per language that runs real pops against a real EyePop environment a
 
 ## Run the C# example
 
-You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). From the repository root:
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). From the repository root:
 
 ```sh
 export EYEPOP_API_KEY=...

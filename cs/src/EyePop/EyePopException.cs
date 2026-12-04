@@ -7,7 +7,7 @@ public enum ErrorKind
     InvalidConfig,
     /// <summary>The API key could not be exchanged for a token. It is thrown when the exchange is refused (<see cref="EyePopException.Status"/> is the HTTP status), and is the cause of a <see cref="Reconnecting"/> while the SDK retries.</summary>
     ExchangeFailed,
-    /// <summary>The pipeline or the auth service could not be reached, or the socket dropped or went silent. It is the cause of a <see cref="Reconnecting"/> message; a Job ends with it only when reconnecting gives up.</summary>
+    /// <summary>The pipeline or the auth service could not be reached, or the socket dropped or went silent. It is the cause of a <see cref="Reconnecting"/> message; a Run ends with it only when reconnecting gives up.</summary>
     ConnectionFailed,
     /// <summary>The pipeline refused the socket upgrade. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     UpgradeRefused,

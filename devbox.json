@@ -6,7 +6,7 @@
     "python@3.12",
     "uv@latest",
     "go@1.21",
-    "dotnet-sdk@8",
+    "dotnet-sdk_10@latest",
     "rustc@latest",
     "cargo@latest",
     "clippy@latest",

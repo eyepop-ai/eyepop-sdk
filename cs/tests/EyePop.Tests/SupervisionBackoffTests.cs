@@ -49,7 +49,7 @@ public class SupervisionBackoffTests
     [Fact]
     public void The_credential_expired_reconnect_at_once_is_for_the_first_failure_of_a_series_only()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
 
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
         Assert.Equal(TimeSpan.Zero, session.ConnectDelay);
@@ -63,7 +63,7 @@ public class SupervisionBackoffTests
     [Fact]
     public void The_credential_expired_reconnect_at_once_comes_back_after_30_healthy_seconds()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Fail(new Failure.SocketClosed(1008, "credential_expired"));
         session.Open();
 

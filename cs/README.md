@@ -20,8 +20,8 @@ var config = Config.FromEnvironment(environment); // reads EYEPOP_API_KEY
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
 
 await using var pipeline = await Pipeline.ConnectAsync(config, pop);
-await using var job = pipeline.SetSource(new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path)))));
-await foreach (var prediction in job.Predictions())
+var source = new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path))));
+await foreach (var prediction in pipeline.Run(source))
 {
     Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
 }

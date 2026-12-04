@@ -5,11 +5,11 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>What a reconnect tells the Jobs and what it sends on the new socket.</summary>
+/// <summary>What a reconnect tells the Runs and what it sends on the new socket.</summary>
 public class SupervisionReplayTests
 {
     [Fact]
-    public void Every_job_in_flight_sees_reconnecting_before_the_attempt_and_reconnected_after_it()
+    public void Every_run_in_flight_sees_reconnecting_before_the_attempt_and_reconnected_after_it()
     {
         var session = Session.Opened();
         var a = session.SetSource(Session.Url(live: true));
@@ -17,7 +17,7 @@ public class SupervisionReplayTests
 
         session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
         var reconnecting = session.Of<Output.Deliver>().ToList();
-        Assert.Equal(new[] { a, b }, reconnecting.Select(d => d.JobId));
+        Assert.Equal(new[] { a, b }, reconnecting.Select(d => d.RunId));
         var message = Assert.IsType<Reconnecting>(reconnecting[0].Message);
         Assert.Equal(1, message.Attempt);
         Assert.Equal(TimeSpan.FromSeconds(1), message.Delay);
@@ -25,7 +25,7 @@ public class SupervisionReplayTests
 
         session.Open();
         var after = session.Of<Output.Deliver>().ToList();
-        Assert.Equal(new[] { a, b }, after.Select(d => d.JobId));
+        Assert.Equal(new[] { a, b }, after.Select(d => d.RunId));
         Assert.All(after, d => Assert.IsType<Reconnected>(d.Message));
     }
 
@@ -64,7 +64,7 @@ public class SupervisionReplayTests
     [Fact]
     public void Close_1011_with_a_setPop_pending_for_any_reason_but_pipeline_stopped_reconnects_and_sends_the_setPop_again()
     {
-        var session = WithLiveJob(out _);
+        var session = WithLiveRun(out _);
         session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
         var pending = session.Issued();
 

@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "JobMessage", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "SourceDefaults", "Start", "TrackEvent", "Usage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "Start", "TrackEvent", "Usage" };
 }
 
 
@@ -842,10 +842,10 @@ internal sealed record Done(JsonObject? Raw = null) : IMessage
 
 
 /// <summary>Live sources only: the pipeline dropped predictions because the client read too slowly.</summary>
-/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="Count">The number of predictions dropped.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : JobMessage, IMessage
+public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : RunMessage, IMessage
 {
     /// <summary>Reads a <see cref="Dropped"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -868,13 +868,13 @@ public sealed record Dropped(string Id, long Count, JsonObject? Raw = null) : Jo
 }
 
 
-/// <summary>The source ended. It is the last message of a Job that ends normally. A Job that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.</summary>
-/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <summary>The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.</summary>
+/// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="Reason">Why the source ended.</param>
 /// <param name="Message">Text for the reason, when the pipeline gives one.</param>
 /// <param name="MilliComputeUnits">Milli compute units the source's remote calls used in all. Absent when none.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record End(string Id, EndReason Reason, string? Message = null, long? MilliComputeUnits = null, JsonObject? Raw = null) : JobMessage, IMessage
+public sealed record End(string Id, EndReason Reason, string? Message = null, long? MilliComputeUnits = null, JsonObject? Raw = null) : RunMessage, IMessage
 {
     /// <summary>Reads a <see cref="End"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -1518,10 +1518,10 @@ public sealed record Prediction(long? Timestamp = null, double? Seconds = null, 
 
 
 /// <summary>A prediction for one processed frame of the source.</summary>
-/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="Prediction">The prediction. If its typed members cannot be read, they are all empty and the original JSON is kept.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObject? Raw = null) : JobMessage, IMessage
+public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObject? Raw = null) : RunMessage, IMessage
 {
     /// <summary>Reads a <see cref="PredictionMessage"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -1835,9 +1835,9 @@ public sealed record SourceDefaults(Camera? Camera = null, string? Fps = null, R
 
 
 /// <summary>The pipeline began to play the source.</summary>
-/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Start(string Id, JsonObject? Raw = null) : JobMessage, IMessage
+public sealed record Start(string Id, JsonObject? Raw = null) : RunMessage, IMessage
 {
     /// <summary>Reads a <see cref="Start"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -1933,10 +1933,10 @@ internal sealed record Uploaded(string Id, long? Member = null, JsonObject? Raw 
 
 
 /// <summary>The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep.</summary>
-/// <param name="Id">The id of the Job the message belongs to.</param>
+/// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="MilliComputeUnits">Milli compute units used so far.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Usage(string Id, long MilliComputeUnits, JsonObject? Raw = null) : JobMessage, IMessage
+public sealed record Usage(string Id, long MilliComputeUnits, JsonObject? Raw = null) : RunMessage, IMessage
 {
     /// <summary>Reads a <see cref="Usage"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -2155,27 +2155,6 @@ internal abstract record GroupMember
 }
 
 
-/// <summary>A message a Job delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected.</summary>
-public abstract record JobMessage
-{
-    /// <summary>Writes the value as JSON.</summary>
-    public abstract JsonNode ToJson();
-
-    /// <summary>Reads a JobMessage from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
-    public static JobMessage FromJson(JsonNode? value)
-    {
-        var obj = Wire.Object(value);
-        if (Wire.TagIs(obj, "start")) return Start.FromJson(value);
-        if (Wire.TagIs(obj, "prediction")) return PredictionMessage.FromJson(value);
-        if (Wire.TagIs(obj, "dropped")) return Dropped.FromJson(value);
-        if (Wire.TagIs(obj, "usage")) return Usage.FromJson(value);
-        if (Wire.TagIs(obj, "end")) return End.FromJson(value);
-        throw new FormatException("no variant matches");
-    }
-}
-
-
 internal interface IMessage
 {
     JsonNode ToJson();
@@ -2253,6 +2232,27 @@ public abstract record Roi
         var obj = Wire.Object(value);
         if (Wire.TagIs(obj, "rectangle")) return RoiRectangle.FromJson(value);
         if (Wire.TagIs(obj, "contour")) return RoiContour.FromJson(value);
+        throw new FormatException("no variant matches");
+    }
+}
+
+
+/// <summary>A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected.</summary>
+public abstract record RunMessage
+{
+    /// <summary>Writes the value as JSON.</summary>
+    public abstract JsonNode ToJson();
+
+    /// <summary>Reads a RunMessage from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
+    public static RunMessage FromJson(JsonNode? value)
+    {
+        var obj = Wire.Object(value);
+        if (Wire.TagIs(obj, "start")) return Start.FromJson(value);
+        if (Wire.TagIs(obj, "prediction")) return PredictionMessage.FromJson(value);
+        if (Wire.TagIs(obj, "dropped")) return Dropped.FromJson(value);
+        if (Wire.TagIs(obj, "usage")) return Usage.FromJson(value);
+        if (Wire.TagIs(obj, "end")) return End.FromJson(value);
         throw new FormatException("no variant matches");
     }
 }

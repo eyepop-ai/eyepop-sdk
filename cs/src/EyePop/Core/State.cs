@@ -34,7 +34,7 @@ internal abstract record StopCause
 }
 
 /// <summary>
-/// Stopping: it has a <see cref="StopCause"/> other than None. It is never sent again, so its Job ends when the server
+/// Stopping: it has a <see cref="StopCause"/> other than None. It is never sent again, so its Run ends when the server
 /// answers or at the next reconnect, in the way <see cref="Machine"/> decides.
 /// </summary>
 /// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit.</remarks>
@@ -70,7 +70,7 @@ internal sealed record State
     public WaitingList Waiting { get; init; } = new();
     public ImmutableList<UploadTask> Uploads { get; init; } = ImmutableList<UploadTask>.Empty;
 
-    /// <summary>Ids of commands and Jobs share one counter, so no id repeats for the Pipeline's life.</summary>
+    /// <summary>Ids of commands and Runs share one counter, so no id repeats for the Pipeline's life.</summary>
     public int NextId { get; init; } = 1;
 
     /// <summary>
@@ -147,12 +147,12 @@ internal abstract record Output
     /// </summary>
     public sealed record ReadUpload(int Epoch, string Id, int Token, int? Member, UploadContent Content, long Count, bool Whole) : Output;
 
-    public sealed record Deliver(string JobId, JobMessage Message) : Output;
+    public sealed record Deliver(string RunId, RunMessage Message) : Output;
 
-    /// <summary>The Job has nothing more to deliver, and this is its one outcome: the exception it ends with, or none when it ended normally or because the caller cancelled it. FromCaller: the exception is the failure of the caller's own stream, which is never the SDK's last error.</summary>
-    public sealed record CloseJob(string JobId, Exception? Error, bool FromCaller = false) : Output;
+    /// <summary>The Run has nothing more to deliver, and this is its one outcome: the exception it ends with, or none when it ended normally or because the caller cancelled it. FromCaller: the exception is the failure of the caller's own stream, which is never the SDK's last error.</summary>
+    public sealed record CloseRun(string RunId, Exception? Error, bool FromCaller = false) : Output;
 
-    /// <summary>The id the state gave to the command or Job the input made.</summary>
+    /// <summary>The id the state gave to the command or Run the input made.</summary>
     public sealed record Issued(string Id) : Output;
 
     public sealed record Completed(string CommandId, JsonNode Result) : Output;

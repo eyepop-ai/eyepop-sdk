@@ -35,7 +35,7 @@ internal abstract record Verdict
     /// <summary>The credential is no good: reconnect at once, for the first failure of a series, with a fresh exchange. AfterUpgradeRefusal: the server refused the upgrade, and only one such retry is allowed.</summary>
     public sealed record RetryWithNewToken(EyePopException Cause, bool AfterUpgradeRefusal) : Verdict;
 
-    /// <summary>A retry would fail the same way: the Jobs end with the error and the Pipeline goes idle.</summary>
+    /// <summary>A retry would fail the same way: the Runs end with the error and the Pipeline goes idle.</summary>
     public sealed record Terminal(EyePopException Cause) : Verdict;
 
     public sealed record Idle : Verdict;
@@ -44,7 +44,7 @@ internal abstract record Verdict
     public sealed record PopStopped(EyePopException Cause) : Verdict;
 }
 
-/// <summary>What the Pipeline was doing when a failure came, which decides some verdicts: a setPop pending, an upgrade already retried with a new token, a Job or command to serve.</summary>
+/// <summary>What the Pipeline was doing when a failure came, which decides some verdicts: a setPop pending, an upgrade already retried with a new token, a Run or command to serve.</summary>
 internal sealed record Circumstances(bool PopPending, bool UpgradeRetried, bool HasWork);
 
 /// <summary>The failure table of docs/sdk-interface.md ("Supervision") as a function. The pipeline API does not mark errors retryable yet, so this is the only source of the decision.</summary>

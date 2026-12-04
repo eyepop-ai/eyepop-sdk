@@ -13,8 +13,8 @@ public class PipelineLivenessTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(LiveUrl);
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         // The reader is waiting for a frame: only then does a quiet socket count.
         await Eventually.True(() => socket.ReceiveCalls > socket.Received);
         return (rig, socket);
@@ -49,8 +49,8 @@ public class PipelineLivenessTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var job = pipeline.SetSource(LiveUrl);
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(LiveUrl);
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         await Eventually.True(() => first.ReceiveCalls > first.Received);
 
         rig.Time.JumpWallClock(TimeSpan.FromMinutes(2));

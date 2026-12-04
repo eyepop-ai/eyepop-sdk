@@ -15,7 +15,7 @@ NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
-ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeJob", "goIdle"}
+ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeRun", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
 # The languages that replay the fixtures, and the file that replays each fixture. A language adds itself when it has a core.

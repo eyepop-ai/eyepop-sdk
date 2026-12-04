@@ -96,8 +96,8 @@ internal static partial class Machine
     }
 
     // The caller's own stream failed to open or read. StopOnWire stops the source on the wire if the server holds a
-    // half-sent upload, and ends its Job at once if nothing of it was sent (a whole read). Either way
-    // the Job ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
+    // half-sent upload, and ends its Run at once if nothing of it was sent (a whole read). Either way
+    // the Run ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
     // (another socket's, a send of the source that was replaced, a cancelled source) is stale.
     private static Step UploadBroke(Step step, Input.UploadFailed failed, Moment moment)
     {

@@ -37,7 +37,7 @@ public enum GraphFormat
 /// <param name="Id">The Pipeline's <see cref="Pipeline.Id"/>.</param>
 /// <param name="State">Where the Pipeline stands with its socket.</param>
 /// <param name="Reconnects">The number of reconnect attempts that followed a failure, failed attempts included.</param>
-/// <param name="LastError">The latest failure: the cause of a reconnect, a Job's closing error, or a failed command. Null when there has been none.</param>
+/// <param name="LastError">The latest failure: the cause of a reconnect, a Run's closing error, or a failed command. Null when there has been none.</param>
 /// <param name="Malformed">The number of frames the SDK skipped: binary frames, text that is not JSON, JSON that is not an object with a string <c>type</c>, and a known message with a missing or wrong field.</param>
 /// <param name="LastMalformed">Why the latest frame was skipped, as the decoder words it, such as <c>not JSON</c>; null when there has been none.</param>
 /// <param name="Waiting">The number of sources waiting for room on the socket.</param>
@@ -46,7 +46,7 @@ public sealed record PipelineStatus(string Id, PipelineState State, int Reconnec
 /// <summary>
 /// One pop and its sources, over one socket at a time. It outlives its socket: when one fails for a reason a
 /// retry can fix, it opens another and sends the pop and the open sources again. Connect one with
-/// <see cref="ConnectAsync(Config, Pop, CancellationToken)"/>, open a <see cref="Job"/> per source with <see cref="SetSource"/>, and close it with
+/// <see cref="ConnectAsync(Config, Pop, CancellationToken)"/>, open a <see cref="EyePop.Run"/> per source with <see cref="Run(Source)"/>, and close it with
 /// <see cref="CloseAsync"/> or by disposing it. It is safe to call from several threads.
 /// </summary>
 public sealed class Pipeline : IAsyncDisposable
@@ -54,7 +54,7 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly object _lock = new();
     private readonly Dependencies _deps;
     private readonly long _origin;
-    private readonly Dictionary<string, Job> _jobs = new();
+    private readonly Dictionary<string, Run> _runs = new();
     private readonly BackgroundTasks _background;
     private readonly ReadDemand _demand;
     private readonly PendingAnswers _answers;
@@ -115,16 +115,17 @@ public sealed class Pipeline : IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the Job at once, without waiting for the server. Every outcome of the source, a refusal included, goes through the
-    /// Job. When the socket is full, the source waits and its Job gets a <see cref="Queued"/> message.
+    /// Runs the pipeline over <paramref name="source"/>. Returns the Run at once, without waiting for the server. Every outcome of
+    /// the source, a refusal included, goes through the Run. When the socket is full, the source waits and its Run gets a
+    /// <see cref="Queued"/> message.
     /// </summary>
     /// <param name="source">What to process, and the options to process it with.</param>
-    public Job SetSource(Source source)
+    public Run Run(Source source)
     {
-        Job? job = null;
-        Post(new Input.SetSource(source), id => _jobs[id] = job = new Job(id, _demand, () => Post(new Input.StopSource(id))));
-        // The core issues an id for every SetSource, so the callback has run.
-        return job!;
+        Run? run = null;
+        Post(new Input.SetSource(source), id => _runs[id] = run = new Run(id, _demand, () => Post(new Input.StopSource(id))));
+        // The core issues an id for every source, so the callback has run.
+        return run!;
     }
 
     /// <summary>Replaces the pop in place, under the sources already running or queued. Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
@@ -152,7 +153,7 @@ public sealed class Pipeline : IAsyncDisposable
         await CommandAsync(new Input.Ping(), ct).ConfigureAwait(false);
 
     /// <summary>A snapshot of the Pipeline's state. It does not wait for the server.</summary>
-    /// <remarks>It may show a change a moment before the Jobs and commands that change affects see it.</remarks>
+    /// <remarks>It may show a change a moment before the Runs and commands that change affects see it.</remarks>
     public PipelineStatus Status()
     {
         var state = Volatile.Read(ref _state);
@@ -168,7 +169,7 @@ public sealed class Pipeline : IAsyncDisposable
         return new PipelineStatus(Id, phase, state.Diagnostics.Reconnects, state.Diagnostics.LastError, state.Diagnostics.Malformed, state.Diagnostics.LastMalformed, state.Waiting.Count);
     }
 
-    /// <summary>Sends quit, ends every Job normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit. Calling it again is safe.</summary>
+    /// <summary>Sends quit, ends every Run normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit. Calling it again is safe.</summary>
     /// <param name="ct">Stops waiting for the close to finish.</param>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled while waiting.</exception>
     public async Task CloseAsync(CancellationToken ct = default)
@@ -240,8 +241,8 @@ public sealed class Pipeline : IAsyncDisposable
             case Output.Deliver deliver:
                 Deliver(deliver);
                 break;
-            case Output.CloseJob close:
-                CloseJob(close);
+            case Output.CloseRun close:
+                CloseRun(close);
                 break;
             case Output.Completed completed:
                 _answers.Complete(completed.CommandId, completed.Result);
@@ -276,19 +277,19 @@ public sealed class Pipeline : IAsyncDisposable
 
     private void Deliver(Output.Deliver deliver)
     {
-        if (_jobs.TryGetValue(deliver.JobId, out var job))
+        if (_runs.TryGetValue(deliver.RunId, out var run))
         {
-            job.Enqueue(deliver.Message);
+            run.Enqueue(deliver.Message);
         }
     }
 
-    private void CloseJob(Output.CloseJob close)
+    private void CloseRun(Output.CloseRun close)
     {
-        if (_jobs.Remove(close.JobId, out var job))
+        if (_runs.Remove(close.RunId, out var run))
         {
-            job.Complete(close.Error);
+            run.Complete(close.Error);
         }
-        _uploads.Close(close.JobId);
+        _uploads.Close(close.RunId);
     }
 
     private void RetireSocket(bool graceful)
@@ -329,7 +330,7 @@ public sealed class Pipeline : IAsyncDisposable
     {
         lock (_lock)
         {
-            return new Backlog(_answers.Count, _jobs.Values.Any(job => !job.Abandoned && job.Buffered >= Job.BufferLimit));
+            return new Backlog(_answers.Count, _runs.Values.Any(run => run.Full));
         }
     }
 }

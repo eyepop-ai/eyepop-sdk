@@ -11,7 +11,7 @@ public class MachineGoIdleTests
     [InlineData(1000, "idle")]
     [InlineData(1008, "unexpected_bytes")]
     [InlineData(1009, "message_too_big")]
-    public void A_close_that_leaves_the_Pipeline_idle_or_ends_the_Jobs_says_the_socket_failed(int code, string reason)
+    public void A_close_that_leaves_the_Pipeline_idle_or_ends_the_Runs_says_the_socket_failed(int code, string reason)
     {
         var session = Session.Opened();
 

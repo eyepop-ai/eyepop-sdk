@@ -23,7 +23,7 @@ public class UploadStreamReadingTests
             return new MemoryStream(new byte[10]);
         }, 10);
 
-        pipeline.SetSource(new Source(new Media.Upload("image/jpeg", content)));
+        pipeline.Run(new Source(new Media.Upload("image/jpeg", content)));
         await Eventually.True(() => free is not null);
 
         Assert.True(free);
@@ -35,10 +35,10 @@ public class UploadStreamReadingTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var stream = new HangingStream();
-        var job = pipeline.SetSource(Chunked(() => stream));
-        _ = job.Messages().GetAsyncEnumerator().MoveNextAsync();
+        var run = pipeline.Run(Chunked(() => stream));
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         await socket.SentOfType("setSource");
-        socket.Say(new { type = "send", id = job.Id, credit = 100 });
+        socket.Say(new { type = "send", id = run.Id, credit = 100 });
         await Eventually.True(() => stream.Reading);
 
         await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
@@ -54,8 +54,8 @@ public class UploadStreamReadingTests
         Source Upload(byte marker) =>
             new(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream(new[] { marker }), 1)));
 
-        pipeline.SetSource(Upload(7));
-        pipeline.SetSource(Upload(8));
+        pipeline.Run(Upload(7));
+        pipeline.Run(Upload(8));
 
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Count() == 2);
         var markers = socket.Sent.OfType<BinaryFrame>().Select(f => f.Bytes.Span[^1]).Order();

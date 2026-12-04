@@ -4,8 +4,8 @@ using EyePop.Protocol;
 namespace EyePop.Core;
 
 /// <summary>
-/// The waiting list: a source the server refuses with queue_full waits here instead of failing its Job. Only the head is
-/// sent, and only when a slot may be free: a Job of the Pipeline ended, or the backoff timer ran out.
+/// The waiting list: a source the server refuses with queue_full waits here instead of failing its Run. Only the head is
+/// sent, and only when a slot may be free: a Run of the Pipeline ended, or the backoff timer ran out.
 /// </summary>
 internal static partial class Machine
 {
@@ -33,7 +33,7 @@ internal static partial class Machine
         // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
         if (!source.Accepted && state.Waiting.Count >= state.Settings.WaitingLimit)
         {
-            return Without(CloseJob(step, source, QueueFull), source);
+            return Without(CloseRun(step, source, QueueFull), source);
         }
         // An accepted source came from the server's own queue, so it is ahead of the ones that waited before the drop.
         var index = source.Accepted ? state.Waiting.Waiters.Count(w => w.Returned) : state.Waiting.Count;
@@ -78,7 +78,7 @@ internal static partial class Machine
                 continue;
             }
             var source = state.Sources.First(s => s.Id == waiter.Id);
-            var closed = CloseJob(expiring, source, new EyePopException(ErrorKind.CommandRejected, "the source waited too long for room", error: "queue_full"));
+            var closed = CloseRun(expiring, source, new EyePopException(ErrorKind.CommandRejected, "the source waited too long for room", error: "queue_full"));
             expiring = Without(closed, source);
         }
         return expiring;
@@ -105,7 +105,7 @@ internal static partial class Machine
     private static Step SourceTaken(Step step, string id, Moment moment)
     {
         var state = step.State;
-        if (OpenJob(state, id) is not { } source)
+        if (OpenRun(state, id) is not { } source)
         {
             return step;
         }
@@ -121,7 +121,7 @@ internal static partial class Machine
         return TrySendHead(step.With(s), moment);
     }
 
-    // After every step: a slot freed by a Job that held one sends the head at once. Then the one invariant of the list: with the socket
+    // After every step: a slot freed by a Run that held one sends the head at once. Then the one invariant of the list: with the socket
     // open and sources waiting, either an answer is out (the head, or a source sent again), or the timer is armed, or the head goes now.
     // A handler that forgets a case cannot strand the list, since this is the only place that checks. The wait bound is checked here too.
     private static Step AfterStep(State before, Step after, Moment moment)
@@ -130,8 +130,8 @@ internal static partial class Machine
         {
             return after;
         }
-        var freed = after.Outputs.OfType<Output.CloseJob>().Any(c =>
-            before.Sources.Any(s => s.Id == c.JobId && s.Accepted) && !before.Waiting.Contains(c.JobId));
+        var freed = after.Outputs.OfType<Output.CloseRun>().Any(c =>
+            before.Sources.Any(s => s.Id == c.RunId && s.Accepted) && !before.Waiting.Contains(c.RunId));
         var expired = ExpireWaiting(after, moment);
         var sent = freed ? TrySendHead(expired, moment) : expired;
         var s = sent.State;
@@ -151,7 +151,7 @@ internal static partial class Machine
                 continue;
             }
             var delivered = preempting.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Preempted)));
-            preempting = Without(CloseJob(delivered, source, null), source);
+            preempting = Without(CloseRun(delivered, source, null), source);
         }
         return CancelTimer(preempting.With(preempting.State with { Waiting = preempting.State.Waiting.AttemptsReset() }), new TimerKind.Waiting());
     }

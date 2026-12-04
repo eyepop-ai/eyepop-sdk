@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/queuedMessage.json",
   "title": "queuedMessage",
-  "description": "Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. A Job sees it when its source starts to wait, again if a source sent again after a reconnect goes back to the list.",
+  "description": "Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. A Run sees it when its source starts to wait, again if a source sent again after a reconnect goes back to the list.",
   "type": "object",
   "properties": {
     "type": { "const": "queued" },

@@ -8,14 +8,14 @@ namespace EyePop.Shell;
 /// </summary>
 internal abstract class UploadReader : IDisposable
 {
-    private UploadReader(string jobId) => JobId = jobId;
+    private UploadReader(string runId) => RunId = runId;
 
-    public string JobId { get; }
+    public string RunId { get; }
 
-    public static UploadReader For(string jobId, UploadContent content) => content switch
+    public static UploadReader For(string runId, UploadContent content) => content switch
     {
-        UploadContent.BytesContent bytes => new BytesReader(jobId, bytes.Bytes),
-        UploadContent.StreamContent stream => new UploadStreamReader(jobId, stream.Open),
+        UploadContent.BytesContent bytes => new BytesReader(runId, bytes.Bytes),
+        UploadContent.StreamContent stream => new UploadStreamReader(runId, stream.Open),
         _ => throw new InvalidOperationException("UploadContent is a closed hierarchy"),
     };
 
@@ -24,7 +24,7 @@ internal abstract class UploadReader : IDisposable
 
     public abstract void Dispose();
 
-    private sealed class BytesReader(string jobId, ReadOnlyMemory<byte> bytes) : UploadReader(jobId)
+    private sealed class BytesReader(string runId, ReadOnlyMemory<byte> bytes) : UploadReader(runId)
     {
         private volatile bool _disposed;
         private int _offset;
@@ -42,7 +42,7 @@ internal abstract class UploadReader : IDisposable
         public override void Dispose() => _disposed = true;
     }
 
-    private sealed class UploadStreamReader(string jobId, Func<Stream> open) : UploadReader(jobId)
+    private sealed class UploadStreamReader(string runId, Func<Stream> open) : UploadReader(runId)
     {
         private readonly object _gate = new();
         private Stream? _stream;
@@ -116,7 +116,7 @@ internal abstract class UploadReader : IDisposable
         }
     }
 
-    // The upload is over either way: a caller's stream that throws while closing must not fail its Job or the Pipeline.
+    // The upload is over either way: a caller's stream that throws while closing must not fail its Run or the Pipeline.
     private static void Close(Stream? stream)
     {
         try
