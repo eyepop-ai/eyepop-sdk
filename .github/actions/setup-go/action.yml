@@ -1,5 +1,9 @@
 name: Set up go
 description: Task and Go for the go Language SDK. Run after checkout.
+inputs:
+  go:
+    description: A Go version to run instead of go.mod's toolchain, such as the floor in its go line.
+    default: ''
 runs:
   using: composite
   steps:
@@ -8,4 +12,5 @@ runs:
         repo-token: ${{ github.token }}
     - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:
-        go-version-file: go/go.mod
+        go-version: ${{ inputs.go }}
+        go-version-file: ${{ inputs.go == '' && 'go/go.mod' || '' }}

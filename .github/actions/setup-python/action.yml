@@ -4,6 +4,9 @@ inputs:
   cache:
     description: Cache uv downloads. Off for releases, so a cache cannot reach a published package.
     default: 'false'
+  python:
+    description: A Python version to run instead of the one in .python-version, such as the floor in requires-python.
+    default: ''
 runs:
   using: composite
   steps:
@@ -14,6 +17,7 @@ runs:
       with:
         enable-cache: ${{ inputs.cache }}
         cache-dependency-glob: python/uv.lock
+        python-version: ${{ inputs.python }}
     - run: uv sync --locked
       shell: bash
       working-directory: python

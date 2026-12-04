@@ -25,18 +25,37 @@ env:
 
 jobs:
   check:
+    name: check (${{ matrix.toolchain }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: pinned
+          # The floor users may have: the go line of go/go.mod. Bump both together.
+          - toolchain: go 1.26
+            go: '1.26'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: go
+    env:
+      # Without local, go switches itself to the toolchain go.mod names and the floor goes untested.
+      GOTOOLCHAIN: ${{ matrix.go && 'local' || 'auto' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
-      - run: task check
+        with:
+          go: ${{ matrix.go }}
+      - if: matrix.toolchain == 'pinned'
+        run: task check
+      # Lint and typecheck pin their own tools; on the floor the code only has to build and pass its tests.
+      - if: matrix.toolchain != 'pinned'
+        run: task test
       - name: Release dry-run
+        if: matrix.toolchain == 'pinned'
         run: |
           task package TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out"
           task publish:dry-run TAG="$RELEASE_TAG"
