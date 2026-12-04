@@ -5,17 +5,6 @@ namespace EyePop.Tests;
 
 public class UploadReaderTests
 {
-    private class TrackedStream : MemoryStream
-    {
-        public bool Closed { get; private set; }
-
-        protected override void Dispose(bool disposing)
-        {
-            Closed = true;
-            base.Dispose(disposing);
-        }
-    }
-
     [Fact]
     public async Task A_disposed_reader_never_calls_the_stream_factory_and_its_read_fails()
     {
@@ -88,6 +77,6 @@ public class UploadReaderTests
         var reader = UploadReader.For("job", UploadContent.FromStream(() => new CountingStream(() => throw new IOException("broken"))));
         await reader.ReadAsync(10, false, CancellationToken.None);
 
-        reader.Dispose();
+        Assert.Null(Record.Exception(reader.Dispose));
     }
 }

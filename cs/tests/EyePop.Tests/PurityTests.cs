@@ -49,7 +49,7 @@ public class PurityTests
     public void No_core_type_does_IO_reads_the_process_environment_or_reads_a_clock_or_random_source()
     {
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        var offenders = typeof(Client).Assembly.GetTypes()
+        var offenders = typeof(Sdk).Assembly.GetTypes()
             .Where(InCore)
             .SelectMany(t => t.GetMethods(All).Cast<MethodBase>().Concat(t.GetConstructors(All)))
             .SelectMany(m => Callees(m).Where(Forbidden).Select(c => $"{m.DeclaringType!.Name}.{m.Name} calls {c.DeclaringType!.Name}.{c.Name}"))

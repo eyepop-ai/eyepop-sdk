@@ -5,7 +5,7 @@ using Xunit;
 namespace EyePop.Tests;
 
 /// <summary>
-/// A socket the shell waits on for the liveness window (60 s) is dead. Halfway the step sends a ping of its own. Only time
+/// A socket the shell waits on for the liveness window (<see cref="Settings.Liveness"/>) is dead. Halfway the step sends a ping of its own. Only time
 /// spent waiting for a frame counts: the shell says when it starts with Reading, and any frame stops the clock.
 /// </summary>
 public class MachineLivenessTests
@@ -16,7 +16,7 @@ public class MachineLivenessTests
         session.Sent().Any(m => m["type"]!.GetValue<string>() == "ping" && m["id"]!.GetValue<string>() == "liveness");
 
     private static TimeSpan LivenessDelay(Session session) =>
-        session.Of<Output.StartTimer>().Single(t => session.State.Timers.Any(x => x.Id == t.Id && x.Kind is TimerKind.Liveness)).Delay;
+        session.Of<Output.StartTimer>().Single(t => session.State.Timers.Armed.Any(x => x.Id == t.Id && x.Kind is TimerKind.Liveness)).Delay;
 
     [Fact]
     public void Reading_again_before_a_frame_changes_nothing()
@@ -37,7 +37,7 @@ public class MachineLivenessTests
 
         session.Feed(new Input.Malformed(session.State.Epoch, "not json"));
 
-        Assert.Null(session.State.ListeningSince);
+        Assert.Null(session.State.Listening.Since);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class MachineLivenessTests
         session.Elapsed(Liveness, advanceSeconds: 25);
 
         Assert.Empty(session.Out);
-        Assert.Empty(session.State.Timers);
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]
@@ -76,28 +76,48 @@ public class MachineLivenessTests
         Assert.Equal(TimeSpan.FromSeconds(5), LivenessDelay(session));
     }
 
+    private static Session ReadingSession() => Session.Opened().Reading();
+
     [Fact]
-    public void Leaving_the_open_phase_cancels_the_liveness_timer()
+    public void Quit_cancels_the_liveness_timer()
     {
-        Session Reading() => Session.Opened().Reading();
+        var session = ReadingSession();
 
-        var quit = Reading();
-        quit.Feed(new Input.Quit());
-        Assert.Empty(quit.State.Timers);
+        session.Feed(new Input.Quit());
 
-        var reconnect = Reading();
-        reconnect.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
-        Assert.DoesNotContain(reconnect.State.Timers, t => t.Kind is TimerKind.Liveness);
-        Assert.Single(reconnect.Of<Output.CancelTimer>());
+        Assert.Empty(session.State.Timers.Armed);
+    }
 
-        var terminal = Reading();
-        terminal.SetSource(Session.Url());
-        terminal.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-        Assert.Empty(terminal.State.Timers);
+    [Fact]
+    public void A_reconnect_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
 
-        var idle = Reading();
-        idle.Fail(new Failure.SocketClosed(1000, "idle"));
-        Assert.Empty(idle.State.Timers);
+        session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
+
+        Assert.DoesNotContain(session.State.Timers.Armed, t => t.Kind is TimerKind.Liveness);
+        Assert.Single(session.Of<Output.CancelTimer>());
+    }
+
+    [Fact]
+    public void A_terminal_failure_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
+        session.SetSource(Session.Url());
+
+        session.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
+
+        Assert.Empty(session.State.Timers.Armed);
+    }
+
+    [Fact]
+    public void Going_idle_cancels_the_liveness_timer()
+    {
+        var session = ReadingSession();
+
+        session.Fail(new Failure.SocketClosed(1000, "idle"));
+
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]
@@ -109,9 +129,9 @@ public class MachineLivenessTests
 
         session.Open();
 
-        Assert.Null(session.State.ListeningSince);
-        Assert.False(session.State.Probed);
-        Assert.Empty(session.State.Timers);
+        Assert.Null(session.State.Listening.Since);
+        Assert.False(session.State.Listening.Probed);
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]

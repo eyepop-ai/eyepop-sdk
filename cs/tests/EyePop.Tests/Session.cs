@@ -85,7 +85,7 @@ internal sealed class Session
     {
         if (State.Phase == Phase.BackingOff)
         {
-            Elapsed(State.Timers.Single(t => t.Kind is TimerKind.Backoff).Kind);
+            Elapsed(State.Timers.Armed.Single(t => t.Kind is TimerKind.Backoff).Kind);
         }
     }
 
@@ -93,10 +93,10 @@ internal sealed class Session
     public TimeSpan? ConnectDelay =>
         Of<Output.Connect>().Any()
             ? TimeSpan.Zero
-            : Of<Output.StartTimer>().Where(t => State.Timers.Any(x => x.Id == t.Id && x.Kind is TimerKind.Backoff)).Select(t => (TimeSpan?)t.Delay).SingleOrDefault();
+            : Of<Output.StartTimer>().Where(t => State.Timers.Armed.Any(x => x.Id == t.Id && x.Kind is TimerKind.Backoff)).Select(t => (TimeSpan?)t.Delay).SingleOrDefault();
 
     public Session Elapsed(TimerKind kind, double advanceSeconds = 0, double random = 0.5) =>
-        Feed(new Input.Elapsed(State.Timers.Single(t => t.Kind == kind).Id), advanceSeconds, random);
+        Feed(new Input.Elapsed(State.Timers.Armed.Single(t => t.Kind == kind).Id), advanceSeconds, random);
 
     public IEnumerable<T> Of<T>() where T : Output => Out.OfType<T>();
 

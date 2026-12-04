@@ -192,22 +192,31 @@ public class ProtocolDecodingTests
         Assert.Equal(("credit", written), (message.Raw["type"]!.GetValue<string>(), message.ToJson().ToJsonString()));
     }
 
+    // An object built in memory has no parsed text behind it, so when it is too deep to copy, the decoder has no tree
+    // to read and must fall back to an empty unknown.
+    [Fact]
+    public void An_object_with_no_tree_decodes_to_an_empty_unknown()
+    {
+        var root = new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1 };
+        var deepest = root;
+        for (var level = 0; level <= WireRules.MaxDepth; level++)
+        {
+            var next = new JsonObject();
+            deepest["nested"] = next;
+            deepest = next;
+        }
+
+        var message = Assert.IsType<UnknownMessage>(MessageWire.Decode(root));
+
+        Assert.Empty(message.Raw);
+    }
+
     [Theory]
     [InlineData("""{"type":"credit","id":"\ufffd","bytes":1,"bytes":2}""")]
     [InlineData("""{"\ud800":1,"type":"credit","id":"c1","bytes":1}""")]
-    public void Without_the_element_accessor_a_parsed_object_it_cannot_read_decodes_to_an_empty_unknown(string text)
+    public void Without_the_element_accessor_a_parsed_object_it_cannot_read_has_no_tree(string text)
     {
-        Wire.ReadsUnreadObjects = false;
-        try
-        {
-            var message = Assert.IsType<UnknownMessage>(MessageWire.Decode(JsonNode.Parse(text)));
-
-            Assert.Empty(message.Raw);
-        }
-        finally
-        {
-            Wire.ReadsUnreadObjects = true;
-        }
+        Assert.Null(Wire.Tree(JsonNode.Parse(text), out _, hasUnreadField: false));
     }
 
     [Fact]

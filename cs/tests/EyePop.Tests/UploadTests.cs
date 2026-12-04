@@ -83,7 +83,7 @@ public class UploadTests
         var second = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(34_464, second.Count);
 
-        session.Feed(Session.Reply(first, new byte[100], true));
+        session.Feed(Session.Reply(second, new byte[100], true));
         Assert.Equal(1, Kind(session.Of<Output.Send>().First()));
         var uploaded = session.Sent().Single();
         Assert.Equal("uploaded", uploaded["type"]!.GetValue<string>());
@@ -92,16 +92,26 @@ public class UploadTests
     }
 
     [Fact]
-    public void No_read_is_asked_while_the_credit_is_spent_and_a_credit_message_resumes_it()
+    public void No_read_is_asked_while_the_credit_is_spent()
     {
         var (session, id) = Chunked();
         session.Heard(new Send(id, 10));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
 
         session.Feed(Session.Reply(read, new byte[10], false));
+
         Assert.Empty(session.Of<Output.ReadUpload>());
+    }
+
+    [Fact]
+    public void A_credit_message_resumes_reading_after_the_credit_was_spent()
+    {
+        var (session, id) = Chunked();
+        session.Heard(new Send(id, 10));
+        session.Feed(Session.Reply(Assert.Single(session.Of<Output.ReadUpload>()), new byte[10], false));
 
         session.Heard(new Credit(id, 20));
+
         Assert.Equal(20, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
 
@@ -148,8 +158,7 @@ public class UploadTests
         Assert.Equal(second, next.Id);
     }
 
-    [Fact]
-    public void A_group_sends_one_header_and_uploads_each_upload_member_in_order_by_member_index()
+    private static (Session, string) MixedGroup()
     {
         var session = Session.Opened();
         var group = new Media.Group(new Media.Member[]
@@ -158,22 +167,43 @@ public class UploadTests
             new Media.Url("https://example.com/a.jpg"),
             new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream())),
         });
+        return (session, session.SetSource(new Source(group)));
+    }
 
-        var id = session.SetSource(new Source(group));
+    [Fact]
+    public void A_group_sends_one_header_describing_each_member()
+    {
+        var (session, _) = MixedGroup();
 
         var header = Assert.Single(session.Sent());
         var members = header["group"]!.AsArray();
         Assert.Equal(2048, members[0]!["upload"]!["bytes"]!.GetValue<int>());
         Assert.Equal("https://example.com/a.jpg", members[1]!["url"]!.GetValue<string>());
         Assert.Null(members[2]!["upload"]!["bytes"]);
+    }
+
+    [Fact]
+    public void A_group_reads_an_upload_member_only_when_it_is_next_by_member_index()
+    {
+        var (session, id) = MixedGroup();
 
         session.Heard(new Send(id, 1000, 2));
         Assert.Empty(session.Of<Output.ReadUpload>());
+
+        session.Heard(new Send(id, 3000, 0));
+        Assert.Equal(0, Assert.Single(session.Of<Output.ReadUpload>()).Member);
+    }
+
+    [Fact]
+    public void A_group_moves_to_the_next_upload_member_once_the_first_is_uploaded()
+    {
+        var (session, id) = MixedGroup();
+        session.Heard(new Send(id, 1000, 2));
         session.Heard(new Send(id, 3000, 0));
         var first = Assert.Single(session.Of<Output.ReadUpload>());
-        Assert.Equal(0, first.Member);
 
         session.Feed(Session.Reply(first, new byte[2048], true));
+
         Assert.Equal(0, session.Sent().Single()["member"]!.GetValue<int>());
         var next = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(2, next.Member);
@@ -241,17 +271,30 @@ public class UploadTests
         Assert.Equal(10, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
 
-    public static IEnumerable<object[]> Removals() => new[]
+    /// <summary>One way a source leaves, named for the theory's report.</summary>
+    public sealed class Departure
     {
-        new object[] { "stop" },
-        new object[] { "end" },
-        new object[] { "rejected" },
-        new object[] { "overloaded" },
+        private readonly string _name;
+        private readonly Action<Session, string> _leave;
+
+        internal Departure(string name, Action<Session, string> leave) => (_name, _leave) = (name, leave);
+
+        internal void Of(Session session, string id) => _leave(session, id);
+
+        public override string ToString() => _name;
+    }
+
+    public static TheoryData<Departure> WaysTheCurrentUploadGoesAway => new()
+    {
+        new Departure("stopped", (session, id) => session.Feed(new Input.StopSource(id))),
+        new Departure("ended", (session, id) => session.Heard(new End(id, EndReason.Stopped))),
+        new Departure("rejected", (session, id) => session.Heard(new ErrorMessage("invalid_request", "no", id))),
+        new Departure("overloaded", (session, id) => session.Heard(new ErrorMessage("overloaded", "busy", id))),
     };
 
     [Theory]
-    [MemberData(nameof(Removals))]
-    public void When_the_current_upload_goes_away_the_next_credited_upload_starts_reading(string how)
+    [MemberData(nameof(WaysTheCurrentUploadGoesAway))]
+    public void When_the_current_upload_goes_away_the_next_credited_upload_starts_reading(Departure departure)
     {
         var session = Session.Opened();
         var a = session.SetSource(new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream())), new SourceOptions(Live: true)));
@@ -259,13 +302,7 @@ public class UploadTests
         session.Heard(new Send(b, 100));
         Assert.Empty(session.Of<Output.ReadUpload>());
 
-        switch (how)
-        {
-            case "stop": session.Feed(new Input.StopSource(a)); break;
-            case "end": session.Heard(new End(a, EndReason.Stopped)); break;
-            case "rejected": session.Heard(new ErrorMessage("invalid_request", "no", a)); break;
-            default: session.Heard(new ErrorMessage("overloaded", "busy", a)); break;
-        }
+        departure.Of(session, a);
 
         Assert.Equal(b, Assert.Single(session.Of<Output.ReadUpload>()).Id);
     }

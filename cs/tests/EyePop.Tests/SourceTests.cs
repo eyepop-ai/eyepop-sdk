@@ -1,12 +1,11 @@
 using EyePop.Protocol;
 using Xunit;
+using static EyePop.Tests.Refusal;
 
 namespace EyePop.Tests;
 
 public class SourceTests
 {
-    private static ErrorKind KindOf(Action refused) => Assert.Throws<EyePopException>(refused).Kind;
-
     [Fact]
     public void A_negative_length_is_refused() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => UploadContent.FromStream(() => new MemoryStream(), -1)));

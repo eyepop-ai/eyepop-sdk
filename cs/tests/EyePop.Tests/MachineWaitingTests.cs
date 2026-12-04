@@ -28,12 +28,12 @@ public class MachineWaitingTests
         var session = Session.Opened();
         var id = session.SetSource(Session.Url());
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", id));
-        Assert.Single(session.State.Waiting);
+        Assert.Single(session.State.Waiting.Waiters);
 
         session.Feed(new Input.StopSource(id));
 
-        Assert.Empty(session.State.Waiting);
-        Assert.Empty(session.State.Timers);
+        Assert.Empty(session.State.Waiting.Waiters);
+        Assert.Empty(session.State.Timers.Armed);
     }
 
     // Two sources are sent; the second is refused and waits; the socket drops and the first is sent again, unanswered.
@@ -69,7 +69,7 @@ public class MachineWaitingTests
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", head));
         var behind = session.SetSource(Session.Url());
         session.Elapsed(new TimerKind.Waiting(), advanceSeconds: 10);
-        Assert.Equal(head, session.State.Probe);
+        Assert.Equal(head, session.State.Waiting.Probe);
         return (session, head, behind);
     }
 
@@ -81,9 +81,9 @@ public class MachineWaitingTests
 
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", behind));
 
-        Assert.Equal(head, session.State.Probe);
+        Assert.Equal(head, session.State.Waiting.Probe);
         Assert.Equal(before.Waiting, session.State.Waiting);
-        Assert.Equal(before.Timers, session.State.Timers);
+        Assert.Equal(before.Timers.Armed, session.State.Timers.Armed);
     }
 
     [Fact]

@@ -13,9 +13,14 @@ tasks:
       - dotnet build EyePop.sln -c Release
 
   test:
-    desc: Run the unit tests
+    desc: Run the unit tests, which open no socket
     cmds:
-      - dotnet test EyePop.sln -c Release
+      - dotnet test EyePop.sln -c Release --filter "Category!=Socket"
+
+  test:sockets:
+    desc: Run the tests that open sockets on loopback
+    cmds:
+      - dotnet test EyePop.sln -c Release --filter "Category=Socket"
 
   coverage:
     desc: Run the tests with coverage; Cobertura XML under artifacts/coverage, overall rates printed
@@ -35,11 +40,12 @@ tasks:
       - dotnet build EyePop.sln -c Release -warnaserror
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: The CI gate. lint, typecheck, test, test:sockets
     cmds:
       - task: lint
       - task: typecheck
       - task: test
+      - task: test:sockets
 
   package:
     desc: Pack EyePop.Sdk.<version>.nupkg at TAG's version into OUT
@@ -60,7 +66,7 @@ tasks:
       - TAG="{{.TAG}}" scripts/publish.sh
 
   verify:
-    desc: Reference the published package from a scratch app and assert Client.Version() == TAG's version
+    desc: Reference the published package from a scratch app and assert Sdk.Version() == TAG's version
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/verify.sh

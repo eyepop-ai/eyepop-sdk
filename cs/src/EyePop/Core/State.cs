@@ -6,39 +6,44 @@ namespace EyePop.Core;
 
 internal enum Phase { Idle, Connecting, BackingOff, Open, Closed }
 
-/// <summary>What a timer the step armed is for, so that its <see cref="Input.Elapsed"/> means something.</summary>
-internal abstract record TimerKind
+/// <summary>Where a source is in being sent.</summary>
+internal enum SendState
 {
-    private TimerKind() { }
+    /// <summary>Sent once, or not sent yet (a waiting source).</summary>
+    Sent,
 
-    /// <summary>The wait before a reconnect opens its socket.</summary>
-    public sealed record Backoff : TimerKind;
+    /// <summary>Sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</summary>
+    SentAgain,
 
-    /// <summary>Checks that a socket the shell is reading from has not gone silent. It is armed lazily: see <see cref="State.ListeningSince"/>.</summary>
-    public sealed record Liveness : TimerKind;
-
-    /// <summary>The backoff before the head of the waiting list is sent again.</summary>
-    public sealed record Waiting : TimerKind;
-
-    /// <summary>The backoff before a source is sent again.</summary>
-    public sealed record Resend(string SourceId) : TimerKind;
+    /// <summary>Waiting out the delay of its <see cref="TimerKind.Resend"/> timer; it is not on the server.</summary>
+    AwaitingResend,
 }
 
-/// <summary>A timer the shell runs for the step: it answers with <see cref="Input.Elapsed"/> when Id's delay ran out, unless the step cancelled it.</summary>
-internal sealed record ArmedTimer(int Id, TimerKind Kind);
+/// <summary>Why a source is stopping. A cancel wins over a failed stream, whichever came first.</summary>
+internal abstract record StopCause
+{
+    private StopCause() { }
+
+    public sealed record None : StopCause;
+
+    /// <summary>The caller cancelled it.</summary>
+    public sealed record Cancelled : StopCause;
+
+    /// <summary>The caller's own upload stream failed with Cause.</summary>
+    public sealed record StreamFailed(Exception Cause) : StopCause;
+}
 
 /// <summary>
-/// Stopping: the caller cancelled it (Cancelled) or its own upload stream failed (StreamFailure). It is never sent
-/// again, so its Job ends when the server answers or at the next reconnect, in the way <see cref="Machine"/> decides.
+/// Stopping: it has a <see cref="StopCause"/> other than None. It is never sent again, so its Job ends when the server
+/// answers or at the next reconnect, in the way <see cref="Machine"/> decides.
 /// </summary>
-/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit. Sent again: sent for the second time or later, and not answered yet. If the server refuses it for lack of room it goes back to the head of the waiting list.</remarks>
-internal sealed record OpenSource(string Id, Source Source, bool AwaitingResend = false, bool Cancelled = false, Exception? StreamFailure = null, bool SentAgain = false, bool Accepted = false)
+/// <remarks>Accepted: the server answered result or sent a message for it at least once, so it has held a slot. Only such a source may go back ahead of the waiting list, or bypass its limit.</remarks>
+internal sealed record OpenSource(string Id, Source Source, SendState Send = SendState.Sent, bool Accepted = false)
 {
-    public bool Stopping => Cancelled || StreamFailure is not null;
-}
+    public StopCause Stop { get; init; } = new StopCause.None();
 
-/// <summary>A source refused for lack of room, in the waiting list. Since is when its wait bound started counting. Returned: it came back from a resend in this connect, so it stays ahead of those that waited before.</summary>
-internal sealed record Waiter(string Id, TimeSpan Since, bool Returned = false);
+    public bool Stopping => Stop is not StopCause.None;
+}
 
 /// <summary>A command whose answer has not come. A reconnect sends it again.</summary>
 internal sealed record PendingCommand(string Id, Command Command, bool SentByReconnect);
@@ -62,15 +67,7 @@ internal sealed record State
 
     public ImmutableList<OpenSource> Sources { get; init; } = ImmutableList<OpenSource>.Empty;
     public ImmutableList<PendingCommand> Pending { get; init; } = ImmutableList<PendingCommand>.Empty;
-    /// <summary>Sources the server refused for lack of room, first in first out. Each is also in <see cref="Sources"/>.</summary>
-    public ImmutableList<Waiter> Waiting { get; init; } = ImmutableList<Waiter>.Empty;
-
-    /// <summary>The head of the waiting list, sent and not answered yet. Only one waiter is sent at a time.</summary>
-    public string? Probe { get; init; }
-
-    /// <summary>Refusals of the waiting list's head since it was last accepted, which sets the backoff before the next try.</summary>
-    public int WaitAttempt { get; init; }
-
+    public WaitingList Waiting { get; init; } = new();
     public ImmutableList<UploadTask> Uploads { get; init; } = ImmutableList<UploadTask>.Empty;
 
     /// <summary>Ids of commands and Jobs share one counter, so no id repeats for the Pipeline's life.</summary>
@@ -82,48 +79,11 @@ internal sealed record State
     /// </summary>
     public int Epoch { get; init; }
 
-    /// <summary>The timers the step has armed and not yet seen elapse or cancelled. An Elapsed for any other id is stale.</summary>
-    public ImmutableList<ArmedTimer> Timers { get; init; } = ImmutableList<ArmedTimer>.Empty;
-
-    public int NextTimer { get; init; } = 1;
-
-    /// <summary>When the token the shell holds expires, known from <see cref="Input.Exchanged"/>. The token itself never enters the core.</summary>
-    public DateTimeOffset? TokenExpiresAt { get; init; }
-
-    /// <summary>A failure demanded a new token and none has arrived yet, so every connect exchanges, whatever the attempts in between.</summary>
-    public bool ExchangeOwed { get; init; }
-
-    /// <summary>
-    /// Since when the shell has waited for a frame, set by <see cref="Input.Reading"/> and cleared by any frame. Time the
-    /// shell spends not reading (no consumer pulls) is not silence, so it never counts. Null while not reading.
-    /// </summary>
-    public TimeSpan? ListeningSince { get; init; }
-
-    /// <summary>The step already sent its own ping in this wait for a frame.</summary>
-    public bool Probed { get; init; }
-
-    public int Attempt { get; init; }
-
-    /// <summary>
-    /// When the current series of failures began, for the give-up limit. A socket that opens does not end the
-    /// series: only 30 healthy seconds do.
-    /// </summary>
-    public TimeSpan? ReconnectingSince { get; init; }
-
-    public TimeSpan? HealthySince { get; init; }
-    public bool AfterFailure { get; init; }
-    public bool UpgradeRetried { get; init; }
-
-    /// <summary>Every reconnect the step began: each attempt that followed a failure, failed attempts included. A terminal failure, going idle and a give-up are not one.</summary>
-    public int Reconnects { get; init; }
-
-    /// <summary>Frames the shell could not decode and skipped, and why the last one failed.</summary>
-    public int Malformed { get; init; }
-
-    public string? LastMalformed { get; init; }
-
-    /// <summary>The latest error: the cause of a reconnect or of the end of the Pipeline (even with no source open), what a step reported to a Job or a command, or what the server sent that belongs to neither.</summary>
-    public EyePopException? LastError { get; init; }
+    public TimerTable Timers { get; init; } = new();
+    public Credential Credential { get; init; } = new();
+    public Listening Listening { get; init; } = Listening.None;
+    public ReconnectSeries Series { get; init; } = new();
+    public Diagnostics Diagnostics { get; init; } = new();
 
     public static State Initial(Settings settings) => new() { Settings = settings };
 }
@@ -234,3 +194,11 @@ internal abstract record Output
 /// a jump of the wall clock cannot end a window early), and a random value in [0, 1).
 /// </summary>
 internal sealed record Moment(DateTimeOffset Now, double Random, TimeSpan Elapsed);
+
+/// <summary>The state after a step so far, and the outputs it has produced, in order.</summary>
+internal sealed record Step(State State, ImmutableList<Output> Outputs)
+{
+    public Step Emit(Output output) => this with { Outputs = Outputs.Add(output) };
+
+    public Step With(State state) => this with { State = state };
+}

@@ -1,7 +1,7 @@
 namespace EyePop.Shell;
 
 /// <summary>
-/// Reads one upload's content for the shell, remembering where it stopped. The core asks for 64 KiB at a
+/// Reads one upload's content for the shell, remembering where it stopped. The core asks for one chunk at a
 /// time as credit arrives, and a stream is read once, so the position has to live here. One reader serves
 /// one send of an upload: a source sent again after a reconnect gets a new reader and a new stream.
 /// The core asks for one read at a time, so a reader needs no protection against concurrent reads, only against Dispose.

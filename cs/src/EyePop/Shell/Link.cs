@@ -9,14 +9,12 @@ namespace EyePop.Shell;
 /// </summary>
 internal sealed class Link(ISocket socket, int epoch)
 {
+    private readonly object _gate = new();
     private int _live = 2;
     private bool _released;
     private ITimer? _drain;
 
     public ISocket Socket { get; } = socket;
-
-    /// <summary>The core accepted this link, so its loops own the socket. Under the Pipeline's lock.</summary>
-    public bool Accepted { get; set; }
 
     /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
     public int Epoch { get; } = epoch;
@@ -49,7 +47,7 @@ internal sealed class Link(ISocket socket, int epoch)
     // A late cancel or timer can meet a link that has ended and been disposed.
     private void Guarded(Action action)
     {
-        lock (this)
+        lock (_gate)
         {
             if (!_released)
             {

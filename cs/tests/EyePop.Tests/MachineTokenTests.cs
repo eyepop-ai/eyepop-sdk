@@ -31,13 +31,16 @@ public class MachineTokenTests
         Assert.Equal(exchange, Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
 
-    [Fact]
-    public void The_margin_is_a_setting()
+    [Theory]
+    [InlineData(11, false)]
+    [InlineData(9, true)]
+    public void The_margin_is_a_setting(double secondsLeft, bool exchange)
     {
         var settings = new Settings { TokenMargin = TimeSpan.FromSeconds(10) };
 
-        Assert.False(Assert.Single(DroppedWithTokenLeft(11, settings).Of<Output.Connect>()).Exchange);
-        Assert.True(Assert.Single(DroppedWithTokenLeft(9, settings).Of<Output.Connect>()).Exchange);
+        var session = DroppedWithTokenLeft(secondsLeft, settings);
+
+        Assert.Equal(exchange, Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
 
     [Fact]
@@ -78,38 +81,51 @@ public class MachineTokenTests
     }
 
     [Fact]
-    public void The_expiry_of_a_token_is_kept_in_the_state_and_only_while_connecting()
+    public void The_expiry_of_a_token_is_kept_in_the_state_while_connecting()
     {
         var session = new Session().Feed(new Input.Ping());
         var expires = session.Now + TimeSpan.FromMinutes(5);
 
         session.Feed(new Input.Exchanged(session.State.Epoch, expires));
-        Assert.Equal(expires, session.State.TokenExpiresAt);
-        Assert.Empty(session.Out);
 
+        Assert.Equal(expires, session.State.Credential.ExpiresAt);
+        Assert.Empty(session.Out);
+    }
+
+    [Fact]
+    public void A_token_that_arrives_after_Quit_is_ignored()
+    {
         var closed = new Session().Feed(new Input.Ping()).Feed(new Input.Quit());
         var before = closed.State;
+
         closed.Exchanged(TimeSpan.FromMinutes(5));
+
         Assert.Same(before, closed.State);
     }
 
     [Fact]
-    public void A_forced_exchange_stays_owed_until_one_succeeds_even_when_the_exchange_is_retried()
+    public void A_forced_exchange_stays_owed_when_the_exchange_itself_is_retried()
     {
         var session = Session.Opened();
         session.SetSource(Session.Url(live: true));
-
         session.Fail(new Failure.Upgrade(401));
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
 
-        // The exchange itself fails with a retryable status: the retry must still exchange.
         session.Fail(new Failure.Exchange(503), random: 1.0);
         session.Elapsed(new TimerKind.Backoff());
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
 
-        // Once a token arrives the debt is paid.
+        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
+    }
+
+    [Fact]
+    public void A_forced_exchange_is_paid_once_a_token_arrives()
+    {
+        var session = Session.Opened();
+        session.SetSource(Session.Url(live: true));
+        session.Fail(new Failure.Upgrade(401));
+
         session.Exchanged(TimeSpan.FromHours(1)).Open();
         session.Fail(new Failure.SocketClosed(1001, null), random: 0.0);
+
         Assert.False(Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
 }

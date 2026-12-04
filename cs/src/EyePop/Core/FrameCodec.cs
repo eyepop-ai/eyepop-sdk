@@ -14,11 +14,13 @@ internal sealed record BinaryFrame(ReadOnlyMemory<byte> Bytes) : Frame;
 
 internal abstract record Decoded
 {
-    public sealed record Ok(IMessage Message) : Decoded;
-}
+    private Decoded() { }
 
-/// <summary>A frame that is not JSON, or a known message type with a missing or wrong field.</summary>
-internal sealed record Malformed(string Reason) : Decoded;
+    public sealed record Ok(IMessage Message) : Decoded;
+
+    /// <summary>A frame that is not JSON, or a known message type with a missing or wrong field.</summary>
+    public sealed record Malformed(string Reason) : Decoded;
+}
 
 internal static class FrameCodec
 {
@@ -36,9 +38,10 @@ internal static class FrameCodec
     public static Frame Combined(SetSource header, ReadOnlyMemory<byte> media)
     {
         var json = Encoding.UTF8.GetBytes(header.ToJson().ToJsonString());
-        var length = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(length, json.Length);
-        return Binary(CombinedKind, length.Concat(json).ToArray(), media);
+        var head = new byte[4 + json.Length];
+        BinaryPrimitives.WriteInt32BigEndian(head, json.Length);
+        json.CopyTo(head, 4);
+        return Binary(CombinedKind, head, media);
     }
 
     private static Frame Binary(byte kind, ReadOnlySpan<byte> head, ReadOnlyMemory<byte> media)
@@ -55,7 +58,7 @@ internal static class FrameCodec
     {
         if (frame is not TextFrame text)
         {
-            return new Malformed("the server sent a binary frame");
+            return new Decoded.Malformed("the server sent a binary frame");
         }
         JsonNode? node;
         try
@@ -64,16 +67,16 @@ internal static class FrameCodec
         }
         catch (JsonException)
         {
-            return new Malformed("not JSON");
+            return new Decoded.Malformed("not JSON");
         }
         if (node is not JsonObject obj || obj["type"] is not JsonValue type || !type.TryGetValue<string>(out var tag))
         {
-            return new Malformed("not an object with a string type");
+            return new Decoded.Malformed("not an object with a string type");
         }
         var message = MessageWire.Decode(obj);
         // A known tag that fails to decode is Malformed; any other tag is Unknown.
         return message is UnknownMessage && MessageWire.KnownTags.Contains(tag)
-            ? new Malformed($"a {tag} message is missing a field or holds a wrong one")
+            ? new Decoded.Malformed($"a {tag} message is missing a field or holds a wrong one")
             : new Decoded.Ok(message);
     }
 }

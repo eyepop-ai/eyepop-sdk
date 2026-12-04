@@ -4,7 +4,7 @@ namespace EyePop.Tests;
 
 public class PublicSurfaceTests
 {
-    private static IEnumerable<Type> Exported() => typeof(Client).Assembly.GetExportedTypes().Where(type => type.Namespace?.StartsWith("EyePop") == true);
+    private static IEnumerable<Type> Exported() => typeof(Sdk).Assembly.GetExportedTypes().Where(type => type.Namespace?.StartsWith("EyePop") == true);
 
     // The pure core, the state machine and the frame codec are internal: a caller names only the values below.
     [Fact]
@@ -18,8 +18,8 @@ public class PublicSurfaceTests
         Assert.Equal(
             new[]
             {
-                "Client", "Config", "ConfigArgs", "ErrorKind", "EyePopException", "GraphFormat", "Job", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
-                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Source", "SourceOptions", "UploadContent",
+                "Config", "ConfigArgs", "ErrorKind", "EyePopException", "GraphFormat", "Job", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
+                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Sdk", "Source", "SourceOptions", "UploadContent",
             },
             exported);
     }

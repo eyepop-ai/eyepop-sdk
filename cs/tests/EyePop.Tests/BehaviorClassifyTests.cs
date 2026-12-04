@@ -17,7 +17,7 @@ public class BehaviorClassifyTests
     {
         bool Fact(string key) => c["facts"]?[key]?.GetValue<bool>() ?? false;
 
-        var got = Supervision.Classify(BehaviorFixtures.FailureOf(c["failure"]!), Fact("popPending"), Fact("upgradeRetried"), Fact("hasWork"));
+        var got = Supervision.Classify(BehaviorFixtures.FailureOf(c["failure"]!), new Circumstances(Fact("popPending"), Fact("upgradeRetried"), Fact("hasWork")));
 
         return Differences(got, c["verdict"]!);
     }
@@ -28,6 +28,7 @@ public class BehaviorClassifyTests
         var (gotKind, cause) = got switch
         {
             Verdict.Retry r => ("retry", r.Cause),
+            Verdict.RetryWithNewToken r => ("retry", r.Cause),
             Verdict.Terminal t => ("terminal", t.Cause),
             Verdict.PopStopped p => ("popStopped", p.Cause),
             _ => ("idle", null),
@@ -44,11 +45,16 @@ public class BehaviorClassifyTests
         {
             return $"cause is {BehaviorFixtures.CauseOf(cause)}, want {BehaviorFixtures.CauseOf(want["cause"]!)}";
         }
-        if (got is not Verdict.Retry retry)
+        var gotFlags = got switch
+        {
+            Verdict.Retry retry => $"floorMs={(long?)retry.Floor?.TotalMilliseconds} immediate=False forceExchange=False upgradeRetry=False",
+            Verdict.RetryWithNewToken retry => $"floorMs= immediate=True forceExchange=True upgradeRetry={retry.AfterUpgradeRefusal}",
+            _ => null,
+        };
+        if (gotFlags is null)
         {
             return null;
         }
-        var gotFlags = $"floorMs={(long?)retry.Floor?.TotalMilliseconds} immediate={retry.Immediate} forceExchange={retry.ForceExchange} upgradeRetry={retry.UpgradeRetry}";
         var wantFlags = $"floorMs={want["floorMs"]?.GetValue<long>()} immediate={Flag(want, "immediate")} forceExchange={Flag(want, "forceExchange")} upgradeRetry={Flag(want, "upgradeRetry")}";
         return gotFlags == wantFlags ? null : $"retry is {gotFlags}, want {wantFlags}";
     }

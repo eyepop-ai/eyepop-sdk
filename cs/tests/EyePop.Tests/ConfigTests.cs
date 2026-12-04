@@ -1,4 +1,5 @@
 using Xunit;
+using static EyePop.Tests.Refusal;
 
 namespace EyePop.Tests;
 
@@ -6,9 +7,6 @@ public class ConfigTests
 {
     private static readonly Uri Auth = new("https://compute.example.com");
     private static readonly Uri Pipeline = new("https://pipeline.example.com");
-
-    private static ErrorKind KindOf(Action refused) =>
-        Assert.Throws<EyePopException>(refused).Kind;
 
     [Theory]
     [InlineData("")]
@@ -64,12 +62,16 @@ public class ConfigTests
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(new Uri("https://user:pass@pipeline.example.com"), EyePop.Auth.Anonymous)));
 
     [Fact]
-    public void A_missing_url_or_auth_is_invalid_config_not_a_null_reference()
-    {
+    public void A_missing_pipeline_url_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(null!, EyePop.Auth.Anonymous)));
+
+    [Fact]
+    public void A_missing_auth_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => Config.Create(Pipeline, null!)));
+
+    [Fact]
+    public void A_missing_auth_url_is_invalid_config_not_a_null_reference() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new EyePop.Auth.Exchange(null!, "k")));
-    }
 
     [Fact]
     public void A_url_without_a_key_says_to_set_the_environment_or_the_key()

@@ -9,10 +9,9 @@ namespace EyePop.Tests;
 
 public class FrameCodecTests
 {
-    private static readonly string Valid = Path.Combine(AppContext.BaseDirectory, "protocol-examples", "valid");
+    private static readonly string Valid = ProtocolExamples.Folder("valid");
 
-    public static IEnumerable<object[]> Files(string prefix) =>
-        Directory.GetFiles(Valid, prefix + "*.json").Select(f => new object[] { Path.GetFileName(f) });
+    public static IEnumerable<object[]> Files(string prefix) => ProtocolExamples.FileNames(Valid, prefix);
 
     public static IEnumerable<object[]> CommandFiles() => Files("command-");
     public static IEnumerable<object[]> MessageFiles() => Files("message-");
@@ -30,7 +29,7 @@ public class FrameCodecTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Text(file)), JsonNode.Parse(frame.Text)));
     }
 
-    private static readonly string UploadFrames = Path.Combine(AppContext.BaseDirectory, "protocol-examples", "uploadFrames.json");
+    private static readonly string UploadFrames = Path.Combine(ProtocolExamples.Folder(), "uploadFrames.json");
 
     public static IEnumerable<object[]> UploadFrameCases() =>
         JsonNode.Parse(File.ReadAllText(UploadFrames))!.AsArray().Select(c => new object[] { c!["name"]!.GetValue<string>() });
@@ -62,14 +61,13 @@ public class FrameCodecTests
     }
 
     public static IEnumerable<object[]> ReconnectFiles() =>
-        Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid"), "message-reconnect*.json")
-            .Select(f => new object[] { Path.GetFileName(f) });
+        ProtocolExamples.FileNames(ProtocolExamples.Folder("invalid"), "message-reconnect");
 
     [Theory]
     [MemberData(nameof(ReconnectFiles))]
     public void A_message_only_the_sdk_makes_is_skipped_as_unknown_when_the_server_sends_it(string file)
     {
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", "invalid", file));
+        var text = File.ReadAllText(Path.Combine(ProtocolExamples.Folder("invalid"), file));
 
         var decoded = FrameCodec.Decode(new TextFrame(text));
 
@@ -106,11 +104,11 @@ public class FrameCodecTests
     [InlineData("""{"type":"send","id":"s1","credit":"many"}""")]
     [InlineData("""{"type":"error","id":"s1"}""")]
     public void A_frame_that_is_not_a_message_or_a_known_type_missing_fields_is_malformed(string text) =>
-        Assert.IsType<Malformed>(FrameCodec.Decode(new TextFrame(text)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(text)));
 
     [Fact]
     public void A_binary_frame_from_the_server_is_malformed() =>
-        Assert.IsType<Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
 
     [Fact]
     public void A_message_nested_a_few_hundred_levels_deep_is_not_malformed()
@@ -127,7 +125,7 @@ public class FrameCodecTests
     {
         var deep = new string('[', 100_000) + new string(']', 100_000);
 
-        Assert.IsType<Malformed>(FrameCodec.Decode(new TextFrame(deep)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(deep)));
     }
 
     [Fact]

@@ -23,7 +23,11 @@ public class BehaviorBackoffTests
         };
         TimeSpan? floor = c["floorMs"] is { } f ? Ms(f) : null;
 
-        var got = BackoffPolicy.Reconnect(c["attempt"]!.GetValue<int>(), c["random"]!.GetValue<double>(), floor, c["immediate"]?.GetValue<bool>() ?? false, settings);
+        var attempt = c["attempt"]!.GetValue<int>();
+        var random = c["random"]!.GetValue<double>();
+        var got = c["immediate"]?.GetValue<bool>() ?? false
+            ? BackoffPolicy.ReconnectFirstAtOnce(attempt, random, floor, settings)
+            : BackoffPolicy.Reconnect(attempt, random, floor, settings);
 
         var want = Ms(c["delayMs"]!);
         return got == want ? null : $"delayed {got.TotalMilliseconds} ms, want {want.TotalMilliseconds}";

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using EyePop.Protocol;
+using EyePop.Shell;
 
 namespace EyePop;
 
@@ -12,7 +13,8 @@ public sealed class Job : IAsyncDisposable
 {
     internal const int BufferLimit = 256;
 
-    private readonly Pipeline _owner;
+    private readonly ReadDemand _demand;
+    private readonly Action _stop;
     // Unbounded, but the Pipeline stops reading the socket while this holds BufferLimit messages: only the
     // Pipeline's own queued, reconnecting and reconnected messages can go past it, and they are few.
     private readonly Channel<JobMessage> _queue = Channel.CreateUnbounded<JobMessage>(new UnboundedChannelOptions { SingleReader = true });
@@ -20,9 +22,10 @@ public sealed class Job : IAsyncDisposable
     private int _taken;
     private int _abandoned;
 
-    internal Job(Pipeline owner, string id)
+    internal Job(string id, ReadDemand demand, Action stop)
     {
-        _owner = owner;
+        _demand = demand;
+        _stop = stop;
         Id = id;
     }
 
@@ -61,7 +64,7 @@ public sealed class Job : IAsyncDisposable
     /// Sends stopSource (a source not sent yet ends at once). The cancel decides the ending: end reason stopped and
     /// no error, even if the stream fails or the server reports another reason afterwards.
     /// </summary>
-    public void Cancel() => _owner.Stop(this);
+    public void Cancel() => _stop();
 
     /// <summary>Cancels the Job, as <see cref="Cancel"/> does, and stops reading it. A Job nobody reads stops holding up the others.</summary>
     public ValueTask DisposeAsync()
@@ -76,7 +79,7 @@ public sealed class Job : IAsyncDisposable
     private void Abandon()
     {
         Volatile.Write(ref _abandoned, 1);
-        _owner.Wake();
+        _demand.Signal();
     }
 
     // A second reader would see only part of the buffer, so it is refused at the call, not at the first read.
@@ -90,7 +93,7 @@ public sealed class Job : IAsyncDisposable
 
     private async IAsyncEnumerable<JobMessage> Read([EnumeratorCancellation] CancellationToken ct)
     {
-        _owner.BeginPull();
+        _demand.BeginPull();
         try
         {
             while (await _queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
@@ -99,7 +102,7 @@ public sealed class Job : IAsyncDisposable
                 {
                     if (Interlocked.Decrement(ref _buffered) == BufferLimit - 1)
                     {
-                        _owner.Wake();
+                        _demand.Signal();
                     }
                     yield return message;
                 }
@@ -107,7 +110,7 @@ public sealed class Job : IAsyncDisposable
         }
         finally
         {
-            _owner.EndPull();
+            _demand.EndPull();
             Abandon();
         }
     }
@@ -127,8 +130,7 @@ public sealed class Job : IAsyncDisposable
         }
     }
 
-    // The two below run under the Pipeline's lock.
-
+    /// <summary>Buffers a message for the reader, unless nobody will read the Job again. Under the Pipeline's lock.</summary>
     internal void Enqueue(JobMessage message)
     {
         if (Abandoned)
@@ -139,6 +141,6 @@ public sealed class Job : IAsyncDisposable
         _queue.Writer.TryWrite(message);
     }
 
-    /// <summary>The outcome the core decided: the exception the Job ends with, or none.</summary>
+    /// <summary>The outcome the core decided: the exception the Job ends with, or none. Under the Pipeline's lock.</summary>
     internal void Complete(Exception? error) => _queue.Writer.TryComplete(error);
 }
