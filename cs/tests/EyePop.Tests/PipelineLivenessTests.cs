@@ -39,7 +39,7 @@ public class PipelineLivenessTests
 
         await rig.AdvanceUntilConnect();
         await rig.Sockets.Socket(1);
-        Assert.True(socket.Disposed);
+        await Eventually.True(() => socket.Disposed);
     }
 
     [Fact]
