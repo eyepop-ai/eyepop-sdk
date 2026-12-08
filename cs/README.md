@@ -186,7 +186,7 @@ Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every ot
 
 All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in a response type is nullable: the server sends only what the ability produced. Each response record also keeps the server's original JSON in `Raw`.
 
-**What you send**
+**What you send** (see [sources and options](https://docs.eyepop.ai/platform/sources-and-options))
 
 - `Config`: from `Config.FromEnvironment(ConfigArgs?)`. `ConfigArgs` holds `ApiKey`, `PipelineUrl`, `AuthUrl` and `AccountUuid`, all optional.
 - `Pop(Components, ...)`: what the pipeline runs. `Components` is a list of `InferenceComponent(Ability, Params, ...)`. Build one in code, or read it from JSON with `Pop.FromJson`. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use JSON for pops that chain abilities.
@@ -197,7 +197,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Media.Group(...)`: several members the ability sees together.
 - `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings.
 
-**What you get back**
+**What you get back** (see [the response format](https://docs.eyepop.ai/platform/response-format))
 
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
