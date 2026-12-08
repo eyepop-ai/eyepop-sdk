@@ -1,8 +1,8 @@
-# EyePop C# SDK (Pre-Release)
+# EyePop C# SDK (Public Beta)
 
 The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide starts a console app from nothing, then adds the SDK to an ASP.NET Core app.
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, the API may change slightly.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). The API may change slightly before 4.0.0.
 
 ## Start a console app
 
@@ -39,7 +39,7 @@ export EYEPOP_API_KEY=<your key>
 dotnet run -- path/to/photo.jpg
 ```
 
-It prints the number of people it found. `await using` closes the `Pipeline` when the program ends.
+It prints the number of objects it found, here people: `9 objects` for a photo of nine people. Without `EYEPOP_API_KEY`, `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig`. `await using` closes the `Pipeline` when the program ends.
 
 ## Run the examples
 
