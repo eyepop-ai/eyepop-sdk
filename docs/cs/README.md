@@ -21,10 +21,7 @@ using EyePop;
 using EyePop.Protocol;
 
 var path = args.Length > 0 ? args[0] : "photo.jpg";
-var environment = Environment.GetEnvironmentVariables()
-    .Cast<System.Collections.DictionaryEntry>()
-    .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-var config = Config.FromEnvironment(environment);
+var config = Config.FromEnvironment(); // reads EYEPOP_API_KEY
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
 
 await using var pipeline = await Pipeline.ConnectAsync(config, pop);
@@ -73,9 +70,7 @@ using EyePop.Protocol;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var config = Config.FromEnvironment(
-    new Dictionary<string, string>(),
-    new ConfigArgs(ApiKey: builder.Configuration["EyePop:ApiKey"]));
+var config = Config.FromEnvironment(new ConfigArgs(ApiKey: builder.Configuration["EyePop:ApiKey"]));
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
 
 await using var pipeline = await Pipeline.ConnectAsync(config, pop);
@@ -86,7 +81,7 @@ var app = builder.Build();
 await app.RunAsync();
 ```
 
-- `Config.FromEnvironment` reads only the dictionary you give it, never the process environment, and values in the `ConfigArgs` take precedence. To use the `EYEPOP_API_KEY` environment variable instead, pass the process environment as the dictionary.
+- `Config.FromEnvironment` reads `EYEPOP_API_KEY` from the process environment, and values in the `ConfigArgs` take precedence. It also accepts a dictionary of variables instead of the process environment.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
 - `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig` if the configuration is wrong.

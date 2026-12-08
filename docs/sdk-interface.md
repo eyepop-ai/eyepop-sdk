@@ -27,7 +27,7 @@ Invalid inputs are rejected at construction (`invalid_config`): missing credenti
 
 ## Configuration from the environment
 
-`configFromEnvironment(map)` reads configuration from the provided dictionary (and optional explicit overrides, which take precedence):
+`configFromEnvironment(map?)` reads configuration from the process environment, or from the map when one is given, and optional explicit overrides take precedence:
 - `EYEPOP_API_KEY`: required API key.
 - `EYEPOP_ACCOUNT_UUID`: optional account UUID (hyphenated or 32 hex digits).
 

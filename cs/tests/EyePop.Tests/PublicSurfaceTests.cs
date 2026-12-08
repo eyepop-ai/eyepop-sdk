@@ -28,7 +28,7 @@ public class PublicSurfaceTests
     {
         var factories = typeof(Config).GetMethods().Where(method => method.IsStatic && method.ReturnType == typeof(Config));
 
-        Assert.Equal(new[] { nameof(Config.FromEnvironment) }, factories.Select(method => method.Name));
+        Assert.Equal(new[] { nameof(Config.FromEnvironment) }, factories.Select(method => method.Name).Distinct());
         Assert.DoesNotContain(typeof(Config).GetConstructors(), constructor => constructor.IsPublic);
     }
 

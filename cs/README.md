@@ -19,10 +19,7 @@ using EyePop;
 using EyePop.Protocol;
 
 var path = args.Length > 0 ? args[0] : "photo.jpg";
-var environment = Environment.GetEnvironmentVariables()
-    .Cast<System.Collections.DictionaryEntry>()
-    .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-var config = Config.FromEnvironment(environment); // reads EYEPOP_API_KEY
+var config = Config.FromEnvironment(); // reads EYEPOP_API_KEY
 var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
 
 await using var pipeline = await Pipeline.ConnectAsync(config, pop);

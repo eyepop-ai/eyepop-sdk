@@ -80,4 +80,22 @@ public class ConfigTests
 
         Assert.Contains("EYEPOP_API_KEY", error.Message);
     }
+
+    [Fact]
+    public void The_process_environment_is_read_when_no_map_is_given()
+    {
+        var name = "EYEPOP_URL";
+        var before = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, "http://127.0.0.1:9");
+        try
+        {
+            var config = Config.FromEnvironment(new ConfigArgs(ApiKey: "k"));
+
+            Assert.Equal(new Uri("http://127.0.0.1:9"), config.PipelineUrl);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, before);
+        }
+    }
 }
