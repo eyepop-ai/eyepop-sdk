@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A socket that closes: the replay on the next socket, the token it carries and the wait before it.</summary>
 public class PipelineReconnectTests
 {
     [Fact]

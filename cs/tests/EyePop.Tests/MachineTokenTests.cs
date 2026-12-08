@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>The step decides when the key is exchanged again. It knows when the token expires, never the token.</summary>
 public class MachineTokenTests
 {
     // A live source whose socket opened with a token that has secondsLeft left, then dropped, with no backoff.

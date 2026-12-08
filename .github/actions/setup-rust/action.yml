@@ -3,7 +3,5 @@ description: Rust toolchain for the Rust SDK. Run after checkout.
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@3908827e6b4319a349e9a42dfc90579dd25f1ca # stable branch; toolchain pinned via input
-      with:
-        toolchain: 1.99.1
-        components: rustfmt, clippy
+    - shell: bash
+      run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --no-self-update && rustup default 1.100.1

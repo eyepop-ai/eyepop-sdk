@@ -7,7 +7,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>The real Pipeline over the real client socket against an in-process server on a loopback port.</summary>
 public sealed class RealSocketTests : LoopbackServer
 {
     // Accepts one socket, applies the pop, then drops the connection when the first source arrives. Later upgrades are refused.

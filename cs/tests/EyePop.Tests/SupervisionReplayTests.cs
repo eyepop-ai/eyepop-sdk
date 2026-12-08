@@ -5,7 +5,6 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>What a reconnect tells the Runs and what it sends on the new socket.</summary>
 public class SupervisionReplayTests
 {
     [Fact]

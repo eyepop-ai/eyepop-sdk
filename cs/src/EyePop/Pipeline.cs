@@ -31,21 +31,19 @@ public enum GraphFormat
     Pdf,
 }
 
-/// <summary>
-/// What <see cref="Pipeline.Status"/> reports.
-/// </summary>
+/// <summary>What <see cref="Pipeline.Status"/> reports.</summary>
 /// <param name="Id">The Pipeline's <see cref="Pipeline.Id"/>.</param>
 /// <param name="State">Where the Pipeline stands with its socket.</param>
 /// <param name="Reconnects">The number of reconnect attempts that followed a failure, failed attempts included.</param>
 /// <param name="LastError">The latest failure: the cause of a reconnect, a Run's closing error, or a failed command. Null when there has been none.</param>
-/// <param name="Malformed">The number of frames the SDK skipped: binary frames, text that is not JSON, JSON that is not an object with a string <c>type</c>, and a known message with a missing or wrong field.</param>
-/// <param name="LastMalformed">Why the latest frame was skipped, as the decoder words it, such as <c>not JSON</c>; null when there has been none.</param>
+/// <param name="Malformed">The number of frames the SDK skipped because they could not be decoded.</param>
+/// <param name="LastMalformed">Why the latest frame was skipped, such as <c>not JSON</c>; null when there has been none.</param>
 /// <param name="Waiting">The number of sources waiting for room on the socket.</param>
 public sealed record PipelineStatus(string Id, PipelineState State, int Reconnects, EyePopException? LastError, int Malformed, string? LastMalformed, int Waiting = 0);
 
 /// <summary>
-/// One pop and its sources, over one socket at a time. It outlives its socket: when one fails for a reason a
-/// retry can fix, it opens another and sends the pop and the open sources again. Connect one with
+/// One pop and its sources, over one socket at a time. When the socket fails for a reason a retry can fix, it opens
+/// another and sends the pop and the open sources again. Connect one with
 /// <see cref="ConnectAsync(Config, Pop, CancellationToken)"/>, open a <see cref="EyePop.Run"/> per source with <see cref="Run(Source)"/>, and close it with
 /// <see cref="CloseAsync"/> or by disposing it. It is safe to call from several threads.
 /// </summary>
@@ -82,7 +80,7 @@ public sealed class Pipeline : IAsyncDisposable
         _uploads = new UploadReaders(_background, post, current);
     }
 
-    /// <summary>Made by the SDK when the Pipeline opens. It stays the same across reconnects.</summary>
+    /// <summary>Identifies this Pipeline. It stays the same across reconnects.</summary>
     public string Id { get; }
 
     /// <summary>
@@ -124,7 +122,6 @@ public sealed class Pipeline : IAsyncDisposable
     {
         Run? run = null;
         Post(new Input.SetSource(source), id => _runs[id] = run = new Run(id, _demand, () => Post(new Input.StopSource(id))));
-        // The core issues an id for every source, so the callback has run.
         return run!;
     }
 
@@ -153,7 +150,6 @@ public sealed class Pipeline : IAsyncDisposable
         await CommandAsync(new Input.Ping(), ct).ConfigureAwait(false);
 
     /// <summary>A snapshot of the Pipeline's state. It does not wait for the server.</summary>
-    /// <remarks>It may show a change a moment before the Runs and commands that change affects see it.</remarks>
     public PipelineStatus Status()
     {
         var state = Volatile.Read(ref _state);
@@ -206,11 +202,8 @@ public sealed class Pipeline : IAsyncDisposable
         return _answers.Ask(issued => Post(command, issued), ct);
     }
 
-    /// <summary>
-    /// Steps the core with the input, routes what it answers and returns the state it left. Every step runs under
-    /// one lock, so outputs reach their owners in the order the core produced them. <paramref name="onIssued"/> receives
-    /// the id the core issues for the input, in the same step, before any other output is routed.
-    /// </summary>
+    // One lock for every step, so outputs reach their owners in the order the core produced them.
+    // onIssued receives the id issued for the input before any other output is routed.
     private State Post(Input input, Action<string>? onIssued = null)
     {
         lock (_lock)
@@ -298,8 +291,7 @@ public sealed class Pipeline : IAsyncDisposable
         _links.Retire(graceful);
     }
 
-    // Work that belongs to no socket fails the current one. The epoch is read in the same hold of the lock that
-    // reports it, so a step in between cannot aim the failure at a newer socket.
+    // The epoch is read under the same lock hold that posts the failure, so a step in between cannot aim it at a newer socket.
     private void FailCurrentSocket(Failure failure)
     {
         lock (_lock)
@@ -308,8 +300,7 @@ public sealed class Pipeline : IAsyncDisposable
         }
     }
 
-    // A timer belongs to no socket: if stepping its input throws, the current socket fails. The lock is re-entrant,
-    // so this outer hold spans both the throw and the failure, and no other step can come between them.
+    // The lock is re-entrant: this outer hold keeps any other step from coming between the throw and the failure.
     private State PostOrFailCurrentSocket(Input input)
     {
         lock (_lock)

@@ -2,18 +2,13 @@ using EyePop.Core;
 
 namespace EyePop.Shell;
 
-/// <summary>
-/// Opens a socket for each Connect the core asks for: exchanges the key when told to, upgrades with a timeout and
-/// hands the socket to <see cref="Links"/>. It keeps the token and the attempt in flight. Thread-safe: both have
-/// their own guard.
-/// </summary>
+/// <summary>Opens a socket for each Connect: exchanges the key when told to, upgrades with a timeout, hands the socket to <see cref="Links"/>. Thread-safe.</summary>
 internal sealed class SocketConnector(Uri pipelineUrl, Dependencies deps, BackgroundTasks tasks, Links links, Post post, Func<State> current)
 {
     private readonly object _gate = new();
     private Token? _token;
     private CancellationTokenSource? _attempt;
 
-    /// <summary>Abandons the attempt in flight, if any, and starts the one the core asked for.</summary>
     public void Start(Output.Connect connect)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(tasks.Lifetime);

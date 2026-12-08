@@ -69,13 +69,18 @@ public sealed record Config
     internal static Config Create(Uri pipelineUrl, Auth auth, Guid? accountUuid = null) =>
         new(Urls.Checked(pipelineUrl), auth ?? throw new EyePopException(ErrorKind.InvalidConfig, "a config needs an auth"), accountUuid);
 
+    /// <summary>Builds a Config from the process environment and optional explicit values. See the overload that takes a map for the variables read.</summary>
+    /// <param name="args">Values that win over the environment.</param>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: the configuration is missing required credentials or contains an invalid URL or account UUID.</exception>
+    public static Config FromEnvironment(ConfigArgs? args = null) => FromEnvironment(Shell.ProcessEnvironment.Read(), args);
+
     /// <summary>
     /// Builds a Config from a map of environment variables and optional explicit values. It reads only the map it is given, never the process
     /// environment. Explicit values in <paramref name="args"/> take precedence over <paramref name="environment"/>.
     /// EYEPOP_API_KEY and EYEPOP_ACCOUNT_UUID supply the key and optional account UUID. An empty or
     /// whitespace value counts as unset; any other value is used as it is.
     /// </summary>
-    /// <param name="environment">The variables to read, such as the process environment copied into a dictionary.</param>
+    /// <param name="environment">The variables to read.</param>
     /// <param name="args">Values that win over <paramref name="environment"/>.</param>
     /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: the configuration is missing required credentials or contains an invalid URL or account UUID.</exception>
     public static Config FromEnvironment(IReadOnlyDictionary<string, string> environment, ConfigArgs? args = null)
@@ -114,7 +119,7 @@ public sealed record Config
         : throw new EyePopException(ErrorKind.InvalidConfig, "the account UUID is not a UUID");
 }
 
-/// <summary>Explicit values for <see cref="Config.FromEnvironment"/>, which win over the environment. They are text; <see cref="Config.FromEnvironment"/> checks them.</summary>
+/// <summary>Explicit values for <see cref="Config.FromEnvironment(ConfigArgs?)"/>, which win over the environment. They are text; <c>Config.FromEnvironment</c> checks them.</summary>
 /// <param name="PipelineUrl">Optional pipeline API root override.</param>
 /// <param name="AuthUrl">Optional authentication service URL override.</param>
 /// <param name="ApiKey">The API key, in place of EYEPOP_API_KEY.</param>

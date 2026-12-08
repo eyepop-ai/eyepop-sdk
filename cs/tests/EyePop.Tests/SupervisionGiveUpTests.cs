@@ -5,7 +5,6 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>The healthy time and the give-up window: when a finite source ends for a server that keeps failing, and how cancelled sources end.</summary>
 public class SupervisionGiveUpTests
 {
     [Fact]

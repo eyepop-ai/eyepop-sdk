@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>Many reconnects in a row leak neither sockets nor background tasks.</summary>
 public class ReconnectSoakTests
 {
     private static async Task<(Rig, Pipeline)> AfterTwentyFiveReconnects()

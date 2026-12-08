@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>CloseAsync: what it ends, what it refuses afterwards and what it cancels.</summary>
 public class PipelineCloseTests
 {
     [Fact]

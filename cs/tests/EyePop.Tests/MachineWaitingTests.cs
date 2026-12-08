@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// The rules of the waiting list are scenarios in protocol/examples; these cover what a fixture does not state.
 public class MachineWaitingTests
 {
     [Fact]
@@ -36,7 +35,6 @@ public class MachineWaitingTests
         Assert.Empty(session.State.Timers.Armed);
     }
 
-    // Two sources are sent; the second is refused and waits; the socket drops and the first is sent again, unanswered.
     private static (Session Session, string Resent, string Waiter) WaiterBehindAResentSource()
     {
         var session = Session.Opened();
@@ -61,7 +59,6 @@ public class MachineWaitingTests
         Assert.Contains(session.Sent(), m => (string)m["id"]! == waiter);
     }
 
-    // The first source is the head being sent; the second still waits behind it.
     private static (Session Session, string Head, string Behind) HeadBeingSentWithOneBehindIt()
     {
         var session = Session.Opened();

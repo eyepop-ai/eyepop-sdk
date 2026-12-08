@@ -2,10 +2,8 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-/// <summary>Uploads: when a source starts, which bytes go out as the server grants credit, and what a failed read of the caller's stream does.</summary>
 internal static partial class Machine
 {
-    // A known length up to this goes as one combined frame, anything else in chunks.
     private const long CombinedLimit = 8 * 1024 * 1024;
     private const long ChunkSize = 64 * 1024;
 
@@ -22,7 +20,7 @@ internal static partial class Machine
                 {
                     return started.Emit(new Output.Send(FrameCodec.Combined(header, bytes.Bytes)));
                 }
-                var token = s.NextId; // the one AddUpload gives the task
+                var token = s.NextId;
                 var reading = started.Emit(new Output.ReadUpload(s.Epoch, open.Id, token, null, upload.Content, length, true));
                 return reading.With(AddUpload(s, open.Id, null, upload.Content, requested: true, header: header));
             case Media.Upload upload:
@@ -42,7 +40,7 @@ internal static partial class Machine
         }
     }
 
-    // Each task gets its own token (the state's next id), so an answer to a read of an earlier send of this source finds no task.
+    // Each task gets its own token, so an answer to a read of an earlier send of this source finds no task.
     private static State AddUpload(State state, string id, int? member, UploadContent content, bool requested = false, SetSource? header = null)
     {
         var task = new UploadTask(id, state.NextId, member, content, Requested: requested, Header: header);
@@ -95,10 +93,8 @@ internal static partial class Machine
         return Pump(sent.With(state with { Uploads = state.Uploads.Replace(task, spent) }));
     }
 
-    // The caller's own stream failed to open or read. StopOnWire stops the source on the wire if the server holds a
-    // half-sent upload, and ends its Run at once if nothing of it was sent (a whole read). Either way
-    // the Run ends with that failure unless the caller cancelled it. A failure of a read that no upload waits for
-    // (another socket's, a send of the source that was replaced, a cancelled source) is stale.
+    // StopOnWire stops the source if the server holds a half-sent upload, and ends its Run at once if nothing was sent (a whole read).
+    // A failure of a read no upload waits for (another socket, a replaced send, a cancelled source) is stale.
     private static Step UploadBroke(Step step, Input.UploadFailed failed, Moment moment)
     {
         var state = step.State;

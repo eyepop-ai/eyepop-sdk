@@ -43,7 +43,7 @@ jobs:
     uses: ./.github/workflows/_release-node.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
+      publish: false
 
   python:
     needs: verify-tag
@@ -53,7 +53,7 @@ jobs:
     uses: ./.github/workflows/_release-python.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
+      publish: false
 
   go:
     needs: verify-tag
@@ -62,7 +62,7 @@ jobs:
     uses: ./.github/workflows/_release-go.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
+      publish: false
 
   rust:
     needs: verify-tag
@@ -72,7 +72,7 @@ jobs:
     uses: ./.github/workflows/_release-rust.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: false # not ready for its registry: set to ${{ github.event_name == 'release' }} when it is
+      publish: false
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 

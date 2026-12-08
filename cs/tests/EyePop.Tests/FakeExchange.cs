@@ -19,7 +19,6 @@ internal sealed class FakeExchange(FakeTime time) : IExchange
         lock (_sync) _failures.Enqueue(new Failure.Exchange(status, retryAfter));
     }
 
-    /// <summary>The next exchange throws something the exchange contract does not allow.</summary>
     public void BreakNext() { lock (_sync) _breakNext = true; }
 
     public Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)

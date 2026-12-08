@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>The step arms its timers and cancels them itself; the shell only runs them.</summary>
 public class MachineTimerTests
 {
     private static (Session Session, string Id) WaitingToResend()

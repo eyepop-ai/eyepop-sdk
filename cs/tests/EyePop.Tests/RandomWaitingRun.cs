@@ -44,10 +44,8 @@ internal sealed class RandomWaitingRun
 
     public State State => state;
 
-    /// <summary>The order in which the core queued each source.</summary>
     public IReadOnlyDictionary<string, int> JoinOrder => joined;
 
-    /// <summary>Set when the last event made the core send a setSource that was already out on the socket.</summary>
     public string? DoubleSend { get; private set; }
 
     /// <summary>Whether a setSource for this source is on the socket, or is a whole upload read the shell has yet to answer.</summary>
@@ -213,7 +211,6 @@ internal sealed class RandomWaitingRun
         }
     }
 
-    // What the shell does to bring the connection back.
     private (string Name, Input Input) Progress() => state.Phase switch
     {
         Phase.BackingOff => ("backoff runs out", new Input.Elapsed(state.Timers.Armed.First(t => t.Kind is TimerKind.Backoff).Id)),

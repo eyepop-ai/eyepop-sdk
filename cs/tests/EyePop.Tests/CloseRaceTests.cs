@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>Close racing with connecting, sending, and the Pipeline's own timers.</summary>
 public class CloseRaceTests
 {
     [Fact]

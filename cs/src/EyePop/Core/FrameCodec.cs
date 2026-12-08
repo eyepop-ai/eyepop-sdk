@@ -18,7 +18,6 @@ internal abstract record Decoded
 
     public sealed record Ok(IMessage Message) : Decoded;
 
-    /// <summary>A frame that is not JSON, or a known message type with a missing or wrong field.</summary>
     public sealed record Malformed(string Reason) : Decoded;
 }
 
@@ -27,8 +26,7 @@ internal static class FrameCodec
     private const byte ChunkKind = 0x01;
     private const byte CombinedKind = 0x02;
 
-    // The deepest nesting the conformance examples use. A frame nested deeper than this is refused by
-    // the parser, which would otherwise be a way to exhaust the stack.
+    // Bounds parser nesting so a hostile frame cannot exhaust the stack.
     private const int MaxDepth = 5_001;
 
     public static Frame Encode(Command command) => new TextFrame(command.ToJson().ToJsonString());
@@ -74,7 +72,6 @@ internal static class FrameCodec
             return new Decoded.Malformed("not an object with a string type");
         }
         var message = MessageWire.Decode(obj);
-        // A known tag that fails to decode is Malformed; any other tag is Unknown.
         return message is UnknownMessage && MessageWire.KnownTags.Contains(tag)
             ? new Decoded.Malformed($"a {tag} message is missing a field or holds a wrong one")
             : new Decoded.Ok(message);

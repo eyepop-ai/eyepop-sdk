@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A Run nobody reads never stalls the Runs that are read, and the reader runs only while someone wants messages.</summary>
 public class ReadBufferingTests
 {
     [Fact]
@@ -86,7 +85,6 @@ public class ReadBufferingTests
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
         await Eventually.True(() => socket.Received - before == 256);
         socket.Say(Rig.Prediction(read.Id, 7));
-        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
         Assert.False(next.IsCompleted);
 
@@ -104,7 +102,6 @@ public class ReadBufferingTests
         var before = socket.Received;
         for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(run.Id, i));
 
-        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
 
         Assert.Equal(before, socket.Received);
@@ -125,7 +122,6 @@ public class ReadBufferingTests
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
 
         await Eventually.True(() => socket.Received - before == 256);
-        // Nothing reports the read loop deciding not to read, so a receive it should not start can only be waited for.
         await Eventually.Settle();
 
         Assert.Equal(256, socket.Received - before);

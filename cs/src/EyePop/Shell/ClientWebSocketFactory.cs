@@ -56,7 +56,6 @@ internal sealed class ClientWebSocketAdapter(ClientWebSocket socket, int maxMess
     private const int ReadBufferBytes = 16 * 1024;
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
-    // One read loop per socket calls ReceiveAsync, never concurrently, so the buffer is shared by its calls.
     private readonly byte[] _buffer = new byte[ReadBufferBytes];
 
     public async Task SendAsync(Frame frame, CancellationToken ct)

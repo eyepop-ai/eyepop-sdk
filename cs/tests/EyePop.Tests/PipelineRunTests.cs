@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>What a Run delivers: its own messages in order, its refusal, its queue wait and its cancellation.</summary>
 public class PipelineRunTests
 {
     [Fact]

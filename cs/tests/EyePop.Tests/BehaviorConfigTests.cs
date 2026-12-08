@@ -3,7 +3,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/config.json.
 public class BehaviorConfigTests
 {
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("config.json");

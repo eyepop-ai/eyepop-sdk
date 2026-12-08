@@ -5,6 +5,7 @@ on:
     paths: &paths
       - '**/scripts/**'
       - '.github/**'
+      - 'Taskfile.yaml'
   push:
     branches: [main]
     paths: *paths

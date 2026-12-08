@@ -1,6 +1,5 @@
 namespace EyePop.Tests;
 
-/// <summary>A clock the test moves. Timers and Task.Delay fire only when time is advanced.</summary>
 internal sealed class FakeTime : TimeProvider
 {
     public static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

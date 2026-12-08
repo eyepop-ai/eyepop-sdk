@@ -5,7 +5,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/retryAfter.json.
 public class BehaviorRetryAfterTests
 {
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("retryAfter.json");

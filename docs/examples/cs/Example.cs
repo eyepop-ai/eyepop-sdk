@@ -2,7 +2,6 @@ using EyePop.Protocol;
 
 namespace EyePop.Examples;
 
-/// <summary>What one scenario needs to run: where to connect, what to send, and how to print.</summary>
 public sealed class Example(Config config, Source source, Options options, CancellationToken ct, TextWriter? output = null)
 {
     private readonly TextWriter _out = output ?? Console.Out;

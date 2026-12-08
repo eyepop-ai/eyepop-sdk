@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/backoff.json.
 public class BehaviorBackoffTests
 {
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("backoff.json");

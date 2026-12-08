@@ -3,10 +3,7 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-/// <summary>
-/// The waiting list: a source the server refuses with queue_full waits here instead of failing its Run. Only the head is
-/// sent, and only when a slot may be free: a Run of the Pipeline ended, or the backoff timer ran out.
-/// </summary>
+/// <summary>A source refused with queue_full waits here instead of failing its Run. Only the head is sent, when a slot may be free.</summary>
 internal static partial class Machine
 {
     private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the waiting list is full", error: "queue_full");
@@ -18,19 +15,17 @@ internal static partial class Machine
         return step.Emit(new Output.Deliver(source.Id, new Queued(index + 1, waiting.Count))).With(state with { Waiting = waiting });
     }
 
-    // The server refused the source for lack of room.
     private static Step Refuse(Step step, OpenSource source, Moment moment)
     {
         var state = step.State;
         if (state.Waiting.Contains(source.Id))
         {
-            // Only the head is ever sent from the list, so only its refusal means anything.
-            // The resend of an overloaded head is answered by this refusal too, so the head no longer waits for an answer.
+            // Only the head is sent from the list, so only its refusal counts; the resend of an overloaded head is answered by it too.
             return state.Waiting.Probe == source.Id
                 ? ArmWaiting(RemoveUploads(step.With(state with { Waiting = state.Waiting.WithoutProbe(), Sources = state.Sources.Replace(source, source with { Send = SendState.Sent }) }), source.Id), moment)
                 : step;
         }
-        // A source the server accepted before held a slot, so the limit on newcomers does not apply to it. One it never accepted is a newcomer, however often it was sent.
+        // A source the server accepted before held a slot, so the newcomer limit does not apply to it.
         if (!source.Accepted && state.Waiting.Count >= state.Settings.WaitingLimit)
         {
             return Without(CloseRun(step, source, QueueFull), source);
@@ -41,7 +36,6 @@ internal static partial class Machine
         return ArmWaiting(Enqueue(cleared, source, index, moment, returned: source.Accepted), moment);
     }
 
-    // The timer is the backoff before the head is tried again, or the time left to the first wait bound if that is sooner.
     private static Step ArmWaiting(Step step, Moment moment)
     {
         var state = step.State;
@@ -84,7 +78,7 @@ internal static partial class Machine
         return expiring;
     }
 
-    // The head of the list, when nothing else is in the way: it is the only one sent, and not while a source sent again is unanswered.
+    // Only the head is sent, and not while a source sent again is unanswered.
     private static Step TrySendHead(Step step, Moment moment)
     {
         var state = step.State;
@@ -101,7 +95,6 @@ internal static partial class Machine
         return Start(CancelTimer(step.With(state with { Waiting = state.Waiting.Probing(head.Id) }), new TimerKind.Waiting()), head);
     }
 
-    // The server answered result, or said something about the source: it took it.
     private static Step SourceTaken(Step step, string id, Moment moment)
     {
         var state = step.State;
@@ -116,14 +109,12 @@ internal static partial class Machine
         {
             return step.With(s);
         }
-        // Progress: the clock of every source still waiting starts again.
         s = s with { Waiting = s.Waiting.Taken(id, moment.Elapsed) };
         return TrySendHead(step.With(s), moment);
     }
 
-    // After every step: a slot freed by a Run that held one sends the head at once. Then the one invariant of the list: with the socket
-    // open and sources waiting, either an answer is out (the head, or a source sent again), or the timer is armed, or the head goes now.
-    // A handler that forgets a case cannot strand the list, since this is the only place that checks. The wait bound is checked here too.
+    // A slot freed by a Run sends the head at once. Also the one invariant of the list: with the socket open and sources waiting, an answer is out,
+    // the timer is armed, or the head goes now. Checking only here means no handler can strand the list.
     private static Step AfterStep(State before, Step after, Moment moment)
     {
         if (after.State.Phase != Phase.Open || after.State.Waiting.IsEmpty)

@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A command completes on the answer to its own id.</summary>
 public class PipelineCommandTests
 {
     [Fact]

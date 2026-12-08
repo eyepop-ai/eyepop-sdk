@@ -2,10 +2,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>
-/// Random event sequences through the pure core, one test per property. Each runs every seed and reports the first
-/// seed that breaks the property with the events that led there, so the failure can be replayed.
-/// </summary>
 public class MachineWaitingRandomTests
 {
     private const int Seeds = 2000;

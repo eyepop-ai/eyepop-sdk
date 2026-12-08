@@ -5,7 +5,6 @@ using EyePop.Shell;
 
 namespace EyePop.Tests;
 
-/// <summary>A Pipeline over fakes, with the server answering nothing until the test says so.</summary>
 internal sealed class Rig
 {
     public FakeTime Time { get; } = new();
@@ -59,7 +58,6 @@ internal sealed class Rig
 
     public static Pop EmptyPop => new(Array.Empty<PopComponent>());
 
-    /// <summary>Connects and answers the first setPop, so the Pipeline is open with the empty pop applied.</summary>
     public async Task<(Pipeline, FakeSocket)> Open(bool exchange = false, Settings? settings = null)
     {
         var connecting = Pipeline.ConnectAsync(LocalConfig, EmptyPop, Deps(exchange, settings));

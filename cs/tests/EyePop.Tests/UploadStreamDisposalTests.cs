@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>The caller's stream is closed exactly once, and a slow or failing Dispose never stalls or fails the Pipeline.</summary>
 public class UploadStreamDisposalTests
 {
     [Fact]

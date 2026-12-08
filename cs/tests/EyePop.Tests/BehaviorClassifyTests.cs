@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/classify.json: the failure table of docs/sdk-interface.md, decided by Supervision.Classify.
 public class BehaviorClassifyTests
 {
     public static IEnumerable<object[]> Cases() => BehaviorFixtures.Names("classify.json");

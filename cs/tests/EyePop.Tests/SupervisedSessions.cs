@@ -3,7 +3,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>Sessions with a live Run, and the checks that a failure led to a retry or to the end of the Run.</summary>
 internal static class SupervisedSessions
 {
     public static Session WithLiveRun(out string id)

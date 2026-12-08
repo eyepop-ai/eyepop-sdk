@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>The frames an upload goes out in over a socket.</summary>
 public class PipelineUploadTests
 {
     [Fact]

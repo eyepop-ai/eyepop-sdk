@@ -2,7 +2,6 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-/// <summary>The timers the step arms for the shell: what each is for, and what happens when it runs out.</summary>
 internal static partial class Machine
 {
     private static Step Arm(Step step, TimeSpan delay, TimerKind kind)
@@ -29,7 +28,6 @@ internal static partial class Machine
         return state.Timers.Armed.IsEmpty ? cancelled : cancelled.With(state with { Timers = state.Timers.Cleared() });
     }
 
-    // A timer the step cancelled can still elapse: it is gone from the state, so nothing is left to decide.
     private static Step Elapse(Step step, int id, Moment moment)
     {
         var state = step.State;

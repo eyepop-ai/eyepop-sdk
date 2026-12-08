@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>How the Pipeline opens and reads the caller's stream.</summary>
 public class UploadStreamReadingTests
 {
     [Fact]

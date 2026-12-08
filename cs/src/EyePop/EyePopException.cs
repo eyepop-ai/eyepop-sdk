@@ -5,9 +5,9 @@ public enum ErrorKind
 {
     /// <summary>The configuration, or a <see cref="Source"/> or <see cref="UploadContent"/> value, is refused as built.</summary>
     InvalidConfig,
-    /// <summary>The API key could not be exchanged for a token. It is thrown when the exchange is refused (<see cref="EyePopException.Status"/> is the HTTP status), and is the cause of a <see cref="Reconnecting"/> while the SDK retries.</summary>
+    /// <summary>The API key could not be exchanged for a token. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     ExchangeFailed,
-    /// <summary>The pipeline or the auth service could not be reached, or the socket dropped or went silent. It is the cause of a <see cref="Reconnecting"/> message; a Run ends with it only when reconnecting gives up.</summary>
+    /// <summary>The pipeline or the auth service could not be reached, or the socket dropped or went silent.</summary>
     ConnectionFailed,
     /// <summary>The pipeline refused the socket upgrade. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     UpgradeRefused,
@@ -18,7 +18,7 @@ public enum ErrorKind
 }
 
 /// <summary>
-/// The SDK's own failure. It is raised only when a retry would fail the same way. It never holds the API key or a token.
+/// The SDK's own failure, raised only when a retry would fail the same way.
 /// </summary>
 public sealed class EyePopException : Exception
 {

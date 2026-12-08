@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A transport or exchange that breaks its contract is retried instead of losing the Pipeline.</summary>
 public class UnexpectedTransportFailureTests
 {
     [Fact]

@@ -4,10 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>
-/// An HttpListener on a free loopback port. Disposing the test class stops its background loops, closes the
-/// listener and rethrows anything a loop failed with. No network beyond loopback.
-/// </summary>
 [Trait("Category", "Socket")]
 public abstract class LoopbackServer : IDisposable
 {

@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>Edges of the pure step: exact boundaries, ids that match nothing, and what is left behind after a failure.</summary>
 public class MachineEdgeTests
 {
     private static readonly Pop AnotherPop = new(new PopComponent[] { new RawComponent("source") });
@@ -104,7 +103,6 @@ public class MachineEdgeTests
 
         Assert.Contains(session.Out, o => o is Output.CloseSocket);
         Assert.NotNull(session.ConnectDelay);
-        // A pop had applied before, so nothing blocks later commands.
         Assert.Null(session.State.PopError);
     }
 
@@ -151,7 +149,6 @@ public class MachineEdgeTests
         Assert.Same(before, session.State);
     }
 
-    /// <summary>A server message about an id the test picks, named for the theory's report.</summary>
     public sealed class MessageAbout
     {
         private readonly string _name;
@@ -232,7 +229,6 @@ public class MachineEdgeTests
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(64 * 1024, read.Count);
 
-        // All but 100 bytes are sent; the next read must ask for exactly those 100.
         var sent = 0;
         while (total - sent > 100)
         {
@@ -258,7 +254,6 @@ public class MachineEdgeTests
 
         session.Fail(new Failure.SocketClosed(1001, null), advanceSeconds: secondsOpen, random: 0.99);
 
-        // Attempt 0 again draws the delay from the initial delay, not the doubled one.
         Assert.Equal(backoffStartsAgain, session.ConnectDelay <= TimeSpan.FromSeconds(1));
     }
 
