@@ -1,8 +1,8 @@
-# EyePop C# SDK
+# EyePop C# SDK (Pre-Release)
 
 The C# SDK connects your .NET application to the EyePop pipeline API, which runs vision abilities on images and video and streams back predictions. This guide starts a console app from nothing, then adds the SDK to an ASP.NET Core app.
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, and its API will change.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later and an EyePop API key from the [dashboard](https://dashboard.eyepop.ai). 4.x is a prerelease, the API may change slightly.
 
 ## Start a console app
 
@@ -182,14 +182,31 @@ The `Pipeline` reconnects automatically when the socket fails. It notifies each 
 
 Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every other message that is not a prediction. Use `Run.Messages()` to see them. `Messages()` delivers an `End` with reason `Error` as a message instead of throwing.
 
-## C# API notes
+## The shapes
 
-- Errors are thrown as `EyePopException`, with a `Kind`. Run messages are of type `RunMessage`. A source is `Source(Media, SourceOptions?)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
-- Build a `Pop` from components as in the examples above, or from JSON with `Pop.FromJson`.
-- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `Run` and `Run.Cancel()` are synchronous. `Status()` returns a `PipelineStatus` with `Id`, `State`, `Reconnects`, `Waiting`, `LastError`, `Malformed` and `LastMalformed`.
-- A `Run` is an `IAsyncEnumerable<Prediction>`, and `Run.Messages()` returns an `IAsyncEnumerable<RunMessage>`. A second reader throws `InvalidOperationException`.
-- `Pipeline` and `Run` are `IAsyncDisposable`: disposing a `Pipeline` is `CloseAsync()`, disposing a `Run` is `Cancel()`.
+All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in a response type is nullable: the server sends only what the ability produced. Each response record also keeps the server's original JSON in `Raw`.
 
-## Go further
+**What you send**
 
-- [SDK interface](../sdk-interface.md): every type and rule, including sources, `Pop`, errors, reconnects and backpressure.
+- `Config`: from `Config.FromEnvironment(ConfigArgs?)`. `ConfigArgs` holds `ApiKey`, `PipelineUrl`, `AuthUrl` and `AccountUuid`, all optional.
+- `Pop(Components, ...)`: what the pipeline runs. `Components` is a list of `InferenceComponent(Ability, Params, ...)`. Build one in code, or read it from JSON with `Pop.FromJson`. The [examples](../examples/README.md) use JSON for pops that chain abilities.
+- `Source(Media, SourceOptions?)`: what to process. `Media` is one of:
+  - `Media.Upload(contentType, UploadContent)`: bytes you send. `UploadContent.FromBytes` or `UploadContent.FromStream`.
+  - `Media.Url(address)`: a URL the EyePop server can reach.
+  - `Media.Asset(assetUuid)`: an asset EyePop already holds.
+  - `Media.Group(...)`: several members the ability sees together.
+- `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings.
+
+**What you get back**
+
+- `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
+- `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
+- `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `Start`, `End`, `Usage`, `Dropped`, `Queued`, `Reconnecting` and `Reconnected`. `End` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`.
+
+## Using a `Pipeline` and a `Run`
+
+- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `Run` and `Run.Cancel()` are synchronous.
+- `Status()` returns a `PipelineStatus` with `Id`, `State`, `Reconnects`, `Waiting`, `LastError`, `Malformed` and `LastMalformed`.
+- A `Run` is an `IAsyncEnumerable<Prediction>`. `Run.Messages()` returns an `IAsyncEnumerable<RunMessage>`. A second reader throws `InvalidOperationException`.
+- `Pipeline` and `Run` are `IAsyncDisposable`. Disposing a `Pipeline` is `CloseAsync()`, and disposing a `Run` is `Cancel()`.
