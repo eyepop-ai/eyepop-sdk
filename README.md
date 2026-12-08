@@ -6,7 +6,7 @@ Client SDKs for the EyePop pipeline API. 4.x is a prerelease.
 
 | Language | Package | Docs |
 |----------|---------|------|
-| C# | `EyePop.Sdk` (NuGet) | [guide](docs/cs/README.md) |
+| C# | `EyePop.Sdk` (NuGet) | [guide](cs/README.md) |
 | Node / TypeScript | `@eyepop.ai/pipeline` (npm) | not released yet |
 | Python | `eyepop` (PyPI) | not released yet |
 | Go | `github.com/eyepop-ai/eyepop-sdk/go/v4` | not released yet |
