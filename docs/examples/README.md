@@ -13,4 +13,4 @@ dotnet run --project docs/examples/cs -- --help    # every command and option
 
 Exit codes: `0` every scenario passed, `1` a scenario failed, `2` the command line or environment is wrong.
 
-For the types and how to use them, see the [C# guide](../cs/README.md).
+For the types and how to use them, see the [C# guide](../../cs/README.md).
