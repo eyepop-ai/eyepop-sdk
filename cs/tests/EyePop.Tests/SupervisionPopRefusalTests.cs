@@ -5,7 +5,6 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>A setPop the server refuses or stops: which Runs end and which commands fail until a pop works.</summary>
 public class SupervisionPopRefusalTests
 {
     [Fact]

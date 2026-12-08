@@ -2,17 +2,13 @@ using EyePop.Core;
 
 namespace EyePop.Shell;
 
-/// <summary>
-/// The work a Pipeline runs in the background, and its lifetime: every task is waited for on close, and one that
-/// crashes is reported to the core. Thread-safe: the task set has its own guard.
-/// </summary>
+/// <summary>The Pipeline's background work: waited for on close, and a crash is reported to the core. Thread-safe.</summary>
 internal sealed class BackgroundTasks(Post post, Action<Failure> failCurrentSocket)
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<Task> _tasks = new();
     private bool _disposed;
 
-    /// <summary>Cancelled when the Pipeline closes.</summary>
     public CancellationToken Lifetime => _lifetime.Token;
 
     public bool Cancelled => _lifetime.IsCancellationRequested;
@@ -30,9 +26,7 @@ internal sealed class BackgroundTasks(Post post, Action<Failure> failCurrentSock
 
     public void Cancel() => _lifetime.Cancel();
 
-    /// <summary>Starts work that <see cref="WhenAllEnded"/> waits for. The work never runs inside the caller's lock.</summary>
-    /// <param name="work">What to run.</param>
-    /// <param name="epoch">The one the object that produced the work carries (its Connect, Link or ReadUpload), so a bug the work throws late is not the next socket's failure. Null for work that belongs to no socket: its failure lands on whichever socket is current when it is reported.</param>
+    /// <summary>Starts work that <see cref="WhenAllEnded"/> waits for. A late failure is blamed on the socket of <paramref name="epoch"/>, not the next one; null for work tied to no socket.</summary>
     public void Spawn(Func<Task> work, int? epoch)
     {
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

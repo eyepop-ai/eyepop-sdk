@@ -1,16 +1,13 @@
 namespace EyePop.Examples;
 
-/// <summary>The command line was wrong. The message says how to fix it.</summary>
 public sealed class UsageException(string message) : Exception(message);
 
-/// <summary>What the command line asked the example to do.</summary>
 public abstract record Command
 {
     private Command() { }
 
     public sealed record Help : Command;
 
-    /// <summary>Print the scenario names.</summary>
     public sealed record List : Command;
 
     public sealed record All : Command;
@@ -21,7 +18,6 @@ public abstract record Command
     public sealed record Scenario(string Name) : Command;
 }
 
-/// <summary>What the command line asked for.</summary>
 public sealed record Options(Command Command, string? File, string? Url, bool Json, int TimeoutSeconds)
 {
     public const int DefaultTimeoutSeconds = 60;

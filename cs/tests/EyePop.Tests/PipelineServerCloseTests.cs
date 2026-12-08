@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>What the Pipeline does when the server ends its socket for good, lets it idle out or sends a frame it cannot read.</summary>
 public class PipelineServerCloseTests
 {
     [Fact]

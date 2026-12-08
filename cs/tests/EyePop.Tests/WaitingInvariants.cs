@@ -2,7 +2,6 @@ using EyePop.Core;
 
 namespace EyePop.Tests;
 
-/// <summary>What must hold of the waiting list after every event of a <see cref="RandomWaitingRun"/>. Each returns what is wrong, or null.</summary>
 internal static class WaitingInvariants
 {
     public static string? NeverStranded(RandomWaitingRun run)

@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>An upload in flight when its socket is replaced restarts on the new socket, and the old socket's late reads cannot disturb it.</summary>
 public class UploadAfterReconnectTests
 {
     [Fact]

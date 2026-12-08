@@ -2,20 +2,15 @@ using EyePop.Core;
 
 namespace EyePop.Shell;
 
-/// <summary>
-/// The open upload readers of a Pipeline, by upload token, and the work of reading them for the core. Thread-safe:
-/// the table has its own guard. The caller's stream runs code in Dispose, so a reader is only ever disposed in a background task.
-/// </summary>
+/// <summary>The open upload readers by upload token. A reader is disposed only in a background task, since the caller's stream runs code in Dispose. Thread-safe.</summary>
 internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State> current)
 {
     private readonly Dictionary<int, UploadReader> _readers = new();
 
     public void StartRead(Output.ReadUpload read) => tasks.Spawn(() => Read(read), read.Epoch);
 
-    /// <summary>Closes the readers of one Run.</summary>
     public void Close(string runId) => DisposeInBackground(TakeAll(runId));
 
-    /// <summary>Closes every reader.</summary>
     public void CloseAll() => DisposeInBackground(TakeAll(null));
 
     private async Task Read(Output.ReadUpload read)
@@ -47,11 +42,8 @@ internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State
         }
     }
 
-    // Null: the read is for a socket that is gone, or no upload task waits for it any more (its Run ended), and
-    // nothing is opened for it. The Run can still end after this returns and before the read runs: the reader is
-    // disposed then, and its read fails without calling the caller's stream factory (see UploadReader).
-    // The state is checked inside the guard, and the Pipeline publishes a state before it closes the readers of a Run that
-    // ended in it, so a reader is never opened for a Run whose readers were already closed.
+    // Null: the read is stale (socket gone or Run ended), so nothing is opened. The state is checked inside the guard, and the Pipeline publishes a state
+    // before it closes a Run's readers, so none is opened for a closed Run.
     private UploadReader? ReaderFor(Output.ReadUpload read)
     {
         lock (_readers)
@@ -85,7 +77,6 @@ internal sealed class UploadReaders(BackgroundTasks tasks, Post post, Func<State
         }
     }
 
-    // The runId null takes the readers of every Run.
     private List<UploadReader> TakeAll(string? runId)
     {
         lock (_readers)

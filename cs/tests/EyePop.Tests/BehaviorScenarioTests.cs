@@ -5,7 +5,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-// Replays protocol/examples/scenarios.json: step transcripts of Machine.Step, the pure core.
 public class BehaviorScenarioTests
 {
 
@@ -62,7 +61,6 @@ public class BehaviorScenarioTests
         };
     }
 
-    // One replay of a chain of scenarios: the state, the clocks and what the shell would remember (timer ids, the latest read of each upload).
     private sealed class Replay(Settings settings)
     {
         private State state = State.Initial(settings);

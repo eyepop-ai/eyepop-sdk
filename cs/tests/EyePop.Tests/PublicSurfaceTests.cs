@@ -6,7 +6,6 @@ public class PublicSurfaceTests
 {
     private static IEnumerable<Type> Exported() => typeof(Sdk).Assembly.GetExportedTypes().Where(type => type.Namespace?.StartsWith("EyePop") == true);
 
-    // The pure core, the state machine and the frame codec are internal: a caller names only the values below.
     [Fact]
     public void The_public_types_in_the_EyePop_namespace_are_the_values_and_nothing_of_the_core()
     {
@@ -24,7 +23,6 @@ public class PublicSurfaceTests
             exported);
     }
 
-    // FromEnvironment builds a Config and Pipeline.ConnectAsync takes it: there is no second way in.
     [Fact]
     public void Config_has_no_public_factory_besides_FromEnvironment()
     {

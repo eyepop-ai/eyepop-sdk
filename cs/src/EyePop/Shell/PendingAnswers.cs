@@ -19,10 +19,7 @@ internal sealed class PendingAnswers(ReadDemand demand)
         }
     }
 
-    /// <summary>
-    /// Sends a command and returns its answer. <paramref name="send"/> must step the core with the command and pass the id
-    /// it issues to the callback, in the same step, so an answer cannot overtake the registration.
-    /// </summary>
+    /// <summary>Sends a command and returns its answer. <paramref name="send"/> must step the core and pass the issued id to the callback in the same step, so an answer cannot overtake registration.</summary>
     public Task<JsonNode> Ask(Action<Action<string>> send, CancellationToken ct)
     {
         var answer = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);

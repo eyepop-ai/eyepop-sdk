@@ -23,7 +23,6 @@ class Const:
 class Enum:
     values: tuple[str, ...]
     name: str
-    # Documentation only: a description of the enum and one per value (`x-valueDescriptions`), for the emitters that write doc comments.
     doc: str | None = None
     value_docs: tuple[str, ...] = ()
 
@@ -76,7 +75,6 @@ class Field:
     # Set by `x-tolerant` on a `$ref` to an object with no required member: a value that cannot be read leaves that object
     # empty with only its raw JSON, so one bad nested value does not fail the whole message.
     tolerant: bool = False
-    # The schema's `description`, for the emitters that write doc comments.
     doc: str | None = None
 
 

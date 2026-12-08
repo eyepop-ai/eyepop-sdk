@@ -2,22 +2,14 @@ using EyePop.Core;
 
 namespace EyePop.Shell;
 
-/// <summary>
-/// The Pipeline's one active <see cref="Link"/>, and the sockets that wait for the core to accept them. Thread-safe:
-/// the table of offered links and the active link have their own guard.
-/// </summary>
+/// <summary>The active <see cref="Link"/> and the sockets waiting for the core to accept them. Thread-safe.</summary>
 internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand demand, Post post)
 {
     private readonly object _gate = new();
     private readonly Dictionary<int, Link> _offered = new();
     private Link? _active;
 
-    /// <summary>
-    /// Offers the link to the core. The core accepts it by answering <see cref="Output.Accept"/> in the same step, which
-    /// starts the loops that own the socket. Whoever owns the socket closes it: the loops once the core accepted it,
-    /// otherwise this method, awaited by the connect task so CloseAsync returns only after a socket that arrived too
-    /// late, or that the step choked on, is closed.
-    /// </summary>
+    /// <summary>Offers the link to the core, which accepts with <see cref="Output.Accept"/> in the same step. Whoever owns the socket closes it: the loops once accepted, otherwise this method, so CloseAsync returns only after a late or rejected socket is closed.</summary>
     public async Task Attach(Link link)
     {
         lock (_gate)
@@ -37,7 +29,6 @@ internal sealed class Links(Dependencies deps, BackgroundTasks tasks, ReadDemand
         }
     }
 
-    /// <summary>The core accepted the link offered for this epoch: it becomes the active link and its loops start.</summary>
     public void Accept(int epoch)
     {
         Link link;

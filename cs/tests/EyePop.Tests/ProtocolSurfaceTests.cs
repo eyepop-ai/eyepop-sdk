@@ -14,14 +14,12 @@ public class ProtocolSurfaceTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-    // The generator writes `PublicTypes.Names` from the types it marked public, so a type that leaks, or goes missing, fails here.
     [Fact]
     public void The_exported_protocol_types_are_exactly_the_ones_the_generator_marked_public()
     {
         Assert.Equal(PublicTypes.Names.Order(StringComparer.Ordinal), Exported());
     }
 
-    // The generator reads `public.json`, so this also fails if the list and the generated code part ways.
     [Fact]
     public void Every_type_on_the_public_list_is_generated_public()
     {

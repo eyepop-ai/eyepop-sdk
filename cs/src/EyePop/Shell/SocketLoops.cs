@@ -5,7 +5,6 @@ namespace EyePop.Shell;
 /// <summary>The two loops that serve one <see cref="Link"/>: they move frames between the socket and the core.</summary>
 internal static class SocketLoops
 {
-    /// <summary>Reads the socket while <paramref name="demand"/> wants it, and reports what arrives.</summary>
     public static async Task Read(Link link, ReadDemand demand, Post post)
     {
         var ct = link.ReadCts.Token;
@@ -36,7 +35,6 @@ internal static class SocketLoops
         }
     }
 
-    /// <summary>Sends what the core queued in the link's outbox, and closes the socket when the outbox ends.</summary>
     public static async Task Write(Link link, Post post)
     {
         try

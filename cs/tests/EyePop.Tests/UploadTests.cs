@@ -280,7 +280,6 @@ public class UploadTests
         Assert.Equal(10, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
 
-    /// <summary>One way a source leaves, named for the theory's report.</summary>
     public sealed class Departure
     {
         private readonly string _name;

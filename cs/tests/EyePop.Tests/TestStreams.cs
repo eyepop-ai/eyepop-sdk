@@ -1,6 +1,5 @@
 namespace EyePop.Tests;
 
-/// <summary>A stream that records that it was closed.</summary>
 internal class TrackedStream(int length = 0) : MemoryStream(new byte[length])
 {
     public volatile bool Closed;

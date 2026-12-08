@@ -7,7 +7,6 @@ using EyePop.Shell;
 
 namespace EyePop.Tests;
 
-/// <summary>The server's end of a socket, driven by the test.</summary>
 internal sealed class FakeSocket : ISocket
 {
     private readonly Channel<Outcome<Frame>> _inbound = Channel.CreateUnbounded<Outcome<Frame>>();

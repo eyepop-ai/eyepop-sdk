@@ -5,7 +5,6 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>How long the core waits between connects: the backoff series, and the reconnect at once for an expired credential.</summary>
 public class SupervisionBackoffTests
 {
     [Fact]

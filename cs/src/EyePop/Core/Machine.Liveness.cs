@@ -2,11 +2,9 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-/// <summary>A socket the shell waits on for too long is dead: see <see cref="Settings.Liveness"/>.</summary>
 internal static partial class Machine
 {
-    // Lazy: one timer covers a socket that is read for as long as it is quiet. A frame costs no timer; the timer
-    // looks again when it fires, and a Pipeline nobody reads arms none.
+    // Lazy: one timer covers a quiet socket and looks again when it fires; a frame costs no timer.
     private static Step Listen(Step step, Moment moment)
     {
         var state = step.State;

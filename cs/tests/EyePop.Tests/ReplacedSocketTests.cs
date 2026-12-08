@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>What a socket that was replaced can still say or do: nothing that reaches the new socket.</summary>
 public class ReplacedSocketTests
 {
     [Fact]

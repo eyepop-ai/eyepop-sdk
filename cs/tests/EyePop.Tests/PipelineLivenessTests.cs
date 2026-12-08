@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A socket that goes quiet is probed with a ping and closed when it stays quiet.</summary>
 public class PipelineLivenessTests
 {
     private static async Task<(Rig, FakeSocket)> SilentLiveSocket()
@@ -15,7 +14,6 @@ public class PipelineLivenessTests
         var (pipeline, socket) = await rig.Open();
         var run = pipeline.Run(LiveUrl);
         _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
-        // The reader is waiting for a frame: only then does a quiet socket count.
         await Eventually.True(() => socket.ReceiveCalls > socket.Received);
         return (rig, socket);
     }

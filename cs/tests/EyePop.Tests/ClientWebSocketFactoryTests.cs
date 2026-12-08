@@ -7,7 +7,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>The real client socket against an in-process server on a loopback port. No network beyond loopback.</summary>
 public sealed class ClientWebSocketFactoryTests : LoopbackServer
 {
     [Fact]

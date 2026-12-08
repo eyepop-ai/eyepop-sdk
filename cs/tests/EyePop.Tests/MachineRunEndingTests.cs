@@ -4,15 +4,10 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>
-/// How a Run ends is decided once, in the step: the caller's cancel wins, then the failure of the caller's own
-/// upload stream, then the cause (an Error). The CloseRun output carries the outcome.
-/// </summary>
 public class MachineRunEndingTests
 {
     private static readonly IOException Broken = new("disk gone");
 
-    // A chunked upload whose first read is in flight.
     private static (Session, string, Output.ReadUpload) Reading()
     {
         var session = Session.Opened();

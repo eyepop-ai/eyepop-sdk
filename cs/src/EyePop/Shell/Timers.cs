@@ -7,7 +7,6 @@ internal sealed class Timers(TimeProvider time, BackgroundTasks tasks, Post post
 {
     private readonly Dictionary<int, CancellationTokenSource> _armed = new();
 
-    /// <summary>Reports <see cref="Input.Elapsed"/> after the delay, unless it is cancelled first.</summary>
     public void Start(int id, TimeSpan delay)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(tasks.Lifetime);

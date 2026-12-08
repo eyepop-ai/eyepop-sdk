@@ -3,8 +3,7 @@ using EyePop.Protocol;
 namespace EyePop;
 
 /// <summary>
-/// What an upload sends. A stream that can be read only once is not accepted: a reconnect sends the upload
-/// again, so it is bytes or a function that opens a new stream each time.
+/// What an upload sends: bytes, or a function that opens a new stream each time, because a reconnect sends the upload again.
 /// </summary>
 public abstract record UploadContent
 {
@@ -37,7 +36,7 @@ public abstract record UploadContent
     }
 }
 
-/// <summary>What the pipeline processes: a <see cref="Url"/>, an <see cref="Asset"/>, an <see cref="Upload"/> or a <see cref="Group"/>. There is no mode option: the pipeline applies its default, which queues the source.</summary>
+/// <summary>What the pipeline processes: a <see cref="Url"/>, an <see cref="Asset"/>, an <see cref="Upload"/> or a <see cref="Group"/>.</summary>
 public abstract record Media
 {
     private Media() { }
@@ -51,7 +50,7 @@ public abstract record Media
     /// <summary>A URL the EyePop server can reach.</summary>
     public sealed record Url : Member
     {
-        /// <summary>The URL, as given.</summary>
+        /// <summary>The URL.</summary>
         public string Address { get; }
 
         /// <summary>Creates the media.</summary>
@@ -68,7 +67,7 @@ public abstract record Media
     /// <summary>An asset the EyePop platform already holds, named by its UUID.</summary>
     public sealed record Asset : Media
     {
-        /// <summary>The asset's UUID, as given.</summary>
+        /// <summary>The asset's UUID.</summary>
         public string AssetUuid { get; }
 
         /// <summary>Creates the media.</summary>
@@ -107,7 +106,7 @@ public abstract record Media
     /// <summary>Several members the ability sees together, in order.</summary>
     public sealed record Group : Media
     {
-        /// <summary>The members, in the order the ability sees them. This is a copy of the list given.</summary>
+        /// <summary>The members, in the order the ability sees them.</summary>
         public IReadOnlyList<Member> Members { get; }
 
         /// <summary>Creates the media.</summary>
@@ -135,7 +134,6 @@ public sealed record SourceOptions(
     string? Fps = null,
     bool Live = false)
 {
-    // No public mode option yet: the core carries the preempt rule so that a language that adds one behaves the same.
     internal bool Preempt { get; init; }
 }
 
@@ -145,7 +143,7 @@ public sealed record Source
     /// <summary>What to process.</summary>
     public Media Media { get; }
 
-    /// <summary>The options for this source; the defaults when none were given.</summary>
+    /// <summary>The options for this source.</summary>
     public SourceOptions Options { get; }
 
     /// <summary>Creates the source.</summary>

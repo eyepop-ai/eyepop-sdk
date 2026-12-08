@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A command whose token is cancelled stops being awaited without upsetting the socket.</summary>
 public class CommandCancellationTests
 {
     [Fact]

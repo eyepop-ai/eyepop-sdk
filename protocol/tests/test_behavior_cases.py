@@ -18,7 +18,7 @@ FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeRun", "goIdle"}
 # The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
 UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
-# The languages that replay the fixtures, and the file that replays each fixture. A language adds itself when it has a core.
+# The languages that replay the fixtures, and the file that replays each fixture.
 REPLAYS = {
     "csharp": {
         "retryAfter": "cs/tests/EyePop.Tests/BehaviorRetryAfterTests.cs",

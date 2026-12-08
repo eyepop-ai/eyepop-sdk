@@ -4,10 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>
-/// The epoch counts connects. The shell stamps every input about a socket or an attempt with the epoch of the
-/// Connect that made it, and the step drops what carries another one.
-/// </summary>
 public class MachineEpochTests
 {
     // Inputs the phase would accept, so only the epoch can be what drops them.

@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>GoIdle tells the shell whether the socket it lets go of already failed, so a dead one is closed at once, not drained.</summary>
 public class MachineGoIdleTests
 {
     [Theory]

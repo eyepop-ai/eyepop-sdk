@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>What the state keeps for Status(): reconnects, malformed frames and the last error.</summary>
 public class MachineStatusTests
 {
     [Fact]

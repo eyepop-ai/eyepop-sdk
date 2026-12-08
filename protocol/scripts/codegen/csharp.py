@@ -20,7 +20,7 @@ def xml(text: str) -> str:
 
 
 def docs(summary: str | None, params: Sequence[tuple[str, str | None]] = (), indent: str = "", extra: Sequence[str] = ()) -> str:
-    """The `///` lines for one declaration, ending in a newline; empty when there is nothing to say, which the compiler then reports for a public member."""
+    """The `///` lines for one declaration; empty when there is nothing to say."""
     lines = [f"<summary>{xml(summary)}</summary>"] if summary else []
     lines += [f'<param name="{name}">{xml(text)}</param>' for name, text in params if text]
     lines += extra

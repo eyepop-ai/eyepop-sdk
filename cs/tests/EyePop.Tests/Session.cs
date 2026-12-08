@@ -5,7 +5,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>Reads a frame the core or the fake socket sent.</summary>
 internal static class Frames
 {
     public static string Type(JsonNode node) => node["type"]!.GetValue<string>();
@@ -13,17 +12,14 @@ internal static class Frames
 
 internal static class OutputExtensions
 {
-    /// <summary>The Error a Run closed with, for the many tests whose Run ends with one.</summary>
     public static EyePopException Cause(this Output.CloseRun closed) => Assert.IsType<EyePopException>(closed.Error);
 }
 
-/// <summary>Drives the pure step with a replayable input sequence and a clock the test advances.</summary>
 internal sealed class Session
 {
     public State State { get; private set; }
     public DateTimeOffset Now { get; private set; } = FakeTime.Start;
 
-    /// <summary>The monotonic reading the core is given. It moves with Now.</summary>
     private TimeSpan Monotonic { get; set; }
 
     public List<Output> Out { get; private set; } = new();
@@ -52,7 +48,6 @@ internal sealed class Session
         return this;
     }
 
-    /// <summary>The shell exchanged the key for a token that lasts this long from now.</summary>
     public Session Exchanged(TimeSpan lifetime) =>
         Feed(new Input.Exchanged(State.Epoch, Now + lifetime));
 
@@ -66,11 +61,9 @@ internal sealed class Session
         return Feed(new Input.Opened(State.Epoch), advanceSeconds, random);
     }
 
-    /// <summary>The server says something on the current socket.</summary>
     public Session Heard(IMessage message, double advanceSeconds = 0, double random = 0.5) =>
         Feed(new Input.Received(State.Epoch, message), advanceSeconds, random);
 
-    /// <summary>The shell is about to wait for a frame from the current socket.</summary>
     public Session Reading(double advanceSeconds = 0) =>
         Feed(new Input.Reading(State.Epoch), advanceSeconds);
 
@@ -107,11 +100,9 @@ internal sealed class Session
     public static Input.UploadRead Reply(Output.ReadUpload read, ReadOnlyMemory<byte> data, bool last) =>
         new(read.Epoch, read.Id, read.Token, read.Member, data, last);
 
-    /// <summary>The shell's report that the caller's stream failed for a read request: it echoes the epoch and the token.</summary>
     public static Input.UploadFailed UploadFailed(Output.ReadUpload read, Exception cause) =>
         new(read.Epoch, read.Id, read.Token, cause);
 
-    /// <summary>The reason of the one end message the last step delivered to a Run.</summary>
     public EndReason EndReason() => ((End)Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason;
 
     public string Issued() => Of<Output.Issued>().Single().Id;

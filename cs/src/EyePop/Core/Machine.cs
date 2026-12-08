@@ -4,11 +4,7 @@ using EyePop.Protocol;
 
 namespace EyePop.Core;
 
-/// <summary>
-/// The Pipeline's decisions as one pure function: the failure table, backoff, the token, liveness and what is stale.
-/// It holds the pop, the open sources, upload credit, the timers it armed and what Status() reports; it sends
-/// nothing, reads nothing and has no clock. The shell applies the outputs in order.
-/// </summary>
+/// <summary>The Pipeline's decisions as one pure function of state, input and moment. The shell applies the outputs in order.</summary>
 internal static partial class Machine
 {
     public static (State State, IReadOnlyList<Output> Outputs) Step(State state, Input input, Moment moment)
@@ -40,15 +36,14 @@ internal static partial class Machine
             Input.Elapsed i => Elapse(step, i.TimerId, moment),
             Input.UploadRead i when state.Phase == Phase.Open => ReadUploaded(step, i),
             Input.UploadFailed i when state.Phase == Phase.Open => UploadBroke(step, i, moment),
-            // Not for the phase the Pipeline is in (a message after its socket closed, an Opened nobody waits for): nothing to decide.
+            // Meaningless in this phase (a message after its socket closed): ignored.
             _ => step,
         };
         var done = WithLastError(AfterStep(state, next, moment));
         return (done.State, done.Outputs);
     }
 
-    // The last error among the outputs is what the Pipeline reports as its last one. A reconnect and a Terminate record their cause
-    // themselves, since no output may carry it when no source is open.
+    // A reconnect and a Terminate record their own cause, since no output carries it when no source is open.
     private static Step WithLastError(Step step)
     {
         var error = step.Outputs
@@ -63,7 +58,6 @@ internal static partial class Machine
         return error is null ? step : step.With(step.State with { Diagnostics = step.State.Diagnostics.Failed(error) });
     }
 
-    // close() is final: later commands fail with closed instead of vanishing.
     private static Step RefuseAfterClose(Step step, Input input)
     {
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
@@ -107,13 +101,11 @@ internal static partial class Machine
         }
         var open = new OpenSource(id, source);
         var ready = issued;
-        // The server drops what it queued when a preempting source arrives, and the waiting sources are all the SDK has of its own.
-        // Only the ones set before it end, and only once: a resend of the source does not.
+        // The server drops its queue when a preempting source arrives, so the waiting sources end, once; a resend does not.
         if (source.Options.Preempt)
         {
             ready = Preempt(issued);
         }
-        // A source set while others wait comes after them, so it is not sent; a preempting one goes first.
         else if (!s.Waiting.IsEmpty)
         {
             if (s.Waiting.Count >= s.Settings.WaitingLimit)
@@ -144,7 +136,6 @@ internal static partial class Machine
         return source.Stopping ? marked : StopOnWire(marked, cancelled, moment);
     }
 
-    // The source is marked (cancelled, or its stream failed) in the state already.
     private static Step StopOnWire(Step step, OpenSource source, Moment moment)
     {
         var state = step.State;
@@ -244,7 +235,6 @@ internal static partial class Machine
                 var runId = RunId(run);
                 if (OpenRun(step.State, runId) is not null)
                 {
-                    // Anything the server says about a source means it took it.
                     return SourceTaken(step.Emit(new Output.Deliver(runId, run)), runId, moment);
                 }
                 return step;
@@ -255,7 +245,7 @@ internal static partial class Machine
         }
     }
 
-    // The throw is for a variant added to the schema and not here; MachineTests checks every generated one is handled, so it fails the tests, not a Pipeline.
+    // The throw covers a schema variant not handled here; MachineTests checks every generated one.
     internal static string RunId(RunMessage message) => message switch
     {
         Start m => m.Id,
@@ -296,7 +286,6 @@ internal static partial class Machine
         {
             return ScheduleResend(step, source, moment);
         }
-        // A source the caller stopped, or whose stream failed, ends stopped whatever reason the server gives.
         if (source.Stopping)
         {
             return EndStopped(step, source);
@@ -335,7 +324,6 @@ internal static partial class Machine
                 {
                     return step;
                 }
-                // The server keeps refusing a finite source: after the give-up window the caller learns why.
                 if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
                     return Without(CloseRun(step, source, rejected), source);
@@ -358,7 +346,6 @@ internal static partial class Machine
                     Waiting = state.Waiting.Without(source.Id),
                 }),
             new TimerKind.Resend(source.Id));
-        // Nothing left to send: the timer of the waiting list has no head to try.
         var s = cancelled.State;
         return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(cancelled.With(s with { Waiting = s.Waiting.AttemptsReset() }), new TimerKind.Waiting()) : cancelled, source.Id);
     }
@@ -393,7 +380,7 @@ internal static partial class Machine
     private static TimeSpan SeriesStart(State state, Moment moment) =>
         CurrentAttempt(state, moment) == 0 ? moment.Elapsed : state.Series.ReconnectingSince ?? moment.Elapsed;
 
-    // The healthy time starts when the resend goes out, not while it waits out its delay.
+    // The healthy time starts when the resend goes out, not while it waits.
     private static (State State, TimeSpan Delay) NextBackoff(State state, Moment moment)
     {
         var attempt = CurrentAttempt(state, moment);
@@ -439,7 +426,7 @@ internal static partial class Machine
             .With(NoPopApplied(state with { Pending = state.Pending.Remove(pending) }, cause));
     }
 
-    // A setPop that fails while no pop ever applied leaves nothing to fall back on: other commands fail until one works.
+    // With no pop ever applied there is nothing to fall back on: other commands fail until a setPop works.
     private static State NoPopApplied(State state, EyePopException cause) =>
         state.Pop is null ? state with { PopError = cause } : state;
 
@@ -447,8 +434,7 @@ internal static partial class Machine
     private static Step StopForPop(Step step, EyePopException cause, bool socketFailed) =>
         Terminate(step.With(step.State with { Pop = null, PopError = cause }), cause, socketFailed);
 
-    // How a Run ends is decided here and nowhere else: the caller's cancel wins (no error, whatever else happens), then
-    // the failure of the caller's own upload stream, then the cause.
+    // The one place a Run's end is decided: caller cancel wins, then the caller's stream failure, then the cause.
     private static Step CloseRun(Step step, OpenSource source, EyePopException? cause)
     {
         return source.Stop switch
@@ -459,7 +445,6 @@ internal static partial class Machine
         };
     }
 
-    // A source that stopped because the caller asked, or because its stream failed, ends with end reason stopped.
     private static Step EndRun(Step step, OpenSource source, EyePopException? cause)
     {
         var delivered = source.Stopping ? step.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Stopped))) : step;
@@ -479,7 +464,7 @@ internal static partial class Machine
             .Where(p => !p.SentByReconnect)
             .Aggregate(step, (acc, pending) => acc.Emit(new Output.CommandFailed(pending.Id, cause)));
 
-    // Drops everything the state holds for a socket and the work queued on it. Also abandons a connect that is waiting out its delay.
+    // Also abandons a connect waiting out its delay.
     private static Step GoIdle(Step step, Phase phase, bool socketFailed)
     {
         var idle = CancelTimers(step).Emit(new Output.GoIdle(socketFailed));
@@ -542,7 +527,6 @@ internal static partial class Machine
 
         var notified = reconnecting.State.Sources
             .Aggregate(reconnecting, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new Reconnecting(cause, attempt + 1, delay))));
-        // A wait is a timer of its own, so closing, a command or a stale input meets a phase, not a half-sent connect.
         return delay > TimeSpan.Zero
             ? Arm(notified.With(notified.State with { Phase = Phase.BackingOff }), delay, new TimerKind.Backoff())
             : EmitConnect(notified, moment);
@@ -582,7 +566,7 @@ internal static partial class Machine
                 opening = Start(opening, source, again: true);
             }
         }
-        // The wait bound counts the time spent reconnecting, like the give-up limit.
+        // The wait bound counts reconnect time, like the give-up limit.
         opening = TrySendHead(ExpireWaiting(opening, moment), moment);
         if (opening.State.Series.AfterFailure)
         {

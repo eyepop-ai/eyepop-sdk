@@ -4,7 +4,6 @@ using EyePop.Shell;
 
 namespace EyePop.Tests;
 
-/// <summary>The socket factory the Pipeline connects through. Every connect succeeds with a <see cref="FakeSocket"/> unless the test scripts otherwise.</summary>
 internal sealed class FakeSockets : ISocketFactory
 {
     private readonly object _sync = new();

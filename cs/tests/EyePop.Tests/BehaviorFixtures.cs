@@ -4,7 +4,6 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-/// <summary>Loads the behaviour fixtures of protocol/examples and replays one case, honouring its `csharp` marker.</summary>
 internal static class BehaviorFixtures
 {
     public static string Raw(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "protocol-examples", file));
@@ -33,7 +32,6 @@ internal static class BehaviorFixtures
         }
     }
 
-    /// <summary>The failure a classify case or a scenario step reports.</summary>
     public static Failure FailureOf(JsonNode failure)
     {
         int? Int(string key) => failure[key]?.GetValue<int>();

@@ -5,7 +5,6 @@ using static EyePop.Tests.SupervisedSessions;
 
 namespace EyePop.Tests;
 
-/// <summary>What the core does with each kind of failure: retry, retry with a new token, or end the Runs. The verdict of each failure is the fixture classify.json; these tests prove the Machine acts on each kind of verdict.</summary>
 public class SupervisionVerdictTests
 {
     [Fact]
@@ -51,7 +50,6 @@ public class SupervisionVerdictTests
         AssertRetries(session, TimeSpan.FromSeconds(30));
     }
 
-    /// <summary>A 503 that asks for a wait, named for the theory's report.</summary>
     public sealed class Refusal503
     {
         private readonly string _name;

@@ -7,7 +7,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>A stream that fails to open or to read ends its Run with that failure, however the server ends the Run.</summary>
 public class UploadStreamFailureTests
 {
     [Theory]

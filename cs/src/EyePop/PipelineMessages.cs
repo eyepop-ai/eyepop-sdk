@@ -18,8 +18,7 @@ public sealed record Reconnecting(EyePopException Cause, int Attempt, TimeSpan D
 }
 
 /// <summary>
-/// Added by the Pipeline, never sent by the server: the source was refused for lack of room and waits its turn. A Run gets it
-/// when its source starts to wait, and again when a source sent again after a reconnect goes back to the list. Position 1 is the head of the waiting list; Waiting counts the sources waiting then.
+/// Added by the Pipeline, never sent by the server: the source was refused for lack of room and waits its turn.
 /// </summary>
 /// <param name="Position">The place of the source in the waiting list when it started to wait. 1 is the head.</param>
 /// <param name="Waiting">The number of sources waiting at that moment, this one included.</param>

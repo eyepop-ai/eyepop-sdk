@@ -3,10 +3,7 @@ using EyePop.Core;
 
 namespace EyePop.Shell;
 
-/// <summary>
-/// One open socket of a Pipeline with its outbox and the two loops (read and write) that share it. Loops and
-/// cancellation come from different threads, so every call that touches the cancellation sources goes through one guard.
-/// </summary>
+/// <summary>One open socket with its outbox and its read and write loops. Loops and cancels run on different threads, so cancellation sources go through one guard.</summary>
 internal sealed class Link(ISocket socket, int epoch)
 {
     private readonly object _gate = new();
@@ -16,7 +13,6 @@ internal sealed class Link(ISocket socket, int epoch)
 
     public ISocket Socket { get; } = socket;
 
-    /// <summary>The epoch of the Connect that opened this socket. Everything it reports carries it.</summary>
     public int Epoch { get; } = epoch;
     public Channel<Frame> Outbox { get; } = Channel.CreateUnbounded<Frame>(new UnboundedChannelOptions { SingleReader = true });
     public CancellationTokenSource ReadCts { get; } = new();

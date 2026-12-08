@@ -6,7 +6,6 @@ using static EyePop.Tests.PipelineTestReading;
 
 namespace EyePop.Tests;
 
-/// <summary>Connecting: the key exchange, the first setPop, and what a failed or cancelled connect leaves behind.</summary>
 public class PipelineConnectTests
 {
     [Fact]

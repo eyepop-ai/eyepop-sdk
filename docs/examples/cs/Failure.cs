@@ -2,12 +2,10 @@ using System.Text.Json;
 
 namespace EyePop.Examples;
 
-/// <summary>A scenario failed for a reason the user can act on. The message is the FAIL line's reason.</summary>
 public sealed class ExampleFailure(string message) : Exception(message);
 
 public static class Failure
 {
-    /// <summary>One short sentence for the FAIL line; never a stack trace.</summary>
     public static string Describe(Exception error, int timeoutSeconds, bool gotPredictions) => error switch
     {
         ExampleFailure => error.Message,
