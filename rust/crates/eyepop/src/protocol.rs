@@ -240,7 +240,7 @@ impl SetSourceMode {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Ability {
+pub(crate) struct Ability {
     pub ability: Option<String>,
     pub ability_uuid: Option<String>,
     pub params: Option<Map<String, Value>>,

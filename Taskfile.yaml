@@ -24,8 +24,18 @@ tasks:
     deps: [node:test, python:test, go:test, rust:test, cs:test]
 
   check:
-    desc: Run the CI gate for every Language SDK
-    deps: [node:check, python:check, go:check, rust:check, cs:check]
+    desc: Run every local check (protocol, all SDKs, examples, scripts, workflows)
+    cmds:
+      - task: protocol:check
+      - task: cs:check
+      - task: examples:cs:check
+      - task: go:check
+      - task: node:check
+      - task: python:check
+      - task: rust:check
+      - task: test:scripts
+      - task: lint:scripts
+      - task: lint:workflows
 
   test:scripts:
     desc: Self-check the tag-to-version mapping
@@ -38,9 +48,14 @@ tasks:
       - git ls-files -z '*.sh' | xargs -0 shellcheck
 
   lint:workflows:
-    desc: actionlint every workflow, in the same pinned image CI uses
+    desc: actionlint every workflow
     cmds:
-      - docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - |
+        if command -v actionlint >/dev/null 2>&1; then
+          actionlint -color
+        else
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+        fi
 
   examples:cs:
     desc: "Run the C# example against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task examples:cs -- keypoints"

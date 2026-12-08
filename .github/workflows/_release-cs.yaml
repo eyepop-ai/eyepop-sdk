@@ -17,6 +17,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # NuGet trusted publishing
+    defaults:
+      run:
+        working-directory: cs
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -24,8 +27,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-cs
-      - run: task cs:check
-      - run: task cs:package TAG="$TAG" OUT="$RUNNER_TEMP/out"
+      - run: |
+          dotnet format EyePop.sln --verify-no-changes
+          dotnet build EyePop.sln -c Release -warnaserror
+          dotnet test EyePop.sln -c Release --filter "Category!=Socket"
+          dotnet test EyePop.sln -c Release --filter "Category=Socket"
+      - run: TAG="$TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eyepop-cs-${{ inputs.tag }}
@@ -39,10 +46,10 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
       - if: ${{ inputs.publish }}
-        run: task cs:publish TAG="$TAG"
+        run: TAG="$TAG" scripts/publish.sh
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       - if: ${{ inputs.publish }}
-        run: task cs:verify TAG="$TAG"
+        run: TAG="$TAG" scripts/verify.sh
         env:
           ALLOW_UNLISTED: true

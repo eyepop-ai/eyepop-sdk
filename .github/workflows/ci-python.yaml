@@ -48,12 +48,16 @@ jobs:
           cache: 'true'
           python: ${{ matrix.python }}
       - if: matrix.toolchain == 'pinned'
-        run: task check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pyright
+          uv run pytest
       # Lint and typecheck pin their own tools; on the floor the code only has to build and pass its tests.
       - if: matrix.toolchain != 'pinned'
-        run: task test
+        run: uv run pytest
       - name: Release dry-run
         if: matrix.toolchain == 'pinned'
         run: |
-          task package TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out"
-          task publish:dry-run TAG="$RELEASE_TAG"
+          TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
+          TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

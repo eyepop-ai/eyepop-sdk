@@ -67,11 +67,11 @@ def test_without_a_list_every_rust_type_stays_pub():
     assert "pub(crate) struct" not in rust(None)
 
 
-def test_an_enum_is_public_with_the_schema_that_defines_it():
+def test_an_enum_is_public_with_the_schema_that_defines_it_and_its_wire_codec_stays_internal():
     source = csharp(["shown", "part"])
 
     assert "public enum ShownLevel" in source
-    assert "public static class ShownLevelWire" in source
+    assert "internal static class ShownLevelWire" in source
 
 
 def test_a_public_type_that_holds_an_internal_one_fails():
@@ -217,8 +217,8 @@ def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
 def test_csharp_lists_the_names_of_the_public_types_it_wrote():
     source = csharp(["shown", "part", "start", "runMessage"])
 
-    # `shown` has an enum, whose static reader class is public too; a type the list does not name is left out.
-    assert 'Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "ShownLevelWire", "Start" };' in source
+    # `shown` has an enum, whose static reader class stays internal; a type the list does not name is left out.
+    assert 'Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "Start" };' in source
 
 
 def node(public) -> str:

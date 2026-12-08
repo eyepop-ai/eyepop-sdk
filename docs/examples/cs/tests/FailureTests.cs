@@ -7,7 +7,7 @@ public class FailureTests
     [Theory]
     [InlineData(ErrorKind.ExchangeFailed, "API key")]
     [InlineData(ErrorKind.ConnectionFailed, "network")]
-    [InlineData(ErrorKind.UpgradeRefused, "EYEPOP_ENV")]
+    [InlineData(ErrorKind.UpgradeRefused, "refused")]
     [InlineData(ErrorKind.Closed, "closed")]
     [InlineData(ErrorKind.CommandRejected, "detail")]
     [InlineData(ErrorKind.InvalidConfig, "detail")]

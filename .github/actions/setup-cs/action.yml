@@ -1,11 +1,8 @@
 name: Set up cs
-description: Task and the .NET SDK for the cs Language SDK. Run after checkout.
+description: .NET SDK for the C# SDK. Run after checkout.
 runs:
   using: composite
   steps:
-    - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-      with:
-        repo-token: ${{ github.token }}
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         global-json-file: cs/global.json

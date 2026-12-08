@@ -1,13 +1,9 @@
 name: Set up rust
-description: Task and the Rust toolchain for the rust Language SDK. Run after checkout.
+description: Rust toolchain for the Rust SDK. Run after checkout.
 runs:
   using: composite
   steps:
-    - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+    - uses: dtolnay/rust-toolchain@3908827e6b4319a349e9a42dfc90579dd25f1ca # stable branch; toolchain pinned via input
       with:
-        repo-token: ${{ github.token }}
-    - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch; toolchain pinned via input
-      with:
-        # The rustc that devbox.lock resolves; bump both together.
         toolchain: 1.99.1
         components: rustfmt, clippy

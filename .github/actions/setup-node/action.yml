@@ -1,5 +1,5 @@
 name: Set up node
-description: Task, Node and the locked npm install for the node Language SDK. Run after checkout.
+description: Node and the locked npm install for the Node SDK. Run after checkout.
 inputs:
   cache:
     description: Cache npm downloads. Off for releases, so a cache cannot reach a published package.
@@ -10,9 +10,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-      with:
-        repo-token: ${{ github.token }}
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node }}

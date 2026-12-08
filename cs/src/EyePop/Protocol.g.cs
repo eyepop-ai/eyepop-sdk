@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Ability", "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "EndReasonWire", "InferenceComponent", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "Start", "TrackEvent", "Usage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ComponentParams", "Contour", "Depth", "Dropped", "End", "EndReason", "InferenceComponent", "Mask", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "RawComponent", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "Start", "TrackEvent", "Usage" };
 }
 
 
@@ -416,11 +416,8 @@ public enum EndReason
     Stopped,
 }
 
-/// <summary>Reads and writes EndReason as the string the pipeline uses.</summary>
-public static class EndReasonWire
+internal static class EndReasonWire
 {
-    /// <summary>Reads a <see cref="EndReason"/> from its JSON string.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static EndReason FromJson(JsonNode? value) =>
         Wire.String(value) switch
         {
@@ -431,8 +428,6 @@ public static class EndReasonWire
             var other => throw new FormatException($"unexpected value {other}"),
         };
 
-    /// <summary>The string the pipeline uses for the value.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="EndReason"/>.</exception>
     public static string ToWire(this EndReason value) =>
         value switch
         {
@@ -500,15 +495,8 @@ internal static class SetSourceModeWire
 }
 
 
-/// <summary>An ability to run, named by name or by UUID. Set exactly one.</summary>
-/// <param name="AbilityValue">The ability's name or alias, such as <c>eyepop.person:latest</c>.</param>
-/// <param name="AbilityUuid">The ability's UUID.</param>
-/// <param name="Params">Parameters for the ability, as a JSON object.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Ability(string? AbilityValue = null, string? AbilityUuid = null, JsonObject? Params = null, JsonObject? Raw = null)
+internal sealed record Ability(string? AbilityValue = null, string? AbilityUuid = null, JsonObject? Params = null, JsonObject? Raw = null)
 {
-    /// <summary>Reads a <see cref="Ability"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Ability FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -516,7 +504,6 @@ public sealed record Ability(string? AbilityValue = null, string? AbilityUuid = 
         return new Ability(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.Optional(obj, "params", Wire.Free), obj);
     }
 
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);

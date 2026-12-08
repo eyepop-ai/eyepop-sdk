@@ -12,7 +12,7 @@ internal sealed record EyePopEnvironment(string Name, Uri PipelineUrl, Uri? Auth
     {
         "production" => Production,
         "local" => Local,
-        _ => throw Refusal("unknown environment: use production or local, or set EYEPOP_URL and EYEPOP_AUTH_URL"),
+        _ => throw Refusal("unknown environment"),
     };
 
     private static EyePopException Refusal(string message) => new(ErrorKind.InvalidConfig, message);
@@ -53,10 +53,10 @@ internal abstract record Auth
 /// <summary>What a Pipeline needs. A Config that exists is valid: nothing downstream checks it again.</summary>
 public sealed record Config
 {
-    /// <summary>The pipeline API root. It is https, or http to a loopback host, and holds no user info.</summary>
+    /// <summary>The pipeline API root.</summary>
     public Uri PipelineUrl { get; }
     internal Auth Auth { get; }
-    /// <summary>The account the token is issued for, or null for none. A token without an account runs the socket unbilled.</summary>
+    /// <summary>The account the token is issued for, or null for none.</summary>
     public Guid? AccountUuid { get; }
 
     private Config(Uri pipelineUrl, Auth auth, Guid? accountUuid)
@@ -70,14 +70,14 @@ public sealed record Config
         new(Urls.Checked(pipelineUrl), auth ?? throw new EyePopException(ErrorKind.InvalidConfig, "a config needs an auth"), accountUuid);
 
     /// <summary>
-    /// Builds a Config from a map of environment variables and explicit values. It reads only the map it is given, never the process
-    /// environment. Precedence: <paramref name="args"/>, then EYEPOP_URL and EYEPOP_AUTH_URL, then the EYEPOP_ENV row (<c>production</c>
-    /// or <c>local</c>), then production. EYEPOP_API_KEY and EYEPOP_ACCOUNT_UUID supply the key and the account. An empty or
+    /// Builds a Config from a map of environment variables and optional explicit values. It reads only the map it is given, never the process
+    /// environment. Explicit values in <paramref name="args"/> take precedence over <paramref name="environment"/>.
+    /// EYEPOP_API_KEY and EYEPOP_ACCOUNT_UUID supply the key and optional account UUID. An empty or
     /// whitespace value counts as unset; any other value is used as it is.
     /// </summary>
     /// <param name="environment">The variables to read, such as the process environment copied into a dictionary.</param>
     /// <param name="args">Values that win over <paramref name="environment"/>.</param>
-    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: a URL or the account UUID cannot be read, a URL is not https (or http to a loopback host) or holds user info, EYEPOP_ENV is unknown, or an auth URL has no API key or the reverse.</exception>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: the configuration is missing required credentials or contains an invalid URL or account UUID.</exception>
     public static Config FromEnvironment(IReadOnlyDictionary<string, string> environment, ConfigArgs? args = null)
     {
         args ??= new ConfigArgs();
@@ -92,7 +92,7 @@ public sealed record Config
         {
             (null, null) => Auth.Anonymous,
             (null, _) => throw new EyePopException(ErrorKind.InvalidConfig, "an API key needs an auth URL"),
-            (_, null) => throw new EyePopException(ErrorKind.InvalidConfig, "an auth URL needs an API key: set EYEPOP_API_KEY, or EYEPOP_ENV=local for a pipeline without auth"),
+            (_, null) => throw new EyePopException(ErrorKind.InvalidConfig, "an auth URL needs an API key: set EYEPOP_API_KEY"),
             var (url, key) => new Auth.Exchange(url, key),
         };
 
@@ -115,8 +115,8 @@ public sealed record Config
 }
 
 /// <summary>Explicit values for <see cref="Config.FromEnvironment"/>, which win over the environment. They are text; <see cref="Config.FromEnvironment"/> checks them.</summary>
-/// <param name="PipelineUrl">The pipeline API root, in place of EYEPOP_URL.</param>
-/// <param name="AuthUrl">The URL the API key is exchanged at, in place of EYEPOP_AUTH_URL.</param>
+/// <param name="PipelineUrl">Optional pipeline API root override.</param>
+/// <param name="AuthUrl">Optional authentication service URL override.</param>
 /// <param name="ApiKey">The API key, in place of EYEPOP_API_KEY.</param>
 /// <param name="AccountUuid">The account, as hyphenated or 32-digit hex text, in place of EYEPOP_ACCOUNT_UUID.</param>
 public sealed record ConfigArgs(string? PipelineUrl = null, string? AuthUrl = null, string? ApiKey = null, string? AccountUuid = null);

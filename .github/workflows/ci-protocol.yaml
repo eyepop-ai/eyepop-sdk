@@ -12,7 +12,6 @@ on:
       - 'go/protocol.go'
       - 'cs/src/EyePop/Protocol.g.cs'
       - 'node/packages/pipeline/src/protocol.ts'
-      - 'docs/sdk-interface.md'
       - 'cs/tests/EyePop.Tests/Behavior*Tests.cs'
       - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
       - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
@@ -35,11 +34,17 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: protocol
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: task check
-        working-directory: protocol
+      - run: |
+          uv run --locked ruff check .
+          uv run --locked pytest -q
+          uv run --locked scripts/validate.py
+          uv run --locked scripts/generate.py --check

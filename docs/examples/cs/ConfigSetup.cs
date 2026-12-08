@@ -13,7 +13,7 @@ public static class ConfigSetup
         public sealed record Invalid(EyePopException Error) : Result;
     }
 
-    /// <summary>Config decides whether a key is needed: every environment with an auth URL needs one, local needs none.</summary>
+    /// <summary>Loads configuration from the environment and distinguishes a missing API key from other configuration errors.</summary>
     public static Result Load(IReadOnlyDictionary<string, string> environment)
     {
         try

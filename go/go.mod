@@ -2,5 +2,5 @@ module github.com/eyepop-ai/eyepop-sdk/go/v4
 
 go 1.26
 
-// The go that devbox.lock resolves; CI reads it from here. Bump both together.
+// CI reads the pinned toolchain version from here.
 toolchain go1.27.4

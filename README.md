@@ -12,4 +12,4 @@ Client SDKs for the EyePop pipeline API. 4.x is a prerelease.
 | Go | `github.com/eyepop-ai/eyepop-sdk/go/v4` | not released yet |
 | Rust | `eyepop` (crates.io) | not released yet |
 
-[Examples](docs/examples/README.md) run real pops against a real environment, starting with C#. [The SDK interface](docs/sdk-interface.md) is the contract every language implements. To work on the SDKs, see [CONTRIBUTING.md](CONTRIBUTING.md).
+[Examples](docs/examples/README.md) run real pops against EyePop, starting with C#. [The SDK interface](docs/sdk-interface.md) describes the contract every language implements.

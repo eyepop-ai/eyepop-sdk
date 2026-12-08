@@ -47,12 +47,15 @@ jobs:
         with:
           go: ${{ matrix.go }}
       - if: matrix.toolchain == 'pinned'
-        run: task check
+        run: |
+          scripts/lint.sh
+          go build ./...
+          go test ./...
       # Lint and typecheck pin their own tools; on the floor the code only has to build and pass its tests.
       - if: matrix.toolchain != 'pinned'
-        run: task test
+        run: go test ./...
       - name: Release dry-run
         if: matrix.toolchain == 'pinned'
         run: |
-          task package TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out"
-          task publish:dry-run TAG="$RELEASE_TAG"
+          TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
+          TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

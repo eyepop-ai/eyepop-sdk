@@ -5,7 +5,6 @@ on:
     paths: &paths
       - '**/scripts/**'
       - '.github/**'
-      - 'Taskfile.yaml'
   push:
     branches: [main]
     paths: *paths
@@ -25,11 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-        with:
-          repo-token: ${{ github.token }}
-      - run: task test:scripts
-      - run: task lint:scripts
+      - run: scripts/version.test.sh
+      - run: git ls-files -z '*.sh' | xargs -0 shellcheck
 
   workflows:
     runs-on: ubuntu-latest
@@ -38,7 +34,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-        with:
-          repo-token: ${{ github.token }}
-      - run: task lint:workflows
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color

@@ -2,7 +2,6 @@ declare const __VERSION__: string
 
 export const eyepop = { version: (): string => __VERSION__ }
 export type {
-  Ability,
   Camera,
   CameraDistortion,
   CameraExtrinsics,

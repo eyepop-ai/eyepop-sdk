@@ -256,7 +256,7 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Ability', 'Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'ComponentParams', 'Contour', 'Depth', 'Dropped', 'End', 'EndReason', 'InferenceComponent', 'Mask', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'RawComponent', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'Start', 'TrackEvent', 'Usage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'ComponentParams', 'Contour', 'Depth', 'Dropped', 'End', 'EndReason', 'InferenceComponent', 'Mask', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'RawComponent', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'Start', 'TrackEvent', 'Usage'])
 
 /** Why the source ended. */
 export type EndReason = 'eos' | 'error' | 'preempted' | 'stopped'
@@ -265,13 +265,9 @@ export type GetGraphFormat = 'dot' | 'png' | 'pdf'
 
 export type SetSourceMode = 'queue' | 'preempt'
 
-/** An ability to run, named by name or by UUID. Set exactly one. */
 export interface Ability {
-  /** The ability's name or alias, such as `eyepop.person:latest`. */
   readonly ability?: string
-  /** The ability's UUID. */
   readonly abilityUuid?: string
-  /** Parameters for the ability, as a JSON object. */
   readonly params?: JsonObject
   /** The JSON object this value was read from. `encodeAbility` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject

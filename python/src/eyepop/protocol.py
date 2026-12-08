@@ -211,17 +211,17 @@ _LENGTH = len
 
 
 @dataclass(frozen=True)
-class Ability:
+class _Ability:
     ability: str | None = None
     ability_uuid: str | None = None
     params: Mapping[str, Any] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Ability:
+    def from_json(value: Any) -> _Ability:
         obj = _object(value)
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return Ability(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), raw=copy.deepcopy(obj))
+        return _Ability(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))

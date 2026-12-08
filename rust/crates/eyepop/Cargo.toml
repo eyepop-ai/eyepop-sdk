@@ -2,7 +2,7 @@
 name = "eyepop"
 version = "0.0.0"
 edition = "2024"
-# The latest stable: the crate has no older floor. Bump with the setup-rust pin and devbox.lock.
+# Keep in sync with .github/actions/setup-rust.
 rust-version = "1.99"
 license = "MIT"
 description = "EyePop SDK for Rust"

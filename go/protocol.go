@@ -370,37 +370,37 @@ func setSourceModeFromJSON(value any) (setSourceMode, error) {
 	return "", fmt.Errorf("unexpected value %v", value)
 }
 
-type Ability struct {
+type ability struct {
 	Ability     *string
 	AbilityUUID *string
 	Params      map[string]any
 	Raw         map[string]any
 }
 
-func AbilityFromJSON(value any) (Ability, error) {
+func abilityFromJSON(value any) (ability, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Ability{}, err
+		return ability{}, err
 	}
 	if err := exactlyOne(obj, "ability", "abilityUuid"); err != nil {
-		return Ability{}, err
+		return ability{}, err
 	}
 	v0, err := optional(obj, "ability", parseString)
 	if err != nil {
-		return Ability{}, err
+		return ability{}, err
 	}
 	v1, err := optional(obj, "abilityUuid", parseString)
 	if err != nil {
-		return Ability{}, err
+		return ability{}, err
 	}
 	v2, err := optionalNil(obj, "params", parseFree)
 	if err != nil {
-		return Ability{}, err
+		return ability{}, err
 	}
-	return Ability{Ability: v0, AbilityUUID: v1, Params: v2, Raw: copyMap(obj)}, nil
+	return ability{Ability: v0, AbilityUUID: v1, Params: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v Ability) ToJSON() any {
+func (v ability) ToJSON() any {
 	out := copyMap(v.Raw)
 	if v.Ability != nil {
 		out["ability"] = (*v.Ability)

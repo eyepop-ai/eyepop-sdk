@@ -34,7 +34,7 @@ public sealed class EyePopException : Exception
     /// <summary>The server's error code for a refused command, the close reason when the server closed the socket, or <c>end_error</c> when the source ended with end reason error.</summary>
     public string? Error { get; }
 
-    /// <summary>Creates the exception. The SDK builds these itself; the constructor is public so tests can build one.</summary>
+    /// <summary>Creates an <see cref="EyePopException"/>.</summary>
     /// <param name="kind">What failed.</param>
     /// <param name="message">Text for a person. It never holds the API key or a token.</param>
     /// <param name="status">The HTTP status, if any.</param>

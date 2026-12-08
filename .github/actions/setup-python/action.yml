@@ -1,5 +1,5 @@
 name: Set up python
-description: Task, uv and the locked sync for the python Language SDK. Run after checkout.
+description: uv and the locked sync for the Python SDK. Run after checkout.
 inputs:
   cache:
     description: Cache uv downloads. Off for releases, so a cache cannot reach a published package.
@@ -10,9 +10,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-      with:
-        repo-token: ${{ github.token }}
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         enable-cache: ${{ inputs.cache }}

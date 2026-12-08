@@ -37,10 +37,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-cs
-      - run: task check
+      - run: |
+          dotnet format EyePop.sln --verify-no-changes
+          dotnet build EyePop.sln -c Release -warnaserror
+          dotnet test EyePop.sln -c Release --filter "Category!=Socket"
+          dotnet test EyePop.sln -c Release --filter "Category=Socket"
       - name: Examples
         working-directory: ${{ github.workspace }}
-        run: task examples:cs:check
-      - name: Release dry-run
         run: |
-          task publish:dry-run TAG="$RELEASE_TAG"
+          dotnet format docs/examples/cs/EyePop.Examples.csproj --verify-no-changes
+          dotnet format docs/examples/cs/tests/EyePop.Examples.Tests.csproj --verify-no-changes
+          dotnet build docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release -warnaserror
+          dotnet test docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release --no-build
+      - name: Release dry-run
+        run: TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

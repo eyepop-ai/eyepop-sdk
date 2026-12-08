@@ -152,7 +152,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `Queued` message and starts when there is room. Up to 256 new sources can wait (a source the server held before a reconnect can push the list past that), and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `Queued` message and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -190,7 +190,7 @@ Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every ot
 ## C# API notes
 
 - Errors are thrown as `EyePopException`, with a `Kind`. Run messages are of type `RunMessage`. A source is `Source(Media, SourceOptions?)`, where `Media` is `Url`, `Asset`, `Upload` or `Group`.
-- C# has no `ability(name, params)` helper. Build a `Pop` as in the examples above, or from JSON with `Pop.FromJson`.
+- Build a `Pop` from components as in the examples above, or from JSON with `Pop.FromJson`.
 - `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `Run` and `Run.Cancel()` are synchronous. `Status()` returns a `PipelineStatus` with `Id`, `State`, `Reconnects`, `Waiting`, `LastError`, `Malformed` and `LastMalformed`.
 - A `Run` is an `IAsyncEnumerable<Prediction>`, and `Run.Messages()` returns an `IAsyncEnumerable<RunMessage>`. A second reader throws `InvalidOperationException`.
 - `Pipeline` and `Run` are `IAsyncDisposable`: disposing a `Pipeline` is `CloseAsync()`, disposing a `Run` is `Cancel()`.

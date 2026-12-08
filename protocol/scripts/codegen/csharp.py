@@ -58,8 +58,8 @@ def emit(model: Model) -> str:
 
 
 def public_names(model: Model, access: Callable[[str], str]) -> str:
-    # What a caller can name, so a test can compare it with the assembly's exported types: an enum has a reader class too, and an open union an `Unknown` record.
-    names = {e.name + suffix for e in model.enums if access(e.name) == "public" for suffix in ("", "Wire")}
+    # What a caller can name, so a test can compare it with the assembly's exported types.
+    names = {e.name for e in model.enums if access(e.name) == "public"}
     names |= {o.name for o in model.objects if access(o.name) == "public"}
     names |= {u.name for u in model.unions if access(u.name) == "public"}
     names |= {"Unknown" + u.name for u in model.unions if u.open and access(u.name) == "public"}
@@ -175,29 +175,22 @@ def emit_enum(enum: Enum, access: str) -> str:
     public = access == "public"
     value_docs = enum.value_docs or (None,) * len(names)
     members = "\n".join((docs(d, indent="    ") if public else "") + f"    {n}," for n, d in zip(names, value_docs, strict=True))
-    wire_doc = docs(f"Reads and writes {enum.name} as the string the pipeline uses.") if public else ""
-    from_doc = docs(f"Reads a [[{enum.name}]] from its JSON string.", extra=[FROM_JSON_THROWS], indent="    ") if public else ""
-    to_doc = (
-        docs("The string the pipeline uses for the value.", extra=[f'<exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="{enum.name}"/>.</exception>'], indent="    ")
-        if public
-        else ""
-    )
     return f"""
 {docs(enum.doc) if public else ""}{access} enum {enum.name}
 {{
 {members}
 }}
 
-{wire_doc}{access} static class {enum.name}Wire
+internal static class {enum.name}Wire
 {{
-{from_doc}    public static {enum.name} FromJson(JsonNode? value) =>
+    public static {enum.name} FromJson(JsonNode? value) =>
         Wire.String(value) switch
         {{
 {reads}
             var other => throw new FormatException($"unexpected value {{other}}"),
         }};
 
-{to_doc}    public static string ToWire(this {enum.name} value) =>
+    public static string ToWire(this {enum.name} value) =>
         value switch
         {{
 {writes}

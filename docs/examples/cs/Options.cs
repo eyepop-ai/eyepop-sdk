@@ -43,7 +43,7 @@ public sealed record Options(Command Command, string? File, string? Url, bool Js
     public static string Usage =>
         "Usage: dotnet run --project docs/examples/cs -- [command] [options]\n\n"
         + string.Join("\n", Documented.Select(d => $"  {d.Name,-20} {d.Meaning}"))
-        + "\n\nNeeds EYEPOP_API_KEY in the environment, except with EYEPOP_ENV=local.";
+        + "\n\nNeeds EYEPOP_API_KEY in the environment.";
 
     public static Options Parse(string[] args, IReadOnlyCollection<string> scenarios)
     {

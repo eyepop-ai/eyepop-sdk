@@ -23,9 +23,9 @@ public static class Failure
 
     public static string Describe(EyePopException error) => error.Kind switch
     {
-        ErrorKind.ExchangeFailed => "EyePop rejected the API key; check EYEPOP_API_KEY and EYEPOP_ENV",
+        ErrorKind.ExchangeFailed => "EyePop rejected the API key; check EYEPOP_API_KEY",
         ErrorKind.ConnectionFailed => "cannot reach EyePop; check your network connection",
-        ErrorKind.UpgradeRefused => "EyePop refused the connection; check EYEPOP_ENV, EYEPOP_URL and EYEPOP_AUTH_URL",
+        ErrorKind.UpgradeRefused => "EyePop refused the connection; check your API key and network",
         ErrorKind.CommandRejected => $"EyePop rejected the request: {error.Message}",
         ErrorKind.Closed => "the connection closed before the run finished",
         _ => $"invalid configuration: {error.Message}",

@@ -74,11 +74,10 @@ public class ConfigTests
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new EyePop.Auth.Exchange(null!, "k")));
 
     [Fact]
-    public void A_url_without_a_key_says_to_set_the_environment_or_the_key()
+    public void A_url_without_a_key_says_to_set_the_key()
     {
         var error = Assert.Throws<EyePopException>(() => FromEnv(Env(("EYEPOP_URL", "http://localhost:9002"))));
 
-        Assert.Contains("EYEPOP_ENV=local", error.Message);
         Assert.Contains("EYEPOP_API_KEY", error.Message);
     }
 }

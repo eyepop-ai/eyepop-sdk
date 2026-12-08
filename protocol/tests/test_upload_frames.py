@@ -10,7 +10,7 @@ KINDS = {"chunk": 0x01, "combined": 0x02}
 
 
 def split_raw(frame: bytes) -> tuple[int, bytes | None, bytes]:
-    """The layout in docs/sdk-interface.md: the kind byte, then for a combined frame the length, the header and the media."""
+    """Binary upload frame layout: the kind byte, then for a combined frame the length, header and media."""
     kind, rest = frame[0], frame[1:]
     if kind == KINDS["chunk"]:
         return kind, None, rest

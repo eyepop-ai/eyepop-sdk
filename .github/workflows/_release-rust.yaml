@@ -20,6 +20,9 @@ jobs:
     permissions:
       contents: read
       id-token: write # crates.io trusted publishing
+    defaults:
+      run:
+        working-directory: rust
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -27,9 +30,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
-      - run: task rust:check
-      - run: task rust:publish:dry-run TAG="$TAG"
-      - run: task rust:package TAG="$TAG" OUT="$RUNNER_TEMP/out"
+      - run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo check --all-targets
+          cargo test
+      - run: TAG="$TAG" scripts/publish.sh --dry-run
+      - run: TAG="$TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eyepop-rust-${{ inputs.tag }}
@@ -44,8 +51,8 @@ jobs:
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         continue-on-error: true
       - if: ${{ inputs.publish }}
-        run: task rust:publish TAG="$TAG"
+        run: TAG="$TAG" scripts/publish.sh
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
       - if: ${{ inputs.publish }}
-        run: task rust:verify TAG="$TAG"
+        run: TAG="$TAG" scripts/verify.sh

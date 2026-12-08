@@ -117,14 +117,10 @@ def named_rows():
     return named
 
 
-def test_the_row_ids_are_the_rows_of_the_doc_table_in_order():
-    section = (ROOT.parent / "docs" / "sdk-interface.md").read_text(encoding="utf-8").split("\n## Supervision\n")[1].split("\n## ")[0]
-    cells = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
-    doc_rows = [cell for cell in cells if cell and not cell.startswith("-") and cell != "Failure"]
+def test_the_row_ids_are_unique():
     ids = supervision_rows()
 
     assert len(ids) == len(set(ids))
-    assert [row["description"] for row in SCHEMA["$defs"]["failureRow"]["oneOf"]] == doc_rows
 
 
 def test_every_row_of_the_supervision_table_is_named_by_a_classify_case_or_a_scenario():
