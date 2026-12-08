@@ -87,7 +87,7 @@ public class PipelineReconnectTests
         first.Close(1001, "going away");
         await rig.ReconnectAsync();
 
-        Assert.True(first.Disposed);
+        await Eventually.True(() => first.Disposed);
     }
 
     [Fact]

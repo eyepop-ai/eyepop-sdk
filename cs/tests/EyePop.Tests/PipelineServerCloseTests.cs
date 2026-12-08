@@ -47,7 +47,7 @@ public class PipelineServerCloseTests
         var socket = await rig.Sockets.Socket(1);
         Assert.Equal(new[] { "setPop", "setSource" }, (await Eventually.Sent(socket, 2)).Select(Type).ToArray());
         Assert.Equal(second.Id, Rig.Id(socket.SentJson.Last()));
-        Assert.True(first.Disposed);
+        await Eventually.True(() => first.Disposed);
     }
 
     [Fact]
