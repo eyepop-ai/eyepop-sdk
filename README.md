@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/examples/media/octo.png" alt="EyePop octopus" width="160"></p>
 
-# EyePop SDK
+# EyePop SDK (Public Beta)
 
-Client SDKs for the EyePop pipeline API. 4.x is a prerelease.
+Client SDKs for the EyePop pipeline API.
 
 | Language | Package | Docs |
 |----------|---------|------|
