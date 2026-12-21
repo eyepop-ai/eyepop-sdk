@@ -256,7 +256,7 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'FailedEventCause', 'InferenceComponent', 'Mask', 'OpenedEvent', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'RawComponent', 'ReconnectedMessage', 'ReconnectingMessage', 'ReconnectingMessageCause', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'InferenceComponent', 'Mask', 'OpenedEvent', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'RawComponent', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
 
 /** Why the source ended. */
 export type EndMessageReason = 'eos' | 'error' | 'preempted' | 'stopped'
@@ -541,6 +541,52 @@ export function encodeCamera(value: Camera): JsonObject {
     out['extrinsics'] = encodeCameraExtrinsics(value.extrinsics)
   } else {
     delete out['extrinsics']
+  }
+  return out
+}
+
+/** Why the Pipeline lost its connection or gave up. */
+export interface Cause {
+  /** The kind of failure, such as connection_failed. */
+  readonly kind: string
+  /** The HTTP status, when the failure had one. */
+  readonly status?: Integer
+  /** The WebSocket close code, when the socket closed with one. */
+  readonly closeCode?: Integer
+  /** The error text, when there is one. */
+  readonly error?: string
+  /** The JSON object this value was read from. `encodeCause` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeCause(value: unknown): Cause {
+  const obj = readObject(value)
+  return {
+    kind: required(obj, 'kind', limitString(readString, 1)),
+    status: optional(obj, 'status', readInteger),
+    closeCode: optional(obj, 'closeCode', readInteger),
+    error: optional(obj, 'error', readString),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeCause(value: Cause): JsonObject {
+  const out = copyObject(value.raw)
+  out['kind'] = value.kind
+  if (value.status !== undefined) {
+    out['status'] = value.status
+  } else {
+    delete out['status']
+  }
+  if (value.closeCode !== undefined) {
+    out['closeCode'] = value.closeCode
+  } else {
+    delete out['closeCode']
+  }
+  if (value.error !== undefined) {
+    out['error'] = value.error
+  } else {
+    delete out['error']
   }
   return out
 }
@@ -844,57 +890,11 @@ export function encodeErrorMessage(value: ErrorMessage): JsonObject {
   return out
 }
 
-/** Why the Pipeline gave up. */
-export interface FailedEventCause {
-  /** The kind of failure, such as connection_failed. */
-  readonly kind: string
-  /** The HTTP status, when the failure had one. */
-  readonly status?: Integer
-  /** The WebSocket close code, when the socket closed with one. */
-  readonly closeCode?: Integer
-  /** The error text, when there is one. */
-  readonly error?: string
-  /** The JSON object this value was read from. `encodeFailedEventCause` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
-}
-
-export function decodeFailedEventCause(value: unknown): FailedEventCause {
-  const obj = readObject(value)
-  return {
-    kind: required(obj, 'kind', limitString(readString, 1)),
-    status: optional(obj, 'status', readInteger),
-    closeCode: optional(obj, 'closeCode', readInteger),
-    error: optional(obj, 'error', readString),
-    raw: copyObject(obj),
-  }
-}
-
-export function encodeFailedEventCause(value: FailedEventCause): JsonObject {
-  const out = copyObject(value.raw)
-  out['kind'] = value.kind
-  if (value.status !== undefined) {
-    out['status'] = value.status
-  } else {
-    delete out['status']
-  }
-  if (value.closeCode !== undefined) {
-    out['closeCode'] = value.closeCode
-  } else {
-    delete out['closeCode']
-  }
-  if (value.error !== undefined) {
-    out['error'] = value.error
-  } else {
-    delete out['error']
-  }
-  return out
-}
-
 /** Made by the SDK, never sent by the server: the Pipeline gave up, and the cause says why. */
 export interface FailedEvent {
   readonly type: 'failed'
   /** Why the Pipeline gave up. */
-  readonly cause: FailedEventCause
+  readonly cause: Cause
   /** The JSON object this value was read from. `encodeFailedEvent` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
@@ -903,14 +903,14 @@ export function decodeFailedEvent(value: unknown): FailedEvent {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('failed')),
-    cause: required(obj, 'cause', decodeFailedEventCause),
+    cause: required(obj, 'cause', decodeCause),
     raw: copyObject(obj),
   }
 }
 
 export function encodeFailedEvent(value: FailedEvent): JsonObject {
   const out = copyObject(value.raw)
-  out['cause'] = encodeFailedEventCause(value.cause)
+  out['cause'] = encodeCause(value.cause)
   out['type'] = 'failed'
   return out
 }
@@ -2062,57 +2062,11 @@ export function encodeReconnectedMessage(value: ReconnectedMessage): JsonObject 
   return out
 }
 
-/** The failure the reconnect follows. */
-export interface ReconnectingMessageCause {
-  /** The kind of failure, such as connection_failed. */
-  readonly kind: string
-  /** The HTTP status, when the failure had one. */
-  readonly status?: Integer
-  /** The WebSocket close code, when the socket closed with one. */
-  readonly closeCode?: Integer
-  /** The error text, when there is one. */
-  readonly error?: string
-  /** The JSON object this value was read from. `encodeReconnectingMessageCause` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
-}
-
-export function decodeReconnectingMessageCause(value: unknown): ReconnectingMessageCause {
-  const obj = readObject(value)
-  return {
-    kind: required(obj, 'kind', limitString(readString, 1)),
-    status: optional(obj, 'status', readInteger),
-    closeCode: optional(obj, 'closeCode', readInteger),
-    error: optional(obj, 'error', readString),
-    raw: copyObject(obj),
-  }
-}
-
-export function encodeReconnectingMessageCause(value: ReconnectingMessageCause): JsonObject {
-  const out = copyObject(value.raw)
-  out['kind'] = value.kind
-  if (value.status !== undefined) {
-    out['status'] = value.status
-  } else {
-    delete out['status']
-  }
-  if (value.closeCode !== undefined) {
-    out['closeCode'] = value.closeCode
-  } else {
-    delete out['closeCode']
-  }
-  if (value.error !== undefined) {
-    out['error'] = value.error
-  } else {
-    delete out['error']
-  }
-  return out
-}
-
 /** Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt. */
 export interface ReconnectingMessage {
   readonly type: 'reconnecting'
   /** The failure the reconnect follows. */
-  readonly cause: ReconnectingMessageCause
+  readonly cause: Cause
   /** The number of this attempt, from 1. */
   readonly attempt: Integer
   /** Milliseconds before the attempt. */
@@ -2125,7 +2079,7 @@ export function decodeReconnectingMessage(value: unknown): ReconnectingMessage {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('reconnecting')),
-    cause: required(obj, 'cause', decodeReconnectingMessageCause),
+    cause: required(obj, 'cause', decodeCause),
     attempt: required(obj, 'attempt', limitNumeric(readInteger, { minimum: 1 })),
     delay: required(obj, 'delay', limitNumeric(readInteger, { minimum: 0 })),
     raw: copyObject(obj),
@@ -2134,7 +2088,7 @@ export function decodeReconnectingMessage(value: unknown): ReconnectingMessage {
 
 export function encodeReconnectingMessage(value: ReconnectingMessage): JsonObject {
   const out = copyObject(value.raw)
-  out['cause'] = encodeReconnectingMessageCause(value.cause)
+  out['cause'] = encodeCause(value.cause)
   out['attempt'] = value.attempt
   out['delay'] = value.delay
   out['type'] = 'reconnecting'

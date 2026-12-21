@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "FailedEventCause", "InferenceComponent", "Mask", "OpenedEvent", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "RawComponent", "ReconnectedMessage", "ReconnectingMessage", "ReconnectingMessageCause", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "InferenceComponent", "Mask", "OpenedEvent", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "RawComponent", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
 }
 
 
@@ -700,6 +700,38 @@ public sealed record Camera(CameraIntrinsics? Intrinsics = null, double? HfovDeg
 }
 
 
+/// <summary>Why the Pipeline lost its connection or gave up.</summary>
+/// <param name="Kind">The kind of failure, such as connection_failed.</param>
+/// <param name="Status">The HTTP status, when the failure had one.</param>
+/// <param name="CloseCode">The WebSocket close code, when the socket closed with one.</param>
+/// <param name="Error">The error text, when there is one.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
+public sealed record Cause(string Kind, long? Status = null, long? CloseCode = null, string? Error = null, JsonObject? Raw = null)
+{
+    /// <summary>Reads a <see cref="Cause"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
+    public static Cause FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        return new Cause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "error", Wire.String), obj);
+    }
+
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
+    public JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["kind"] = JsonValue.Create(Kind);
+        if (Status is not null) result["status"] = JsonValue.Create(Status!.Value);
+        else result.Remove("status");
+        if (CloseCode is not null) result["closeCode"] = JsonValue.Create(CloseCode!.Value);
+        else result.Remove("closeCode");
+        if (Error is not null) result["error"] = JsonValue.Create(Error!);
+        else result.Remove("error");
+        return result;
+    }
+}
+
+
 /// <summary>Made by the SDK, never sent by the server: the Pipeline was closed or disposed.</summary>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
 public sealed record ClosedEvent(JsonObject? Raw = null)
@@ -933,42 +965,10 @@ internal sealed record ErrorMessage(string Error, string Message, string? Id = n
 }
 
 
-/// <summary>Why the Pipeline gave up.</summary>
-/// <param name="Kind">The kind of failure, such as connection_failed.</param>
-/// <param name="Status">The HTTP status, when the failure had one.</param>
-/// <param name="CloseCode">The WebSocket close code, when the socket closed with one.</param>
-/// <param name="Error">The error text, when there is one.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record FailedEventCause(string Kind, long? Status = null, long? CloseCode = null, string? Error = null, JsonObject? Raw = null)
-{
-    /// <summary>Reads a <see cref="FailedEventCause"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
-    public static FailedEventCause FromJson(JsonNode? value)
-    {
-        var obj = Wire.Snapshot(value);
-        return new FailedEventCause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "error", Wire.String), obj);
-    }
-
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
-    public JsonNode ToJson()
-    {
-        var result = Wire.Copy(Raw);
-        result["kind"] = JsonValue.Create(Kind);
-        if (Status is not null) result["status"] = JsonValue.Create(Status!.Value);
-        else result.Remove("status");
-        if (CloseCode is not null) result["closeCode"] = JsonValue.Create(CloseCode!.Value);
-        else result.Remove("closeCode");
-        if (Error is not null) result["error"] = JsonValue.Create(Error!);
-        else result.Remove("error");
-        return result;
-    }
-}
-
-
 /// <summary>Made by the SDK, never sent by the server: the Pipeline gave up, and the cause says why.</summary>
 /// <param name="Cause">Why the Pipeline gave up.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record FailedEvent(FailedEventCause Cause, JsonObject? Raw = null)
+public sealed record FailedEvent(Cause Cause, JsonObject? Raw = null)
 {
     /// <summary>Reads a <see cref="FailedEvent"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -976,7 +976,7 @@ public sealed record FailedEvent(FailedEventCause Cause, JsonObject? Raw = null)
     {
         var obj = Wire.Snapshot(value);
         Wire.Required(obj, "type", Wire.Const("failed"));
-        return new FailedEvent(Wire.Required(obj, "cause", FailedEventCause.FromJson), obj);
+        return new FailedEvent(Wire.Required(obj, "cause", Cause.FromJson), obj);
     }
 
     /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
@@ -1726,44 +1726,12 @@ public sealed record ReconnectedMessage(JsonObject? Raw = null) : RunMessage
 }
 
 
-/// <summary>The failure the reconnect follows.</summary>
-/// <param name="Kind">The kind of failure, such as connection_failed.</param>
-/// <param name="Status">The HTTP status, when the failure had one.</param>
-/// <param name="CloseCode">The WebSocket close code, when the socket closed with one.</param>
-/// <param name="Error">The error text, when there is one.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record ReconnectingMessageCause(string Kind, long? Status = null, long? CloseCode = null, string? Error = null, JsonObject? Raw = null)
-{
-    /// <summary>Reads a <see cref="ReconnectingMessageCause"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
-    public static ReconnectingMessageCause FromJson(JsonNode? value)
-    {
-        var obj = Wire.Snapshot(value);
-        return new ReconnectingMessageCause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "error", Wire.String), obj);
-    }
-
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
-    public JsonNode ToJson()
-    {
-        var result = Wire.Copy(Raw);
-        result["kind"] = JsonValue.Create(Kind);
-        if (Status is not null) result["status"] = JsonValue.Create(Status!.Value);
-        else result.Remove("status");
-        if (CloseCode is not null) result["closeCode"] = JsonValue.Create(CloseCode!.Value);
-        else result.Remove("closeCode");
-        if (Error is not null) result["error"] = JsonValue.Create(Error!);
-        else result.Remove("error");
-        return result;
-    }
-}
-
-
 /// <summary>Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt.</summary>
 /// <param name="Cause">The failure the reconnect follows.</param>
 /// <param name="Attempt">The number of this attempt, from 1.</param>
 /// <param name="Delay">Milliseconds before the attempt.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record ReconnectingMessage(ReconnectingMessageCause Cause, long Attempt, long Delay, JsonObject? Raw = null) : RunMessage
+public sealed record ReconnectingMessage(Cause Cause, long Attempt, long Delay, JsonObject? Raw = null) : RunMessage
 {
     /// <summary>Reads a <see cref="ReconnectingMessage"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
@@ -1771,7 +1739,7 @@ public sealed record ReconnectingMessage(ReconnectingMessageCause Cause, long At
     {
         var obj = Wire.Snapshot(value);
         Wire.Required(obj, "type", Wire.Const("reconnecting"));
-        return new ReconnectingMessage(Wire.Required(obj, "cause", ReconnectingMessageCause.FromJson), Wire.Required(obj, "attempt", Wire.Limit(Wire.Integer, minimum: 1.0)), Wire.Required(obj, "delay", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
+        return new ReconnectingMessage(Wire.Required(obj, "cause", Cause.FromJson), Wire.Required(obj, "attempt", Wire.Limit(Wire.Integer, minimum: 1.0)), Wire.Required(obj, "delay", Wire.Limit(Wire.Integer, minimum: 0.0)), obj);
     }
 
     /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>

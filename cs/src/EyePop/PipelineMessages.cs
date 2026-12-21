@@ -12,7 +12,7 @@ public sealed record Reconnecting(EyePopException Cause, int Attempt, TimeSpan D
     /// <summary>Writes the message as JSON.</summary>
     public override JsonNode ToJson() =>
         new ReconnectingMessage(
-            new ReconnectingMessageCause(Cause.Kind.ToWire(), Cause.Status, Cause.CloseCode, Cause.Error),
+            new Cause(Cause.Kind.ToWire(), Cause.Status, Cause.CloseCode, Cause.Error),
             Attempt,
             (long)Delay.TotalMilliseconds).ToJson();
 }

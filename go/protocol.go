@@ -701,6 +701,59 @@ func (v Camera) ToJSON() any {
 	return out
 }
 
+type Cause struct {
+	Kind      string
+	Status    *int64
+	CloseCode *int64
+	Error     *string
+	Raw       map[string]any
+}
+
+func CauseFromJSON(value any) (Cause, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return Cause{}, err
+	}
+	v0, err := required(obj, "kind", limitString(parseString, 1))
+	if err != nil {
+		return Cause{}, err
+	}
+	v1, err := optional(obj, "status", parseInteger)
+	if err != nil {
+		return Cause{}, err
+	}
+	v2, err := optional(obj, "closeCode", parseInteger)
+	if err != nil {
+		return Cause{}, err
+	}
+	v3, err := optional(obj, "error", parseString)
+	if err != nil {
+		return Cause{}, err
+	}
+	return Cause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
+}
+
+func (v Cause) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["kind"] = v.Kind
+	if v.Status != nil {
+		out["status"] = (*v.Status)
+	} else {
+		delete(out, "status")
+	}
+	if v.CloseCode != nil {
+		out["closeCode"] = (*v.CloseCode)
+	} else {
+		delete(out, "closeCode")
+	}
+	if v.Error != nil {
+		out["error"] = (*v.Error)
+	} else {
+		delete(out, "error")
+	}
+	return out
+}
+
 type ClosedEvent struct {
 	Raw map[string]any
 }
@@ -1062,61 +1115,8 @@ func (v errorMessage) ToJSON() any {
 
 func (errorMessage) isMessage() {}
 
-type FailedEventCause struct {
-	Kind      string
-	Status    *int64
-	CloseCode *int64
-	Error     *string
-	Raw       map[string]any
-}
-
-func FailedEventCauseFromJSON(value any) (FailedEventCause, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return FailedEventCause{}, err
-	}
-	v0, err := required(obj, "kind", limitString(parseString, 1))
-	if err != nil {
-		return FailedEventCause{}, err
-	}
-	v1, err := optional(obj, "status", parseInteger)
-	if err != nil {
-		return FailedEventCause{}, err
-	}
-	v2, err := optional(obj, "closeCode", parseInteger)
-	if err != nil {
-		return FailedEventCause{}, err
-	}
-	v3, err := optional(obj, "error", parseString)
-	if err != nil {
-		return FailedEventCause{}, err
-	}
-	return FailedEventCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
-}
-
-func (v FailedEventCause) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["kind"] = v.Kind
-	if v.Status != nil {
-		out["status"] = (*v.Status)
-	} else {
-		delete(out, "status")
-	}
-	if v.CloseCode != nil {
-		out["closeCode"] = (*v.CloseCode)
-	} else {
-		delete(out, "closeCode")
-	}
-	if v.Error != nil {
-		out["error"] = (*v.Error)
-	} else {
-		delete(out, "error")
-	}
-	return out
-}
-
 type FailedEvent struct {
-	Cause FailedEventCause
+	Cause Cause
 	Raw   map[string]any
 }
 
@@ -1128,7 +1128,7 @@ func FailedEventFromJSON(value any) (FailedEvent, error) {
 	if _, err := required(obj, "type", parseConst("failed")); err != nil {
 		return FailedEvent{}, err
 	}
-	v0, err := required(obj, "cause", FailedEventCauseFromJSON)
+	v0, err := required(obj, "cause", CauseFromJSON)
 	if err != nil {
 		return FailedEvent{}, err
 	}
@@ -2505,61 +2505,8 @@ func (v ReconnectedMessage) ToJSON() any {
 
 func (ReconnectedMessage) isRunMessage() {}
 
-type ReconnectingMessageCause struct {
-	Kind      string
-	Status    *int64
-	CloseCode *int64
-	Error     *string
-	Raw       map[string]any
-}
-
-func ReconnectingMessageCauseFromJSON(value any) (ReconnectingMessageCause, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return ReconnectingMessageCause{}, err
-	}
-	v0, err := required(obj, "kind", limitString(parseString, 1))
-	if err != nil {
-		return ReconnectingMessageCause{}, err
-	}
-	v1, err := optional(obj, "status", parseInteger)
-	if err != nil {
-		return ReconnectingMessageCause{}, err
-	}
-	v2, err := optional(obj, "closeCode", parseInteger)
-	if err != nil {
-		return ReconnectingMessageCause{}, err
-	}
-	v3, err := optional(obj, "error", parseString)
-	if err != nil {
-		return ReconnectingMessageCause{}, err
-	}
-	return ReconnectingMessageCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
-}
-
-func (v ReconnectingMessageCause) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["kind"] = v.Kind
-	if v.Status != nil {
-		out["status"] = (*v.Status)
-	} else {
-		delete(out, "status")
-	}
-	if v.CloseCode != nil {
-		out["closeCode"] = (*v.CloseCode)
-	} else {
-		delete(out, "closeCode")
-	}
-	if v.Error != nil {
-		out["error"] = (*v.Error)
-	} else {
-		delete(out, "error")
-	}
-	return out
-}
-
 type ReconnectingMessage struct {
-	Cause   ReconnectingMessageCause
+	Cause   Cause
 	Attempt int64
 	Delay   int64
 	Raw     map[string]any
@@ -2573,7 +2520,7 @@ func ReconnectingMessageFromJSON(value any) (ReconnectingMessage, error) {
 	if _, err := required(obj, "type", parseConst("reconnecting")); err != nil {
 		return ReconnectingMessage{}, err
 	}
-	v0, err := required(obj, "cause", ReconnectingMessageCauseFromJSON)
+	v0, err := required(obj, "cause", CauseFromJSON)
 	if err != nil {
 		return ReconnectingMessage{}, err
 	}

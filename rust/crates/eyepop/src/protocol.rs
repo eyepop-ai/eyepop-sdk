@@ -513,6 +513,50 @@ impl Camera {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Cause {
+    pub kind: String,
+    pub status: Option<i64>,
+    pub close_code: Option<i64>,
+    pub error: Option<String>,
+    pub raw: Map<String, Value>,
+}
+
+impl Cause {
+    pub fn from_json(value: &Value) -> std::result::Result<Cause, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(Cause {
+            kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
+            status: optional(obj, "status", parse_integer)?,
+            close_code: optional(obj, "closeCode", parse_integer)?,
+            error: optional(obj, "error", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("kind".to_string(), Value::String((&self.kind).clone()));
+        if let Some(x) = &self.status {
+            out.insert("status".to_string(), Value::from(*x));
+        } else {
+            out.remove("status");
+        }
+        if let Some(x) = &self.close_code {
+            out.insert("closeCode".to_string(), Value::from(*x));
+        } else {
+            out.remove("closeCode");
+        }
+        if let Some(x) = &self.error {
+            out.insert("error".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("error");
+        }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct ClosedEvent {
 
     pub raw: Map<String, Value>,
@@ -816,52 +860,8 @@ impl ErrorMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FailedEventCause {
-    pub kind: String,
-    pub status: Option<i64>,
-    pub close_code: Option<i64>,
-    pub error: Option<String>,
-    pub raw: Map<String, Value>,
-}
-
-impl FailedEventCause {
-    pub fn from_json(value: &Value) -> std::result::Result<FailedEventCause, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(FailedEventCause {
-            kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
-            status: optional(obj, "status", parse_integer)?,
-            close_code: optional(obj, "closeCode", parse_integer)?,
-            error: optional(obj, "error", parse_string)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("kind".to_string(), Value::String((&self.kind).clone()));
-        if let Some(x) = &self.status {
-            out.insert("status".to_string(), Value::from(*x));
-        } else {
-            out.remove("status");
-        }
-        if let Some(x) = &self.close_code {
-            out.insert("closeCode".to_string(), Value::from(*x));
-        } else {
-            out.remove("closeCode");
-        }
-        if let Some(x) = &self.error {
-            out.insert("error".to_string(), Value::String(x.clone()));
-        } else {
-            out.remove("error");
-        }
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct FailedEvent {
-    pub cause: FailedEventCause,
+    pub cause: Cause,
     pub raw: Map<String, Value>,
 }
 
@@ -870,7 +870,7 @@ impl FailedEvent {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("failed"))?;
         Ok(FailedEvent {
-            cause: required(obj, "cause", FailedEventCause::from_json)?,
+            cause: required(obj, "cause", Cause::from_json)?,
             raw: obj.clone(),
         })
     }
@@ -1984,52 +1984,8 @@ impl ReconnectedMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ReconnectingMessageCause {
-    pub kind: String,
-    pub status: Option<i64>,
-    pub close_code: Option<i64>,
-    pub error: Option<String>,
-    pub raw: Map<String, Value>,
-}
-
-impl ReconnectingMessageCause {
-    pub fn from_json(value: &Value) -> std::result::Result<ReconnectingMessageCause, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(ReconnectingMessageCause {
-            kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
-            status: optional(obj, "status", parse_integer)?,
-            close_code: optional(obj, "closeCode", parse_integer)?,
-            error: optional(obj, "error", parse_string)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("kind".to_string(), Value::String((&self.kind).clone()));
-        if let Some(x) = &self.status {
-            out.insert("status".to_string(), Value::from(*x));
-        } else {
-            out.remove("status");
-        }
-        if let Some(x) = &self.close_code {
-            out.insert("closeCode".to_string(), Value::from(*x));
-        } else {
-            out.remove("closeCode");
-        }
-        if let Some(x) = &self.error {
-            out.insert("error".to_string(), Value::String(x.clone()));
-        } else {
-            out.remove("error");
-        }
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct ReconnectingMessage {
-    pub cause: ReconnectingMessageCause,
+    pub cause: Cause,
     pub attempt: i64,
     pub delay: i64,
     pub raw: Map<String, Value>,
@@ -2040,7 +1996,7 @@ impl ReconnectingMessage {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("reconnecting"))?;
         Ok(ReconnectingMessage {
-            cause: required(obj, "cause", ReconnectingMessageCause::from_json)?,
+            cause: required(obj, "cause", Cause::from_json)?,
             attempt: required(obj, "attempt", limit(parse_integer, |n| *n as f64, Some(1.0), None, None))?,
             delay: required(obj, "delay", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),

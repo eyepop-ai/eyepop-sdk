@@ -410,6 +410,38 @@ class Camera:
 
 
 @dataclass(frozen=True)
+class Cause:
+    kind: str
+    status: int | None = None
+    close_code: int | None = None
+    error: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> Cause:
+        obj = _object(value)
+        return Cause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['kind'] = _dump(self.kind)
+        if self.status is not None:
+            out['status'] = _dump(self.status)
+        else:
+            out.pop('status', None)
+        if self.close_code is not None:
+            out['closeCode'] = _dump(self.close_code)
+        else:
+            out.pop('closeCode', None)
+        if self.error is not None:
+            out['error'] = _dump(self.error)
+        else:
+            out.pop('error', None)
+        return out
+
+
+
+@dataclass(frozen=True)
 class ClosedEvent:
 
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -634,47 +666,15 @@ class _ErrorMessage:
 
 
 @dataclass(frozen=True)
-class FailedEventCause:
-    kind: str
-    status: int | None = None
-    close_code: int | None = None
-    error: str | None = None
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> FailedEventCause:
-        obj = _object(value)
-        return FailedEventCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['kind'] = _dump(self.kind)
-        if self.status is not None:
-            out['status'] = _dump(self.status)
-        else:
-            out.pop('status', None)
-        if self.close_code is not None:
-            out['closeCode'] = _dump(self.close_code)
-        else:
-            out.pop('closeCode', None)
-        if self.error is not None:
-            out['error'] = _dump(self.error)
-        else:
-            out.pop('error', None)
-        return out
-
-
-
-@dataclass(frozen=True)
 class FailedEvent:
-    cause: FailedEventCause
+    cause: Cause
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> FailedEvent:
         obj = _object(value)
         _required(obj, 'type', _const('failed'))
-        return FailedEvent(cause=_required(obj, 'cause', FailedEventCause.from_json), raw=copy.deepcopy(obj))
+        return FailedEvent(cause=_required(obj, 'cause', Cause.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1489,40 +1489,8 @@ class ReconnectedMessage:
 
 
 @dataclass(frozen=True)
-class ReconnectingMessageCause:
-    kind: str
-    status: int | None = None
-    close_code: int | None = None
-    error: str | None = None
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> ReconnectingMessageCause:
-        obj = _object(value)
-        return ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['kind'] = _dump(self.kind)
-        if self.status is not None:
-            out['status'] = _dump(self.status)
-        else:
-            out.pop('status', None)
-        if self.close_code is not None:
-            out['closeCode'] = _dump(self.close_code)
-        else:
-            out.pop('closeCode', None)
-        if self.error is not None:
-            out['error'] = _dump(self.error)
-        else:
-            out.pop('error', None)
-        return out
-
-
-
-@dataclass(frozen=True)
 class ReconnectingMessage:
-    cause: ReconnectingMessageCause
+    cause: Cause
     attempt: int
     delay: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
@@ -1531,7 +1499,7 @@ class ReconnectingMessage:
     def from_json(value: Any) -> ReconnectingMessage:
         obj = _object(value)
         _required(obj, 'type', _const('reconnecting'))
-        return ReconnectingMessage(cause=_required(obj, 'cause', ReconnectingMessageCause.from_json), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return ReconnectingMessage(cause=_required(obj, 'cause', Cause.from_json), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))

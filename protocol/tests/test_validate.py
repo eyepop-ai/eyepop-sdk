@@ -182,3 +182,17 @@ def test_a_schema_file_that_is_not_json_fails_instead_of_raising(make_root):
     (root / "schema" / "broken.json").write_text('{"title": ')
 
     assert check(root) == [Failure("schema/broken.json", "unreadable_schema")]
+
+
+def test_an_sdk_event_listed_in_the_run_message_union_fails(make_root):
+    opened = schema("openedEvent", {"type": "object", "properties": {"type": {"const": "opened"}}, "required": ["type"]})
+    root = make_root(
+        schemas={
+            "openedEvent": opened,
+            "message": schema("message", {"oneOf": [{"$ref": "ping.json"}]}),
+            "runMessage": schema("runMessage", {"oneOf": [{"$ref": "ping.json"}, {"$ref": "openedEvent.json"}]}),
+        },
+        valid=valid_ping(),
+    )
+
+    assert check(root, events={"opened": "openedEvent.json"}) == [Failure("schema/openedEvent.json", "not_in_message")]

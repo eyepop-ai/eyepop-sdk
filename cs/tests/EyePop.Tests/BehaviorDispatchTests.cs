@@ -15,11 +15,15 @@ public class BehaviorDispatchTests
     private static string? Problem(JsonNode c)
     {
         var registrations = c["handlers"]!.AsArray().Select(h => new Registration(h!["id"]!.GetValue<string>(), h["on"]!.GetValue<string>())).ToList();
-        var notices = c["notices"]!.AsArray().Select(n => new Notice((n!["message"] ?? n["event"])!.GetValue<string>()));
-        var want = c["calls"]!.AsArray().Select(id => id!.GetValue<string>()).ToList();
+        var notices = c["notices"]!.AsArray().Select(n => new Notice((n!["message"] ?? n["event"])!.GetValue<string>(), n["run"]?.GetValue<string>()));
+        var want = c["calls"]!.AsArray().Select(Describe).ToList();
 
-        var got = notices.SelectMany(n => Dispatch.HandlersFor(registrations, n)).Select(r => r.Id).ToList();
+        var got = notices.SelectMany(n => Dispatch.Calls(registrations, n)).Select(call => Describe(call.HandlerId, call.RunId)).ToList();
 
         return got.SequenceEqual(want) ? null : $"called [{string.Join(", ", got)}], want [{string.Join(", ", want)}]";
     }
+
+    private static string Describe(JsonNode? call) => Describe(call!["handler"]!.GetValue<string>(), call["run"]?.GetValue<string>());
+
+    private static string Describe(string handler, string? run) => run is null ? handler : $"{handler} for {run}";
 }

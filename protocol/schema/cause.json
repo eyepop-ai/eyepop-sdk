@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cause.json",
+  "title": "cause",
+  "description": "Why the Pipeline lost its connection or gave up.",
+  "type": "object",
+  "properties": {
+    "kind": { "type": "string", "minLength": 1, "description": "The kind of failure, such as connection_failed." },
+    "status": { "type": "integer", "description": "The HTTP status, when the failure had one." },
+    "closeCode": { "type": "integer", "description": "The WebSocket close code, when the socket closed with one." },
+    "error": { "type": "string", "description": "The error text, when there is one." }
+  },
+  "required": ["kind"]
+}
