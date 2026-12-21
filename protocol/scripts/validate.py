@@ -14,11 +14,13 @@ from codegen import SchemaError as UnreadableSchema
 
 ROOT = Path(__file__).resolve().parent.parent
 UNIONS = MappingProxyType({root: f"{root}.json" for root in ROOTS})
-# A public union lists only variants of the union it is a view of.
+# A public union lists only variants of the union it is a view of, or messages the SDK makes.
 SUBSETS = MappingProxyType({"runMessage": "message"})
 # Messages the SDK makes and the server never sends. They are in no union, so `message` rejects them. Their examples
 # are in `examples/sdk`, and a file name starts with the key.
 SDK_MESSAGES = MappingProxyType({"reconnecting": "reconnectingMessage.json", "reconnected": "reconnectedMessage.json", "queued": "queuedMessage.json"})
+# Events the SDK makes. Like its messages they are in no union and have examples in `examples/sdk`, but a Run never delivers them.
+SDK_EVENTS = MappingProxyType({"opened": "openedEvent.json", "closed": "closedEvent.json", "failed": "failedEvent.json"})
 EXPECTED = "expected.json"
 
 
@@ -130,6 +132,7 @@ def check(
     unions: Mapping[str, str] = UNIONS,
     subsets: Mapping[str, str] = SUBSETS,
     sdk: Mapping[str, str] = SDK_MESSAGES,
+    events: Mapping[str, str] = SDK_EVENTS,
 ) -> list[Failure]:
     try:
         schemas = load_schemas(root / "schema")
@@ -147,7 +150,7 @@ def check(
         for sub, whole in subsets.items()
         if sub in schemas
         for name in members(schemas, sub)
-        if name not in members(schemas, whole)
+        if name not in members(schemas, whole) + [Path(file).stem for file in sdk.values()]
     ]
     if outside:
         return [Failure(f"schema/{name}.json", f"not_in_{whole}") for name, whole in outside]
@@ -155,14 +158,14 @@ def check(
     failures = [
         Failure(f"schema/{name}.json", "in_two_unions") for name in sorted(set(listed)) if listed.count(name) > 1
     ]
-    seen = reachable(schemas, {**unions, **sdk})
+    seen = reachable(schemas, {**unions, **sdk, **events})
     failures += [
         Failure(f"schema/{name}.json", "unreachable")
         for name in schemas
         if const_type(schemas, name) is not None and name not in seen
     ]
     count = 0
-    for base, kinds in ((root / "examples", unions), (root / "examples" / "sdk", sdk)):
+    for base, kinds in ((root / "examples", unions), (root / "examples" / "sdk", {**sdk, **events})):
         found, wrong = check_examples(root, schemas, base, kinds, registry)
         count += found
         failures += wrong

@@ -225,7 +225,7 @@ public class UploadTests
         var (session, id) = Chunked();
         session.Heard(new Send(id, 100));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
-        session.Heard(new End(id, EndReason.Error));
+        session.Heard(new EndMessage(id, EndMessageReason.Error));
 
         session.Feed(Session.Reply(read, new byte[5], false));
 
@@ -295,7 +295,7 @@ public class UploadTests
     public static TheoryData<Departure> WaysTheCurrentUploadGoesAway => new()
     {
         new Departure("stopped", (session, id) => session.Feed(new Input.StopSource(id))),
-        new Departure("ended", (session, id) => session.Heard(new End(id, EndReason.Stopped))),
+        new Departure("ended", (session, id) => session.Heard(new EndMessage(id, EndMessageReason.Stopped))),
         new Departure("rejected", (session, id) => session.Heard(new ErrorMessage("invalid_request", "no", id))),
         new Departure("overloaded", (session, id) => session.Heard(new ErrorMessage("overloaded", "busy", id))),
     };

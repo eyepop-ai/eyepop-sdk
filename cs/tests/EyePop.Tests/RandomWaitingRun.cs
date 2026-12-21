@@ -118,7 +118,7 @@ internal sealed class RandomWaitingRun
             case ErrorMessage { Id: { } id }:
                 outstanding.Remove(id);
                 break;
-            case End end:
+            case EndMessage end:
                 outstanding.Remove(end.Id);
                 accepted.Remove(end.Id);
                 break;
@@ -190,7 +190,7 @@ internal sealed class RandomWaitingRun
                 return ($"cancel {stop}", new Input.StopSource(stop));
             case 14 when accepted.Count > 0:
                 var ended = Pick(accepted);
-                return ($"end {ended}", Heard(new End(ended, rng.Next(2) == 0 ? EndReason.Eos : EndReason.Stopped)));
+                return ($"end {ended}", Heard(new EndMessage(ended, rng.Next(2) == 0 ? EndMessageReason.Eos : EndMessageReason.Stopped)));
             case 15:
                 return ("socket closes", new Input.Failed(state.Epoch, new Failure.SocketClosed(1001, null)));
             case 16:

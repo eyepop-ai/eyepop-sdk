@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/dropped.json",
-  "title": "dropped",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/droppedMessage.json",
+  "title": "droppedMessage",
   "description": "Live sources only: the pipeline dropped predictions because the client read too slowly.",
   "type": "object",
   "properties": {

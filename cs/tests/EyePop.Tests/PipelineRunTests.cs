@@ -33,7 +33,7 @@ public class PipelineRunTests
         var all = new List<RunMessage>();
         await foreach (var message in run.Messages()) all.Add(message);
 
-        Assert.Equal(new[] { typeof(Start), typeof(PredictionMessage), typeof(End) }, all.Select(m => m.GetType()));
+        Assert.Equal(new[] { typeof(StartMessage), typeof(PredictionMessage), typeof(EndMessage) }, all.Select(m => m.GetType()));
     }
 
     [Fact]
@@ -255,8 +255,8 @@ public class PipelineRunTests
         socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
 
         Assert.True(await next);
-        var end = Assert.IsType<End>(messages.Current);
-        Assert.Equal(EndReason.Stopped, end.Reason);
+        var end = Assert.IsType<EndMessage>(messages.Current);
+        Assert.Equal(EndMessageReason.Stopped, end.Reason);
         Assert.False(await messages.MoveNextAsync());
     }
 }

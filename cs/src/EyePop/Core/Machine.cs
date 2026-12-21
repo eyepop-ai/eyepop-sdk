@@ -229,7 +229,7 @@ internal static partial class Machine
                 return AddCredit(step, send.Id, send.Member, send.Credit);
             case Credit credit:
                 return AddCredit(step, credit.Id, credit.Member, credit.Bytes);
-            case End end:
+            case EndMessage end:
                 return Ended(step, end, moment);
             case RunMessage run:
                 var runId = RunId(run);
@@ -248,11 +248,11 @@ internal static partial class Machine
     // The throw covers a schema variant not handled here; MachineTests checks every generated one.
     internal static string RunId(RunMessage message) => message switch
     {
-        Start m => m.Id,
+        StartMessage m => m.Id,
         PredictionMessage m => m.Id,
-        Dropped m => m.Id,
-        Usage m => m.Id,
-        End m => m.Id,
+        DroppedMessage m => m.Id,
+        UsageMessage m => m.Id,
+        EndMessage m => m.Id,
         _ => throw new InvalidOperationException($"RunMessage {message.GetType().Name} has no source id"),
     };
 
@@ -275,14 +275,14 @@ internal static partial class Machine
         return pending.SentByReconnect ? answered : answered.Emit(new Output.Completed(id, answer));
     }
 
-    private static Step Ended(Step step, End end, Moment moment)
+    private static Step Ended(Step step, EndMessage end, Moment moment)
     {
         if (OpenRun(step.State, end.Id) is not { } source)
         {
             return step;
         }
         // A live source that ends this way is a stream that stopped, not a result: it starts again.
-        if (source.Source.Options.Live && !source.Stopping && end.Reason is EndReason.Eos or EndReason.Error)
+        if (source.Source.Options.Live && !source.Stopping && end.Reason is EndMessageReason.Eos or EndMessageReason.Error)
         {
             return ScheduleResend(step, source, moment);
         }
@@ -447,7 +447,7 @@ internal static partial class Machine
 
     private static Step EndRun(Step step, OpenSource source, EyePopException? cause)
     {
-        var delivered = source.Stopping ? step.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Stopped))) : step;
+        var delivered = source.Stopping ? step.Emit(new Output.Deliver(source.Id, new EndMessage(source.Id, EndMessageReason.Stopped))) : step;
         return CloseRun(delivered, source, cause);
     }
 

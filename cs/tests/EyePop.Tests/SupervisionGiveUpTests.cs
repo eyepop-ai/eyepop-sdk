@@ -114,7 +114,7 @@ public class SupervisionGiveUpTests
 
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
 
-        Assert.Equal(EndReason.Stopped, session.EndReason());
+        Assert.Equal(EndMessageReason.Stopped, session.EndReason());
         var closed = Assert.Single(session.Of<Output.CloseRun>());
         Assert.Equal(cancelled, closed.RunId);
         Assert.Null(closed.Error);

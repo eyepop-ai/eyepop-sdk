@@ -358,6 +358,71 @@
         }
       }
     },
+    "dispatch": {
+      "description": "dispatch(handlers, notice), the handlers called for one notice, in call order. handlers is every handler in registration order, a Message handler named for a message type (start, prediction, dropped, usage, end, queued, reconnecting, reconnected), an Event handler for an event type (opened, closed, failed). A notice is a message one reader pulled from one Run, whichever way it reads (iterating predictions, messages() or drain()), so a message that reaches N open Runs is N notices; or an event, made once by the Pipeline on its state change. Handler ids are unique within a case. That a Message reaches each open Run is the core delivery, fixed by scenarios.json; dispatch maps each notice a reader pulled to its calls. calls lists, in order, each call as the handler id and, for a Message, the Run it was pulled from; an Event has no Run.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "handlers", "notices", "calls"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "handlers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "on"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "on": {"$ref": "#/$defs/noticeType"}
+              }
+            }
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["message", "run"],
+                  "properties": {
+                    "message": {"enum": ["start", "prediction", "dropped", "usage", "end", "queued", "reconnecting", "reconnected"]},
+                    "run": {"type": "string", "minLength": 1}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["event"],
+                  "properties": {"event": {"enum": ["opened", "closed", "failed"]}}
+                }
+              ]
+            }
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["handler"],
+              "properties": {
+                "handler": {"type": "string", "minLength": 1},
+                "run": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "diverges": {"$ref": "#/$defs/diverges"}
+        }
+      }
+    },
+    "noticeType": {
+      "description": "The type of a Message or an Event, as it is named on the wire or by the SDK.",
+      "enum": ["start", "prediction", "dropped", "usage", "end", "queued", "reconnecting", "reconnected", "opened", "closed", "failed"]
+    },
     "timer": {
       "description": "What a timer is for: the wait before a reconnect, the liveness check, the wait before the head of the waiting list is sent again, or the wait before the source with this id is sent again.",
       "type": "string",

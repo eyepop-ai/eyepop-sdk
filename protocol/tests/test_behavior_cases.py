@@ -12,7 +12,7 @@ SCHEMA = json.loads((EXAMPLES / "behavior.schema.json").read_text(encoding="utf-
 # The files of examples/ that are not behaviour fixtures. Any other top-level *.json there is one and must be in $defs.
 NON_BEHAVIOUR = {"decoding", "uploadFrames", "behavior.schema"}
 # The $defs that are parts of a fixture file, not a file of their own.
-SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer"}
+SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer", "noticeType"}
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeRun", "goIdle"}
@@ -26,6 +26,7 @@ REPLAYS = {
         "config": "cs/tests/EyePop.Tests/BehaviorConfigTests.cs",
         "classify": "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
+        "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
     },
 }
 LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}

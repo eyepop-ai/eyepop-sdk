@@ -18,5 +18,13 @@
   "queued-no-waiting.json": {
     "path": "",
     "keyword": "required"
+  },
+  "failed-no-cause.json": {
+    "path": "",
+    "keyword": "required"
+  },
+  "failed-cause-no-kind.json": {
+    "path": "/cause",
+    "keyword": "required"
   }
 }

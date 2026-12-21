@@ -141,7 +141,7 @@ internal static partial class Machine
                 preempting = EndStopped(preempting, source);
                 continue;
             }
-            var delivered = preempting.Emit(new Output.Deliver(source.Id, new End(source.Id, EndReason.Preempted)));
+            var delivered = preempting.Emit(new Output.Deliver(source.Id, new EndMessage(source.Id, EndMessageReason.Preempted)));
             preempting = Without(CloseRun(delivered, source, null), source);
         }
         return CancelTimer(preempting.With(preempting.State with { Waiting = preempting.State.Waiting.AttemptsReset() }), new TimerKind.Waiting());

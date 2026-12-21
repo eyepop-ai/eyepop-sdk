@@ -180,7 +180,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 
 The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with `Reconnecting` and `Reconnected` messages. If reconnecting fails for 15 minutes, it gives up and the Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
-Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every other message that is not a prediction. Use `Run.Messages()` to see them. `Messages()` delivers an `End` with reason `Error` as a message instead of throwing.
+Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every other message that is not a prediction. Use `Run.Messages()` to see them. `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing.
 
 ## The shapes
 
@@ -202,7 +202,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
 - `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
-- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `Start`, `End`, `Usage`, `Dropped`, `Queued`, `Reconnecting` and `Reconnected`. `End` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `Queued`, `Reconnecting` and `Reconnected`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`.
 
 ## Using a `Pipeline` and a `Run`
 

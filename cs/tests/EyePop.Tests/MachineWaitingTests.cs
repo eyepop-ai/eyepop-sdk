@@ -54,7 +54,7 @@ public class MachineWaitingTests
         var (session, resent, waiter) = WaiterBehindAResentSource();
         session.Feed(new Input.StopSource(resent));
 
-        session.Heard(new Protocol.End(resent, Protocol.EndReason.Stopped));
+        session.Heard(new Protocol.EndMessage(resent, Protocol.EndMessageReason.Stopped));
 
         Assert.Contains(session.Sent(), m => (string)m["id"]! == waiter);
     }
@@ -91,8 +91,8 @@ public class MachineWaitingTests
 
         session.Feed(new Input.SetSource(new Source(new Media.Url("https://example.com/b.jpg"), new SourceOptions { Preempt = true })));
 
-        var ends = session.Of<Output.Deliver>().Where(d => d.RunId == head).Select(d => ((End)d.Message).Reason);
-        Assert.Equal(new[] { EndReason.Stopped }, ends);
+        var ends = session.Of<Output.Deliver>().Where(d => d.RunId == head).Select(d => ((EndMessage)d.Message).Reason);
+        Assert.Equal(new[] { EndMessageReason.Stopped }, ends);
         Assert.Single(session.Of<Output.CloseRun>(), c => c.RunId == head);
         Assert.Single(session.Of<Output.CloseRun>(), c => c.RunId == behind);
     }

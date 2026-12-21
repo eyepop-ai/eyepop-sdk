@@ -9,7 +9,7 @@ public class MachineEpochTests
     // Inputs the phase would accept, so only the epoch can be what drops them.
     private static Input.Bound[] OpenInputs(int epoch, string runId, string uploadId) =>
     [
-        new Input.Received(epoch, new Dropped(runId, 1)),
+        new Input.Received(epoch, new DroppedMessage(runId, 1)),
         new Input.Failed(epoch, Failure.Silent),
         new Input.Malformed(epoch, "not json"),
         new Input.Reading(epoch),
@@ -46,7 +46,7 @@ public class MachineEpochTests
 
         // The same inputs with the right epoch are not no-ops, so the epoch is what drops them.
         Assert.NotSame(session.State, new Session(session.State).Feed(new Input.Reading(epoch)).State);
-        Assert.NotEmpty(new Session(session.State).Feed(new Input.Received(epoch, new Dropped(run, 1))).Out);
+        Assert.NotEmpty(new Session(session.State).Feed(new Input.Received(epoch, new DroppedMessage(run, 1))).Out);
 
         AssertDropped(session, OpenInputs(epoch - 1, run, upload));
         AssertDropped(session, OpenInputs(epoch + 1, run, upload));

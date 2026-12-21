@@ -103,7 +103,7 @@ internal sealed class Session
     public static Input.UploadFailed UploadFailed(Output.ReadUpload read, Exception cause) =>
         new(read.Epoch, read.Id, read.Token, cause);
 
-    public EndReason EndReason() => ((End)Of<Output.Deliver>().Single(d => d.Message is End).Message).Reason;
+    public EndMessageReason EndReason() => ((EndMessage)Of<Output.Deliver>().Single(d => d.Message is EndMessage).Message).Reason;
 
     public string Issued() => Of<Output.Issued>().Single().Id;
 
