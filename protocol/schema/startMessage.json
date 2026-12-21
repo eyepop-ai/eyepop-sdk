@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/start.json",
-  "title": "start",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/startMessage.json",
+  "title": "startMessage",
   "description": "The pipeline began to play the source.",
   "type": "object",
   "properties": {

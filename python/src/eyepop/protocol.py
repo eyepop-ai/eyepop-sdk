@@ -410,6 +410,24 @@ class Camera:
 
 
 @dataclass(frozen=True)
+class ClosedEvent:
+
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> ClosedEvent:
+        obj = _object(value)
+        _required(obj, 'type', _const('closed'))
+        return ClosedEvent(raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['type'] = 'closed'
+        return out
+
+
+
+@dataclass(frozen=True)
 class ComponentParams:
     component_id: int
     values: Mapping[str, Any]
@@ -538,16 +556,16 @@ class _Done:
 
 
 @dataclass(frozen=True)
-class Dropped:
+class DroppedMessage:
     id: str
     count: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Dropped:
+    def from_json(value: Any) -> DroppedMessage:
         obj = _object(value)
         _required(obj, 'type', _const('dropped'))
-        return Dropped(id=_required(obj, 'id', _limit(_string, min_length=1)), count=_required(obj, 'count', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return DroppedMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), count=_required(obj, 'count', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -559,7 +577,7 @@ class Dropped:
 
 
 @dataclass(frozen=True)
-class End:
+class EndMessage:
     id: str
     reason: Literal['eos', 'error', 'preempted', 'stopped']
     message: str | None = None
@@ -567,10 +585,10 @@ class End:
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> End:
+    def from_json(value: Any) -> EndMessage:
         obj = _object(value)
         _required(obj, 'type', _const('end'))
-        return End(id=_required(obj, 'id', _limit(_string, min_length=1)), reason=_required(obj, 'reason', _enum(('eos', 'error', 'preempted', 'stopped'))), message=_optional(obj, 'message', _string), milli_compute_units=_optional(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return EndMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), reason=_required(obj, 'reason', _enum(('eos', 'error', 'preempted', 'stopped'))), message=_optional(obj, 'message', _string), milli_compute_units=_optional(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -611,6 +629,57 @@ class _ErrorMessage:
         else:
             out.pop('id', None)
         out['type'] = 'error'
+        return out
+
+
+
+@dataclass(frozen=True)
+class FailedEventCause:
+    kind: str
+    status: int | None = None
+    close_code: int | None = None
+    error: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> FailedEventCause:
+        obj = _object(value)
+        return FailedEventCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['kind'] = _dump(self.kind)
+        if self.status is not None:
+            out['status'] = _dump(self.status)
+        else:
+            out.pop('status', None)
+        if self.close_code is not None:
+            out['closeCode'] = _dump(self.close_code)
+        else:
+            out.pop('closeCode', None)
+        if self.error is not None:
+            out['error'] = _dump(self.error)
+        else:
+            out.pop('error', None)
+        return out
+
+
+
+@dataclass(frozen=True)
+class FailedEvent:
+    cause: FailedEventCause
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> FailedEvent:
+        obj = _object(value)
+        _required(obj, 'type', _const('failed'))
+        return FailedEvent(cause=_required(obj, 'cause', FailedEventCause.from_json), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['cause'] = _dump(self.cause)
+        out['type'] = 'failed'
         return out
 
 
@@ -715,6 +784,24 @@ class Mask:
             out['world'] = _dump(self.world)
         else:
             out.pop('world', None)
+        return out
+
+
+
+@dataclass(frozen=True)
+class OpenedEvent:
+
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> OpenedEvent:
+        obj = _object(value)
+        _required(obj, 'type', _const('opened'))
+        return OpenedEvent(raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['type'] = 'opened'
         return out
 
 
@@ -1327,16 +1414,16 @@ class PredictionMessage:
 
 
 @dataclass(frozen=True)
-class _QueuedMessage:
+class QueuedMessage:
     position: int
     waiting: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> _QueuedMessage:
+    def from_json(value: Any) -> QueuedMessage:
         obj = _object(value)
         _required(obj, 'type', _const('queued'))
-        return _QueuedMessage(position=_required(obj, 'position', _limit(_integer, minimum=1)), waiting=_required(obj, 'waiting', _limit(_integer, minimum=1)), raw=copy.deepcopy(obj))
+        return QueuedMessage(position=_required(obj, 'position', _limit(_integer, minimum=1)), waiting=_required(obj, 'waiting', _limit(_integer, minimum=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1384,15 +1471,15 @@ class RawComponent:
 
 
 @dataclass(frozen=True)
-class _ReconnectedMessage:
+class ReconnectedMessage:
 
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> _ReconnectedMessage:
+    def from_json(value: Any) -> ReconnectedMessage:
         obj = _object(value)
         _required(obj, 'type', _const('reconnected'))
-        return _ReconnectedMessage(raw=copy.deepcopy(obj))
+        return ReconnectedMessage(raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1402,7 +1489,7 @@ class _ReconnectedMessage:
 
 
 @dataclass(frozen=True)
-class _ReconnectingMessageCause:
+class ReconnectingMessageCause:
     kind: str
     status: int | None = None
     close_code: int | None = None
@@ -1410,9 +1497,9 @@ class _ReconnectingMessageCause:
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> _ReconnectingMessageCause:
+    def from_json(value: Any) -> ReconnectingMessageCause:
         obj = _object(value)
-        return _ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+        return ReconnectingMessageCause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1434,17 +1521,17 @@ class _ReconnectingMessageCause:
 
 
 @dataclass(frozen=True)
-class _ReconnectingMessage:
-    cause: _ReconnectingMessageCause
+class ReconnectingMessage:
+    cause: ReconnectingMessageCause
     attempt: int
     delay: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> _ReconnectingMessage:
+    def from_json(value: Any) -> ReconnectingMessage:
         obj = _object(value)
         _required(obj, 'type', _const('reconnecting'))
-        return _ReconnectingMessage(cause=_required(obj, 'cause', _ReconnectingMessageCause.from_json), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return ReconnectingMessage(cause=_required(obj, 'cause', ReconnectingMessageCause.from_json), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1670,15 +1757,15 @@ class SourceDefaults:
 
 
 @dataclass(frozen=True)
-class Start:
+class StartMessage:
     id: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Start:
+    def from_json(value: Any) -> StartMessage:
         obj = _object(value)
         _required(obj, 'type', _const('start'))
-        return Start(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
+        return StartMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1767,16 +1854,16 @@ class _Uploaded:
 
 
 @dataclass(frozen=True)
-class Usage:
+class UsageMessage:
     id: str
     milli_compute_units: int
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Usage:
+    def from_json(value: Any) -> UsageMessage:
         obj = _object(value)
         _required(obj, 'type', _const('usage'))
-        return Usage(id=_required(obj, 'id', _limit(_string, min_length=1)), milli_compute_units=_required(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+        return UsageMessage(id=_required(obj, 'id', _limit(_string, min_length=1)), milli_compute_units=_required(obj, 'milliComputeUnits', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1964,17 +2051,17 @@ _MESSAGE_VARIANTS: _Variants = [
     (_tag('result'), _Result.from_json),
     (_tag('send'), _Send.from_json),
     (_tag('credit'), _Credit.from_json),
-    (_tag('start'), Start.from_json),
+    (_tag('start'), StartMessage.from_json),
     (_tag('prediction'), PredictionMessage.from_json),
-    (_tag('dropped'), Dropped.from_json),
-    (_tag('usage'), Usage.from_json),
-    (_tag('end'), End.from_json),
+    (_tag('dropped'), DroppedMessage.from_json),
+    (_tag('usage'), UsageMessage.from_json),
+    (_tag('end'), EndMessage.from_json),
     (_tag('done'), _Done.from_json),
     (_tag('pong'), _Pong.from_json),
     (_tag('error'), _ErrorMessage.from_json),
 ]
 
-_Message = _Result | _Send | _Credit | Start | PredictionMessage | Dropped | Usage | End | _Done | _Pong | _ErrorMessage | _UnknownMessage
+_Message = _Result | _Send | _Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | _Done | _Pong | _ErrorMessage | _UnknownMessage
 
 
 def _decode_message(value: Any) -> _Message:
@@ -2016,14 +2103,17 @@ def decode_roi(value: Any) -> Roi:
 
 
 _RUNMESSAGE_VARIANTS: _Variants = [
-    (_tag('start'), Start.from_json),
+    (_tag('start'), StartMessage.from_json),
     (_tag('prediction'), PredictionMessage.from_json),
-    (_tag('dropped'), Dropped.from_json),
-    (_tag('usage'), Usage.from_json),
-    (_tag('end'), End.from_json),
+    (_tag('dropped'), DroppedMessage.from_json),
+    (_tag('usage'), UsageMessage.from_json),
+    (_tag('end'), EndMessage.from_json),
+    (_tag('queued'), QueuedMessage.from_json),
+    (_tag('reconnecting'), ReconnectingMessage.from_json),
+    (_tag('reconnected'), ReconnectedMessage.from_json),
 ]
 
-RunMessage = Start | PredictionMessage | Dropped | Usage | End
+RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage
 
 
 def decode_runmessage(value: Any) -> RunMessage:

@@ -94,7 +94,7 @@ public class MachineStatusTests
         var finished = session.SetSource(Session.Url());
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
 
-        session.Heard(new End(finished, EndReason.Eos));
+        session.Heard(new EndMessage(finished, EndMessageReason.Eos));
 
         Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
     }

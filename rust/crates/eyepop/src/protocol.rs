@@ -159,30 +159,30 @@ pub(crate) fn length(text: &String) -> f64 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EndReason {
+pub enum EndMessageReason {
     Eos,
     Error,
     Preempted,
     Stopped,
 }
 
-impl EndReason {
-    pub fn from_json(value: &Value) -> std::result::Result<EndReason, DecodeError> {
+impl EndMessageReason {
+    pub fn from_json(value: &Value) -> std::result::Result<EndMessageReason, DecodeError> {
         match value.as_str() {
-            Some("eos") => Ok(EndReason::Eos),
-            Some("error") => Ok(EndReason::Error),
-            Some("preempted") => Ok(EndReason::Preempted),
-            Some("stopped") => Ok(EndReason::Stopped),
+            Some("eos") => Ok(EndMessageReason::Eos),
+            Some("error") => Ok(EndMessageReason::Error),
+            Some("preempted") => Ok(EndMessageReason::Preempted),
+            Some("stopped") => Ok(EndMessageReason::Stopped),
             _ => fail(format!("unexpected value {value}")),
         }
     }
 
     pub fn to_json(&self) -> Value {
         match self {
-            EndReason::Eos => Value::from("eos"),
-            EndReason::Error => Value::from("error"),
-            EndReason::Preempted => Value::from("preempted"),
-            EndReason::Stopped => Value::from("stopped"),
+            EndMessageReason::Eos => Value::from("eos"),
+            EndMessageReason::Error => Value::from("error"),
+            EndMessageReason::Preempted => Value::from("preempted"),
+            EndMessageReason::Stopped => Value::from("stopped"),
         }
     }
 }
@@ -513,6 +513,30 @@ impl Camera {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct ClosedEvent {
+
+    pub raw: Map<String, Value>,
+}
+
+impl ClosedEvent {
+    pub fn from_json(value: &Value) -> std::result::Result<ClosedEvent, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("closed"))?;
+        Ok(ClosedEvent {
+
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("type".to_string(), Value::from("closed"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct ComponentParams {
     pub component_id: i64,
     pub values: Map<String, Value>,
@@ -687,17 +711,17 @@ impl Done {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Dropped {
+pub struct DroppedMessage {
     pub id: String,
     pub count: i64,
     pub raw: Map<String, Value>,
 }
 
-impl Dropped {
-    pub fn from_json(value: &Value) -> std::result::Result<Dropped, DecodeError> {
+impl DroppedMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<DroppedMessage, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("dropped"))?;
-        Ok(Dropped {
+        Ok(DroppedMessage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
             count: required(obj, "count", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
@@ -715,21 +739,21 @@ impl Dropped {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct End {
+pub struct EndMessage {
     pub id: String,
-    pub reason: EndReason,
+    pub reason: EndMessageReason,
     pub message: Option<String>,
     pub milli_compute_units: Option<i64>,
     pub raw: Map<String, Value>,
 }
 
-impl End {
-    pub fn from_json(value: &Value) -> std::result::Result<End, DecodeError> {
+impl EndMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<EndMessage, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("end"))?;
-        Ok(End {
+        Ok(EndMessage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
-            reason: required(obj, "reason", EndReason::from_json)?,
+            reason: required(obj, "reason", EndMessageReason::from_json)?,
             message: optional(obj, "message", parse_string)?,
             milli_compute_units: optional(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
@@ -786,6 +810,75 @@ impl ErrorMessage {
         out.insert("error".to_string(), Value::String((&self.error).clone()));
         out.insert("message".to_string(), Value::String((&self.message).clone()));
         out.insert("type".to_string(), Value::from("error"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FailedEventCause {
+    pub kind: String,
+    pub status: Option<i64>,
+    pub close_code: Option<i64>,
+    pub error: Option<String>,
+    pub raw: Map<String, Value>,
+}
+
+impl FailedEventCause {
+    pub fn from_json(value: &Value) -> std::result::Result<FailedEventCause, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(FailedEventCause {
+            kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
+            status: optional(obj, "status", parse_integer)?,
+            close_code: optional(obj, "closeCode", parse_integer)?,
+            error: optional(obj, "error", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("kind".to_string(), Value::String((&self.kind).clone()));
+        if let Some(x) = &self.status {
+            out.insert("status".to_string(), Value::from(*x));
+        } else {
+            out.remove("status");
+        }
+        if let Some(x) = &self.close_code {
+            out.insert("closeCode".to_string(), Value::from(*x));
+        } else {
+            out.remove("closeCode");
+        }
+        if let Some(x) = &self.error {
+            out.insert("error".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("error");
+        }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FailedEvent {
+    pub cause: FailedEventCause,
+    pub raw: Map<String, Value>,
+}
+
+impl FailedEvent {
+    pub fn from_json(value: &Value) -> std::result::Result<FailedEvent, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("failed"))?;
+        Ok(FailedEvent {
+            cause: required(obj, "cause", FailedEventCause::from_json)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("cause".to_string(), (&self.cause).to_json());
+        out.insert("type".to_string(), Value::from("failed"));
         Value::Object(out)
     }
 }
@@ -927,6 +1020,30 @@ impl Mask {
         } else {
             out.remove("world");
         }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenedEvent {
+
+    pub raw: Map<String, Value>,
+}
+
+impl OpenedEvent {
+    pub fn from_json(value: &Value) -> std::result::Result<OpenedEvent, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("opened"))?;
+        Ok(OpenedEvent {
+
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("type".to_string(), Value::from("opened"));
         Value::Object(out)
     }
 }
@@ -1767,7 +1884,7 @@ impl PredictionMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct QueuedMessage {
+pub struct QueuedMessage {
     pub position: i64,
     pub waiting: i64,
     pub raw: Map<String, Value>,
@@ -1843,7 +1960,7 @@ impl RawComponent {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ReconnectedMessage {
+pub struct ReconnectedMessage {
 
     pub raw: Map<String, Value>,
 }
@@ -1867,7 +1984,7 @@ impl ReconnectedMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ReconnectingMessageCause {
+pub struct ReconnectingMessageCause {
     pub kind: String,
     pub status: Option<i64>,
     pub close_code: Option<i64>,
@@ -1911,7 +2028,7 @@ impl ReconnectingMessageCause {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ReconnectingMessage {
+pub struct ReconnectingMessage {
     pub cause: ReconnectingMessageCause,
     pub attempt: i64,
     pub delay: i64,
@@ -2232,16 +2349,16 @@ impl SourceDefaults {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Start {
+pub struct StartMessage {
     pub id: String,
     pub raw: Map<String, Value>,
 }
 
-impl Start {
-    pub fn from_json(value: &Value) -> std::result::Result<Start, DecodeError> {
+impl StartMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<StartMessage, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("start"))?;
-        Ok(Start {
+        Ok(StartMessage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
             raw: obj.clone(),
         })
@@ -2362,17 +2479,17 @@ impl Uploaded {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Usage {
+pub struct UsageMessage {
     pub id: String,
     pub milli_compute_units: i64,
     pub raw: Map<String, Value>,
 }
 
-impl Usage {
-    pub fn from_json(value: &Value) -> std::result::Result<Usage, DecodeError> {
+impl UsageMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<UsageMessage, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("usage"))?;
-        Ok(Usage {
+        Ok(UsageMessage {
             id: required(obj, "id", limit(parse_string, length, Some(1.0), None, None))?,
             milli_compute_units: required(obj, "milliComputeUnits", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
             raw: obj.clone(),
@@ -2646,11 +2763,11 @@ pub(crate) enum Message {
     Result(Result),
     Send(Send),
     Credit(Credit),
-    Start(Start),
+    StartMessage(StartMessage),
     PredictionMessage(PredictionMessage),
-    Dropped(Dropped),
-    Usage(Usage),
-    End(End),
+    DroppedMessage(DroppedMessage),
+    UsageMessage(UsageMessage),
+    EndMessage(EndMessage),
     Done(Done),
     Pong(Pong),
     ErrorMessage(ErrorMessage),
@@ -2670,19 +2787,19 @@ impl Message {
             return Ok(Message::Credit(Credit::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("start") {
-            return Ok(Message::Start(Start::from_json(value)?));
+            return Ok(Message::StartMessage(StartMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("prediction") {
             return Ok(Message::PredictionMessage(PredictionMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("dropped") {
-            return Ok(Message::Dropped(Dropped::from_json(value)?));
+            return Ok(Message::DroppedMessage(DroppedMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("usage") {
-            return Ok(Message::Usage(Usage::from_json(value)?));
+            return Ok(Message::UsageMessage(UsageMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("end") {
-            return Ok(Message::End(End::from_json(value)?));
+            return Ok(Message::EndMessage(EndMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("done") {
             return Ok(Message::Done(Done::from_json(value)?));
@@ -2709,11 +2826,11 @@ impl Message {
             Message::Result(v) => v.to_json(),
             Message::Send(v) => v.to_json(),
             Message::Credit(v) => v.to_json(),
-            Message::Start(v) => v.to_json(),
+            Message::StartMessage(v) => v.to_json(),
             Message::PredictionMessage(v) => v.to_json(),
-            Message::Dropped(v) => v.to_json(),
-            Message::Usage(v) => v.to_json(),
-            Message::End(v) => v.to_json(),
+            Message::DroppedMessage(v) => v.to_json(),
+            Message::UsageMessage(v) => v.to_json(),
+            Message::EndMessage(v) => v.to_json(),
             Message::Done(v) => v.to_json(),
             Message::Pong(v) => v.to_json(),
             Message::ErrorMessage(v) => v.to_json(),
@@ -2776,41 +2893,56 @@ impl Roi {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RunMessage {
-    Start(Start),
+    StartMessage(StartMessage),
     PredictionMessage(PredictionMessage),
-    Dropped(Dropped),
-    Usage(Usage),
-    End(End),
+    DroppedMessage(DroppedMessage),
+    UsageMessage(UsageMessage),
+    EndMessage(EndMessage),
+    QueuedMessage(QueuedMessage),
+    ReconnectingMessage(ReconnectingMessage),
+    ReconnectedMessage(ReconnectedMessage),
 }
 
 impl RunMessage {
     pub fn from_json(value: &Value) -> std::result::Result<RunMessage, DecodeError> {
         let obj = parse_object(value)?;
         if obj.get("type").and_then(Value::as_str) == Some("start") {
-            return Ok(RunMessage::Start(Start::from_json(value)?));
+            return Ok(RunMessage::StartMessage(StartMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("prediction") {
             return Ok(RunMessage::PredictionMessage(PredictionMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("dropped") {
-            return Ok(RunMessage::Dropped(Dropped::from_json(value)?));
+            return Ok(RunMessage::DroppedMessage(DroppedMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("usage") {
-            return Ok(RunMessage::Usage(Usage::from_json(value)?));
+            return Ok(RunMessage::UsageMessage(UsageMessage::from_json(value)?));
         }
         if obj.get("type").and_then(Value::as_str) == Some("end") {
-            return Ok(RunMessage::End(End::from_json(value)?));
+            return Ok(RunMessage::EndMessage(EndMessage::from_json(value)?));
+        }
+        if obj.get("type").and_then(Value::as_str) == Some("queued") {
+            return Ok(RunMessage::QueuedMessage(QueuedMessage::from_json(value)?));
+        }
+        if obj.get("type").and_then(Value::as_str) == Some("reconnecting") {
+            return Ok(RunMessage::ReconnectingMessage(ReconnectingMessage::from_json(value)?));
+        }
+        if obj.get("type").and_then(Value::as_str) == Some("reconnected") {
+            return Ok(RunMessage::ReconnectedMessage(ReconnectedMessage::from_json(value)?));
         }
         fail("no variant matches".to_string())
     }
 
     pub fn to_json(&self) -> Value {
         match self {
-            RunMessage::Start(v) => v.to_json(),
+            RunMessage::StartMessage(v) => v.to_json(),
             RunMessage::PredictionMessage(v) => v.to_json(),
-            RunMessage::Dropped(v) => v.to_json(),
-            RunMessage::Usage(v) => v.to_json(),
-            RunMessage::End(v) => v.to_json(),
+            RunMessage::DroppedMessage(v) => v.to_json(),
+            RunMessage::UsageMessage(v) => v.to_json(),
+            RunMessage::EndMessage(v) => v.to_json(),
+            RunMessage::QueuedMessage(v) => v.to_json(),
+            RunMessage::ReconnectingMessage(v) => v.to_json(),
+            RunMessage::ReconnectedMessage(v) => v.to_json(),
         }
     }
 }

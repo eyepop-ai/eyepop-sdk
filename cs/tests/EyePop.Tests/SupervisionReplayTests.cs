@@ -35,7 +35,7 @@ public class SupervisionReplayTests
         var a = session.SetSource(Session.Url());
         var ended = session.SetSource(Session.Url());
         var c = session.SetSource(Session.Url(live: true));
-        session.Heard(new End(ended, EndReason.Eos));
+        session.Heard(new EndMessage(ended, EndMessageReason.Eos));
         session.Fail(new Failure.SocketClosed(1001, null));
 
         session.Open();

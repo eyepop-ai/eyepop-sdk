@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/failedEvent.json",
+  "title": "failedEvent",
+  "description": "Made by the SDK, never sent by the server: the Pipeline gave up, and the cause says why.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "failed" },
+    "cause": {
+      "description": "Why the Pipeline gave up.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "description": "The kind of failure, such as connection_failed." },
+        "status": { "type": "integer", "description": "The HTTP status, when the failure had one." },
+        "closeCode": { "type": "integer", "description": "The WebSocket close code, when the socket closed with one." },
+        "error": { "type": "string", "description": "The error text, when there is one." }
+      },
+      "required": ["kind"]
+    }
+  },
+  "required": ["type", "cause"]
+}

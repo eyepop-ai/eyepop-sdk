@@ -322,18 +322,18 @@ func length(text string) int {
 	return len([]rune(text))
 }
 
-type EndReason string
+type EndMessageReason string
 
 const (
-	EndReasonEos       EndReason = "eos"
-	EndReasonError     EndReason = "error"
-	EndReasonPreempted EndReason = "preempted"
-	EndReasonStopped   EndReason = "stopped"
+	EndMessageReasonEos       EndMessageReason = "eos"
+	EndMessageReasonError     EndMessageReason = "error"
+	EndMessageReasonPreempted EndMessageReason = "preempted"
+	EndMessageReasonStopped   EndMessageReason = "stopped"
 )
 
-func EndReasonFromJSON(value any) (EndReason, error) {
-	switch parsed := EndReason(fmt.Sprint(value)); parsed {
-	case EndReasonEos, EndReasonError, EndReasonPreempted, EndReasonStopped:
+func EndMessageReasonFromJSON(value any) (EndMessageReason, error) {
+	switch parsed := EndMessageReason(fmt.Sprint(value)); parsed {
+	case EndMessageReasonEos, EndMessageReasonError, EndMessageReasonPreempted, EndMessageReasonStopped:
 		return parsed, nil
 	}
 	return "", fmt.Errorf("unexpected value %v", value)
@@ -701,6 +701,28 @@ func (v Camera) ToJSON() any {
 	return out
 }
 
+type ClosedEvent struct {
+	Raw map[string]any
+}
+
+func ClosedEventFromJSON(value any) (ClosedEvent, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return ClosedEvent{}, err
+	}
+	if _, err := required(obj, "type", parseConst("closed")); err != nil {
+		return ClosedEvent{}, err
+	}
+
+	return ClosedEvent{Raw: copyMap(obj)}, nil
+}
+
+func (v ClosedEvent) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["type"] = "closed"
+	return out
+}
+
 type ComponentParams struct {
 	ComponentID int64
 	Values      map[string]any
@@ -903,32 +925,32 @@ func (v done) ToJSON() any {
 
 func (done) isMessage() {}
 
-type Dropped struct {
+type DroppedMessage struct {
 	ID    string
 	Count int64
 	Raw   map[string]any
 }
 
-func DroppedFromJSON(value any) (Dropped, error) {
+func DroppedMessageFromJSON(value any) (DroppedMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Dropped{}, err
+		return DroppedMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("dropped")); err != nil {
-		return Dropped{}, err
+		return DroppedMessage{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Dropped{}, err
+		return DroppedMessage{}, err
 	}
 	v1, err := required(obj, "count", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Dropped{}, err
+		return DroppedMessage{}, err
 	}
-	return Dropped{ID: v0, Count: v1, Raw: copyMap(obj)}, nil
+	return DroppedMessage{ID: v0, Count: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v Dropped) ToJSON() any {
+func (v DroppedMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.ID
 	out["count"] = v.Count
@@ -936,45 +958,45 @@ func (v Dropped) ToJSON() any {
 	return out
 }
 
-func (Dropped) isMessage()    {}
-func (Dropped) isRunMessage() {}
+func (DroppedMessage) isMessage()    {}
+func (DroppedMessage) isRunMessage() {}
 
-type End struct {
+type EndMessage struct {
 	ID                string
-	Reason            EndReason
+	Reason            EndMessageReason
 	Message           *string
 	MilliComputeUnits *int64
 	Raw               map[string]any
 }
 
-func EndFromJSON(value any) (End, error) {
+func EndMessageFromJSON(value any) (EndMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("end")); err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
-	v1, err := required(obj, "reason", EndReasonFromJSON)
+	v1, err := required(obj, "reason", EndMessageReasonFromJSON)
 	if err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
 	v2, err := optional(obj, "message", parseString)
 	if err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
 	v3, err := optional(obj, "milliComputeUnits", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return End{}, err
+		return EndMessage{}, err
 	}
-	return End{ID: v0, Reason: v1, Message: v2, MilliComputeUnits: v3, Raw: copyMap(obj)}, nil
+	return EndMessage{ID: v0, Reason: v1, Message: v2, MilliComputeUnits: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v End) ToJSON() any {
+func (v EndMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.ID
 	out["reason"] = string(v.Reason)
@@ -992,8 +1014,8 @@ func (v End) ToJSON() any {
 	return out
 }
 
-func (End) isMessage()    {}
-func (End) isRunMessage() {}
+func (EndMessage) isMessage()    {}
+func (EndMessage) isRunMessage() {}
 
 type errorMessage struct {
 	ID      *string
@@ -1039,6 +1061,86 @@ func (v errorMessage) ToJSON() any {
 }
 
 func (errorMessage) isMessage() {}
+
+type FailedEventCause struct {
+	Kind      string
+	Status    *int64
+	CloseCode *int64
+	Error     *string
+	Raw       map[string]any
+}
+
+func FailedEventCauseFromJSON(value any) (FailedEventCause, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return FailedEventCause{}, err
+	}
+	v0, err := required(obj, "kind", limitString(parseString, 1))
+	if err != nil {
+		return FailedEventCause{}, err
+	}
+	v1, err := optional(obj, "status", parseInteger)
+	if err != nil {
+		return FailedEventCause{}, err
+	}
+	v2, err := optional(obj, "closeCode", parseInteger)
+	if err != nil {
+		return FailedEventCause{}, err
+	}
+	v3, err := optional(obj, "error", parseString)
+	if err != nil {
+		return FailedEventCause{}, err
+	}
+	return FailedEventCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
+}
+
+func (v FailedEventCause) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["kind"] = v.Kind
+	if v.Status != nil {
+		out["status"] = (*v.Status)
+	} else {
+		delete(out, "status")
+	}
+	if v.CloseCode != nil {
+		out["closeCode"] = (*v.CloseCode)
+	} else {
+		delete(out, "closeCode")
+	}
+	if v.Error != nil {
+		out["error"] = (*v.Error)
+	} else {
+		delete(out, "error")
+	}
+	return out
+}
+
+type FailedEvent struct {
+	Cause FailedEventCause
+	Raw   map[string]any
+}
+
+func FailedEventFromJSON(value any) (FailedEvent, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return FailedEvent{}, err
+	}
+	if _, err := required(obj, "type", parseConst("failed")); err != nil {
+		return FailedEvent{}, err
+	}
+	v0, err := required(obj, "cause", FailedEventCauseFromJSON)
+	if err != nil {
+		return FailedEvent{}, err
+	}
+	return FailedEvent{Cause: v0, Raw: copyMap(obj)}, nil
+}
+
+func (v FailedEvent) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["cause"] = v.Cause.ToJSON()
+	out["type"] = "failed"
+	return out
+}
 
 type getGraph struct {
 	ID      string
@@ -1215,6 +1317,28 @@ func (v Mask) ToJSON() any {
 	} else {
 		delete(out, "world")
 	}
+	return out
+}
+
+type OpenedEvent struct {
+	Raw map[string]any
+}
+
+func OpenedEventFromJSON(value any) (OpenedEvent, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return OpenedEvent{}, err
+	}
+	if _, err := required(obj, "type", parseConst("opened")); err != nil {
+		return OpenedEvent{}, err
+	}
+
+	return OpenedEvent{Raw: copyMap(obj)}, nil
+}
+
+func (v OpenedEvent) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["type"] = "opened"
 	return out
 }
 
@@ -2268,38 +2392,40 @@ func (v PredictionMessage) ToJSON() any {
 func (PredictionMessage) isMessage()    {}
 func (PredictionMessage) isRunMessage() {}
 
-type queuedMessage struct {
+type QueuedMessage struct {
 	Position int64
 	Waiting  int64
 	Raw      map[string]any
 }
 
-func queuedMessageFromJSON(value any) (queuedMessage, error) {
+func QueuedMessageFromJSON(value any) (QueuedMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return queuedMessage{}, err
+		return QueuedMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("queued")); err != nil {
-		return queuedMessage{}, err
+		return QueuedMessage{}, err
 	}
 	v0, err := required(obj, "position", limitNumeric(parseInteger, at(1), noBound, noBound))
 	if err != nil {
-		return queuedMessage{}, err
+		return QueuedMessage{}, err
 	}
 	v1, err := required(obj, "waiting", limitNumeric(parseInteger, at(1), noBound, noBound))
 	if err != nil {
-		return queuedMessage{}, err
+		return QueuedMessage{}, err
 	}
-	return queuedMessage{Position: v0, Waiting: v1, Raw: copyMap(obj)}, nil
+	return QueuedMessage{Position: v0, Waiting: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v queuedMessage) ToJSON() any {
+func (v QueuedMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["position"] = v.Position
 	out["waiting"] = v.Waiting
 	out["type"] = "queued"
 	return out
 }
+
+func (QueuedMessage) isRunMessage() {}
 
 type quit struct {
 	ID  string
@@ -2355,29 +2481,31 @@ func (v RawComponent) ToJSON() any {
 
 func (RawComponent) isPopComponent() {}
 
-type reconnectedMessage struct {
+type ReconnectedMessage struct {
 	Raw map[string]any
 }
 
-func reconnectedMessageFromJSON(value any) (reconnectedMessage, error) {
+func ReconnectedMessageFromJSON(value any) (ReconnectedMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return reconnectedMessage{}, err
+		return ReconnectedMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("reconnected")); err != nil {
-		return reconnectedMessage{}, err
+		return ReconnectedMessage{}, err
 	}
 
-	return reconnectedMessage{Raw: copyMap(obj)}, nil
+	return ReconnectedMessage{Raw: copyMap(obj)}, nil
 }
 
-func (v reconnectedMessage) ToJSON() any {
+func (v ReconnectedMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["type"] = "reconnected"
 	return out
 }
 
-type reconnectingMessageCause struct {
+func (ReconnectedMessage) isRunMessage() {}
+
+type ReconnectingMessageCause struct {
 	Kind      string
 	Status    *int64
 	CloseCode *int64
@@ -2385,31 +2513,31 @@ type reconnectingMessageCause struct {
 	Raw       map[string]any
 }
 
-func reconnectingMessageCauseFromJSON(value any) (reconnectingMessageCause, error) {
+func ReconnectingMessageCauseFromJSON(value any) (ReconnectingMessageCause, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return reconnectingMessageCause{}, err
+		return ReconnectingMessageCause{}, err
 	}
 	v0, err := required(obj, "kind", limitString(parseString, 1))
 	if err != nil {
-		return reconnectingMessageCause{}, err
+		return ReconnectingMessageCause{}, err
 	}
 	v1, err := optional(obj, "status", parseInteger)
 	if err != nil {
-		return reconnectingMessageCause{}, err
+		return ReconnectingMessageCause{}, err
 	}
 	v2, err := optional(obj, "closeCode", parseInteger)
 	if err != nil {
-		return reconnectingMessageCause{}, err
+		return ReconnectingMessageCause{}, err
 	}
 	v3, err := optional(obj, "error", parseString)
 	if err != nil {
-		return reconnectingMessageCause{}, err
+		return ReconnectingMessageCause{}, err
 	}
-	return reconnectingMessageCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
+	return ReconnectingMessageCause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v reconnectingMessageCause) ToJSON() any {
+func (v ReconnectingMessageCause) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["kind"] = v.Kind
 	if v.Status != nil {
@@ -2430,37 +2558,37 @@ func (v reconnectingMessageCause) ToJSON() any {
 	return out
 }
 
-type reconnectingMessage struct {
-	Cause   reconnectingMessageCause
+type ReconnectingMessage struct {
+	Cause   ReconnectingMessageCause
 	Attempt int64
 	Delay   int64
 	Raw     map[string]any
 }
 
-func reconnectingMessageFromJSON(value any) (reconnectingMessage, error) {
+func ReconnectingMessageFromJSON(value any) (ReconnectingMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return reconnectingMessage{}, err
+		return ReconnectingMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("reconnecting")); err != nil {
-		return reconnectingMessage{}, err
+		return ReconnectingMessage{}, err
 	}
-	v0, err := required(obj, "cause", reconnectingMessageCauseFromJSON)
+	v0, err := required(obj, "cause", ReconnectingMessageCauseFromJSON)
 	if err != nil {
-		return reconnectingMessage{}, err
+		return ReconnectingMessage{}, err
 	}
 	v1, err := required(obj, "attempt", limitNumeric(parseInteger, at(1), noBound, noBound))
 	if err != nil {
-		return reconnectingMessage{}, err
+		return ReconnectingMessage{}, err
 	}
 	v2, err := required(obj, "delay", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return reconnectingMessage{}, err
+		return ReconnectingMessage{}, err
 	}
-	return reconnectingMessage{Cause: v0, Attempt: v1, Delay: v2, Raw: copyMap(obj)}, nil
+	return ReconnectingMessage{Cause: v0, Attempt: v1, Delay: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v reconnectingMessage) ToJSON() any {
+func (v ReconnectingMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["cause"] = v.Cause.ToJSON()
 	out["attempt"] = v.Attempt
@@ -2468,6 +2596,8 @@ func (v reconnectingMessage) ToJSON() any {
 	out["type"] = "reconnecting"
 	return out
 }
+
+func (ReconnectingMessage) isRunMessage() {}
 
 type result struct {
 	ID  string
@@ -2840,35 +2970,35 @@ func (v SourceDefaults) ToJSON() any {
 	return out
 }
 
-type Start struct {
+type StartMessage struct {
 	ID  string
 	Raw map[string]any
 }
 
-func StartFromJSON(value any) (Start, error) {
+func StartMessageFromJSON(value any) (StartMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Start{}, err
+		return StartMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("start")); err != nil {
-		return Start{}, err
+		return StartMessage{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Start{}, err
+		return StartMessage{}, err
 	}
-	return Start{ID: v0, Raw: copyMap(obj)}, nil
+	return StartMessage{ID: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v Start) ToJSON() any {
+func (v StartMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.ID
 	out["type"] = "start"
 	return out
 }
 
-func (Start) isMessage()    {}
-func (Start) isRunMessage() {}
+func (StartMessage) isMessage()    {}
+func (StartMessage) isRunMessage() {}
 
 type stopSource struct {
 	ID  string
@@ -2995,32 +3125,32 @@ func (v uploaded) ToJSON() any {
 
 func (uploaded) isCommand() {}
 
-type Usage struct {
+type UsageMessage struct {
 	ID                string
 	MilliComputeUnits int64
 	Raw               map[string]any
 }
 
-func UsageFromJSON(value any) (Usage, error) {
+func UsageMessageFromJSON(value any) (UsageMessage, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Usage{}, err
+		return UsageMessage{}, err
 	}
 	if _, err := required(obj, "type", parseConst("usage")); err != nil {
-		return Usage{}, err
+		return UsageMessage{}, err
 	}
 	v0, err := required(obj, "id", limitString(parseString, 1))
 	if err != nil {
-		return Usage{}, err
+		return UsageMessage{}, err
 	}
 	v1, err := required(obj, "milliComputeUnits", limitNumeric(parseInteger, at(0), noBound, noBound))
 	if err != nil {
-		return Usage{}, err
+		return UsageMessage{}, err
 	}
-	return Usage{ID: v0, MilliComputeUnits: v1, Raw: copyMap(obj)}, nil
+	return UsageMessage{ID: v0, MilliComputeUnits: v1, Raw: copyMap(obj)}, nil
 }
 
-func (v Usage) ToJSON() any {
+func (v UsageMessage) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["id"] = v.ID
 	out["milliComputeUnits"] = v.MilliComputeUnits
@@ -3028,8 +3158,8 @@ func (v Usage) ToJSON() any {
 	return out
 }
 
-func (Usage) isMessage()    {}
-func (Usage) isRunMessage() {}
+func (UsageMessage) isMessage()    {}
+func (UsageMessage) isRunMessage() {}
 
 type groupMemberUrl struct {
 	URL string
@@ -3368,7 +3498,7 @@ func messageFromJSON(value any) (message, error) {
 		return parsed, nil
 	}
 	if obj["type"] == "start" {
-		parsed, err := StartFromJSON(value)
+		parsed, err := StartMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3382,21 +3512,21 @@ func messageFromJSON(value any) (message, error) {
 		return parsed, nil
 	}
 	if obj["type"] == "dropped" {
-		parsed, err := DroppedFromJSON(value)
+		parsed, err := DroppedMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "usage" {
-		parsed, err := UsageFromJSON(value)
+		parsed, err := UsageMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "end" {
-		parsed, err := EndFromJSON(value)
+		parsed, err := EndMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3510,7 +3640,7 @@ func RunMessageFromJSON(value any) (RunMessage, error) {
 		return nil, err
 	}
 	if obj["type"] == "start" {
-		parsed, err := StartFromJSON(value)
+		parsed, err := StartMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
@@ -3524,21 +3654,42 @@ func RunMessageFromJSON(value any) (RunMessage, error) {
 		return parsed, nil
 	}
 	if obj["type"] == "dropped" {
-		parsed, err := DroppedFromJSON(value)
+		parsed, err := DroppedMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "usage" {
-		parsed, err := UsageFromJSON(value)
+		parsed, err := UsageMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
 	if obj["type"] == "end" {
-		parsed, err := EndFromJSON(value)
+		parsed, err := EndMessageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "queued" {
+		parsed, err := QueuedMessageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "reconnecting" {
+		parsed, err := ReconnectingMessageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "reconnected" {
+		parsed, err := ReconnectedMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}

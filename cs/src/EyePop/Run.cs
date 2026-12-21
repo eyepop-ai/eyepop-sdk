@@ -121,7 +121,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
             {
                 yield return prediction.Prediction;
             }
-            else if (message is End { Reason: EndReason.Error } end)
+            else if (message is EndMessage { Reason: EndMessageReason.Error } end)
             {
                 throw new EyePopException(ErrorKind.CommandRejected, end.Message ?? "the source ended with an error", error: "end_error");
             }

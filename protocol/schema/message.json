@@ -13,19 +13,19 @@
       "$ref": "credit.json"
     },
     {
-      "$ref": "start.json"
+      "$ref": "startMessage.json"
     },
     {
       "$ref": "predictionMessage.json"
     },
     {
-      "$ref": "dropped.json"
+      "$ref": "droppedMessage.json"
     },
     {
-      "$ref": "usage.json"
+      "$ref": "usageMessage.json"
     },
     {
-      "$ref": "end.json"
+      "$ref": "endMessage.json"
     },
     {
       "$ref": "done.json"

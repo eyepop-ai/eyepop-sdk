@@ -20,7 +20,7 @@ public class MachineRunEndingTests
 
     private static void AssertStopped(Session session, string id, Exception? error)
     {
-        Assert.Equal(EndReason.Stopped, session.EndReason());
+        Assert.Equal(EndMessageReason.Stopped, session.EndReason());
         var closed = Assert.Single(session.Of<Output.CloseRun>());
         Assert.Equal(id, closed.RunId);
         Assert.Same(error, closed.Error);
@@ -111,7 +111,7 @@ public class MachineRunEndingTests
         var before = session.State.Diagnostics.LastError;
         session.Feed(Session.UploadFailed(read, callers));
 
-        session.Heard(new End(id, EndReason.Stopped));
+        session.Heard(new EndMessage(id, EndMessageReason.Stopped));
 
         Assert.Same(callers, Assert.Single(session.Of<Output.CloseRun>()).Error);
         Assert.Same(before, session.State.Diagnostics.LastError);

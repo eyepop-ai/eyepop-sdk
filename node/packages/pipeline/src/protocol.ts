@@ -256,10 +256,10 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'ComponentParams', 'Contour', 'Depth', 'Dropped', 'End', 'EndReason', 'InferenceComponent', 'Mask', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'RawComponent', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'Start', 'TrackEvent', 'Usage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'FailedEventCause', 'InferenceComponent', 'Mask', 'OpenedEvent', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'RawComponent', 'ReconnectedMessage', 'ReconnectingMessage', 'ReconnectingMessageCause', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
 
 /** Why the source ended. */
-export type EndReason = 'eos' | 'error' | 'preempted' | 'stopped'
+export type EndMessageReason = 'eos' | 'error' | 'preempted' | 'stopped'
 
 export type GetGraphFormat = 'dot' | 'png' | 'pdf'
 
@@ -545,6 +545,27 @@ export function encodeCamera(value: Camera): JsonObject {
   return out
 }
 
+/** Made by the SDK, never sent by the server: the Pipeline was closed or disposed. */
+export interface ClosedEvent {
+  readonly type: 'closed'
+  /** The JSON object this value was read from. `encodeClosedEvent` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeClosedEvent(value: unknown): ClosedEvent {
+  const obj = readObject(value)
+  return {
+    type: required(obj, 'type', literal('closed')),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeClosedEvent(value: ClosedEvent): JsonObject {
+  const out = copyObject(value.raw)
+  out['type'] = 'closed'
+  return out
+}
+
 /** Parameters for one inference component, set for one source. */
 export interface ComponentParams {
   /** The id of the inference component the values are for. */
@@ -717,17 +738,17 @@ export function encodeDone(value: Done): JsonObject {
 }
 
 /** Live sources only: the pipeline dropped predictions because the client read too slowly. */
-export interface Dropped {
+export interface DroppedMessage {
   readonly type: 'dropped'
   /** The id of the Run the message belongs to. */
   readonly id: string
   /** The number of predictions dropped. */
   readonly count: Integer
-  /** The JSON object this value was read from. `encodeDropped` starts from it, so members the typed fields do not name are kept. */
+  /** The JSON object this value was read from. `encodeDroppedMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
 
-export function decodeDropped(value: unknown): Dropped {
+export function decodeDroppedMessage(value: unknown): DroppedMessage {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('dropped')),
@@ -737,7 +758,7 @@ export function decodeDropped(value: unknown): Dropped {
   }
 }
 
-export function encodeDropped(value: Dropped): JsonObject {
+export function encodeDroppedMessage(value: DroppedMessage): JsonObject {
   const out = copyObject(value.raw)
   out['id'] = value.id
   out['count'] = value.count
@@ -746,21 +767,21 @@ export function encodeDropped(value: Dropped): JsonObject {
 }
 
 /** The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered. */
-export interface End {
+export interface EndMessage {
   readonly type: 'end'
   /** The id of the Run the message belongs to. */
   readonly id: string
   /** Why the source ended. */
-  readonly reason: EndReason
+  readonly reason: EndMessageReason
   /** Text for the reason, when the pipeline gives one. */
   readonly message?: string
   /** Milli compute units the source's remote calls used in all. Absent when none. */
   readonly milliComputeUnits?: Integer
-  /** The JSON object this value was read from. `encodeEnd` starts from it, so members the typed fields do not name are kept. */
+  /** The JSON object this value was read from. `encodeEndMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
 
-export function decodeEnd(value: unknown): End {
+export function decodeEndMessage(value: unknown): EndMessage {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('end')),
@@ -772,7 +793,7 @@ export function decodeEnd(value: unknown): End {
   }
 }
 
-export function encodeEnd(value: End): JsonObject {
+export function encodeEndMessage(value: EndMessage): JsonObject {
   const out = copyObject(value.raw)
   out['id'] = value.id
   out['reason'] = value.reason
@@ -820,6 +841,77 @@ export function encodeErrorMessage(value: ErrorMessage): JsonObject {
   out['error'] = value.error
   out['message'] = value.message
   out['type'] = 'error'
+  return out
+}
+
+/** Why the Pipeline gave up. */
+export interface FailedEventCause {
+  /** The kind of failure, such as connection_failed. */
+  readonly kind: string
+  /** The HTTP status, when the failure had one. */
+  readonly status?: Integer
+  /** The WebSocket close code, when the socket closed with one. */
+  readonly closeCode?: Integer
+  /** The error text, when there is one. */
+  readonly error?: string
+  /** The JSON object this value was read from. `encodeFailedEventCause` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeFailedEventCause(value: unknown): FailedEventCause {
+  const obj = readObject(value)
+  return {
+    kind: required(obj, 'kind', limitString(readString, 1)),
+    status: optional(obj, 'status', readInteger),
+    closeCode: optional(obj, 'closeCode', readInteger),
+    error: optional(obj, 'error', readString),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeFailedEventCause(value: FailedEventCause): JsonObject {
+  const out = copyObject(value.raw)
+  out['kind'] = value.kind
+  if (value.status !== undefined) {
+    out['status'] = value.status
+  } else {
+    delete out['status']
+  }
+  if (value.closeCode !== undefined) {
+    out['closeCode'] = value.closeCode
+  } else {
+    delete out['closeCode']
+  }
+  if (value.error !== undefined) {
+    out['error'] = value.error
+  } else {
+    delete out['error']
+  }
+  return out
+}
+
+/** Made by the SDK, never sent by the server: the Pipeline gave up, and the cause says why. */
+export interface FailedEvent {
+  readonly type: 'failed'
+  /** Why the Pipeline gave up. */
+  readonly cause: FailedEventCause
+  /** The JSON object this value was read from. `encodeFailedEvent` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeFailedEvent(value: unknown): FailedEvent {
+  const obj = readObject(value)
+  return {
+    type: required(obj, 'type', literal('failed')),
+    cause: required(obj, 'cause', decodeFailedEventCause),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeFailedEvent(value: FailedEvent): JsonObject {
+  const out = copyObject(value.raw)
+  out['cause'] = encodeFailedEventCause(value.cause)
+  out['type'] = 'failed'
   return out
 }
 
@@ -965,6 +1057,27 @@ export function encodeMask(value: Mask): JsonObject {
   } else {
     delete out['world']
   }
+  return out
+}
+
+/** Made by the SDK, never sent by the server: the Pipeline connected and is ready for sources. */
+export interface OpenedEvent {
+  readonly type: 'opened'
+  /** The JSON object this value was read from. `encodeOpenedEvent` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeOpenedEvent(value: unknown): OpenedEvent {
+  const obj = readObject(value)
+  return {
+    type: required(obj, 'type', literal('opened')),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeOpenedEvent(value: OpenedEvent): JsonObject {
+  const out = copyObject(value.raw)
+  out['type'] = 'opened'
   return out
 }
 
@@ -1854,9 +1967,12 @@ export function encodePredictionMessage(value: PredictionMessage): JsonObject {
   return out
 }
 
+/** Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. A Run sees it when its source starts to wait, again if a source sent again after a reconnect goes back to the list. */
 export interface QueuedMessage {
   readonly type: 'queued'
+  /** Place in the waiting list when it started to wait; 1 is the head. */
   readonly position: Integer
+  /** Sources waiting at that moment, this one included. */
   readonly waiting: Integer
   /** The JSON object this value was read from. `encodeQueuedMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -1925,6 +2041,7 @@ export function encodeRawComponent(value: RawComponent): JsonObject {
   return out
 }
 
+/** Made by the SDK, never sent by the server: the new socket is open and the sources were sent again. */
 export interface ReconnectedMessage {
   readonly type: 'reconnected'
   /** The JSON object this value was read from. `encodeReconnectedMessage` starts from it, so members the typed fields do not name are kept. */
@@ -1945,10 +2062,15 @@ export function encodeReconnectedMessage(value: ReconnectedMessage): JsonObject 
   return out
 }
 
+/** The failure the reconnect follows. */
 export interface ReconnectingMessageCause {
+  /** The kind of failure, such as connection_failed. */
   readonly kind: string
+  /** The HTTP status, when the failure had one. */
   readonly status?: Integer
+  /** The WebSocket close code, when the socket closed with one. */
   readonly closeCode?: Integer
+  /** The error text, when there is one. */
   readonly error?: string
   /** The JSON object this value was read from. `encodeReconnectingMessageCause` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -1986,10 +2108,14 @@ export function encodeReconnectingMessageCause(value: ReconnectingMessageCause):
   return out
 }
 
+/** Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt. */
 export interface ReconnectingMessage {
   readonly type: 'reconnecting'
+  /** The failure the reconnect follows. */
   readonly cause: ReconnectingMessageCause
+  /** The number of this attempt, from 1. */
   readonly attempt: Integer
+  /** Milliseconds before the attempt. */
   readonly delay: Integer
   /** The JSON object this value was read from. `encodeReconnectingMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -2302,15 +2428,15 @@ export function encodeSourceDefaults(value: SourceDefaults): JsonObject {
 }
 
 /** The pipeline began to play the source. */
-export interface Start {
+export interface StartMessage {
   readonly type: 'start'
   /** The id of the Run the message belongs to. */
   readonly id: string
-  /** The JSON object this value was read from. `encodeStart` starts from it, so members the typed fields do not name are kept. */
+  /** The JSON object this value was read from. `encodeStartMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
 
-export function decodeStart(value: unknown): Start {
+export function decodeStartMessage(value: unknown): StartMessage {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('start')),
@@ -2319,7 +2445,7 @@ export function decodeStart(value: unknown): Start {
   }
 }
 
-export function encodeStart(value: Start): JsonObject {
+export function encodeStartMessage(value: StartMessage): JsonObject {
   const out = copyObject(value.raw)
   out['id'] = value.id
   out['type'] = 'start'
@@ -2430,17 +2556,17 @@ export function encodeUploaded(value: Uploaded): JsonObject {
 }
 
 /** The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep. */
-export interface Usage {
+export interface UsageMessage {
   readonly type: 'usage'
   /** The id of the Run the message belongs to. */
   readonly id: string
   /** Milli compute units used so far. */
   readonly milliComputeUnits: Integer
-  /** The JSON object this value was read from. `encodeUsage` starts from it, so members the typed fields do not name are kept. */
+  /** The JSON object this value was read from. `encodeUsageMessage` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
 
-export function decodeUsage(value: unknown): Usage {
+export function decodeUsageMessage(value: unknown): UsageMessage {
   const obj = readObject(value)
   return {
     type: required(obj, 'type', literal('usage')),
@@ -2450,7 +2576,7 @@ export function decodeUsage(value: unknown): Usage {
   }
 }
 
-export function encodeUsage(value: Usage): JsonObject {
+export function encodeUsageMessage(value: UsageMessage): JsonObject {
   const out = copyObject(value.raw)
   out['id'] = value.id
   out['milliComputeUnits'] = value.milliComputeUnits
@@ -2675,17 +2801,17 @@ export interface UnknownMessage {
   readonly raw: JsonObject
 }
 
-export type Message = Result | Send | Credit | Start | PredictionMessage | Dropped | Usage | End | Done | Pong | ErrorMessage | UnknownMessage
+export type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | Done | Pong | ErrorMessage | UnknownMessage
 
-const messageVariants: Variants<Result | Send | Credit | Start | PredictionMessage | Dropped | Usage | End | Done | Pong | ErrorMessage> = [
+const messageVariants: Variants<Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | Done | Pong | ErrorMessage> = [
   [tag('result'), decodeResult],
   [tag('send'), decodeSend],
   [tag('credit'), decodeCredit],
-  [tag('start'), decodeStart],
+  [tag('start'), decodeStartMessage],
   [tag('prediction'), decodePredictionMessage],
-  [tag('dropped'), decodeDropped],
-  [tag('usage'), decodeUsage],
-  [tag('end'), decodeEnd],
+  [tag('dropped'), decodeDroppedMessage],
+  [tag('usage'), decodeUsageMessage],
+  [tag('end'), decodeEndMessage],
   [tag('done'), decodeDone],
   [tag('pong'), decodePong],
   [tag('error'), decodeErrorMessage],
@@ -2706,11 +2832,11 @@ export function encodeMessage(value: Message): JsonObject {
   if (value.type === 'result') return encodeResult(value as Result)
   if (value.type === 'send') return encodeSend(value as Send)
   if (value.type === 'credit') return encodeCredit(value as Credit)
-  if (value.type === 'start') return encodeStart(value as Start)
+  if (value.type === 'start') return encodeStartMessage(value as StartMessage)
   if (value.type === 'prediction') return encodePredictionMessage(value as PredictionMessage)
-  if (value.type === 'dropped') return encodeDropped(value as Dropped)
-  if (value.type === 'usage') return encodeUsage(value as Usage)
-  if (value.type === 'end') return encodeEnd(value as End)
+  if (value.type === 'dropped') return encodeDroppedMessage(value as DroppedMessage)
+  if (value.type === 'usage') return encodeUsageMessage(value as UsageMessage)
+  if (value.type === 'end') return encodeEndMessage(value as EndMessage)
   if (value.type === 'done') return encodeDone(value as Done)
   if (value.type === 'pong') return encodePong(value as Pong)
   if (value.type === 'error') return encodeErrorMessage(value as ErrorMessage)
@@ -2752,14 +2878,17 @@ export function encodeRoi(value: Roi): JsonObject {
 }
 
 /** A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected. */
-export type RunMessage = Start | PredictionMessage | Dropped | Usage | End
+export type RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage
 
-const runMessageVariants: Variants<Start | PredictionMessage | Dropped | Usage | End> = [
-  [tag('start'), decodeStart],
+const runMessageVariants: Variants<StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage> = [
+  [tag('start'), decodeStartMessage],
   [tag('prediction'), decodePredictionMessage],
-  [tag('dropped'), decodeDropped],
-  [tag('usage'), decodeUsage],
-  [tag('end'), decodeEnd],
+  [tag('dropped'), decodeDroppedMessage],
+  [tag('usage'), decodeUsageMessage],
+  [tag('end'), decodeEndMessage],
+  [tag('queued'), decodeQueuedMessage],
+  [tag('reconnecting'), decodeReconnectingMessage],
+  [tag('reconnected'), decodeReconnectedMessage],
 ]
 
 export function decodeRunMessage(value: unknown): RunMessage {
@@ -2767,9 +2896,12 @@ export function decodeRunMessage(value: unknown): RunMessage {
 }
 
 export function encodeRunMessage(value: RunMessage): JsonObject {
-  if (value.type === 'start') return encodeStart(value as Start)
+  if (value.type === 'start') return encodeStartMessage(value as StartMessage)
   if (value.type === 'prediction') return encodePredictionMessage(value as PredictionMessage)
-  if (value.type === 'dropped') return encodeDropped(value as Dropped)
-  if (value.type === 'usage') return encodeUsage(value as Usage)
-  return encodeEnd(value as End)
+  if (value.type === 'dropped') return encodeDroppedMessage(value as DroppedMessage)
+  if (value.type === 'usage') return encodeUsageMessage(value as UsageMessage)
+  if (value.type === 'end') return encodeEndMessage(value as EndMessage)
+  if (value.type === 'queued') return encodeQueuedMessage(value as QueuedMessage)
+  if (value.type === 'reconnecting') return encodeReconnectingMessage(value as ReconnectingMessage)
+  return encodeReconnectedMessage(value as ReconnectedMessage)
 }

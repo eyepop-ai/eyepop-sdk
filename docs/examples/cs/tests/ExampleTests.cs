@@ -60,26 +60,26 @@ public class ExampleTests
     }
 
     [Theory]
-    [InlineData(EndReason.Error, "boom", "boom")]
-    [InlineData(EndReason.Error, null, "the run ended with an error")]
-    [InlineData(EndReason.Preempted, null, "run was preempted")]
-    public void A_run_that_ends_badly_fails_the_scenario(EndReason reason, string? message, string expected)
+    [InlineData(EndMessageReason.Error, "boom", "boom")]
+    [InlineData(EndMessageReason.Error, null, "the run ended with an error")]
+    [InlineData(EndMessageReason.Preempted, null, "run was preempted")]
+    public void A_run_that_ends_badly_fails_the_scenario(EndMessageReason reason, string? message, string expected)
     {
         var (example, _) = NewExample(Plain);
 
-        var failure = Assert.Throws<ExampleFailure>(() => example.Report(new End("s1", reason, message)));
+        var failure = Assert.Throws<ExampleFailure>(() => example.Report(new EndMessage("s1", reason, message)));
 
         Assert.Equal(expected, failure.Message);
     }
 
     [Theory]
-    [InlineData(EndReason.Eos)]
-    [InlineData(EndReason.Stopped)]
-    public void A_run_that_ends_normally_does_not_fail(EndReason reason)
+    [InlineData(EndMessageReason.Eos)]
+    [InlineData(EndMessageReason.Stopped)]
+    public void A_run_that_ends_normally_does_not_fail(EndMessageReason reason)
     {
         var (example, _) = NewExample(Plain);
 
-        Assert.Null(Record.Exception(() => example.Report(new End("s1", reason))));
+        Assert.Null(Record.Exception(() => example.Report(new EndMessage("s1", reason))));
     }
 
     [Theory]

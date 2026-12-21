@@ -28,9 +28,9 @@ public sealed class Example(Config config, Source source, Options options, Cance
             case Reconnected:
                 _out.WriteLine("reconnected");
                 break;
-            case End { Reason: EndReason.Error } end:
+            case EndMessage { Reason: EndMessageReason.Error } end:
                 throw new ExampleFailure(end.Message ?? "the run ended with an error");
-            case End { Reason: EndReason.Preempted }:
+            case EndMessage { Reason: EndMessageReason.Preempted }:
                 throw new ExampleFailure("run was preempted");
         }
     }

@@ -7,16 +7,17 @@
   "properties": {
     "type": { "const": "reconnecting" },
     "cause": {
+      "description": "The failure the reconnect follows.",
       "type": "object",
       "properties": {
-        "kind": { "type": "string", "minLength": 1 },
-        "status": { "type": "integer" },
-        "closeCode": { "type": "integer" },
-        "error": { "type": "string" }
+        "kind": { "type": "string", "minLength": 1, "description": "The kind of failure, such as connection_failed." },
+        "status": { "type": "integer", "description": "The HTTP status, when the failure had one." },
+        "closeCode": { "type": "integer", "description": "The WebSocket close code, when the socket closed with one." },
+        "error": { "type": "string", "description": "The error text, when there is one." }
       },
       "required": ["kind"]
     },
-    "attempt": { "type": "integer", "minimum": 1 },
+    "attempt": { "type": "integer", "minimum": 1, "description": "The number of this attempt, from 1." },
     "delay": { "type": "integer", "minimum": 0, "description": "Milliseconds before the attempt." }
   },
   "required": ["type", "cause", "attempt", "delay"]

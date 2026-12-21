@@ -130,7 +130,7 @@ public class MachineEdgeTests
         session.Heard(new ErrorMessage("overloaded", "busy", id));
         session.Elapsed(new TimerKind.Resend(id));
 
-        session.Heard(new Dropped(id, 3));
+        session.Heard(new DroppedMessage(id, 3));
 
         var delivered = Assert.Single(session.Of<Output.Deliver>());
         Assert.Equal(id, delivered.RunId);

@@ -100,7 +100,7 @@ public class MachineTests
     {
         var session = Session.Opened();
 
-        session.Heard(new Dropped("999", 1));
+        session.Heard(new DroppedMessage("999", 1));
         Assert.Empty(session.Out);
 
         session.Heard(new UnknownMessage(new JsonObject { ["type"] = "from-the-future" }));
@@ -152,7 +152,7 @@ public class MachineTests
         var id = session.SetSource(Session.Url());
         session.Fail(new Failure.SocketClosed(1001, null));
 
-        session.Heard(new Dropped(id, 1));
+        session.Heard(new DroppedMessage(id, 1));
 
         Assert.Empty(session.Out);
     }
