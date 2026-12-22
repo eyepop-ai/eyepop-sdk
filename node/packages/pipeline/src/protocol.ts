@@ -256,12 +256,15 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'Mask', 'OpenedEvent', 'Point', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'Mask', 'OpenedEvent', 'Point', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'ReconnectedMessage', 'ReconnectingMessage', 'RetryingMessage', 'RetryingMessageReason', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
 
 /** Why the source ended. */
 export type EndMessageReason = 'eos' | 'error' | 'preempted' | 'stopped'
 
 export type GetGraphFormat = 'dot' | 'png' | 'pdf'
+
+/** Why the source is sent again. */
+export type RetryingMessageReason = 'eos' | 'error' | 'overloaded'
 
 export type SetSourceMode = 'queue' | 'preempt'
 
@@ -812,7 +815,7 @@ export function encodeDroppedMessage(value: DroppedMessage): JsonObject {
   return out
 }
 
-/** The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered. */
+/** The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again: the Run gets a retrying message instead of that end. */
 export interface EndMessage {
   readonly type: 'end'
   /** The id of the Run the message belongs to. */
@@ -2102,6 +2105,55 @@ export function encodeResult(value: Result): JsonObject {
   return out
 }
 
+/** Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. */
+export interface RetryingMessage {
+  readonly type: 'retrying'
+  /** Why the source is sent again. */
+  readonly reason: RetryingMessageReason
+  /** The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time. */
+  readonly attempt: Integer
+  /** Milliseconds before the source is sent again. */
+  readonly delay: Integer
+  /** The server's error code, when it sent one. */
+  readonly errorCode?: string
+  /** The server's text for the reason, when it sent any. */
+  readonly message?: string
+  /** The JSON object this value was read from. `encodeRetryingMessage` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
+}
+
+export function decodeRetryingMessage(value: unknown): RetryingMessage {
+  const obj = readObject(value)
+  return {
+    type: required(obj, 'type', literal('retrying')),
+    reason: required(obj, 'reason', oneOf(['eos', 'error', 'overloaded'])),
+    attempt: required(obj, 'attempt', limitNumeric(readInteger, { minimum: 1 })),
+    delay: required(obj, 'delay', limitNumeric(readInteger, { minimum: 0 })),
+    errorCode: optional(obj, 'errorCode', readString),
+    message: optional(obj, 'message', readString),
+    raw: copyObject(obj),
+  }
+}
+
+export function encodeRetryingMessage(value: RetryingMessage): JsonObject {
+  const out = copyObject(value.raw)
+  out['reason'] = value.reason
+  out['attempt'] = value.attempt
+  out['delay'] = value.delay
+  if (value.errorCode !== undefined) {
+    out['errorCode'] = value.errorCode
+  } else {
+    delete out['errorCode']
+  }
+  if (value.message !== undefined) {
+    out['message'] = value.message
+  } else {
+    delete out['message']
+  }
+  out['type'] = 'retrying'
+  return out
+}
+
 export interface Send {
   readonly type: 'send'
   readonly id: string
@@ -2814,16 +2866,17 @@ export function encodeRoi(value: Roi): JsonObject {
   return encodeRoiContour(value as RoiContour)
 }
 
-/** A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected. */
-export type RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage
+/** A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, retrying, reconnecting and reconnected. */
+export type RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | RetryingMessage | ReconnectingMessage | ReconnectedMessage
 
-const runMessageVariants: Variants<StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage> = [
+const runMessageVariants: Variants<StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | RetryingMessage | ReconnectingMessage | ReconnectedMessage> = [
   [tag('start'), decodeStartMessage],
   [tag('prediction'), decodePredictionMessage],
   [tag('dropped'), decodeDroppedMessage],
   [tag('usage'), decodeUsageMessage],
   [tag('end'), decodeEndMessage],
   [tag('queued'), decodeQueuedMessage],
+  [tag('retrying'), decodeRetryingMessage],
   [tag('reconnecting'), decodeReconnectingMessage],
   [tag('reconnected'), decodeReconnectedMessage],
 ]
@@ -2839,6 +2892,7 @@ export function encodeRunMessage(value: RunMessage): JsonObject {
   if (value.type === 'usage') return encodeUsageMessage(value as UsageMessage)
   if (value.type === 'end') return encodeEndMessage(value as EndMessage)
   if (value.type === 'queued') return encodeQueuedMessage(value as QueuedMessage)
+  if (value.type === 'retrying') return encodeRetryingMessage(value as RetryingMessage)
   if (value.type === 'reconnecting') return encodeReconnectingMessage(value as ReconnectingMessage)
   return encodeReconnectedMessage(value as ReconnectedMessage)
 }

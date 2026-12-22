@@ -90,7 +90,7 @@ func TestTheKnownTagsAreTheTagsOfTheMessageUnion(t *testing.T) {
 			t.Errorf("the tag %q of %s is not known", tag, variant.Ref)
 		}
 	}
-	for _, tag := range []string{"", "from-the-future", "queued", "reconnecting", "reconnected", "opened"} {
+	for _, tag := range []string{"", "from-the-future", "queued", "retrying", "reconnecting", "reconnected", "opened"} {
 		if isKnownTag(tag) {
 			t.Errorf("%q is known, but no server sends it", tag)
 		}

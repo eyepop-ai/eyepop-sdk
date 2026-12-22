@@ -11,6 +11,18 @@
     "path": "",
     "keyword": "required"
   },
+  "retrying-attempt-zero.json": {
+    "path": "/attempt",
+    "keyword": "minimum"
+  },
+  "retrying-reason-stopped.json": {
+    "path": "/reason",
+    "keyword": "enum"
+  },
+  "retrying-no-reason.json": {
+    "path": "",
+    "keyword": "required"
+  },
   "queued-position-zero.json": {
     "path": "/position",
     "keyword": "minimum"

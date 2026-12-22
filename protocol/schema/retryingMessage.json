@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/retryingMessage.json",
+  "title": "retryingMessage",
+  "description": "Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "retrying" },
+    "reason": {
+      "enum": ["eos", "error", "overloaded"],
+      "description": "Why the source is sent again.",
+      "x-valueDescriptions": {
+        "eos": "The stream of a live source ended.",
+        "error": "A live source failed. The message says why.",
+        "overloaded": "The server was too busy to take the source."
+      }
+    },
+    "attempt": { "type": "integer", "minimum": 1, "description": "The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time." },
+    "delay": { "type": "integer", "minimum": 0, "description": "Milliseconds before the source is sent again." },
+    "errorCode": { "type": "string", "description": "The server's error code, when it sent one." },
+    "message": { "type": "string", "description": "The server's text for the reason, when it sent any." }
+  },
+  "required": ["type", "reason", "attempt", "delay"]
+}

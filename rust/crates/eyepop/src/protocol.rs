@@ -216,6 +216,33 @@ impl GetGraphFormat {
 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetryingMessageReason {
+    Eos,
+    Error,
+    Overloaded,
+}
+
+impl RetryingMessageReason {
+    pub fn from_json(value: &Value) -> std::result::Result<RetryingMessageReason, DecodeError> {
+        match value.as_str() {
+            Some("eos") => Ok(RetryingMessageReason::Eos),
+            Some("error") => Ok(RetryingMessageReason::Error),
+            Some("overloaded") => Ok(RetryingMessageReason::Overloaded),
+            _ => fail(format!("unexpected value {value}")),
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        match self {
+            RetryingMessageReason::Eos => Value::from("eos"),
+            RetryingMessageReason::Error => Value::from("error"),
+            RetryingMessageReason::Overloaded => Value::from("overloaded"),
+        }
+    }
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SetSourceMode {
     Queue,
     Preempt,
@@ -2077,6 +2104,51 @@ impl Result {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct RetryingMessage {
+    pub reason: RetryingMessageReason,
+    pub attempt: i64,
+    pub delay: i64,
+    pub error_code: Option<String>,
+    pub message: Option<String>,
+    pub raw: Map<String, Value>,
+}
+
+impl RetryingMessage {
+    pub fn from_json(value: &Value) -> std::result::Result<RetryingMessage, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("retrying"))?;
+        Ok(RetryingMessage {
+            reason: required(obj, "reason", RetryingMessageReason::from_json)?,
+            attempt: required(obj, "attempt", limit(parse_integer, |n| *n as f64, Some(1.0), None, None))?,
+            delay: required(obj, "delay", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
+            error_code: optional(obj, "errorCode", parse_string)?,
+            message: optional(obj, "message", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("reason".to_string(), (&self.reason).to_json());
+        out.insert("attempt".to_string(), Value::from(*(&self.attempt)));
+        out.insert("delay".to_string(), Value::from(*(&self.delay)));
+        if let Some(x) = &self.error_code {
+            out.insert("errorCode".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("errorCode");
+        }
+        if let Some(x) = &self.message {
+            out.insert("message".to_string(), Value::String(x.clone()));
+        } else {
+            out.remove("message");
+        }
+        out.insert("type".to_string(), Value::from("retrying"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Send {
     pub id: String,
     pub credit: i64,
@@ -2917,6 +2989,7 @@ pub enum RunMessage {
     UsageMessage(UsageMessage),
     EndMessage(EndMessage),
     QueuedMessage(QueuedMessage),
+    RetryingMessage(RetryingMessage),
     ReconnectingMessage(ReconnectingMessage),
     ReconnectedMessage(ReconnectedMessage),
 }
@@ -2942,6 +3015,9 @@ impl RunMessage {
         if obj.get("type").and_then(Value::as_str) == Some("queued") {
             return Ok(RunMessage::QueuedMessage(QueuedMessage::from_json(value)?));
         }
+        if obj.get("type").and_then(Value::as_str) == Some("retrying") {
+            return Ok(RunMessage::RetryingMessage(RetryingMessage::from_json(value)?));
+        }
         if obj.get("type").and_then(Value::as_str) == Some("reconnecting") {
             return Ok(RunMessage::ReconnectingMessage(ReconnectingMessage::from_json(value)?));
         }
@@ -2959,6 +3035,7 @@ impl RunMessage {
             RunMessage::UsageMessage(v) => v.to_json(),
             RunMessage::EndMessage(v) => v.to_json(),
             RunMessage::QueuedMessage(v) => v.to_json(),
+            RunMessage::RetryingMessage(v) => v.to_json(),
             RunMessage::ReconnectingMessage(v) => v.to_json(),
             RunMessage::ReconnectedMessage(v) => v.to_json(),
         }

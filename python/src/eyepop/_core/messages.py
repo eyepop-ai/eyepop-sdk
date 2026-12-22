@@ -69,8 +69,8 @@ def _ended(t: Transition, end: EndMessage, moment: Moment) -> Transition:
     if source.is_stopping:
         return end_stopped(t, source)
     # A live source that ends this way is a stream that stopped, not a result.
-    if source.is_live and end.reason in ("eos", "error"):
-        return schedule_resend(t, source, moment)
+    if source.is_live and (end.reason == "eos" or end.reason == "error"):
+        return schedule_resend(t, source, moment, reason=end.reason, text=end.message)
     return forget(close_run(t.emit(Deliver(end.id, end)), source, None), end.id)
 
 
@@ -83,7 +83,7 @@ def _refused(t: Transition, error: wire.ErrorMessage, moment: Moment) -> Transit
     if pending := t.state.pending_command(error.id):
         return _command_refused(t, pending, rejected)
     if error.id is not None and (source := t.state.sent_source(error.id)):
-        return _source_refused(t, source, rejected, moment)
+        return _source_refused(t, source, rejected, error.message, moment)
     return t.change(diagnostics=t.state.diagnostics.failed(rejected))
 
 
@@ -97,7 +97,7 @@ def _command_refused(t: Transition, pending: PendingCommand, cause: ErrorInfo) -
 
 
 def _source_refused(
-    t: Transition, source: OpenSource, cause: ErrorInfo, moment: Moment
+    t: Transition, source: OpenSource, cause: ErrorInfo, text: str, moment: Moment
 ) -> Transition:
     if source.is_stopping:
         return end_stopped(t, source)
@@ -105,16 +105,20 @@ def _source_refused(
         case "queue_full" if source.source.options.mode is not Mode.PREEMPT:
             return refused(t, source, moment)
         case "overloaded":
-            return _overloaded(t, source, cause, moment)
+            return _overloaded(t, source, cause, text, moment)
         case _:
             return forget(close_run(t, source, cause), source.id)
 
 
-def _overloaded(t: Transition, source: OpenSource, cause: ErrorInfo, moment: Moment) -> Transition:
+def _overloaded(
+    t: Transition, source: OpenSource, cause: ErrorInfo, text: str, moment: Moment
+) -> Transition:
     # A waiting source is on the wire only as the probe, so this answers no send of it.
     if t.state.waiting.holds_back(source.id):
         return t
     failing_for = moment.elapsed - t.state.series_start(moment.elapsed)
     if not source.is_live and failing_for >= t.state.settings.give_up_duration:
         return forget(close_run(t, source, cause), source.id)
-    return schedule_resend(t, source, moment)
+    return schedule_resend(
+        t, source, moment, reason="overloaded", error_code=cause.error_code, text=text
+    )

@@ -6,6 +6,7 @@ pub(crate) enum MessageType {
     Usage,
     End,
     Queued,
+    Retrying,
     Reconnecting,
     Reconnected,
 }

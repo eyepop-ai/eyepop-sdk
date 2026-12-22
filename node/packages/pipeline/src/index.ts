@@ -36,6 +36,8 @@ export type {
   RoiContour,
   RoiContourPoint,
   RoiRectangle,
+  RetryingMessage,
+  RetryingMessageReason,
   RunMessage,
   SourceDefaults,
   StartMessage,

@@ -6,6 +6,7 @@ use super::liveness::Look;
 use super::reconnect;
 use super::room;
 use super::run_ending::{end_source, stop_uploads};
+use super::run_messages::RetryCause;
 use super::sending::{self, Send, start};
 use super::source::Source;
 use super::state::{OpenSource, Origin, PendingCommand, Phase, State, StopCause};
@@ -15,8 +16,8 @@ use super::timers::{TimerId, TimerKind};
 use super::uploads::UploadToken;
 use super::waiting_list::Standing;
 use crate::protocol::{
-    Command, EndMessage, EndMessageReason, ErrorMessage, GetGraph, Message, Ping, RunMessage,
-    SetPop, StopSource,
+    Command, EndMessage, EndMessageReason, ErrorMessage, GetGraph, Message, Ping,
+    RetryingMessageReason, RunMessage, SetPop, StopSource,
 };
 use serde_json::{Map, Value};
 
@@ -277,9 +278,21 @@ fn ended(step: &mut Step, end: EndMessage) {
         return;
     };
     // A live source that ends this way is a stream that stopped, not a result.
-    let stream_stopped = matches!(end.reason, EndMessageReason::Eos | EndMessageReason::Error);
-    if source.is_live() && !source.is_stopping() && stream_stopped {
-        return sending::schedule_resend(step, &end.id);
+    let stream_stopped = match end.reason {
+        EndMessageReason::Eos => Some(RetryingMessageReason::Eos),
+        EndMessageReason::Error => Some(RetryingMessageReason::Error),
+        EndMessageReason::Preempted | EndMessageReason::Stopped => None,
+    };
+    if let Some(reason) = stream_stopped
+        && source.is_live()
+        && !source.is_stopping()
+    {
+        let cause = RetryCause {
+            reason,
+            error_code: None,
+            message: end.message,
+        };
+        return sending::schedule_resend(step, &end.id, cause);
     }
     let id = end.id.clone();
     if !source.is_stopping() {
@@ -311,25 +324,25 @@ fn refused(step: &mut Step, message: ErrorMessage) {
         };
     }
     if step.state.source_on_server(&id).is_some() {
-        source_refused(step, &id, rejected);
+        source_refused(step, &id, rejected, message.message);
     } else {
         step.state.diagnostics.failed(rejected);
     }
 }
 
-fn source_refused(step: &mut Step, id: &str, rejected: Error) {
+fn source_refused(step: &mut Step, id: &str, rejected: Error, text: String) {
     let Some(source) = step.state.source(id) else {
         return;
     };
     match rejected.error_code.as_deref() {
         _ if source.is_stopping() => end_source(step, id, None),
         Some("queue_full") if !source.source.options.preempt => room::refused(step, id),
-        Some("overloaded") => overloaded(step, id, rejected),
+        Some("overloaded") => overloaded(step, id, rejected, text),
         _ => end_source(step, id, Some(rejected)),
     }
 }
 
-fn overloaded(step: &mut Step, id: &str, rejected: Error) {
+fn overloaded(step: &mut Step, id: &str, rejected: Error, text: String) {
     // This answers no send, and a resend would send the source twice.
     if step.state.waiting.holds_back(id) {
         return;
@@ -338,7 +351,12 @@ fn overloaded(step: &mut Step, id: &str, rejected: Error) {
     if !is_live && step.gives_up(step.series_start()) {
         end_source(step, id, Some(rejected));
     } else {
-        sending::schedule_resend(step, id);
+        let cause = RetryCause {
+            reason: RetryingMessageReason::Overloaded,
+            error_code: rejected.error_code,
+            message: Some(text),
+        };
+        sending::schedule_resend(step, id, cause);
     }
 }
 

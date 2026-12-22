@@ -41,6 +41,29 @@ public class PipelineHandlerTests
         Assert.Equal(["b begins", "b ends", "a begins", "a ends", "read"], log);
     }
 
+    [Fact]
+    public async Task A_live_source_that_fails_calls_a_retrying_handler_and_iterating_its_predictions_skips_the_message()
+    {
+        var rig = new Rig();
+        var calls = new ConcurrentQueue<RetryingMessage>();
+        var (pipeline, socket) = await rig.Open(handlers: Handler.On<RetryingMessage>(m => { calls.Enqueue(m); return default; }));
+        var run = pipeline.Run(LiveUrl);
+        await using var predictions = run.GetAsyncEnumerator();
+        var next = predictions.MoveNextAsync().AsTask();
+        await socket.SentOfType("setSource");
+
+        socket.Say(new { type = "end", id = run.Id, reason = "error", message = "wrong password" });
+        await Eventually.True(() => !calls.IsEmpty);
+
+        var retrying = Assert.Single(calls);
+        Assert.Equal((RetryingMessageReason.Error, 1L, "wrong password"), (retrying.Reason, retrying.Attempt, retrying.Message));
+        Assert.False(next.IsCompleted);
+        Assert.Null(pipeline.Status().LastError);
+
+        await pipeline.CloseAsync().WaitAsync(Soon);
+        Assert.False(await next);
+    }
+
     public static TheoryData<string> Ways() => ["predictions", "messages", "drain"];
 
     [Theory]

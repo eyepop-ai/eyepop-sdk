@@ -62,7 +62,7 @@ func (t *transition) refused(refusal errorMessage) {
 			return
 		}
 		if refused, ok := t.sourceOnServer(*refusal.ID); ok {
-			t.sourceRefused(refused, rejected)
+			t.sourceRefused(refused, rejected, refusal.Message)
 			return
 		}
 	}

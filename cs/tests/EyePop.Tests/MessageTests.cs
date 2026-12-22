@@ -11,6 +11,7 @@ public class MessageTests
     public static IEnumerable<object[]> ReconnectingFiles() => ProtocolExamples.FileNames(Valid, "reconnecting-");
     public static IEnumerable<object[]> ReconnectedFiles() => ProtocolExamples.FileNames(Valid, "reconnected-");
     public static IEnumerable<object[]> QueuedFiles() => ProtocolExamples.FileNames(Valid, "queued-");
+    public static IEnumerable<object[]> RetryingFiles() => ProtocolExamples.FileNames(Valid, "retrying-");
     public static IEnumerable<object[]> FailedFiles() => ProtocolExamples.FileNames(Valid, "failed-");
 
     private static JsonNode Example(string file) => JsonNode.Parse(File.ReadAllText(Path.Combine(Valid, file)))!;
@@ -49,6 +50,22 @@ public class MessageTests
         var example = Example(file);
 
         RunMessage message = new QueuedMessage(example["position"]!.GetValue<long>(), example["waiting"]!.GetValue<long>());
+
+        Assert.True(JsonNode.DeepEquals(example, message.ToJson()));
+    }
+
+    [Theory]
+    [MemberData(nameof(RetryingFiles))]
+    public void Retrying_is_a_run_message_that_writes_the_example_json(string file)
+    {
+        var example = Example(file);
+
+        RunMessage message = new RetryingMessage(
+            Enum.Parse<RetryingMessageReason>(example["reason"]!.GetValue<string>(), ignoreCase: true),
+            example["attempt"]!.GetValue<long>(),
+            example["delay"]!.GetValue<long>(),
+            example["errorCode"]?.GetValue<string>(),
+            example["message"]?.GetValue<string>());
 
         Assert.True(JsonNode.DeepEquals(example, message.ToJson()));
     }

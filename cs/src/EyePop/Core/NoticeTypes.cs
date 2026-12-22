@@ -13,6 +13,7 @@ internal static class NoticeTypes
         [typeof(UsageMessage)] = "usage",
         [typeof(EndMessage)] = "end",
         [typeof(QueuedMessage)] = "queued",
+        [typeof(RetryingMessage)] = "retrying",
         [typeof(ReconnectingMessage)] = "reconnecting",
         [typeof(ReconnectedMessage)] = "reconnected",
         [typeof(OpenedEvent)] = "opened",

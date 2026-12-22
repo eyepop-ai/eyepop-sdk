@@ -1531,6 +1531,39 @@ class _Result:
 
 
 @dataclass(frozen=True)
+class RetryingMessage:
+    reason: Literal['eos', 'error', 'overloaded']
+    attempt: int
+    delay: int
+    error_code: str | None = None
+    message: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> RetryingMessage:
+        obj = _object(value)
+        _required(obj, 'type', _const('retrying'))
+        return RetryingMessage(reason=_required(obj, 'reason', _enum(('eos', 'error', 'overloaded'))), attempt=_required(obj, 'attempt', _limit(_integer, minimum=1)), delay=_required(obj, 'delay', _limit(_integer, minimum=0)), error_code=_optional(obj, 'errorCode', _string), message=_optional(obj, 'message', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['reason'] = _dump(self.reason)
+        out['attempt'] = _dump(self.attempt)
+        out['delay'] = _dump(self.delay)
+        if self.error_code is not None:
+            out['errorCode'] = _dump(self.error_code)
+        else:
+            out.pop('errorCode', None)
+        if self.message is not None:
+            out['message'] = _dump(self.message)
+        else:
+            out.pop('message', None)
+        out['type'] = 'retrying'
+        return out
+
+
+
+@dataclass(frozen=True)
 class _Send:
     id: str
     credit: int
@@ -2077,11 +2110,12 @@ _RUNMESSAGE_VARIANTS: _Variants = [
     (_tag('usage'), UsageMessage.from_json),
     (_tag('end'), EndMessage.from_json),
     (_tag('queued'), QueuedMessage.from_json),
+    (_tag('retrying'), RetryingMessage.from_json),
     (_tag('reconnecting'), ReconnectingMessage.from_json),
     (_tag('reconnected'), ReconnectedMessage.from_json),
 ]
 
-RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | ReconnectingMessage | ReconnectedMessage
+RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | RetryingMessage | ReconnectingMessage | ReconnectedMessage
 
 
 def decode_runmessage(value: Any) -> RunMessage:

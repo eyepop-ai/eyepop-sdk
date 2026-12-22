@@ -355,6 +355,22 @@ func getGraphFormatFromJSON(value any) (getGraphFormat, error) {
 	return "", fmt.Errorf("unexpected value %v", value)
 }
 
+type RetryingMessageReason string
+
+const (
+	RetryingMessageReasonEos        RetryingMessageReason = "eos"
+	RetryingMessageReasonError      RetryingMessageReason = "error"
+	RetryingMessageReasonOverloaded RetryingMessageReason = "overloaded"
+)
+
+func RetryingMessageReasonFromJSON(value any) (RetryingMessageReason, error) {
+	switch parsed := RetryingMessageReason(fmt.Sprint(value)); parsed {
+	case RetryingMessageReasonEos, RetryingMessageReasonError, RetryingMessageReasonOverloaded:
+		return parsed, nil
+	}
+	return "", fmt.Errorf("unexpected value %v", value)
+}
+
 type setSourceMode string
 
 const (
@@ -2575,6 +2591,67 @@ func (v result) ToJSON() any {
 
 func (result) isMessage() {}
 
+type RetryingMessage struct {
+	Reason    RetryingMessageReason
+	Attempt   int64
+	Delay     int64
+	ErrorCode *string
+	Message   *string
+	Raw       map[string]any
+}
+
+func RetryingMessageFromJSON(value any) (RetryingMessage, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	if _, err := required(obj, "type", parseConst("retrying")); err != nil {
+		return RetryingMessage{}, err
+	}
+	v0, err := required(obj, "reason", RetryingMessageReasonFromJSON)
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	v1, err := required(obj, "attempt", limitNumeric(parseInteger, at(1), noBound, noBound))
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	v2, err := required(obj, "delay", limitNumeric(parseInteger, at(0), noBound, noBound))
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	v3, err := optional(obj, "errorCode", parseString)
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	v4, err := optional(obj, "message", parseString)
+	if err != nil {
+		return RetryingMessage{}, err
+	}
+	return RetryingMessage{Reason: v0, Attempt: v1, Delay: v2, ErrorCode: v3, Message: v4, Raw: copyMap(obj)}, nil
+}
+
+func (v RetryingMessage) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["reason"] = string(v.Reason)
+	out["attempt"] = v.Attempt
+	out["delay"] = v.Delay
+	if v.ErrorCode != nil {
+		out["errorCode"] = (*v.ErrorCode)
+	} else {
+		delete(out, "errorCode")
+	}
+	if v.Message != nil {
+		out["message"] = (*v.Message)
+	} else {
+		delete(out, "message")
+	}
+	out["type"] = "retrying"
+	return out
+}
+
+func (RetryingMessage) isRunMessage() {}
+
 type send struct {
 	ID     string
 	Credit int64
@@ -3623,6 +3700,13 @@ func RunMessageFromJSON(value any) (RunMessage, error) {
 	}
 	if obj["type"] == "queued" {
 		parsed, err := QueuedMessageFromJSON(value)
+		if err != nil {
+			return nil, err
+		}
+		return parsed, nil
+	}
+	if obj["type"] == "retrying" {
+		parsed, err := RetryingMessageFromJSON(value)
 		if err != nil {
 			return nil, err
 		}

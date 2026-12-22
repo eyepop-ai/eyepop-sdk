@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "Mask", "OpenedEvent", "Point", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "Mask", "OpenedEvent", "Point", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "ReconnectedMessage", "ReconnectingMessage", "RetryingMessage", "RetryingMessageReason", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
 }
 
 
@@ -464,6 +464,39 @@ internal static class GetGraphFormatWire
             GetGraphFormat.Dot => "dot",
             GetGraphFormat.Png => "png",
             GetGraphFormat.Pdf => "pdf",
+            _ => throw new ArgumentOutOfRangeException(nameof(value)),
+        };
+}
+
+
+/// <summary>Why the source is sent again.</summary>
+public enum RetryingMessageReason
+{
+    /// <summary>The stream of a live source ended.</summary>
+    Eos,
+    /// <summary>A live source failed. The message says why.</summary>
+    Error,
+    /// <summary>The server was too busy to take the source.</summary>
+    Overloaded,
+}
+
+internal static class RetryingMessageReasonWire
+{
+    public static RetryingMessageReason FromJson(JsonNode? value) =>
+        Wire.String(value) switch
+        {
+            "eos" => RetryingMessageReason.Eos,
+            "error" => RetryingMessageReason.Error,
+            "overloaded" => RetryingMessageReason.Overloaded,
+            var other => throw new FormatException($"unexpected value {other}"),
+        };
+
+    public static string ToWire(this RetryingMessageReason value) =>
+        value switch
+        {
+            RetryingMessageReason.Eos => "eos",
+            RetryingMessageReason.Error => "error",
+            RetryingMessageReason.Overloaded => "overloaded",
             _ => throw new ArgumentOutOfRangeException(nameof(value)),
         };
 }
@@ -910,7 +943,7 @@ public sealed record DroppedMessage(string Id, long Count, JsonObject? Raw = nul
 }
 
 
-/// <summary>The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again, so that end is not delivered.</summary>
+/// <summary>The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again: the Run gets a retrying message instead of that end.</summary>
 /// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="Reason">Why the source ended.</param>
 /// <param name="Message">Text for the reason, when the pipeline gives one.</param>
@@ -1742,6 +1775,41 @@ internal sealed record Result(string Id, JsonObject? Raw = null) : IMessage
 }
 
 
+/// <summary>Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded.</summary>
+/// <param name="Reason">Why the source is sent again.</param>
+/// <param name="Attempt">The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time.</param>
+/// <param name="Delay">Milliseconds before the source is sent again.</param>
+/// <param name="ErrorCode">The server's error code, when it sent one.</param>
+/// <param name="Message">The server's text for the reason, when it sent any.</param>
+/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
+public sealed record RetryingMessage(RetryingMessageReason Reason, long Attempt, long Delay, string? ErrorCode = null, string? Message = null, JsonObject? Raw = null) : RunMessage
+{
+    /// <summary>Reads a <see cref="RetryingMessage"/> from JSON.</summary>
+    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
+    public static new RetryingMessage FromJson(JsonNode? value)
+    {
+        var obj = Wire.Snapshot(value);
+        Wire.Required(obj, "type", Wire.Const("retrying"));
+        return new RetryingMessage(Wire.Required(obj, "reason", RetryingMessageReasonWire.FromJson), Wire.Required(obj, "attempt", Wire.Limit(Wire.Integer, minimum: 1.0)), Wire.Required(obj, "delay", Wire.Limit(Wire.Integer, minimum: 0.0)), Wire.Optional(obj, "errorCode", Wire.String), Wire.Optional(obj, "message", Wire.String), obj);
+    }
+
+    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
+    public override JsonNode ToJson()
+    {
+        var result = Wire.Copy(Raw);
+        result["reason"] = JsonValue.Create(Reason.ToWire());
+        result["attempt"] = JsonValue.Create(Attempt);
+        result["delay"] = JsonValue.Create(Delay);
+        if (ErrorCode is not null) result["errorCode"] = JsonValue.Create(ErrorCode!);
+        else result.Remove("errorCode");
+        if (Message is not null) result["message"] = JsonValue.Create(Message!);
+        else result.Remove("message");
+        result["type"] = "retrying";
+        return result;
+    }
+}
+
+
 internal sealed record Send(string Id, long Credit, long? Member = null, JsonObject? Raw = null) : IMessage
 {
     public static Send FromJson(JsonNode? value)
@@ -2288,7 +2356,7 @@ public abstract record Roi
 }
 
 
-/// <summary>A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, reconnecting and reconnected.</summary>
+/// <summary>A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, retrying, reconnecting and reconnected.</summary>
 public abstract record RunMessage
 {
     /// <summary>Writes the value as JSON.</summary>
@@ -2305,6 +2373,7 @@ public abstract record RunMessage
         if (Wire.TagIs(obj, "usage")) return UsageMessage.FromJson(value);
         if (Wire.TagIs(obj, "end")) return EndMessage.FromJson(value);
         if (Wire.TagIs(obj, "queued")) return QueuedMessage.FromJson(value);
+        if (Wire.TagIs(obj, "retrying")) return RetryingMessage.FromJson(value);
         if (Wire.TagIs(obj, "reconnecting")) return ReconnectingMessage.FromJson(value);
         if (Wire.TagIs(obj, "reconnected")) return ReconnectedMessage.FromJson(value);
         throw new FormatException("no variant matches");
