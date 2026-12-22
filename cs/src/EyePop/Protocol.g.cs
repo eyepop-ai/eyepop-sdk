@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "InferenceComponent", "Mask", "OpenedEvent", "Point", "Pop", "PopComponent", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "RawComponent", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "Mask", "OpenedEvent", "Point", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
 }
 
 
@@ -1012,16 +1012,8 @@ internal sealed record GetGraph(string Id, GetGraphFormat Format, bool? Verbose 
 }
 
 
-/// <summary>A component that runs an ability.</summary>
-/// <param name="Ability">The ability's name or alias, such as <c>eyepop.person:latest</c>.</param>
-/// <param name="AbilityUuid">The ability's UUID.</param>
-/// <param name="Params">Parameters for the ability, as a JSON object.</param>
-/// <param name="Id">The component's id, which component parameters name to set values for one source.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record InferenceComponent(string? Ability = null, string? AbilityUuid = null, JsonObject? Params = null, long? Id = null, JsonObject? Raw = null) : PopComponent
+internal sealed record InferenceComponent(string? Ability = null, string? AbilityUuid = null, JsonObject? Params = null, long? Id = null, JsonObject? Raw = null) : PopComponent
 {
-    /// <summary>Reads a <see cref="InferenceComponent"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new InferenceComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1030,7 +1022,6 @@ public sealed record InferenceComponent(string? Ability = null, string? AbilityU
         return new InferenceComponent(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.Optional(obj, "params", Wire.Free), Wire.OptionalValue(obj, "id", Wire.Integer), obj);
     }
 
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1184,23 +1175,14 @@ internal sealed record Pong(string Id, JsonObject? Raw = null) : IMessage
 }
 
 
-/// <summary>What the pipeline runs: its components, and settings for the whole pipeline.</summary>
-/// <param name="Components">The components to run.</param>
-/// <param name="PostTransform">A JSONata expression the pipeline applies to the result before it returns it.</param>
-/// <param name="Defaults">Source options every source of this pop takes, unless the source sets its own.</param>
-/// <param name="DepthMap">The depth ability whose frame-level map feeds world coordinates.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Pop(IReadOnlyList<PopComponent> Components, string? PostTransform = null, SourceDefaults? Defaults = null, PopDepthMap? DepthMap = null, JsonObject? Raw = null)
+internal sealed record Pop(IReadOnlyList<PopComponent> Components, string? PostTransform = null, SourceDefaults? Defaults = null, PopDepthMap? DepthMap = null, JsonObject? Raw = null)
 {
-    /// <summary>Reads a <see cref="Pop"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Pop FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new Pop(Wire.Required(obj, "components", Wire.List(PopComponent.FromJson)), Wire.Optional(obj, "postTransform", Wire.String), Wire.Optional(obj, "defaults", SourceDefaults.FromJson), Wire.Optional(obj, "depthMap", PopDepthMap.FromJson), obj);
     }
 
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -1680,20 +1662,14 @@ internal sealed record Quit(string Id, JsonObject? Raw = null) : Command
 }
 
 
-/// <summary>A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON.</summary>
-/// <param name="Type">The component's kind.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record RawComponent(string Type, JsonObject? Raw = null) : PopComponent
+internal sealed record RawComponent(string Type, JsonObject? Raw = null) : PopComponent
 {
-    /// <summary>Reads a <see cref="RawComponent"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static new RawComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
         return new RawComponent(Wire.Required(obj, "type", Wire.String), obj);
     }
 
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public override JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);
@@ -2289,14 +2265,10 @@ internal sealed record UnknownMessage(JsonObject Raw) : IMessage
 }
 
 
-/// <summary>One component of a pop: an inference component, or a component of a kind the SDK does not type.</summary>
-public abstract record PopComponent
+internal abstract record PopComponent
 {
-    /// <summary>Writes the value as JSON.</summary>
     public abstract JsonNode ToJson();
 
-    /// <summary>Reads a PopComponent from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PopComponent FromJson(JsonNode? value)
     {
         var obj = Wire.Object(value);

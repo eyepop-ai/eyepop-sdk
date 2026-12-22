@@ -44,7 +44,7 @@ public class CloseRaceTests
         var release = new TaskCompletionSource();
         rig.Sockets.Hold = release.Task;
         using var cancel = new CancellationTokenSource();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(), cancel.Token);
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(), cancel.Token);
         await Eventually.True(() => rig.Sockets.Attempts == 1);
 
         cancel.Cancel();
@@ -95,7 +95,7 @@ public class CloseRaceTests
         var rig = new Rig();
         rig.Sockets.OnConnected = rig.Time.ThrowOnNextNow;
         using var cancel = new CancellationTokenSource();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(), cancel.Token);
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(), cancel.Token);
 
         var first = await rig.Sockets.Socket(0);
 

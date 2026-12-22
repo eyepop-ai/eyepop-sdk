@@ -1,9 +1,11 @@
+using EyePop.Protocol;
+
 namespace EyePop;
 
 /// <summary>What failed, for <see cref="EyePopException.Kind"/>.</summary>
 public enum ErrorKind
 {
-    /// <summary>The configuration, or a <see cref="Source"/> or <see cref="UploadContent"/> value, is refused as built.</summary>
+    /// <summary>The configuration is missing or wrong, or a value such as a <see cref="Source"/>, a <see cref="Pop"/> or an <see cref="Ability"/> is refused as built.</summary>
     InvalidConfig,
     /// <summary>The API key could not be exchanged for a token. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     ExchangeFailed,
@@ -53,6 +55,8 @@ public sealed class EyePopException : Exception
 
 internal static class ErrorKindWire
 {
+    public static Cause ToCause(this EyePopException error) => new(error.Kind.ToWire(), error.Status, error.CloseCode, error.Error);
+
     public static string ToWire(this ErrorKind kind) => kind switch
     {
         ErrorKind.InvalidConfig => "invalid_config",

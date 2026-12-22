@@ -24,8 +24,8 @@ public class UnexpectedTransportFailureTests
 
         await rig.Elapse(TimeSpan.FromSeconds(31));
 
-        var retry = Assert.IsType<Reconnecting>(await messages.NextAsync());
-        Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
+        var retry = Assert.IsType<ReconnectingMessage>(await messages.NextAsync());
+        Assert.Equal(ErrorKind.ConnectionFailed.ToWire(), retry.Cause.Kind);
         Assert.Equal(2, retry.Attempt);
     }
 
@@ -42,9 +42,9 @@ public class UnexpectedTransportFailureTests
         Assert.True(await next);
         await rig.AdvanceUntilConnect();
 
-        var retry = Assert.IsType<Reconnecting>(await messages.NextAsync());
+        var retry = Assert.IsType<ReconnectingMessage>(await messages.NextAsync());
 
-        Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
+        Assert.Equal(ErrorKind.ConnectionFailed.ToWire(), retry.Cause.Kind);
     }
 
     [Fact]
@@ -59,11 +59,11 @@ public class UnexpectedTransportFailureTests
         first.Close(1008, "credential_expired");
         Assert.True(await next);
 
-        var retry = Assert.IsType<Reconnecting>(await messages.NextAsync());
+        var retry = Assert.IsType<ReconnectingMessage>(await messages.NextAsync());
         await rig.AdvanceUntilConnect();
         await rig.Sockets.Socket(1);
 
-        Assert.Equal(ErrorKind.ConnectionFailed, retry.Cause.Kind);
+        Assert.Equal(ErrorKind.ConnectionFailed.ToWire(), retry.Cause.Kind);
         // The first exchange, the one that threw, and the retry: the forced exchange is still owed.
         Assert.Equal(3, rig.Exchange.Calls);
     }
@@ -84,6 +84,6 @@ public class UnexpectedTransportFailureTests
 
         Assert.True(await next);
         Assert.IsType<PredictionMessage>(messages.Current);
-        Assert.IsType<Reconnecting>(await messages.NextAsync());
+        Assert.IsType<ReconnectingMessage>(await messages.NextAsync());
     }
 }

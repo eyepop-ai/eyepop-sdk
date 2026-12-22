@@ -1187,7 +1187,7 @@ func (v getGraph) ToJSON() any {
 
 func (getGraph) isCommand() {}
 
-type InferenceComponent struct {
+type inferenceComponent struct {
 	Ability     *string
 	AbilityUUID *string
 	Params      map[string]any
@@ -1195,37 +1195,37 @@ type InferenceComponent struct {
 	Raw         map[string]any
 }
 
-func InferenceComponentFromJSON(value any) (InferenceComponent, error) {
+func inferenceComponentFromJSON(value any) (inferenceComponent, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	if _, err := required(obj, "type", parseConst("inference")); err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	if err := exactlyOne(obj, "ability", "abilityUuid"); err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	v0, err := optional(obj, "ability", parseString)
 	if err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	v1, err := optional(obj, "abilityUuid", parseString)
 	if err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	v2, err := optionalNil(obj, "params", parseFree)
 	if err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
 	v3, err := optional(obj, "id", parseInteger)
 	if err != nil {
-		return InferenceComponent{}, err
+		return inferenceComponent{}, err
 	}
-	return InferenceComponent{Ability: v0, AbilityUUID: v1, Params: v2, ID: v3, Raw: copyMap(obj)}, nil
+	return inferenceComponent{Ability: v0, AbilityUUID: v1, Params: v2, ID: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v InferenceComponent) ToJSON() any {
+func (v inferenceComponent) ToJSON() any {
 	out := copyMap(v.Raw)
 	if v.Ability != nil {
 		out["ability"] = (*v.Ability)
@@ -1251,7 +1251,7 @@ func (v InferenceComponent) ToJSON() any {
 	return out
 }
 
-func (InferenceComponent) isPopComponent() {}
+func (inferenceComponent) isPopComponent() {}
 
 type Mask struct {
 	Width  *int64
@@ -1477,41 +1477,41 @@ func (v pong) ToJSON() any {
 
 func (pong) isMessage() {}
 
-type Pop struct {
-	Components    []PopComponent
+type pop struct {
+	Components    []popComponent
 	PostTransform *string
 	Defaults      *SourceDefaults
 	DepthMap      *PopDepthMap
 	Raw           map[string]any
 }
 
-func PopFromJSON(value any) (Pop, error) {
+func popFromJSON(value any) (pop, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return Pop{}, err
+		return pop{}, err
 	}
-	v0, err := required(obj, "components", parseArray(PopComponentFromJSON))
+	v0, err := required(obj, "components", parseArray(popComponentFromJSON))
 	if err != nil {
-		return Pop{}, err
+		return pop{}, err
 	}
 	v1, err := optional(obj, "postTransform", parseString)
 	if err != nil {
-		return Pop{}, err
+		return pop{}, err
 	}
 	v2, err := optional(obj, "defaults", SourceDefaultsFromJSON)
 	if err != nil {
-		return Pop{}, err
+		return pop{}, err
 	}
 	v3, err := optional(obj, "depthMap", PopDepthMapFromJSON)
 	if err != nil {
-		return Pop{}, err
+		return pop{}, err
 	}
-	return Pop{Components: v0, PostTransform: v1, Defaults: v2, DepthMap: v3, Raw: copyMap(obj)}, nil
+	return pop{Components: v0, PostTransform: v1, Defaults: v2, DepthMap: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v Pop) ToJSON() any {
+func (v pop) ToJSON() any {
 	out := copyMap(v.Raw)
-	out["components"] = mapList(v.Components, func(x PopComponent) any { return x.ToJSON() })
+	out["components"] = mapList(v.Components, func(x popComponent) any { return x.ToJSON() })
 	if v.PostTransform != nil {
 		out["postTransform"] = (*v.PostTransform)
 	} else {
@@ -2456,30 +2456,30 @@ func (v quit) ToJSON() any {
 
 func (quit) isCommand() {}
 
-type RawComponent struct {
+type rawComponent struct {
 	Type string
 	Raw  map[string]any
 }
 
-func RawComponentFromJSON(value any) (RawComponent, error) {
+func rawComponentFromJSON(value any) (rawComponent, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return RawComponent{}, err
+		return rawComponent{}, err
 	}
 	v0, err := required(obj, "type", parseString)
 	if err != nil {
-		return RawComponent{}, err
+		return rawComponent{}, err
 	}
-	return RawComponent{Type: v0, Raw: copyMap(obj)}, nil
+	return rawComponent{Type: v0, Raw: copyMap(obj)}, nil
 }
 
-func (v RawComponent) ToJSON() any {
+func (v rawComponent) ToJSON() any {
 	out := copyMap(v.Raw)
 	out["type"] = v.Type
 	return out
 }
 
-func (RawComponent) isPopComponent() {}
+func (rawComponent) isPopComponent() {}
 
 type ReconnectedMessage struct {
 	Raw map[string]any
@@ -2622,7 +2622,7 @@ func (send) isMessage() {}
 
 type setPop struct {
 	ID  string
-	Pop Pop
+	Pop pop
 	Raw map[string]any
 }
 
@@ -2638,7 +2638,7 @@ func setPopFromJSON(value any) (setPop, error) {
 	if err != nil {
 		return setPop{}, err
 	}
-	v1, err := required(obj, "pop", PopFromJSON)
+	v1, err := required(obj, "pop", popFromJSON)
 	if err != nil {
 		return setPop{}, err
 	}
@@ -3525,24 +3525,24 @@ func decodeMessage(value any) message {
 	return parsed
 }
 
-type PopComponent interface {
+type popComponent interface {
 	ToJSON() any
 	isPopComponent()
 }
 
-func PopComponentFromJSON(value any) (PopComponent, error) {
+func popComponentFromJSON(value any) (popComponent, error) {
 	obj, err := parseObject(value)
 	if err != nil {
 		return nil, err
 	}
 	if obj["type"] == "inference" {
-		parsed, err := InferenceComponentFromJSON(value)
+		parsed, err := inferenceComponentFromJSON(value)
 		if err != nil {
 			return nil, err
 		}
 		return parsed, nil
 	}
-	parsed, err := RawComponentFromJSON(value)
+	parsed, err := rawComponentFromJSON(value)
 	if err != nil {
 		return nil, err
 	}

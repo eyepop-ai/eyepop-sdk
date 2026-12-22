@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
@@ -44,7 +45,7 @@ public sealed record PipelineStatus(string Id, PipelineState State, int Reconnec
 /// <summary>
 /// One pop and its sources, over one socket at a time. When the socket fails for a reason a retry can fix, it opens
 /// another and sends the pop and the open sources again. Connect one with
-/// <see cref="ConnectAsync(Config, Pop, CancellationToken)"/>, open a <see cref="EyePop.Run"/> per source with <see cref="Run(Source)"/>, and close it with
+/// <see cref="ConnectAsync(Pop, Handler[])"/>, open a <see cref="EyePop.Run"/> per source with <see cref="Run(Source)"/>, and close it with
 /// <see cref="CloseAsync"/> or by disposing it. It is safe to call from several threads.
 /// </summary>
 public sealed class Pipeline : IAsyncDisposable
@@ -52,7 +53,9 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly object _lock = new();
     private readonly Dependencies _deps;
     private readonly long _origin;
-    private readonly Dictionary<string, Run> _runs = new();
+    private readonly Handlers _handlers;
+    private readonly PipelineEvents _events;
+    private readonly Dictionary<string, RunFeed> _runs = new();
     private readonly BackgroundTasks _background;
     private readonly ReadDemand _demand;
     private readonly PendingAnswers _answers;
@@ -61,12 +64,17 @@ public sealed class Pipeline : IAsyncDisposable
     private readonly SocketConnector _connector;
     private readonly UploadReaders _uploads;
     private State _state;
-    private bool _closing;
+    // Closing has two halves, because a handler that closes the Pipeline cannot wait for itself: the sockets and the background work
+    // end first, then the last Events are delivered.
+    private Task? _stopped;
+    private Task<ExceptionDispatchInfo?>? _closed;
 
-    private Pipeline(Config config, Dependencies deps)
+    private Pipeline(ResolvedConfig config, Dependencies deps, Handlers handlers, State initial)
     {
         _deps = deps;
-        _state = State.Initial(deps.Settings);
+        _handlers = handlers;
+        _events = new PipelineEvents(handlers);
+        _state = initial;
         _origin = deps.Time.GetTimestamp();
         Id = Guid.NewGuid().ToString();
         Post post = input => Post(input);
@@ -84,30 +92,104 @@ public sealed class Pipeline : IAsyncDisposable
     public string Id { get; }
 
     /// <summary>
-    /// Opens the socket, sets the pop and returns when the server has applied it. It retries failures a retry can fix, until
-    /// <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or reconnecting has failed for 15 minutes, when it
-    /// throws the last failure. Any failure or cancellation closes the Pipeline before it is thrown.
+    /// Connects with the configuration from the environment, as
+    /// <see cref="ConnectAsync(Pop, Config, Handler[], CancellationToken)"/> does with an empty <see cref="Config"/>.
     /// </summary>
-    /// <param name="config">Where to connect and how to authenticate.</param>
     /// <param name="pop">What the pipeline runs.</param>
+    /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
+    /// <returns>The connected Pipeline. Close it when you are done.</returns>
+    /// <exception cref="EyePopException">See the overload that takes a <see cref="Config"/>.</exception>
+    public static Task<Pipeline> ConnectAsync(Pop pop, params Handler[] handlers) => ConnectAsync(pop, new Config(), handlers);
+
+    /// <summary>
+    /// Opens the socket, sets the pop and returns when the server has applied it and the <see cref="OpenedEvent"/> handlers have run. It
+    /// retries failures a retry can fix, until <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or
+    /// reconnecting has failed for 15 minutes, when it throws the last failure. Any failure or cancellation closes the Pipeline
+    /// before it is thrown, and no Event reports it. What an <see cref="OpenedEvent"/> handler throws is such a failure.
+    /// </summary>
+    /// <param name="pop">What the pipeline runs.</param>
+    /// <param name="config">Where to connect and how to authenticate. What it leaves unset comes from the environment.</param>
+    /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
     /// <param name="ct">Stops connecting.</param>
     /// <returns>The connected Pipeline. Close it when you are done.</returns>
-    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
+    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.InvalidConfig"/> (the configuration is missing or wrong), <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static Task<Pipeline> ConnectAsync(Config config, Pop pop, CancellationToken ct = default) =>
-        ConnectAsync(config, pop, Dependencies.For(config), ct);
-
-    internal static async Task<Pipeline> ConnectAsync(Config config, Pop pop, Dependencies deps, CancellationToken ct = default)
+    public static async Task<Pipeline> ConnectAsync(Pop pop, Config config, Handler[] handlers, CancellationToken ct = default)
     {
-        var pipeline = new Pipeline(config, deps);
+        var resolved = Resolve(config);
+        return await ConnectAsync(pop, resolved, Dependencies.For(resolved), ct, handlers).ConfigureAwait(false);
+    }
+
+    internal static async Task<Pipeline> ConnectAsync(Pop pop, ResolvedConfig config, Dependencies deps, CancellationToken ct = default, params Handler[] handlers)
+    {
+        ArgumentNullException.ThrowIfNull(pop);
+        var wire = pop.ToWire();
+        var pipeline = new Pipeline(config, deps, new Handlers(handlers), State.Initial(deps.Settings));
+        await pipeline.OpenAsync(wire, ct).ConfigureAwait(false);
+        return pipeline;
+    }
+
+    /// <summary>
+    /// A single pass with the configuration from the environment, as <see cref="RunOnce(Pop, Source, Config, Handler[])"/> does with an
+    /// empty <see cref="Config"/>.
+    /// </summary>
+    /// <param name="pop">What the pipeline runs.</param>
+    /// <param name="source">What to process, and the options to process it with.</param>
+    /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
+    public static Run RunOnce(Pop pop, Source source, params Handler[] handlers) => RunOnce(pop, source, new Config(), handlers);
+
+    /// <summary>
+    /// A single pass: connects a Pipeline, runs one source and closes the Pipeline when the Run ends, its reader stops, or it is
+    /// cancelled or disposed. Returns the Run at once. Any failure, of the configuration and of connecting included, goes to
+    /// the Run's reader. Read or dispose the Run: the Pipeline stays open until then. For more than one source, connect once
+    /// with <see cref="ConnectAsync(Pop, Handler[])"/>.
+    /// </summary>
+    /// <param name="pop">What the pipeline runs.</param>
+    /// <param name="source">What to process, and the options to process it with.</param>
+    /// <param name="config">Where to connect and how to authenticate. What it leaves unset comes from the environment.</param>
+    /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
+    public static Run RunOnce(Pop pop, Source source, Config config, Handler[] handlers) =>
+        RunOnce(pop, source, handlers, () =>
+        {
+            var resolved = Resolve(config);
+            return (resolved, Dependencies.For(resolved));
+        });
+
+    internal static Run RunOnce(Pop pop, Source source, Handler[] handlers, Func<(ResolvedConfig Config, Dependencies Deps)> resolve)
+    {
         try
         {
-            await pipeline.SetPopAsync(pop, ct).ConfigureAwait(false);
-            return pipeline;
+            ArgumentNullException.ThrowIfNull(pop);
+            ArgumentNullException.ThrowIfNull(source);
+            var (config, deps) = resolve();
+            var wire = pop.ToWire();
+            var called = new Handlers(handlers);
+            return new Run(new SinglePass(new Pipeline(config, deps, called, State.WithReservedRun(deps.Settings)), called, wire, source));
+        }
+        catch (Exception refused)
+        {
+            return new Run(new FailedFeed(State.ReservedRunId, refused));
+        }
+    }
+
+    private static ResolvedConfig Resolve(Config config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return ResolvedConfig.FromEnvironment(ProcessEnvironment.Read(), config);
+    }
+
+    /// <summary>Connects a new Pipeline. When it fails, the Pipeline is closed before this throws.</summary>
+    internal async Task OpenAsync(Protocol.Pop pop, CancellationToken ct)
+    {
+        try
+        {
+            await CommandAsync(new Input.SetPop(pop), ct).ConfigureAwait(false);
+            await _events.Open().ConfigureAwait(false);
         }
         catch
         {
-            await pipeline.CloseAsync().ConfigureAwait(false);
+            _events.Discard();
+            await CloseAsync().ConfigureAwait(false);
             throw;
         }
     }
@@ -115,14 +197,17 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>
     /// Runs the pipeline over <paramref name="source"/>. Returns the Run at once, without waiting for the server. Every outcome of
     /// the source, a refusal included, goes through the Run. When the socket is full, the source waits and its Run gets a
-    /// <see cref="Queued"/> message.
+    /// <see cref="QueuedMessage"/>.
     /// </summary>
     /// <param name="source">What to process, and the options to process it with.</param>
-    public Run Run(Source source)
+    public Run Run(Source source) => new(Open(source));
+
+    /// <summary>Sets the source and returns its messages. The id is the one the state reserved for this Run; null takes the next one.</summary>
+    internal RunFeed Open(Source source, string? reservedId = null)
     {
-        Run? run = null;
-        Post(new Input.SetSource(source), id => _runs[id] = run = new Run(id, _demand, () => Post(new Input.StopSource(id))));
-        return run!;
+        RunFeed? feed = null;
+        Post(new Input.SetSource(source, reservedId), id => _runs[id] = feed = new RunFeed(id, _demand, _handlers, () => Post(new Input.StopSource(id))));
+        return feed!;
     }
 
     /// <summary>Replaces the pop in place, under the sources already running or queued. Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
@@ -130,8 +215,11 @@ public sealed class Pipeline : IAsyncDisposable
     /// <param name="ct">Stops waiting for the answer. A command already sent is not recalled.</param>
     /// <exception cref="EyePopException">The server refused the pop (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled before the answer arrived.</exception>
-    public async Task SetPopAsync(Pop pop, CancellationToken ct = default) =>
-        await CommandAsync(new Input.SetPop(pop), ct).ConfigureAwait(false);
+    public async Task SetPopAsync(Pop pop, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pop);
+        await CommandAsync(new Input.SetPop(pop.ToWire()), ct).ConfigureAwait(false);
+    }
 
     /// <summary>Asks the server for a graph of the running pipeline. Returns the server's answer as raw JSON.</summary>
     /// <param name="format">The graph format.</param>
@@ -165,28 +253,68 @@ public sealed class Pipeline : IAsyncDisposable
         return new PipelineStatus(Id, phase, state.Diagnostics.Reconnects, state.Diagnostics.LastError, state.Diagnostics.Malformed, state.Diagnostics.LastMalformed, state.Waiting.Count);
     }
 
-    /// <summary>Sends quit, ends every Run normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit. Calling it again is safe.</summary>
+    /// <summary>
+    /// Sends quit, ends every Run normally and stops reconnecting. Only this ends a Pipeline. It waits at most 5 seconds to send quit,
+    /// then for the Event handlers, <see cref="ClosedEvent"/> last. Calling it again is safe: every call has the outcome of the
+    /// one close. A call made by one of the Pipeline's own Event handlers does not wait for the handlers.
+    /// </summary>
     /// <param name="ct">Stops waiting for the close to finish.</param>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled while waiting.</exception>
+    /// <remarks>If a <see cref="FailedEvent"/> or <see cref="ClosedEvent"/> handler threw, this throws the first such exception once the Pipeline has closed.</remarks>
     public async Task CloseAsync(CancellationToken ct = default)
     {
-        lock (_lock)
+        var (stopped, closed) = StartClosing();
+        if (_events.InHandler)
         {
-            if (!_closing)
-            {
-                _closing = true;
-                Post(new Input.Quit());
-                _background.Cancel();
-            }
+            await stopped.WaitAsync(ct).ConfigureAwait(false);
+            return;
         }
-        await _background.WhenAllEnded(ct).ConfigureAwait(false);
-        _background.Dispose();
+        (await closed.WaitAsync(ct).ConfigureAwait(false))?.Throw();
     }
 
     /// <summary>Closes the Pipeline, as <see cref="CloseAsync"/> does.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
 
     internal int BackgroundTasks => _background.Count;
+
+    /// <summary>True in the code a running Event handler of this Pipeline calls or awaits.</summary>
+    internal bool InEventHandler => _events.InHandler;
+
+    /// <summary>Begins to close, once. The first task ends when the sockets and the background work have, the second when the Event handlers have too.</summary>
+    internal (Task Stopped, Task<ExceptionDispatchInfo?> Closed) StartClosing()
+    {
+        lock (_lock)
+        {
+            if (_stopped is null || _closed is null)
+            {
+                Post(new Input.Quit());
+                _background.Cancel();
+                // On the pool, so no handler ever runs under this lock.
+                _stopped = Task.Run(StopBackground);
+                _closed = Task.Run(() => FinishClosing(_stopped));
+            }
+            return (_stopped, _closed);
+        }
+    }
+
+    private async Task StopBackground()
+    {
+        await _background.WhenAllEnded(CancellationToken.None).ConfigureAwait(false);
+        _background.Dispose();
+    }
+
+    private async Task<ExceptionDispatchInfo?> FinishClosing(Task stopped)
+    {
+        try
+        {
+            await stopped.ConfigureAwait(false);
+        }
+        finally
+        {
+            _events.Publish(new ClosedEvent());
+        }
+        return await _events.WhenDelivered().ConfigureAwait(false);
+    }
 
     private static GetGraphFormat ToCore(GraphFormat format) => format switch
     {
@@ -254,7 +382,11 @@ public sealed class Pipeline : IAsyncDisposable
                 break;
             case Output.GoIdle idle:
                 _connector.Cancel();
-                RetireSocket(graceful: !idle.SocketFailed);
+                RetireSocket(graceful: !idle.Reason.SocketFailed);
+                if (idle.Reason is IdleReason.GaveUp gaveUp)
+                {
+                    _events.Publish(new FailedEvent(gaveUp.Cause.ToCause()));
+                }
                 break;
             case Output.StartTimer start:
                 _timers.Start(start.Id, start.Delay);

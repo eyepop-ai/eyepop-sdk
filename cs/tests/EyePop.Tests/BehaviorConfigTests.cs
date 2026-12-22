@@ -15,12 +15,12 @@ public class BehaviorConfigTests
     {
         var env = c["env"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!.GetValue<string>());
         string? Arg(string key) => c["args"]?[key]?.GetValue<string>();
-        var args = new ConfigArgs(Arg("pipelineUrl"), Arg("authUrl"), Arg("apiKey"), Arg("accountUuid"));
+        var args = new Config(Arg("pipelineUrl"), Arg("authUrl"), Arg("apiKey"), Arg("accountUuid"));
 
-        Config got;
+        ResolvedConfig got;
         try
         {
-            got = Config.FromEnvironment(env, args);
+            got = ResolvedConfig.FromEnvironment(env, args);
         }
         catch (EyePopException refused)
         {
@@ -36,7 +36,7 @@ public class BehaviorConfigTests
         return c["config"] is not { } want ? "built a config, want invalid_config" : Differences(got, want);
     }
 
-    private static string? Differences(Config got, JsonNode want)
+    private static string? Differences(ResolvedConfig got, JsonNode want)
     {
         var auth = want["auth"]!;
         var wantAuth = auth["kind"]!.GetValue<string>() == "anonymous"

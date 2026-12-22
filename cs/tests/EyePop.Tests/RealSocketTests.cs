@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using EyePop.Protocol;
+using EyePop.Shell;
 using Xunit;
 
 namespace EyePop.Tests;
@@ -49,8 +50,8 @@ public sealed class RealSocketTests : LoopbackServer
     public async Task A_read_cancelled_while_the_pipeline_is_down_returns_and_Close_returns()
     {
         ServeInBackground(ServeOneThenRefuse);
-        var config = Config.Create(ServerUrl, Auth.Anonymous);
-        var pipeline = await Pipeline.ConnectAsync(config, new Pop(Array.Empty<PopComponent>()), new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+        var config = ResolvedConfig.Create(ServerUrl, Auth.Anonymous);
+        var pipeline = await Pipeline.ConnectAsync(new Pop(), config, Dependencies.For(config), new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
         var finished = Task.Run(async () =>
@@ -77,7 +78,8 @@ public sealed class RealSocketTests : LoopbackServer
         ServeInBackground(stopping => RefuseUpgrades(retryAfter, stopping));
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
 
-        var connecting = Pipeline.ConnectAsync(Config.Create(ServerUrl, Auth.Anonymous), new Pop(Array.Empty<PopComponent>()), cancel.Token);
+        var config = ResolvedConfig.Create(ServerUrl, Auth.Anonymous);
+        var connecting = Pipeline.ConnectAsync(new Pop(), config, Dependencies.For(config), cancel.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(15)));
     }

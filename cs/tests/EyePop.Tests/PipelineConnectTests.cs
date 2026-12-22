@@ -21,7 +21,7 @@ public class PipelineConnectTests
     public async Task Connect_sets_the_pop_and_returns_when_the_server_answers()
     {
         var rig = new Rig();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps());
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps());
         var socket = await rig.Sockets.Socket(0);
 
         Assert.False(connecting.IsCompleted);
@@ -36,7 +36,7 @@ public class PipelineConnectTests
     public async Task Connect_exchanges_the_key_and_gives_the_token_to_the_socket()
     {
         var rig = new Rig();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(exchange: true));
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(exchange: true));
 
         var socket = await rig.Sockets.Socket(0);
         await Rig.Answer(socket, "setPop");
@@ -50,7 +50,7 @@ public class PipelineConnectTests
     public async Task Connect_fails_with_command_rejected_when_the_server_refuses_the_pop()
     {
         var rig = new Rig();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps());
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps());
         var socket = await rig.Sockets.Socket(0);
         var setPop = await socket.SentOfType("setPop");
 
@@ -65,7 +65,7 @@ public class PipelineConnectTests
     public async Task Connect_closes_the_socket_when_the_server_refuses_the_pop()
     {
         var rig = new Rig();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps());
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps());
         var socket = await rig.Sockets.Socket(0);
         var setPop = await socket.SentOfType("setPop");
 
@@ -82,7 +82,7 @@ public class PipelineConnectTests
         rig.Exchange.FailNext(401);
 
         var error = await Assert.ThrowsAsync<EyePopException>(() =>
-            Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(exchange: true)));
+            Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(exchange: true)));
 
         Assert.Equal(ErrorKind.ExchangeFailed, error.Kind);
         Assert.Equal(401, error.Status);
@@ -94,7 +94,7 @@ public class PipelineConnectTests
     {
         var rig = new Rig();
         using var cancel = new CancellationTokenSource();
-        var connecting = Pipeline.ConnectAsync(Rig.LocalConfig, Rig.EmptyPop, rig.Deps(), cancel.Token);
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(), cancel.Token);
         var socket = await rig.Sockets.Socket(0);
         await socket.SentOfType("setPop");
 

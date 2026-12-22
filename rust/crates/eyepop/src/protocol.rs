@@ -920,7 +920,7 @@ impl GetGraph {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct InferenceComponent {
+pub(crate) struct InferenceComponent {
     pub ability: Option<String>,
     pub ability_uuid: Option<String>,
     pub params: Option<Map<String, Value>>,
@@ -1162,7 +1162,7 @@ impl Pong {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pop {
+pub(crate) struct Pop {
     pub components: Vec<PopComponent>,
     pub post_transform: Option<String>,
     pub defaults: Option<SourceDefaults>,
@@ -1937,7 +1937,7 @@ impl Quit {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct RawComponent {
+pub(crate) struct RawComponent {
     pub r#type: String,
     pub raw: Map<String, Value>,
 }
@@ -2797,7 +2797,7 @@ impl Message {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum PopComponent {
+pub(crate) enum PopComponent {
     InferenceComponent(InferenceComponent),
     RawComponent(RawComponent),
 }

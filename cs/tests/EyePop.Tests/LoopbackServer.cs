@@ -52,8 +52,12 @@ public abstract class LoopbackServer : IDisposable
         }
     }
 
+    /// <summary>Undoes what a test class changed outside itself. Called first when the class is disposed.</summary>
+    protected virtual void Restore() { }
+
     public void Dispose()
     {
+        Restore();
         _stopping.Cancel();
         Listener.Close();
         if (!Task.WhenAll(_background).Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("a background server loop did not stop");

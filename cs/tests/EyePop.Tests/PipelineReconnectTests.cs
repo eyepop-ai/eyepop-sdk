@@ -56,8 +56,8 @@ public class PipelineReconnectTests
         first.Close(1001, "going away");
 
         Assert.True(await next);
-        var reconnecting = Assert.IsType<Reconnecting>(messages.Current);
-        Assert.Equal(ErrorKind.Closed, reconnecting.Cause.Kind);
+        var reconnecting = Assert.IsType<ReconnectingMessage>(messages.Current);
+        Assert.Equal(ErrorKind.Closed.ToWire(), reconnecting.Cause.Kind);
         Assert.Equal(1001, reconnecting.Cause.CloseCode);
     }
 
@@ -74,7 +74,7 @@ public class PipelineReconnectTests
 
         await rig.ReconnectAsync();
 
-        Assert.IsType<Reconnected>((await Take(messages, 1)).Single());
+        Assert.IsType<ReconnectedMessage>((await Take(messages, 1)).Single());
     }
 
     [Fact]

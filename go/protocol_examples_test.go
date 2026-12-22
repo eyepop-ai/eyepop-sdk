@@ -187,7 +187,7 @@ func TestEncodedValuesDecodeWithoutATextRoundTrip(t *testing.T) {
 	if _, unknown := decodeMessage(credit{ID: "c1", Bytes: 1}.ToJSON()).(unknownMessage); unknown {
 		t.Fatal("credit decoded to unknownMessage")
 	}
-	command := setPop{ID: "p1", Pop: Pop{Components: []PopComponent{RawComponent{Type: "other"}}}}
+	command := setPop{ID: "p1", Pop: pop{Components: []popComponent{rawComponent{Type: "other"}}}}
 	if _, unknown := decodeCommand(command.ToJSON()).(unknownCommand); unknown {
 		t.Fatal("SetPop decoded to unknownCommand")
 	}

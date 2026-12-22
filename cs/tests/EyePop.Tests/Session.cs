@@ -30,7 +30,7 @@ internal sealed class Session
     public static Session Opened()
     {
         var session = new Session()
-            .Feed(new Input.SetPop(new Pop(Array.Empty<PopComponent>())))
+            .Feed(new Input.SetPop(new Protocol.Pop([])))
             .Exchanged(TimeSpan.FromHours(1))
             .Open()
             .Heard(new Result("1"));

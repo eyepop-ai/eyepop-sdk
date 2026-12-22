@@ -54,7 +54,7 @@ internal sealed class RandomWaitingRun
 
     public void Go()
     {
-        Feed("setPop", new Input.SetPop(new Pop(Array.Empty<PopComponent>())));
+        Feed("setPop", new Input.SetPop(new Protocol.Pop([])));
         Feed("exchanged", new Input.Exchanged(state.Epoch, FakeTime.Start + TimeSpan.FromDays(1)));
         Feed("opened", new Input.Opened(state.Epoch));
         for (var step = 0; step < Steps; step++)
@@ -83,7 +83,7 @@ internal sealed class RandomWaitingRun
         {
             Hear(heard);
         }
-        foreach (var queued in outputs.OfType<Output.Deliver>().Where(d => d.Message is Queued))
+        foreach (var queued in outputs.OfType<Output.Deliver>().Where(d => d.Message is QueuedMessage))
         {
             joined[queued.RunId] = ++joins;
         }

@@ -21,7 +21,7 @@ internal sealed record Dependencies(
         Timeout = Timeout.InfiniteTimeSpan,
     };
 
-    public static Dependencies For(Config config) => new(
+    public static Dependencies For(ResolvedConfig config) => new(
         config.Auth is Auth.Exchange exchange ? new HttpExchange(exchange, config.AccountUuid, TimeProvider.System, SharedHttp) : null,
         new ClientWebSocketFactory(TimeProvider.System),
         TimeProvider.System,

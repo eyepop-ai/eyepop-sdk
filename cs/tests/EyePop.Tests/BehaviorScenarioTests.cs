@@ -96,7 +96,7 @@ public class BehaviorScenarioTests
             int Epoch() => input["epoch"]?.GetValue<int>() ?? epoch;
             switch (input["kind"]!.GetValue<string>())
             {
-                case "setPop": return new Input.SetPop(Pop.FromJson(input["pop"]));
+                case "setPop": return new Input.SetPop(Protocol.Pop.FromJson(input["pop"]));
                 case "setSource": return new Input.SetSource(SourceOf(input));
                 case "stopSource": return new Input.StopSource(input["id"]!.GetValue<string>());
                 case "ping": return new Input.Ping();
@@ -177,7 +177,7 @@ public class BehaviorScenarioTests
             Output.CommandFailed f => new JsonObject { ["kind"] = "commandFailed", ["command"] = f.CommandId, ["error"] = Cause(f.Error) },
             Output.Connect c => new JsonObject { ["kind"] = "connect", ["epoch"] = c.Epoch, ["exchange"] = c.Exchange },
             Output.Accept a => new JsonObject { ["kind"] = "accept", ["epoch"] = a.Epoch },
-            Output.GoIdle g => new JsonObject { ["kind"] = "goIdle", ["socketFailed"] = g.SocketFailed },
+            Output.GoIdle g => new JsonObject { ["kind"] = "goIdle", ["socketFailed"] = g.Reason.SocketFailed, ["cause"] = g.Reason is IdleReason.GaveUp gaveUp ? Cause(gaveUp.Cause) : null },
             Output.CloseSocket => new JsonObject { ["kind"] = "closeSocket" },
             Output.StartTimer t => new JsonObject { ["kind"] = "startTimer", ["timer"] = timerNames[t.Id], ["delayMs"] = (long)t.Delay.TotalMilliseconds },
             Output.CancelTimer t => new JsonObject { ["kind"] = "cancelTimer", ["timer"] = timerNames[t.Id] },

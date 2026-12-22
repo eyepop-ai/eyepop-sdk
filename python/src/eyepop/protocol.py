@@ -711,7 +711,7 @@ class _GetGraph:
 
 
 @dataclass(frozen=True)
-class InferenceComponent:
+class _InferenceComponent:
     ability: str | None = None
     ability_uuid: str | None = None
     params: Mapping[str, Any] | None = None
@@ -719,11 +719,11 @@ class InferenceComponent:
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> InferenceComponent:
+    def from_json(value: Any) -> _InferenceComponent:
         obj = _object(value)
         _required(obj, 'type', _const('inference'))
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return InferenceComponent(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), id=_optional(obj, 'id', _integer), raw=copy.deepcopy(obj))
+        return _InferenceComponent(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), params=_optional(obj, 'params', _free), id=_optional(obj, 'id', _integer), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -890,17 +890,17 @@ class _Pong:
 
 
 @dataclass(frozen=True)
-class Pop:
-    components: list[PopComponent]
+class _Pop:
+    components: list[_PopComponent]
     post_transform: str | None = None
     defaults: SourceDefaults | None = None
     depth_map: PopDepthMap | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> Pop:
+    def from_json(value: Any) -> _Pop:
         obj = _object(value)
-        return Pop(components=_required(obj, 'components', _array(decode_popcomponent)), post_transform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depth_map=_optional(obj, 'depthMap', PopDepthMap.from_json), raw=copy.deepcopy(obj))
+        return _Pop(components=_required(obj, 'components', _array(_decode_popcomponent)), post_transform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depth_map=_optional(obj, 'depthMap', PopDepthMap.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1454,14 +1454,14 @@ class _Quit:
 
 
 @dataclass(frozen=True)
-class RawComponent:
+class _RawComponent:
     type: str
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> RawComponent:
+    def from_json(value: Any) -> _RawComponent:
         obj = _object(value)
-        return RawComponent(type=_required(obj, 'type', _string), raw=copy.deepcopy(obj))
+        return _RawComponent(type=_required(obj, 'type', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -1559,14 +1559,14 @@ class _Send:
 @dataclass(frozen=True)
 class _SetPop:
     id: str
-    pop: Pop
+    pop: _Pop
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> _SetPop:
         obj = _object(value)
         _required(obj, 'type', _const('setPop'))
-        return _SetPop(id=_required(obj, 'id', _limit(_string, min_length=1)), pop=_required(obj, 'pop', Pop.from_json), raw=copy.deepcopy(obj))
+        return _SetPop(id=_required(obj, 'id', _limit(_string, min_length=1)), pop=_required(obj, 'pop', _Pop.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -2045,14 +2045,14 @@ def _decode_message(value: Any) -> _Message:
 
 
 _POPCOMPONENT_VARIANTS: _Variants = [
-    (_tag('inference'), InferenceComponent.from_json),
-    (_always, RawComponent.from_json),
+    (_tag('inference'), _InferenceComponent.from_json),
+    (_always, _RawComponent.from_json),
 ]
 
-PopComponent = InferenceComponent | RawComponent
+_PopComponent = _InferenceComponent | _RawComponent
 
 
-def decode_popcomponent(value: Any) -> PopComponent:
+def _decode_popcomponent(value: Any) -> _PopComponent:
     return _dispatch(value, _POPCOMPONENT_VARIANTS)
 
 
