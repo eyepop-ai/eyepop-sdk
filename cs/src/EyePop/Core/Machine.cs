@@ -291,7 +291,7 @@ internal static partial class Machine
             return step;
         }
         // A live source that ends this way is a stream that stopped, not a result: it starts again.
-        if (source.Source.Options.Live && !source.Stopping && end.Reason is EndMessageReason.Eos or EndMessageReason.Error)
+        if (source.IsLive && !source.Stopping && end.Reason is EndMessageReason.Eos or EndMessageReason.Error)
         {
             return ScheduleResend(step, source, moment);
         }
@@ -333,7 +333,7 @@ internal static partial class Machine
                 {
                     return step;
                 }
-                if (!source.Source.Options.Live && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
+                if (!source.IsLive && moment.Elapsed - SeriesStart(state, moment) >= state.Settings.GiveUpDuration)
                 {
                     return Without(CloseRun(step, source, rejected), source);
                 }
@@ -518,7 +518,7 @@ internal static partial class Machine
         };
 
         var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;
-        if (gaveUp && s.Sources.All(x => !x.Source.Options.Live))
+        if (gaveUp && s.Sources.All(x => !x.IsLive))
         {
             return Terminate(step.With(s), cause, socketFailed: true);
         }
@@ -526,13 +526,13 @@ internal static partial class Machine
         if (gaveUp)
         {
             var ended = reconnecting.State.Sources
-                .Where(x => !x.Source.Options.Live)
+                .Where(x => !x.IsLive)
                 .Aggregate(reconnecting, (acc, finite) => EndRun(acc, finite, cause));
             var g = ended.State;
             reconnecting = ended.With(g with
             {
-                Sources = g.Sources.RemoveAll(x => !x.Source.Options.Live),
-                Waiting = g.Waiting.Keeping(w => g.Sources.Any(x => x.Id == w.Id && x.Source.Options.Live)),
+                Sources = g.Sources.RemoveAll(x => !x.IsLive),
+                Waiting = g.Waiting.Keeping(w => g.Sources.Any(x => x.Id == w.Id && x.IsLive)),
             });
         }
 

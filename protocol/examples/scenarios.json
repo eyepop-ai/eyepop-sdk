@@ -294,6 +294,121 @@
     ]
   },
   {
+    "name": "a source with a stream url is live without the option: it is sent again when its stream ends",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtsp://example.com/cam"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"rtsp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "row": "live-source-ended",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","url":"rtsp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1600,
+        "row": "live-source-ended",
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      }
+    ]
+  },
+  {
+    "name": "the scheme of a stream url counts in any case",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"RTSPS://example.com/cam"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"RTSPS://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      }
+    ]
+  },
+  {
+    "name": "live set to false does not make a stream url finite",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtsp://example.com/cam","live":false},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"rtsp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      }
+    ]
+  },
+  {
+    "name": "an https url of an HLS manifest is not live without the option: its end ends its Run",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"https://example.com/a.m3u8"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"https://example.com/a.m3u8","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"eos"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "an https url of a DASH manifest is not live without the option: its end ends its Run",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"https://example.com/a.mpd"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"https://example.com/a.mpd","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"eos"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a group with a stream url member is not live: its end ends its Run",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","group":[{"url":"rtsp://example.com/cam"},{}]},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","group":[{"url":"rtsp://example.com/cam"},{"url":"https://example.com/a.jpg"}],"live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"eos"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
     "name": "the end of a finite source is delivered and ends its Run, and a message reaches its own Run only",
     "after": "a pipeline connects, opens its socket and sends the pending setPop",
     "steps": [
@@ -365,6 +480,34 @@
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
         "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"overloaded"},"fromCaller":false}],
         "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a source with a stream url that the server keeps refusing with overloaded is sent again after the give-up window",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "settings": {"giveUpMs":5000},
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtsp://example.com/cam"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"rtsp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","url":"rtsp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 6000,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       }
     ]
   },
@@ -444,6 +587,59 @@
         "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"closeRun","run":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"deliver","run":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":3,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":4,"exchange":false,"ordered":true}],
         "state": {"phase":"connecting","reconnects":3,"sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "a source with a stream url outlives the give-up limit: its finite sibling ends and the Pipeline keeps reconnecting",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","live":null}}]
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtmp://example.com/cam"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource","url":"rtmp://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","run":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"deliver","run":"3","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}]
+      },
+      {
+        "atMs": 901000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"closeRun","run":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"deliver","run":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","sources":[{"id":"3"}]}
+      }
+    ]
+  },
+  {
+    "name": "a group whose live option is set is not live: it is given up on after 15 minutes of failed reconnects",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true,"group":[{"url":"rtsp://example.com/cam"},{"url":"https://example.com/b.jpg"}]},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","group":[{"url":"rtsp://example.com/cam"},{"url":"https://example.com/b.jpg"}],"live":true}}]
+      },
+      {
+        "atMs": 1000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","run":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}]
+      },
+      {
+        "atMs": 901000,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"goIdle","socketFailed":true,"cause":{"kind":"upgrade_refused","status":503}}],
+        "state": {"phase":"idle","sources":[]}
       }
     ]
   },
@@ -1638,6 +1834,82 @@
         "in": {"kind":"message","message":{"type":"result","id":"2"}},
         "out": [],
         "state": {"waiting":[],"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "a source with a stream url waits without a bound",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "settings": {"initialMs":1000,"capMs":2000,"waitBoundMs":5000},
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtmps://example.com/cam"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","url":"rtmps://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 200,
+        "random": 1,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"busy"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":1000}]
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"elapsed","timer":"waiting"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","url":"rtmps://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 4900,
+        "random": 1,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"busy"}},
+        "out": [{"kind":"startTimer","timer":"waiting","delayMs":2000}]
+      },
+      {
+        "atMs": 6900,
+        "in": {"kind":"elapsed","timer":"waiting"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource","url":"rtmps://example.com/cam","live":null}}],
+        "state": {"waiting":["2"],"sources":[{"id":"2"}]}
+      }
+    ]
+  },
+  {
+    "name": "a waiting source with a stream url stays in the list at the give-up limit, and a finite one waiting with it ends",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource","live":null}}]
+      },
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","url":"rtmps://example.com/cam"},
+        "out": [{"kind":"issued","id":"3"},{"kind":"send","command":{"id":"3","type":"setSource","url":"rtmps://example.com/cam","live":null}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"queued","position":1,"waiting":1}},{"kind":"startTimer","timer":"waiting","delayMs":500}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"error","id":"3","error":"queue_full","message":"too many open sources"}},
+        "out": [{"kind":"deliver","run":"3","message":{"type":"queued","position":2,"waiting":2}}],
+        "state": {"waiting":["2","3"]}
+      },
+      {
+        "atMs": 300,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"cancelTimer","timer":"waiting"},{"kind":"closeSocket","ordered":true},{"kind":"deliver","run":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"deliver","run":"3","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":0,"type":"reconnecting"}},{"kind":"connect","epoch":2,"exchange":false,"ordered":true}],
+        "state": {"waiting":["2","3"]}
+      },
+      {
+        "atMs": 900300,
+        "random": 0.0,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":503}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"closeRun","run":"2","error":{"kind":"upgrade_refused","status":503},"fromCaller":false},{"kind":"deliver","run":"3","message":{"cause":{"kind":"upgrade_refused","status":503},"attempt":2,"delay":0,"type":"reconnecting"},"ordered":true},{"kind":"connect","epoch":3,"exchange":false,"ordered":true}],
+        "state": {"phase":"connecting","waiting":["3"],"sources":[{"id":"3"}]}
       }
     ]
   },

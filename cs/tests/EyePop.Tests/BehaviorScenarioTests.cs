@@ -127,7 +127,7 @@ public class BehaviorScenarioTests
         private static Media.Member MemberOf(JsonNode input) =>
             input["upload"] is { } upload
                 ? new Media.Upload(upload["contentType"]!.GetValue<string>(), UploadContent.FromStream(() => new MemoryStream(), upload["length"]?.GetValue<long>()))
-                : new Media.Url("https://example.com/a.jpg");
+                : new Media.Url(input["url"]?.GetValue<string>() ?? "https://example.com/a.jpg");
 
         private void Remember(IReadOnlyList<Output> outputs)
         {

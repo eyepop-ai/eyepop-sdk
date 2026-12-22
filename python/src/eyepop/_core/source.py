@@ -73,6 +73,8 @@ class Group:
 
 Media = Url | Asset | Upload | Group
 
+_STREAM_SCHEMES = ("rtsp://", "rtsps://", "rtmp://", "rtmps://")
+
 
 class Mode(Enum):
     QUEUE = auto()
@@ -94,6 +96,18 @@ class SourceOptions:
 class Source:
     media: Media
     options: SourceOptions = SourceOptions()
+
+    @property
+    def is_live(self) -> bool:
+        """A stream url is live by itself, as on the server, and false is never sent.
+        A group is never live."""
+        match self.media:
+            case Group():
+                return False
+            case Url(address):
+                return self.options.live or address.lower().startswith(_STREAM_SCHEMES)
+            case _:
+                return self.options.live
 
 
 def set_source_command(source_id: str, source: Source) -> wire.SetSource:

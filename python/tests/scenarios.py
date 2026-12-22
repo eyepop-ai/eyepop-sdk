@@ -222,7 +222,7 @@ def source_of(given: Case) -> Source:
 
 def member_of(given: Case) -> Member:
     if "upload" not in given:
-        return Url("https://example.com/a.jpg")
+        return Url(given.get("url", "https://example.com/a.jpg"))
     upload = given["upload"]
     return Upload(upload["contentType"], StreamContent(BytesIO, upload.get("length")))
 

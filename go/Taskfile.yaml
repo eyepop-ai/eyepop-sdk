@@ -16,7 +16,8 @@ tasks:
   test:
     desc: Run the unit tests
     cmds:
-      - go test ./...
+      # The fixtures in protocol/ are outside the module, so the test cache misses a change to them.
+      - go test -count=1 ./...
 
   lint:
     desc: gofmt check and go vet

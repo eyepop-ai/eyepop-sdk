@@ -59,7 +59,18 @@ pub(crate) struct SourceOptions {
     pub preempt: bool,
 }
 
+const STREAM_SCHEMES: [&str; 4] = ["rtsp://", "rtsps://", "rtmp://", "rtmps://"];
+
 impl Source {
+    /// A stream url is live by itself, as on the server, and false is never sent. A group is never live.
+    pub fn is_live(&self) -> bool {
+        match &self.media {
+            Media::Group(_) => false,
+            Media::Url(url) => self.options.live || is_stream(url),
+            Media::Asset(_) | Media::Upload(_) => self.options.live,
+        }
+    }
+
     pub fn command(&self, id: &str) -> SetSource {
         let options = &self.options;
         let mut command = SetSource {
@@ -89,6 +100,11 @@ impl Source {
         }
         command
     }
+}
+
+fn is_stream(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    STREAM_SCHEMES.iter().any(|scheme| url.starts_with(scheme))
 }
 
 fn member(member: &Member) -> GroupMember {

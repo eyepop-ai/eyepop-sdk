@@ -38,8 +38,12 @@ export interface Source {
   readonly options: SourceOptions
 }
 
-export function isLive(source: Source): boolean {
-  return source.options.live === true
+const streamUrl = /^(rtsps?|rtmps?):\/\//i
+
+/** A stream url is live by itself, as on the server, and false is never sent. A group is never live. */
+export function isLive({ media, options }: Source): boolean {
+  if (media.kind === 'group') return false
+  return options.live === true || (media.kind === 'url' && streamUrl.test(media.url))
 }
 
 export function preempts(source: Source): boolean {
@@ -51,7 +55,7 @@ export function contentLength(content: UploadContent): number | undefined {
 }
 
 export function toSetSource(id: string, source: Source): SetSource {
-  const { params, roi, camera, fps } = source.options
+  const { params, roi, camera, fps, live } = source.options
   return {
     type: 'setSource',
     id,
@@ -60,7 +64,7 @@ export function toSetSource(id: string, source: Source): SetSource {
     roi,
     camera,
     fps,
-    live: isLive(source) ? true : undefined,
+    live: live === true ? true : undefined,
     mode: preempts(source) ? 'preempt' : undefined,
     raw: {},
   }

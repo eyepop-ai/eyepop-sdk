@@ -126,7 +126,7 @@ public abstract record Media
 /// <param name="Roi">A region that crops every frame before inference. Coordinates are source pixels.</param>
 /// <param name="Camera">Calibration of the camera that made the source.</param>
 /// <param name="Fps">How often a video or live stream is processed, as a fraction string: <c>1/1</c> is one frame per second. Null processes every frame.</param>
-/// <param name="Live">True for a live source. A Pipeline holds one live source at a time: a second one is refused with <c>live_source_open</c>.</param>
+/// <param name="Live">True for a live source that its URL does not show to be one, such as a live stream over https or a live upload. An <c>rtsp</c>, <c>rtsps</c>, <c>rtmp</c> or <c>rtmps</c> URL is always live. Do not set it on a <see cref="Media.Group"/>: the server refuses it with <c>invalid_request</c>. A Pipeline holds one live source at a time: a second one is refused with <c>live_source_open</c>.</param>
 public sealed record SourceOptions(
     IReadOnlyList<ComponentParams>? Params = null,
     Roi? Roi = null,
