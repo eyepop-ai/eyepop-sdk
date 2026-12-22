@@ -65,10 +65,12 @@ public class CloseRaceTests
         var setSource = await socket.SentOfType("setSource");
         socket.Say(new { type = "end", id = Rig.Id(setSource), reason = "eos" });
         await Eventually.True(() => rig.Time.HasTimerWithin(TimeSpan.FromSeconds(2)));
+        Assert.True(await next);
+        Assert.IsType<RetryingMessage>(messages.Current);
 
         await pipeline.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.False(await next);
+        Assert.False(await messages.MoveNextAsync());
     }
 
     [Fact]

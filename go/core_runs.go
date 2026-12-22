@@ -150,7 +150,8 @@ func (t *transition) ended(end EndMessage) {
 	case s.isStopping():
 		t.endStopped(s)
 	case s.source.isLive() && streamStopped:
-		t.scheduleResend(s.id)
+		// The two reasons that stop a stream have the same names in both messages.
+		t.scheduleResend(s.id, RetryingMessage{Reason: RetryingMessageReason(end.Reason), Message: end.Message})
 	default:
 		t.deliver(s.id, end)
 		t.closeRun(s, runEnded{})
@@ -158,20 +159,20 @@ func (t *transition) ended(end EndMessage) {
 	}
 }
 
-func (t *transition) sourceRefused(s openSource, rejected *sdkError) {
+func (t *transition) sourceRefused(s openSource, rejected *sdkError, text string) {
 	switch {
 	case s.isStopping():
 		t.endStopped(s)
 	case rejected.errorCode == "queue_full" && !s.source.preempts():
 		t.waitForRoom(s)
 	case rejected.errorCode == "overloaded":
-		t.sourceOverloaded(s, rejected)
+		t.sourceOverloaded(s, rejected, text)
 	default:
 		t.failSource(s, rejected)
 	}
 }
 
-func (t *transition) sourceOverloaded(s openSource, rejected *sdkError) {
+func (t *transition) sourceOverloaded(s openSource, rejected *sdkError, text string) {
 	// A source held back in the waiting list is not on the wire, so this answers none of its sends. A resend would send it twice.
 	if t.state.waiting.isHeldBack(s.id) {
 		return
@@ -180,13 +181,21 @@ func (t *transition) sourceOverloaded(s openSource, rejected *sdkError) {
 		t.failSource(s, rejected)
 		return
 	}
-	t.scheduleResend(s.id)
+	t.scheduleResend(s.id, RetryingMessage{
+		Reason:    RetryingMessageReasonOverloaded,
+		ErrorCode: &rejected.errorCode,
+		Message:   &text,
+	})
 }
 
-func (t *transition) scheduleResend(id string) {
+// The caller fills in why the source is sent again.
+func (t *transition) scheduleResend(id string, retrying RetryingMessage) {
 	attempt, startedAt := t.currentSeries()
 	t.state.series = t.state.series.counted(attempt, startedAt)
-	t.arm(resendTimer{id}, backoffDelay(attempt, t.now.random, t.state.settings))
+	delay := backoffDelay(attempt, t.now.random, t.state.settings)
+	retrying.Attempt, retrying.Delay = int64(attempt)+1, delay.Milliseconds()
+	t.deliver(id, retrying)
+	t.arm(resendTimer{id}, delay)
 	t.markSent(id, awaitingResend)
 	t.dropUploads(id)
 }

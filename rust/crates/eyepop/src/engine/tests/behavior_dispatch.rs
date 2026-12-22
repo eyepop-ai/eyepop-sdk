@@ -52,6 +52,7 @@ fn topic(name: &str) -> Topic {
         "usage" => Topic::Message(MessageType::Usage),
         "end" => Topic::Message(MessageType::End),
         "queued" => Topic::Message(MessageType::Queued),
+        "retrying" => Topic::Message(MessageType::Retrying),
         "reconnecting" => Topic::Message(MessageType::Reconnecting),
         "reconnected" => Topic::Message(MessageType::Reconnected),
         "opened" => Topic::Event(EventType::Opened),

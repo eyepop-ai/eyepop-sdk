@@ -164,7 +164,7 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Large files:** `UploadContent.FromStream(() => File.OpenRead(path), length)` reads the file only when it is sent.
 - **Options:** `new Source(media, new SourceOptions(Fps: "1/1"))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
 - **Live streams:** `new Source(new Media.Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. Do not set `Live` on a `Media.Group`: the server refuses it with `invalid_request`.
-  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. The Run gets no message about it and does not throw for it, `Status().LastError` does not show it, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
+  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. Before each resend the Run gets a `RetryingMessage` with the reason, the server's text when there is any, and the delay. Read it with `run.Messages()` or a handler. The Run does not throw for it, `Status().LastError` does not show it, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
@@ -208,13 +208,13 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 
 ## Rules for real programs
 
-- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others.
+- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others. That includes a live Run whose camera never works: its `RetryingMessage`s fill it up too, after an hour or more.
 - A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
 - Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
 The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
-Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. For a source that is not live, `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing. A live source that ends this way is sent again, and nothing is delivered.
+Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. For a source that is not live, `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing. A live source that ends this way is sent again, and `Messages()` delivers a `RetryingMessage` instead.
 
 ## The shapes
 
@@ -241,7 +241,7 @@ The SDK copies a pop and a source when you pass them, except the bytes of an upl
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
 - `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
-- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `RetryingMessage`, `ReconnectingMessage` and `ReconnectedMessage`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`. `RetryingMessage` means that this source is about to be sent again: a live source ended or failed, or the server was too busy to take a source. It carries `Reason` (`Eos`, `Error` or `Overloaded`), `Attempt`, `Delay` in milliseconds, and the server's `ErrorCode` and `Message` when it sent them. `Attempt` follows the backoff of the whole `Pipeline`, so reconnects and other sources count too, and it starts again at 1 after 30 healthy seconds. The next prediction shows that the source works again.
 
 ## Using a `Pipeline` and a `Run`
 

@@ -1,13 +1,16 @@
+import type { RetryingMessage } from '../protocol'
 import { backoffDelay } from './backoff'
 import type { Moment } from './moment'
-import { update, type Progress } from './progress'
+import { emit, update, type Progress } from './progress'
 import { findSource, patchSource, startSource } from './runs'
 import { currentAttempt, seriesStart } from './series'
 import { armTimer } from './timers'
 import { removeUploads } from './uploads'
 import { isWaiting } from './waitingList'
 
-export function scheduleResend(progress: Progress, id: string, moment: Moment): Progress {
+type RetryCause = Pick<RetryingMessage, 'reason' | 'errorCode' | 'message'>
+
+export function scheduleResend(progress: Progress, id: string, cause: RetryCause, moment: Moment): Progress {
   const { state } = progress
   const attempt = currentAttempt(state, moment)
   const counted = update(progress, {
@@ -18,7 +21,11 @@ export function scheduleResend(progress: Progress, id: string, moment: Moment): 
       healthySince: undefined,
     },
   })
-  const armed = armTimer(counted, backoffDelay(attempt, moment.random, state.settings), {
+  const delay = backoffDelay(attempt, moment.random, state.settings)
+  // The wire type of the delay is a whole number of milliseconds.
+  const message = { type: 'retrying', ...cause, attempt: attempt + 1, delay: Math.trunc(delay), raw: {} } as const
+  const told = emit(counted, { kind: 'deliver', runId: id, message })
+  const armed = armTimer(told, delay, {
     kind: 'resend',
     sourceId: id,
   })

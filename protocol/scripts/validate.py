@@ -18,7 +18,7 @@ UNIONS = MappingProxyType({root: f"{root}.json" for root in ROOTS})
 SUBSETS = MappingProxyType({"runMessage": "message"})
 # Messages the SDK makes and the server never sends. They are in no union, so `message` rejects them. Their examples
 # are in `examples/sdk`, and a file name starts with the key.
-SDK_MESSAGES = MappingProxyType({"reconnecting": "reconnectingMessage.json", "reconnected": "reconnectedMessage.json", "queued": "queuedMessage.json"})
+SDK_MESSAGES = MappingProxyType({"reconnecting": "reconnectingMessage.json", "reconnected": "reconnectedMessage.json", "queued": "queuedMessage.json", "retrying": "retryingMessage.json"})
 # Events the SDK makes. Like its messages they are in no union and have examples in `examples/sdk`, but a Run never delivers them.
 SDK_EVENTS = MappingProxyType({"opened": "openedEvent.json", "closed": "closedEvent.json", "failed": "failedEvent.json"})
 EXPECTED = "expected.json"

@@ -6,7 +6,6 @@ import { findPending } from './pending'
 import { emit, type Progress } from './progress'
 import { scheduleResend } from './resend'
 import { closeRun, endStopped, findSentSource, isStopping, removeSource, type OpenSource } from './runs'
-import type { SdkError } from './sdkError'
 import { seriesStart } from './series'
 import { isLive, preempts } from './source'
 import { unreachable } from './unreachable'
@@ -58,7 +57,12 @@ function sourceEnded(progress: Progress, end: EndMessage, moment: Moment): Progr
   if (isStopping(source)) return endStopped(progress, source)
   // A live source that ends this way is a stream that stopped, not a result: it starts again.
   if (isLive(source.source) && (end.reason === 'eos' || end.reason === 'error')) {
-    return scheduleResend(progress, end.id, moment)
+    return scheduleResend(
+      progress,
+      end.id,
+      { reason: end.reason, ...(end.message === undefined ? {} : { message: end.message }) },
+      moment,
+    )
   }
   return removeSource(closeRun(emit(progress, { kind: 'deliver', runId: end.id, message: end }), source), end.id)
 }
@@ -69,22 +73,27 @@ function refused(progress: Progress, message: ErrorMessage, moment: Moment): Pro
   const failed = commandRefused(progress, message.id, error)
   if (failed !== undefined) return failed
   const source = findSentSource(progress.state, message.id)
-  return source === undefined ? recordError(progress, error) : refuseSource(progress, source, error, moment)
+  return source === undefined ? recordError(progress, error) : refuseSource(progress, source, message, moment)
 }
 
-function refuseSource(progress: Progress, source: OpenSource, error: SdkError, moment: Moment): Progress {
+function refuseSource(progress: Progress, source: OpenSource, refusal: ErrorMessage, moment: Moment): Progress {
   if (isStopping(source)) return endStopped(progress, source)
-  if (error.errorCode === 'queue_full' && !preempts(source.source)) return sourceRefused(progress, source, moment)
-  if (error.errorCode === 'overloaded') return sourceOverloaded(progress, source, error, moment)
-  return removeSource(closeRun(progress, source, error), source.id)
+  if (refusal.error === 'queue_full' && !preempts(source.source)) return sourceRefused(progress, source, moment)
+  if (refusal.error === 'overloaded') return sourceOverloaded(progress, source, refusal, moment)
+  return removeSource(closeRun(progress, source, toRejection(refusal)), source.id)
 }
 
-function sourceOverloaded(progress: Progress, source: OpenSource, error: SdkError, moment: Moment): Progress {
+function sourceOverloaded(progress: Progress, source: OpenSource, refusal: ErrorMessage, moment: Moment): Progress {
   const { state } = progress
   // A waiting source is on the wire only as the probe, so this answers no send, and a resend would send it twice.
   if (isHeldBack(state.waiting, source.id)) return progress
   const isPastLimit = moment.elapsed - seriesStart(state, moment) >= state.settings.giveUpDuration
   return isPastLimit && !isLive(source.source)
-    ? removeSource(closeRun(progress, source, error), source.id)
-    : scheduleResend(progress, source.id, moment)
+    ? removeSource(closeRun(progress, source, toRejection(refusal)), source.id)
+    : scheduleResend(
+        progress,
+        source.id,
+        { reason: 'overloaded', errorCode: refusal.error, message: refusal.message },
+        moment,
+      )
 }

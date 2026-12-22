@@ -187,7 +187,7 @@
         "random": 1.0,
         "row": "overloaded-setsource",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":1000,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -263,7 +263,7 @@
         "atMs": 1000,
         "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -276,7 +276,7 @@
         "atMs": 1600,
         "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":2,"delay":1000,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"]}
       },
       {
@@ -306,7 +306,7 @@
         "atMs": 1000,
         "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -318,7 +318,7 @@
         "atMs": 1600,
         "row": "live-source-ended",
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":2,"delay":1000,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       }
     ]
@@ -335,7 +335,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       }
     ]
@@ -352,7 +352,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       }
     ]
@@ -454,7 +454,7 @@
         "atMs": 1000,
         "row": "overloaded-finite-given-up",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -466,7 +466,7 @@
       {
         "atMs": 5999,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":2,"delay":1000,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -496,7 +496,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 1500,
@@ -506,7 +506,7 @@
       {
         "atMs": 6000,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":2,"delay":1000,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       }
     ]
@@ -1299,7 +1299,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -1500,7 +1500,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -2595,7 +2595,7 @@
       {
         "atMs": 150,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 200,
@@ -2801,7 +2801,7 @@
       {
         "atMs": 750,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 1250,
@@ -2855,7 +2855,7 @@
       {
         "atMs": 250,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 700,
@@ -2909,7 +2909,7 @@
       {
         "atMs": 750,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 1250,
@@ -3098,7 +3098,7 @@
       {
         "atMs": 250,
         "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 750,
@@ -3320,7 +3320,7 @@
       {
         "atMs": 750,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
         "state": {"waiting":["2"],"sources":[{"id":"2","awaitingResend":true}]}
       },
       {
@@ -3355,7 +3355,7 @@
       {
         "atMs": 200,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:2","delayMs":500}]
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}]
       },
       {
         "atMs": 300,
@@ -3403,7 +3403,7 @@
       {
         "atMs": 750,
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"startTimer","timer":"resend:3","delayMs":500}],
+        "out": [{"kind":"deliver","run":"3","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":500,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:3","delayMs":500}],
         "state": {"sources":[{"id":"2"},{"id":"3","awaitingResend":true}]}
       },
       {
@@ -3432,6 +3432,213 @@
         "atMs": 31800,
         "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"deliver","run":"2","message":{"cause":{"kind":"closed","closeCode":1001},"attempt":1,"delay":500,"type":"reconnecting"},"ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500}]
+      }
+    ]
+  },
+  {
+    "name": "a Run is told each time its live source is about to be sent again: the attempt and the delay grow, and start again after the healthy time",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 1600,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":2,"delay":1000,"errorCode":null,"message":"could not connect to the stream"}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 2600,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 2700,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":3,"delay":2000,"errorCode":null,"message":"could not connect to the stream"}},{"kind":"startTimer","timer":"resend:2","delayMs":2000}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 4700,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 4800,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":4,"delay":4000,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":4000}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 8800,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 38799,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":5,"delay":8000,"errorCode":null,"message":"could not connect to the stream"}},{"kind":"startTimer","timer":"resend:2","delayMs":8000}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 46799,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 76799,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":1,"delay":500,"errorCode":null,"message":"could not connect to the stream"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      }
+    ]
+  },
+  {
+    "name": "a Run is told when its source that is not live is sent again after overloaded, and its end is delivered as usual",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource"},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","type":"setSource"}}]
+      },
+      {
+        "atMs": 1000,
+        "random": 0.25,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":1,"delay":250,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":250}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1250,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 1300,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"overloaded","attempt":2,"delay":1000,"errorCode":"overloaded","message":"busy"}},{"kind":"startTimer","timer":"resend:2","delayMs":1000}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 2300,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"setSource"}}],
+        "state": {"timers":[]}
+      },
+      {
+        "atMs": 2400,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "a live source cancelled while it waits to be sent again gets its end and no other retrying message",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"error","attempt":1,"delay":500,"errorCode":null,"message":"could not connect to the stream"}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"stopped"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true},{"kind":"cancelTimer","timer":"resend:2"}],
+        "state": {"timers":[],"sources":[]}
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": []
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2","stale":true},
+        "out": []
+      }
+    ]
+  },
+  {
+    "name": "a live source that fails after its cancel ends stopped and its Run gets no retrying message",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}]
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"stopped"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[]}
+      }
+    ]
+  },
+  {
+    "name": "an end or overloaded that arrives while the source waits to be sent again is ignored: the Run is told once",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"eos"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"retrying","reason":"eos","attempt":1,"delay":500,"errorCode":null,"message":null}},{"kind":"startTimer","timer":"resend:2","delayMs":500}],
+        "state": {"lastError":null,"timers":["resend:2"],"sources":[{"id":"2","awaitingResend":true}]}
+      },
+      {
+        "atMs": 1100,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": []
+      },
+      {
+        "atMs": 1200,
+        "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
+        "out": []
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"resend:2"},
+        "out": [{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}],
+        "state": {"timers":[]}
       }
     ]
   }

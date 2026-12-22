@@ -8,7 +8,7 @@ from behavior import EXAMPLES, Case, cases, load
 from eyepop._core import wire
 from eyepop._core.errors import ErrorInfo, ErrorKind
 from eyepop._core.frames import BinaryFrame, Malformed, TextFrame, chunk, combined, decode, encode
-from eyepop.protocol import ReconnectingMessage
+from eyepop.protocol import ReconnectingMessage, RetryingMessage
 
 VALID = EXAMPLES / "valid"
 SDK_VALID = EXAMPLES / "sdk" / "valid"
@@ -54,7 +54,9 @@ def test_a_valid_message_decodes_to_a_known_one(text: str):
     assert not isinstance(decode(TextFrame(text)), Malformed | wire.UnknownMessage)
 
 
-@pytest.mark.parametrize("kind", ["from-the-future", "reconnecting", "reconnected", "queued"])
+@pytest.mark.parametrize(
+    "kind", ["from-the-future", "reconnecting", "reconnected", "queued", "retrying"]
+)
 def test_a_type_the_server_should_not_send_is_unknown_not_malformed(kind: str):
     assert isinstance(decode(TextFrame(json.dumps({"type": kind}))), wire.UnknownMessage)
 
@@ -134,6 +136,21 @@ def test_a_reconnecting_message_built_from_an_error_writes_the_example(file: str
     )
 
     message = ReconnectingMessage(error.to_cause(), example["attempt"], example["delay"])
+
+    assert message.to_json() == example
+
+
+@pytest.mark.parametrize("file", named("retrying-*.json"))
+def test_a_retrying_message_writes_the_example(file: str):
+    example: Case = json.loads((SDK_VALID / file).read_text(encoding="utf-8"))
+
+    message = RetryingMessage(
+        example["reason"],
+        example["attempt"],
+        example["delay"],
+        error_code=example.get("errorCode"),
+        message=example.get("message"),
+    )
 
     assert message.to_json() == example
 

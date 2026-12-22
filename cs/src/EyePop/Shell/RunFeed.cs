@@ -9,7 +9,7 @@ internal sealed class RunFeed(string id, ReadDemand demand, Handlers handlers, A
 {
     internal const int BufferLimit = 256;
 
-    // Unbounded because the Pipeline's own queued, reconnecting and reconnected messages can pass BufferLimit.
+    // Unbounded because the Pipeline's own queued, retrying, reconnecting and reconnected messages can pass BufferLimit.
     private readonly Channel<RunMessage> _queue = Channel.CreateUnbounded<RunMessage>(new UnboundedChannelOptions { SingleReader = true });
     private int _buffered;
     private int _abandoned;

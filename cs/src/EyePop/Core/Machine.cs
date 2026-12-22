@@ -293,7 +293,8 @@ internal static partial class Machine
         // A live source that ends this way is a stream that stopped, not a result: it starts again.
         if (source.IsLive && !source.Stopping && end.Reason is EndMessageReason.Eos or EndMessageReason.Error)
         {
-            return ScheduleResend(step, source, moment);
+            var reason = end.Reason == EndMessageReason.Eos ? RetryingMessageReason.Eos : RetryingMessageReason.Error;
+            return ScheduleResend(step, source, reason, null, end.Message, moment);
         }
         if (source.Stopping)
         {
@@ -337,7 +338,7 @@ internal static partial class Machine
                 {
                     return Without(CloseRun(step, source, rejected), source);
                 }
-                return ScheduleResend(step, source, moment);
+                return ScheduleResend(step, source, RetryingMessageReason.Overloaded, error.Error, error.Message, moment);
             }
             return Without(CloseRun(step, source, rejected), source);
         }
@@ -359,11 +360,13 @@ internal static partial class Machine
         return RemoveUploads(s.Waiting.IsEmpty ? CancelTimer(cancelled.With(s with { Waiting = s.Waiting.AttemptsReset() }), new TimerKind.Waiting()) : cancelled, source.Id);
     }
 
-    private static Step ScheduleResend(Step step, OpenSource source, Moment moment)
+    private static Step ScheduleResend(Step step, OpenSource source, RetryingMessageReason reason, string? errorCode, string? text, Moment moment)
     {
         var series = SeriesStart(step.State, moment);
         var (s, delay) = NextBackoff(step.State, moment);
-        var armed = Arm(step.With(s), delay, new TimerKind.Resend(source.Id));
+        var retrying = new RetryingMessage(reason, s.Series.Attempt, (long)delay.TotalMilliseconds, errorCode, text);
+        var told = step.With(s).Emit(new Output.Deliver(source.Id, retrying));
+        var armed = Arm(told, delay, new TimerKind.Resend(source.Id));
         var a = armed.State;
         return RemoveUploads(
             armed.With(a with { Series = a.Series with { ReconnectingSince = series }, Sources = a.Sources.Replace(source, source with { Send = SendState.AwaitingResend }) }),

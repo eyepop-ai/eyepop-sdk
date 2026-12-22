@@ -4,6 +4,7 @@ use super::backoff;
 use super::frame_codec;
 use super::io::Output;
 use super::run_ending::stop_uploads;
+use super::run_messages::{self, RetryCause};
 use super::source::{Media, Member, UploadContent};
 use super::state::SendState;
 use super::step::Step;
@@ -54,10 +55,12 @@ pub(super) fn start(step: &mut Step, id: &str, send: Send) {
     step.send(&Command::SetSource(header));
 }
 
-pub(super) fn schedule_resend(step: &mut Step, id: &str) {
+pub(super) fn schedule_resend(step: &mut Step, id: &str, cause: RetryCause) {
     let attempt = step.attempt();
     let series_start = step.series_start();
     let delay = backoff::delay(attempt, step.moment.random, &step.state.settings);
+    let retrying = run_messages::retrying(cause, attempt.saturating_add(1), delay);
+    step.deliver(id, retrying);
     step.arm(TimerKind::Resend(id.to_string()), delay);
     step.state.series.resend_scheduled(attempt, series_start);
     if let Some(source) = step.state.source_mut(id) {
