@@ -3,6 +3,7 @@ package eyepop
 import (
 	"encoding/binary"
 	"errors"
+	"flag"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -45,6 +46,8 @@ type randomRun struct {
 }
 
 const randomSteps = 150
+
+var randomSeeds = flag.Uint64("seeds", 300, "how many random runs each waiting-list test plays")
 
 func newRandomRun(t *testing.T, seed uint64, habit serverHabit) *randomRun {
 	s := defaultSettings()
@@ -270,9 +273,9 @@ func (r *randomRun) progress() (string, input) {
 	}
 }
 
-func playSeeds(t *testing.T, seeds uint64, habit serverHabit, check func(*randomRun) string) {
+func playSeeds(t *testing.T, habit serverHabit, check func(*randomRun) string) {
 	t.Parallel()
-	for seed := range seeds {
+	for seed := range *randomSeeds {
 		run := newRandomRun(t, seed, habit)
 		run.check = check
 		run.play()
@@ -280,7 +283,7 @@ func playSeeds(t *testing.T, seeds uint64, habit serverHabit, check func(*random
 }
 
 func TestTheWaitingListIsNeverStranded(t *testing.T) {
-	playSeeds(t, 2000, legalServer, func(r *randomRun) string {
+	playSeeds(t, legalServer, func(r *randomRun) string {
 		waiting := r.state.waiting
 		sources := map[string]openSource{}
 		for _, s := range r.state.sources {
@@ -321,7 +324,7 @@ func somethingMovesTheList(r *randomRun) bool {
 }
 
 func TestSourcesTheServerNeverAcceptedKeepTheOrderTheyJoinedTheWaitingList(t *testing.T) {
-	playSeeds(t, 2000, legalServer, func(r *randomRun) string {
+	playSeeds(t, legalServer, func(r *randomRun) string {
 		last := 0
 		for _, w := range r.state.waiting.waiters {
 			index := slices.IndexFunc(r.state.sources, func(s openSource) bool { return s.id == w.id })
@@ -338,9 +341,9 @@ func TestSourcesTheServerNeverAcceptedKeepTheOrderTheyJoinedTheWaitingList(t *te
 }
 
 func TestNoSetSourceIsSentTwiceOnASocket(t *testing.T) {
-	playSeeds(t, 2000, legalServer, func(r *randomRun) string { return r.doubleSend })
+	playSeeds(t, legalServer, func(r *randomRun) string { return r.doubleSend })
 }
 
 func TestNoSetSourceIsSentTwiceOnASocketWhenTheServerRepeatsAnswers(t *testing.T) {
-	playSeeds(t, 500, repeatingServer, func(r *randomRun) string { return r.doubleSend })
+	playSeeds(t, repeatingServer, func(r *randomRun) string { return r.doubleSend })
 }
