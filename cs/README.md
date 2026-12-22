@@ -146,8 +146,6 @@ curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://local
 
 - `pipeline.Run(source)` returns a `Run` at once. The server's response, including a refusal, arrives through the Run.
 - Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If a source that is not live ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `ErrorCode` set to `end_error`.
-||||||| 74b47aa
-- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If the source ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `ErrorCode` set to `end_error`.
 - `ct` is the request's `RequestAborted` token. When the client disconnects, the loop stops, and a loop that stops early cancels its Run.
 - `X` and `Y` are the top-left corner of the bounding box, and `Width` and `Height` are its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the size of the image.
 
@@ -206,10 +204,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 | `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up after 15 minutes. |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
 | `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
-| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
-||||||| 74b47aa
-| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or the source ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
-| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
+| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `ErrorCode` hold the close code and reason. |
 
 ## Rules for real programs
 
