@@ -145,7 +145,7 @@ curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://local
 ```
 
 - `pipeline.Run(source)` returns a `Run` at once. The server's response, including a refusal, arrives through the Run.
-- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If the source ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `Error` set to `end_error`.
+- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If a source that is not live ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `Error` set to `end_error`.
 - `ct` is the request's `RequestAborted` token. When the client disconnects, the loop stops, and a loop that stops early cancels its Run.
 - `X` and `Y` are the top-left corner of the bounding box, and `Width` and `Height` are its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the size of the image.
 
@@ -163,7 +163,8 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **A public URL:** `new Source(new Media.Url("https://..."))`. The EyePop server fetches the URL, so it must be reachable from the internet.
 - **Large files:** `UploadContent.FromStream(() => File.OpenRead(path), length)` reads the file only when it is sent.
 - **Options:** `new Source(media, new SourceOptions(Fps: "1/1"))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
-- **Live streams:** `new Source(new Media.Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. A live source is sent again when its stream ends, until you cancel it. A `Media.Group` is never live.
+- **Live streams:** `new Source(new Media.Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. Do not set `Live` on a `Media.Group`: the server refuses it with `invalid_request`.
+  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. The Run then gets no message about it and never throws, `Status().LastError` stays null, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
@@ -202,7 +203,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 | `ExchangeFailed` | The API key was refused or could not be exchanged for a token. |
 | `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up after 15 minutes. |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
-| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or the source ended with reason `Error`. `Error` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
+| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `Error` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
 | `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
 
 ## Rules for real programs
@@ -213,7 +214,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 
 The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
-Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing.
+Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. For a source that is not live, `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing. A live source that ends this way is sent again, and nothing is delivered.
 
 ## The shapes
 
@@ -230,7 +231,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Media.Url(address)`: a URL the EyePop server can reach.
   - `Media.Asset(assetUuid)`: an asset EyePop already holds.
   - `Media.Group(...)`: several members the ability sees together.
-- `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings. `Live` is needed only when the URL does not show that the source is live.
+- `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings. `Live` is needed only when the URL does not show that the source is live. Do not set it on a `Media.Group`.
 
 The SDK copies a pop and a source when you pass them, except the bytes of an upload. A value JSON cannot hold, such as `NaN`, throws `InvalidConfig` in that call, or in the loop with `RunOnce`.
 
