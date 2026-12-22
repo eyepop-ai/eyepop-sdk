@@ -208,7 +208,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 
 ## Rules for real programs
 
-- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others.
+- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others. That includes a live Run whose camera never works: its `RetryingMessage`s fill it up too, after an hour or more.
 - A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
 - Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
@@ -241,7 +241,7 @@ The SDK copies a pop and a source when you pass them, except the bytes of an upl
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
 - `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
-- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `RetryingMessage`, `ReconnectingMessage` and `ReconnectedMessage`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`. `RetryingMessage` means that this source is about to be sent again: a live source ended or failed, or the server was too busy to take a source. It carries `Reason` (`Eos`, `Error` or `Overloaded`), `Attempt`, `Delay` in milliseconds, and the server's `ErrorCode` and `Message` when it sent them. `Attempt` follows the backoff of the whole `Pipeline`, so reconnects and other sources count too, and it starts again at 1 after 30 healthy seconds. The next `StartMessage` or prediction shows that the source works again.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `RetryingMessage`, `ReconnectingMessage` and `ReconnectedMessage`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`. `RetryingMessage` means that this source is about to be sent again: a live source ended or failed, or the server was too busy to take a source. It carries `Reason` (`Eos`, `Error` or `Overloaded`), `Attempt`, `Delay` in milliseconds, and the server's `ErrorCode` and `Message` when it sent them. `Attempt` follows the backoff of the whole `Pipeline`, so reconnects and other sources count too, and it starts again at 1 after 30 healthy seconds. The next prediction shows that the source works again.
 
 ## Using a `Pipeline` and a `Run`
 

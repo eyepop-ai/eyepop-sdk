@@ -57,7 +57,12 @@ function sourceEnded(progress: Progress, end: EndMessage, moment: Moment): Progr
   if (isStopping(source)) return endStopped(progress, source)
   // A live source that ends this way is a stream that stopped, not a result: it starts again.
   if (isLive(source.source) && (end.reason === 'eos' || end.reason === 'error')) {
-    return scheduleResend(progress, end.id, { reason: end.reason, message: end.message }, moment)
+    return scheduleResend(
+      progress,
+      end.id,
+      { reason: end.reason, ...(end.message === undefined ? {} : { message: end.message }) },
+      moment,
+    )
   }
   return removeSource(closeRun(emit(progress, { kind: 'deliver', runId: end.id, message: end }), source), end.id)
 }
