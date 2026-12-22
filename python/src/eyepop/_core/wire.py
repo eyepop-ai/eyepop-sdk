@@ -5,7 +5,7 @@ from typing import Any
 
 from eyepop import protocol
 
-Pop = protocol.Pop
+Pop = protocol._Pop  # pyright: ignore[reportPrivateUsage]
 Command = protocol._Command  # pyright: ignore[reportPrivateUsage]
 SetPop = protocol._SetPop  # pyright: ignore[reportPrivateUsage]
 SetSource = protocol._SetSource  # pyright: ignore[reportPrivateUsage]

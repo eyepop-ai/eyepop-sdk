@@ -27,7 +27,7 @@ func newSessionWith(t *testing.T, s settings) *session {
 // openedSession has an open socket, a token that lasts an hour and an applied pop with no component. Its next id is "2".
 func openedSession(t *testing.T) *session {
 	s := newSession(t)
-	s.setPop(Pop{})
+	s.setPop(pop{})
 	s.exchanged(time.Hour)
 	s.open()
 	s.heard(result{ID: "1"})
@@ -47,7 +47,7 @@ func (s *session) wait(d time.Duration) { s.elapsed += d }
 
 func (s *session) stamp() socketStamp { return socketStamp{s.state.epoch} }
 
-func (s *session) setPop(p Pop) string {
+func (s *session) setPop(p pop) string {
 	s.t.Helper()
 	in, err := newSetPopInput(p)
 	if err != nil {

@@ -78,12 +78,12 @@ func TestASourceTheProtocolCannotCarryIsRefusedWhenItIsMade(t *testing.T) {
 }
 
 func TestAPopTheProtocolCannotCarryIsRefusedWhenTheInputIsMade(t *testing.T) {
-	for name, component := range map[string]PopComponent{
+	for name, component := range map[string]popComponent{
 		"a nil component":           nil,
-		"a nil pointer":             (*RawComponent)(nil),
-		"a value JSON cannot write": RawComponent{Type: "source", Raw: map[string]any{"a": math.Inf(1)}},
+		"a nil pointer":             (*rawComponent)(nil),
+		"a value JSON cannot write": rawComponent{Type: "source", Raw: map[string]any{"a": math.Inf(1)}},
 	} {
-		if _, err := newSetPopInput(Pop{Components: []PopComponent{component}}); err == nil {
+		if _, err := newSetPopInput(pop{Components: []popComponent{component}}); err == nil {
 			t.Errorf("%s is accepted", name)
 		}
 	}
@@ -92,7 +92,7 @@ func TestAPopTheProtocolCannotCarryIsRefusedWhenTheInputIsMade(t *testing.T) {
 func TestAWriteByTheCallerAfterACommandDoesNotChangeWhatAReconnectSends(t *testing.T) {
 	s := newSession(t)
 	popValues, params := map[string]any{"a": "original"}, map[string]any{"b": "original"}
-	s.setPop(Pop{Components: []PopComponent{RawComponent{Type: "source", Raw: popValues}}})
+	s.setPop(pop{Components: []popComponent{rawComponent{Type: "source", Raw: popValues}}})
 	s.open()
 	s.heard(result{ID: "1"})
 	s.setSource(testURL, sourceOptions{params: []ComponentParams{{ComponentID: 1, Values: params}}})

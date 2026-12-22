@@ -8,7 +8,7 @@ import (
 // The decoders need an id, and the core assigns one only when the command is issued.
 const unassignedID = "unassigned"
 
-func newSetPopInput(p Pop) (setPopInput, error) {
+func newSetPopInput(p pop) (setPopInput, error) {
 	copied, err := snapshot(setPop{ID: unassignedID, Pop: p}, setPopFromJSON)
 	if err != nil {
 		return setPopInput{}, invalidConfig("the pop holds a value the protocol cannot carry")
