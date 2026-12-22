@@ -1,0 +1,29 @@
+"""Sends a source again on the same socket, after a delay."""
+
+from dataclasses import replace
+
+from eyepop._core import timers
+from eyepop._core.backoff import backoff
+from eyepop._core.moment import Moment
+from eyepop._core.sending import send_source
+from eyepop._core.state import OpenSource, SendState
+from eyepop._core.transition import Transition
+
+
+def schedule_resend(t: Transition, source: OpenSource, moment: Moment) -> Transition:
+    state = t.state
+    attempt = state.attempt(moment.elapsed)
+    delay = backoff(attempt, moment.random, state.settings)
+    series = state.series.resend_scheduled(attempt, state.series_start(moment.elapsed))
+    awaiting = state.with_source(replace(source, send=SendState.AWAITING_RESEND))
+    t = t.to(awaiting).change(series=series)
+    return t.arm(timers.Resend(source.id), delay).remove_uploads(source.id)
+
+
+def resend(t: Transition, source_id: str, moment: Moment) -> Transition:
+    source = t.state.source(source_id)
+    if source is None or source.send is not SendState.AWAITING_RESEND:
+        return t
+    # A waiting source goes as the probe. Marked as sent again, it would wait for its own answer.
+    send = SendState.SENT if source_id in t.state.waiting else SendState.SENT_AGAIN
+    return send_source(t.change(series=t.state.series.healthy_from(moment.elapsed)), source, send)
