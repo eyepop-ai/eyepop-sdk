@@ -31,7 +31,7 @@ func TestATerminalFailureGoesIdleWithItsCause(t *testing.T) {
 
 	idle := only[goIdleOutput](s)
 	expect(t, "the socket", idle.socket, socketFailed)
-	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "closed", CloseCode: 1008, Error: "unexpected_bytes"})
+	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "closed", CloseCode: 1008, ErrorCode: "unexpected_bytes"})
 	expect(t, "the number of reconnects", s.state.diagnostics.reconnects, 0)
 }
 
@@ -56,7 +56,7 @@ func TestARefusedSetPopOfAReconnectGoesIdleWithItsCauseOnAUsableSocket(t *testin
 
 	idle := only[goIdleOutput](s)
 	expect(t, "the socket", idle.socket, socketUsable)
-	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "command_rejected", Error: "pop_invalid"})
+	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "command_rejected", ErrorCode: "pop_invalid"})
 }
 
 func TestAnOpenSocketDropsWhatAnotherEpochReports(t *testing.T) {
@@ -296,10 +296,10 @@ func TestTheLastErrorIsTheLatestFailureOfTheSDK(t *testing.T) {
 	refused, finished := s.setURL(), s.setURL()
 	s.refused(refused, "invalid_request")
 	s.heard(EndMessage{ID: finished, Reason: EndMessageReasonEos})
-	expect(t, "the last error after a normal end", s.state.diagnostics.lastError.code, "invalid_request")
+	expect(t, "the last error after a normal end", s.state.diagnostics.lastError.errorCode, "invalid_request")
 
 	s.refused(s.ping(), "internal")
-	expect(t, "the last error after a failed command", s.state.diagnostics.lastError.code, "internal")
+	expect(t, "the last error after a failed command", s.state.diagnostics.lastError.errorCode, "internal")
 
 	s.drop()
 	expect(t, "the last error after a drop", s.state.diagnostics.lastError.closeCode, 1001)

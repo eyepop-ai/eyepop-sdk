@@ -13,7 +13,7 @@ use crate::protocol::EndMessageReason;
 
 pub(super) fn queue_full(message: &str) -> Error {
     Error {
-        error: Some("queue_full".to_string()),
+        error_code: Some("queue_full".to_string()),
         ..Error::new(ErrorKind::CommandRejected, message)
     }
 }

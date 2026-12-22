@@ -87,12 +87,12 @@ type causeCase struct {
 	Kind      string `json:"kind"`
 	Status    int    `json:"status"`
 	CloseCode int    `json:"closeCode"`
-	Error     string `json:"error"`
+	ErrorCode string `json:"errorCode"`
 }
 
 // The text of an error is not part of the contract, so a cause is compared without it.
 func causeOf(err *sdkError) causeCase {
-	return causeCase{string(err.kind), err.status, err.closeCode, err.code}
+	return causeCase{string(err.kind), err.status, err.closeCode, err.errorCode}
 }
 
 func milliseconds(ms int64) time.Duration { return time.Duration(ms) * time.Millisecond }

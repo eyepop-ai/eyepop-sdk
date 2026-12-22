@@ -13,6 +13,7 @@
     )
 )]
 
+pub(crate) mod ability;
 pub(crate) mod backoff;
 pub(crate) mod config;
 mod credential;

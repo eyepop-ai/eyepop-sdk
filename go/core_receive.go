@@ -52,9 +52,9 @@ func (t *transition) deliverFromServer(runID string, m RunMessage) {
 
 func (t *transition) refused(refusal errorMessage) {
 	rejected := &sdkError{
-		kind:    errorCommandRejected,
-		message: "the server refused the command: " + refusal.Message,
-		code:    refusal.Error,
+		kind:      errorCommandRejected,
+		message:   "the server refused the command: " + refusal.Message,
+		errorCode: refusal.Error,
 	}
 	if refusal.ID != nil {
 		if pending, ok := t.pendingCommand(*refusal.ID); ok {

@@ -256,7 +256,7 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'Mask', 'OpenedEvent', 'Point', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'Mask', 'OpenedEvent', 'Point', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
 
 /** Why the source ended. */
 export type EndMessageReason = 'eos' | 'error' | 'preempted' | 'stopped'
@@ -553,8 +553,8 @@ export interface Cause {
   readonly status?: Integer
   /** The WebSocket close code, when the socket closed with one. */
   readonly closeCode?: Integer
-  /** The error text, when there is one. */
-  readonly error?: string
+  /** The server's error code for a refused command, or its reason for closing the socket, when there is one. */
+  readonly errorCode?: string
   /** The JSON object this value was read from. `encodeCause` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
 }
@@ -565,7 +565,7 @@ export function decodeCause(value: unknown): Cause {
     kind: required(obj, 'kind', limitString(readString, 1)),
     status: optional(obj, 'status', readInteger),
     closeCode: optional(obj, 'closeCode', readInteger),
-    error: optional(obj, 'error', readString),
+    errorCode: optional(obj, 'errorCode', readString),
     raw: copyObject(obj),
   }
 }
@@ -583,10 +583,10 @@ export function encodeCause(value: Cause): JsonObject {
   } else {
     delete out['closeCode']
   }
-  if (value.error !== undefined) {
-    out['error'] = value.error
+  if (value.errorCode !== undefined) {
+    out['errorCode'] = value.errorCode
   } else {
-    delete out['error']
+    delete out['errorCode']
   }
   return out
 }
@@ -1229,16 +1229,12 @@ export function encodePop(value: Pop): JsonObject {
   return out
 }
 
-/** The depth ability that makes the frame-level depth map for world coordinates. Set exactly one of the ability's name and its UUID. */
 export interface PopDepthMap {
-  /** The depth ability's name or alias. */
   readonly ability?: string
-  /** The depth ability's UUID. */
   readonly abilityUuid?: string
-  /** When true, each prediction also carries the depth map, with its world-coordinate point cloud. */
   readonly toWorld?: boolean
-  /** The JSON object this value was read from. `encodePopDepthMap` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
-  readonly raw?: JsonObject
+  /** The JSON object this value was read from. `encodePopDepthMap` starts from it, so members the typed fields do not name are kept. */
+  readonly raw: JsonObject
 }
 
 export function decodePopDepthMap(value: unknown): PopDepthMap {
@@ -1253,7 +1249,7 @@ export function decodePopDepthMap(value: unknown): PopDepthMap {
 }
 
 export function encodePopDepthMap(value: PopDepthMap): JsonObject {
-  const out = copyObject(value.raw ?? {})
+  const out = copyObject(value.raw)
   if (value.ability !== undefined) {
     out['ability'] = value.ability
   } else {

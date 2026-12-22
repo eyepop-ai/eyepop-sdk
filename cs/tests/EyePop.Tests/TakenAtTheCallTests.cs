@@ -30,7 +30,6 @@ public class TakenAtTheCallTests
         ["raw component nested too deeply"] = () => new Pop(new RawComponent(Nested(2_000))),
         ["defaults"] = () => new Pop { Defaults = new SourceDefaults(MotionThreshold: double.PositiveInfinity) },
         ["defaults raw"] = () => new Pop { Defaults = new SourceDefaults(Raw: NotJson()) },
-        ["depth map"] = () => new Pop { DepthMap = new PopDepthMap("d", Raw: NotJson()) },
     };
 
     private static readonly Dictionary<string, Func<SourceOptions>> Sources = new()
@@ -91,7 +90,7 @@ public class TakenAtTheCallTests
     }
 
     /// <summary>Options with a caller-owned list or JSON object in every place that takes one, and the change to each.</summary>
-    private static (Roi Roi, Camera Camera, ComponentParams[] Params, PopDepthMap DepthMap, JsonObject Raw, Action Change) Mutable()
+    private static (Roi Roi, Camera Camera, ComponentParams[] Params, JsonObject Raw, Action Change) Mutable()
     {
         var changes = new List<Action>();
         JsonObject Raw()
@@ -107,7 +106,7 @@ public class TakenAtTheCallTests
         var camera = new Camera(
             new CameraIntrinsics(1, 1, 0.5, 0.5, Raw()), null, new CameraDistortion(Raw: Raw()),
             new CameraExtrinsics(new CameraExtrinsicsRotation(1, 0, 0, 0, Raw()), new CameraExtrinsicsTranslation(0, 0, 0, Raw()), Raw()), Raw());
-        return (new RoiContour(points, Raw()), camera, parameters, new PopDepthMap("d", Raw: Raw()), Raw(), () => changes.ForEach(change => change()));
+        return (new RoiContour(points, Raw()), camera, parameters, Raw(), () => changes.ForEach(change => change()));
     }
 
     private static async Task<(string First, string Resent)> SentBeforeAndAfter(Rig rig, FakeSocket socket, string type, int index, Action change)
@@ -161,7 +160,7 @@ public class TakenAtTheCallTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var given = Mutable();
-        var setPop = pipeline.SetPopAsync(new Pop { Defaults = new SourceDefaults(given.Camera, Roi: given.Roi, Raw: given.Raw), DepthMap = given.DepthMap });
+        var setPop = pipeline.SetPopAsync(new Pop { Defaults = new SourceDefaults(given.Camera, Roi: given.Roi, Raw: given.Raw) });
         await Answer(socket, "setPop", 1);
         await setPop;
         var draining = pipeline.Run(Url).DrainAsync();

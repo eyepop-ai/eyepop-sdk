@@ -27,6 +27,7 @@ REPLAYS = {
         "classify": "cs/tests/EyePop.Tests/BehaviorClassifyTests.cs",
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
         "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
+        "ability": "cs/tests/EyePop.Tests/BehaviorAbilityTests.cs",
     },
     "python": {
         "retryAfter": "python/tests/test_behavior_retry_after.py",
@@ -35,6 +36,7 @@ REPLAYS = {
         "classify": "python/tests/test_behavior_classify.py",
         "scenarios": "python/tests/test_behavior_scenarios.py",
         "dispatch": "python/tests/test_behavior_dispatch.py",
+        "ability": "python/tests/test_behavior_ability.py",
     },
     "node": {
         "retryAfter": "node/packages/pipeline/test/core/behavior-retry-after.test.ts",
@@ -43,6 +45,7 @@ REPLAYS = {
         "classify": "node/packages/pipeline/test/core/behavior-classify.test.ts",
         "scenarios": "node/packages/pipeline/test/core/behavior-scenarios.test.ts",
         "dispatch": "node/packages/pipeline/test/core/behavior-dispatch.test.ts",
+        "ability": "node/packages/pipeline/test/core/behavior-ability.test.ts",
     },
     "go": {
         "retryAfter": "go/behavior_retry_after_test.go",
@@ -51,6 +54,7 @@ REPLAYS = {
         "classify": "go/behavior_classify_test.go",
         "scenarios": "go/behavior_scenarios_test.go",
         "dispatch": "go/behavior_dispatch_test.go",
+        "ability": "go/behavior_ability_test.go",
     },
     "rust": {
         "retryAfter": "rust/crates/eyepop/src/engine/tests/behavior_retry_after.rs",
@@ -59,6 +63,7 @@ REPLAYS = {
         "classify": "rust/crates/eyepop/src/engine/tests/behavior_classify.rs",
         "scenarios": "rust/crates/eyepop/src/engine/tests/behavior_scenarios.rs",
         "dispatch": "rust/crates/eyepop/src/engine/tests/behavior_dispatch.rs",
+        "ability": "rust/crates/eyepop/src/engine/tests/behavior_ability.rs",
     },
 }
 LOAD_CALL = {

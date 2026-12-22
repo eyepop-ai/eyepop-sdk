@@ -9,9 +9,9 @@ export interface SdkError {
   readonly message: string
   readonly status?: number
   readonly closeCode?: number
-  readonly error?: string
+  readonly errorCode?: string
 }
 
-export function toCause({ kind, status, closeCode, error }: SdkError): Cause {
-  return { kind, status, closeCode, error, raw: {} }
+export function toCause({ kind, status, closeCode, errorCode }: SdkError): Cause {
+  return { kind, status, closeCode, errorCode, raw: {} }
 }

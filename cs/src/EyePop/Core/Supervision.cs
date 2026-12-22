@@ -77,5 +77,5 @@ internal static class Supervision
     private static bool Retryable(int status) => status == 429 || status >= 500;
 
     private static EyePopException Closed(Failure.SocketClosed closed) =>
-        new(ErrorKind.Closed, "the socket closed", closeCode: closed.Code, error: closed.Reason);
+        new(ErrorKind.Closed, "the socket closed", closeCode: closed.Code, errorCode: closed.Reason);
 }

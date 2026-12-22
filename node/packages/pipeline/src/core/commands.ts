@@ -86,5 +86,5 @@ export function commandRefused(progress: Progress, id: string, error: SdkError):
 }
 
 export function toRejection({ message, error }: ErrorMessage): SdkError {
-  return { kind: 'command_rejected', message: `the server refused the command: ${message}`, error }
+  return { kind: 'command_rejected', message: `the server refused the command: ${message}`, errorCode: error }
 }

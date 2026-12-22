@@ -11,7 +11,7 @@ namespace EyePop;
 internal static class Taken
 {
     public static Protocol.Pop Pop(Pop pop) =>
-        Checked("the pop", () => new Protocol.Pop(pop.Components.Select(c => c.ToWire()).ToList(), pop.PostTransform, Copy(pop.Defaults), Copy(pop.DepthMap)), wire => new SetPop("0", wire));
+        Checked("the pop", () => new Protocol.Pop(pop.Components.Select(c => c.ToWire()).ToList(), pop.PostTransform, Copy(pop.Defaults), pop.DepthMap?.ToWire()), wire => new SetPop("0", wire));
 
     /// <summary>Upload content is not copied: the caller keeps it unchanged until the Run ends.</summary>
     public static Source Source(Source source) =>
@@ -44,8 +44,6 @@ internal static class Taken
     private static SourceDefaults? Copy(SourceDefaults? defaults) => defaults is null
         ? null
         : defaults with { Camera = Copy(defaults.Camera), Roi = Copy(defaults.Roi), Raw = Copy(defaults.Raw) };
-
-    private static PopDepthMap? Copy(PopDepthMap? depthMap) => depthMap is null ? null : depthMap with { Raw = Copy(depthMap.Raw) };
 
     private static Roi? Copy(Roi? roi) => roi switch
     {

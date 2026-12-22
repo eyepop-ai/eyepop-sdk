@@ -26,7 +26,7 @@ public class SupervisionGiveUpTests
         var closed = Assert.Single(session.Of<Output.CloseRun>());
         Assert.Equal(id, closed.RunId);
         Assert.Equal(ErrorKind.CommandRejected, closed.Cause().Kind);
-        Assert.Equal("overloaded", closed.Cause().Error);
+        Assert.Equal("overloaded", closed.Cause().ErrorCode);
         Assert.Equal(live, Assert.Single(session.State.Sources).Id);
     }
 

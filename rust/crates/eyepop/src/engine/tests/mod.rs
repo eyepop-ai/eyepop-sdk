@@ -1,3 +1,4 @@
+mod behavior_ability;
 mod behavior_backoff;
 mod behavior_classify;
 mod behavior_config;

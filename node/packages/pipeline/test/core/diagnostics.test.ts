@@ -27,7 +27,7 @@ test('the error a Run ends with is the last error, and a normal end keeps it', (
 
   session.hear({ type: 'end', id: finished, reason: 'eos' })
 
-  expect(session.state.diagnostics.lastError?.error).toBe('invalid_request')
+  expect(session.state.diagnostics.lastError?.errorCode).toBe('invalid_request')
 })
 
 test('a command refused after the close makes closed the last error', () => {

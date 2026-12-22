@@ -83,7 +83,7 @@ public class MachineStatusTests
 
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
 
-        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
+        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.ErrorCode);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class MachineStatusTests
 
         session.Heard(new EndMessage(finished, EndMessageReason.Eos));
 
-        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.Error);
+        Assert.Equal("invalid_request", session.State.Diagnostics.LastError!.ErrorCode);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class MachineStatusTests
 
         session.Heard(new ErrorMessage("internal", "oops", id));
 
-        Assert.Equal("internal", session.State.Diagnostics.LastError!.Error);
+        Assert.Equal("internal", session.State.Diagnostics.LastError!.ErrorCode);
     }
 
     [Fact]

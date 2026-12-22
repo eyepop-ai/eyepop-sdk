@@ -74,8 +74,8 @@ function refused(progress: Progress, message: ErrorMessage, moment: Moment): Pro
 
 function refuseSource(progress: Progress, source: OpenSource, error: SdkError, moment: Moment): Progress {
   if (isStopping(source)) return endStopped(progress, source)
-  if (error.error === 'queue_full' && !preempts(source.source)) return sourceRefused(progress, source, moment)
-  if (error.error === 'overloaded') return sourceOverloaded(progress, source, error, moment)
+  if (error.errorCode === 'queue_full' && !preempts(source.source)) return sourceRefused(progress, source, moment)
+  if (error.errorCode === 'overloaded') return sourceOverloaded(progress, source, error, moment)
   return removeSource(closeRun(progress, source, error), source.id)
 }
 

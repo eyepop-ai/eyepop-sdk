@@ -39,7 +39,7 @@
         "atMs": 200,
         "row": "setpop-refused",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
         "state": {"phase":"open"}
       },
       {
@@ -76,7 +76,7 @@
         "atMs": 1000,
         "row": "setpop-refused",
         "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
-        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"closed","closeCode":1011,"errorCode":"pipeline_stopped"}},{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
         "state": {"phase":"backingOff","reconnects":1,"timers":["backoff"]}
       },
       {
@@ -137,13 +137,13 @@
         "atMs": 2000,
         "row": "reconnect-setpop-refused",
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","error":"pop_invalid"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"pop_invalid"}},{"kind":"goIdle","socketFailed":false,"cause":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"pop_invalid"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","errorCode":"pop_invalid"}},{"kind":"goIdle","socketFailed":false,"cause":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
         "state": {"phase":"idle","sources":[]}
       },
       {
         "atMs": 2100,
         "in": {"kind":"ping"},
-        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
         "state": {"phase":"idle"}
       },
       {
@@ -218,7 +218,7 @@
         "atMs": 200,
         "row": "command-rejected",
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"invalid_request","message":"no such source"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","error":"invalid_request"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"invalid_request"},"fromCaller":false}],
         "state": {"phase":"open","sources":[]}
       },
       {
@@ -231,7 +231,7 @@
         "atMs": 400,
         "row": "command-rejected",
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"live_source_open","message":"a live source is open"}},
-        "out": [{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","error":"live_source_open"}}],
+        "out": [{"kind":"commandFailed","command":"3","error":{"kind":"command_rejected","errorCode":"live_source_open"}}],
         "state": {"phase":"open"}
       },
       {
@@ -244,7 +244,7 @@
         "atMs": 600,
         "row": "command-rejected",
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"queue_full","message":"a graph is rendering"}},
-        "out": [{"kind":"commandFailed","command":"4","error":{"kind":"command_rejected","error":"queue_full"}}],
+        "out": [{"kind":"commandFailed","command":"4","error":{"kind":"command_rejected","errorCode":"queue_full"}}],
         "state": {"phase":"open"}
       }
     ]
@@ -363,7 +363,7 @@
       {
         "atMs": 6000,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"overloaded","message":"busy"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","error":"overloaded"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"overloaded"},"fromCaller":false}],
         "state": {"timers":[],"sources":[]}
       }
     ]
@@ -804,7 +804,7 @@
       {
         "atMs": 500,
         "in": {"kind":"failed","failure":{"kind":"closed","code":1009,"reason":"message_too_big"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"closed","closeCode":1009,"error":"message_too_big"},"fromCaller":false},{"kind":"deliver","run":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeRun","run":"3","error":null,"fromCaller":false},{"kind":"deliver","run":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeRun","run":"4","fromCaller":true,"error":null},{"kind":"goIdle","socketFailed":true,"cause":{"kind":"closed","closeCode":1009,"error":"message_too_big"}}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"closed","closeCode":1009,"errorCode":"message_too_big"},"fromCaller":false},{"kind":"deliver","run":"3","message":{"id":"3","reason":"stopped","type":"end"}},{"kind":"closeRun","run":"3","error":null,"fromCaller":false},{"kind":"deliver","run":"4","message":{"id":"4","reason":"stopped","type":"end"}},{"kind":"closeRun","run":"4","fromCaller":true,"error":null},{"kind":"goIdle","socketFailed":true,"cause":{"kind":"closed","closeCode":1009,"errorCode":"message_too_big"}}],
         "state": {"phase":"idle","reconnects":0,"sources":[]}
       }
     ]
@@ -1079,13 +1079,13 @@
         "atMs": 2000,
         "row": "reconnect-setpop-refused",
         "in": {"kind":"failed","failure":{"kind":"closed","code":1011,"reason":"pipeline_stopped"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}},{"kind":"goIdle","socketFailed":true,"cause":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"closed","closeCode":1011,"errorCode":"pipeline_stopped"},"fromCaller":false},{"kind":"commandFailed","command":"3","error":{"kind":"closed","closeCode":1011,"errorCode":"pipeline_stopped"}},{"kind":"goIdle","socketFailed":true,"cause":{"kind":"closed","closeCode":1011,"errorCode":"pipeline_stopped"}}],
         "state": {"phase":"idle","reconnects":1,"sources":[]}
       },
       {
         "atMs": 2100,
         "in": {"kind":"ping"},
-        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"closed","closeCode":1011,"error":"pipeline_stopped"}}],
+        "out": [{"kind":"issued","id":"5"},{"kind":"commandFailed","command":"5","error":{"kind":"closed","closeCode":1011,"errorCode":"pipeline_stopped"}}],
         "state": {"phase":"idle"}
       }
     ]
@@ -1341,13 +1341,13 @@
       {
         "atMs": 3100,
         "in": {"kind":"message","message":{"type":"error","id":"6","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"commandFailed","command":"6","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "out": [{"kind":"commandFailed","command":"6","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
         "state": {"phase":"open"}
       },
       {
         "atMs": 3200,
         "in": {"kind":"ping"},
-        "out": [{"kind":"issued","id":"7"},{"kind":"commandFailed","command":"7","error":{"kind":"command_rejected","error":"pop_invalid"}}],
+        "out": [{"kind":"issued","id":"7"},{"kind":"commandFailed","command":"7","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
         "state": {"phase":"open"}
       }
     ]
@@ -1408,7 +1408,7 @@
         "atMs": 300,
         "row": "queue-full-given-up",
         "in": {"kind":"setSource"},
-        "out": [{"kind":"issued","id":"6"},{"kind":"closeRun","run":"6","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"issued","id":"6"},{"kind":"closeRun","run":"6","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":["2","3","4","5"],"sources":[{"id":"2"},{"id":"3"},{"id":"4"},{"id":"5"}]}
       }
     ]
@@ -1561,7 +1561,7 @@
       {
         "atMs": 6300,
         "in": {"kind":"elapsed","timer":"waiting"},
-        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false},{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false},{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":[],"timers":[],"sources":[{"id":"2"}]}
       }
     ]
@@ -1618,7 +1618,7 @@
       {
         "atMs": 5200,
         "in": {"kind":"elapsed","timer":"waiting"},
-        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false},{"kind":"send","command":{"id":"2","type":"setSource","live":true}}],
+        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false},{"kind":"send","command":{"id":"2","type":"setSource","live":true}}],
         "state": {"waiting":["2"],"timers":[],"sources":[{"id":"2"}]}
       },
       {
@@ -1909,7 +1909,7 @@
       {
         "atMs": 400,
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"queue_full","message":"too many open sources"}},
-        "out": [{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":[],"sources":[]}
       }
     ]
@@ -2026,7 +2026,7 @@
         "atMs": 300,
         "row": "queue-full-given-up",
         "in": {"kind":"setSource"},
-        "out": [{"kind":"issued","id":"4"},{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"issued","id":"4"},{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":["3"]}
       },
       {
@@ -2295,13 +2295,13 @@
         "atMs": 700,
         "row": "queue-full-given-up",
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"queue_full","message":"too many open sources"}},
-        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":["2"],"sources":[{"id":"2"},{"id":"4"}]}
       },
       {
         "atMs": 700,
         "in": {"kind":"message","message":{"type":"error","id":"4","error":"queue_full","message":"too many open sources"}},
-        "out": [{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"4","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":["2"],"sources":[{"id":"2"}]}
       }
     ]
@@ -2384,7 +2384,7 @@
         "atMs": 5000,
         "row": "queue-full-given-up",
         "in": {"kind":"opened"},
-        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"setSource","live":true}},{"kind":"deliver","run":"3","message":{"type":"reconnected"},"ordered":true},{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","error":"queue_full"},"fromCaller":false}],
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"4","pop":{"components":[]},"type":"setPop"}},{"kind":"send","command":{"id":"3","type":"setSource","live":true}},{"kind":"deliver","run":"3","message":{"type":"reconnected"},"ordered":true},{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"queue_full"},"fromCaller":false}],
         "state": {"waiting":["3"],"phase":"open","sources":[{"id":"3"}]}
       }
     ]
@@ -2411,7 +2411,7 @@
       {
         "atMs": 250,
         "in": {"kind":"message","message":{"type":"error","id":"3","error":"invalid_request","message":"bad url"}},
-        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","error":"invalid_request"},"fromCaller":false}],
+        "out": [{"kind":"closeRun","run":"3","error":{"kind":"command_rejected","errorCode":"invalid_request"},"fromCaller":false}],
         "state": {"waiting":["2"],"timers":["waiting"]}
       }
     ]
@@ -2502,7 +2502,7 @@
       {
         "atMs": 1000,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"invalid_request","message":"bad url"}},
-        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","error":"invalid_request"},"fromCaller":false},{"kind":"send","command":{"id":"3","type":"setSource"}}],
+        "out": [{"kind":"closeRun","run":"2","error":{"kind":"command_rejected","errorCode":"invalid_request"},"fromCaller":false},{"kind":"send","command":{"id":"3","type":"setSource"}}],
         "state": {"waiting":["3"],"sources":[{"id":"3"}]}
       }
     ]
@@ -2726,8 +2726,8 @@
       {
         "atMs": 200,
         "in": {"kind":"message","message":{"type":"error","id":"2","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","error":"pop_invalid"}}],
-        "state": {"phase":"open","lastError":{"kind":"command_rejected","error":"pop_invalid"}}
+        "out": [{"kind":"commandFailed","command":"2","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}],
+        "state": {"phase":"open","lastError":{"kind":"command_rejected","errorCode":"pop_invalid"}}
       },
       {
         "atMs": 1000,
@@ -3005,7 +3005,7 @@
       {
         "atMs": 200,
         "in": {"kind":"message","message":{"type":"error","id":"1","error":"pop_invalid","message":"no such ability"}},
-        "out": [{"kind":"commandFailed","command":"1","error":{"kind":"command_rejected","error":"pop_invalid"}}]
+        "out": [{"kind":"commandFailed","command":"1","error":{"kind":"command_rejected","errorCode":"pop_invalid"}}]
       },
       {
         "atMs": 300,

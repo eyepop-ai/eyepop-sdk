@@ -188,7 +188,7 @@ def test_a_finite_source_kept_overloaded_ends_alone_after_the_give_up_window():
         session.elapse(timers.Resend(run), after=delay.total_seconds())
         session.hear(refusal("overloaded", run), after=1, random=1.0)
 
-    assert session.run_error().error == "overloaded"
+    assert session.run_error().error_code == "overloaded"
     assert [source.id for source in session.state.sources] == [live]
     assert session.elapsed >= timedelta(minutes=15)
 
@@ -312,7 +312,7 @@ def test_the_wait_bound_is_checked_in_every_step():
 
     session.feed(inputs.Ping(), after=15 * 60)
 
-    assert session.run_error().error == "queue_full"
+    assert session.run_error().error_code == "queue_full"
 
 
 def test_the_longest_wait_bound_does_not_overflow():

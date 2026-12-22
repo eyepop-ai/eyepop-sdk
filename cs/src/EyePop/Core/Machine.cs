@@ -305,7 +305,7 @@ internal static partial class Machine
     private static Step Refused(Step step, ErrorMessage error, Moment moment)
     {
         var state = step.State;
-        var rejected = new EyePopException(ErrorKind.CommandRejected, $"the server refused the command: {error.Message}", error: error.Error);
+        var rejected = new EyePopException(ErrorKind.CommandRejected, $"the server refused the command: {error.Message}", errorCode: error.Error);
         if (state.Pending.FirstOrDefault(p => p.Id == error.Id) is { } pending)
         {
             var s = state with { Pending = state.Pending.Remove(pending) };

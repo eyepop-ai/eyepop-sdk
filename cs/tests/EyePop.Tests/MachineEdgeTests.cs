@@ -25,7 +25,7 @@ public class MachineEdgeTests
         session.Feed(new Input.Ping());
 
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
-        Assert.Equal("pop_invalid", failed.Error.Error);
+        Assert.Equal("pop_invalid", failed.Error.ErrorCode);
         Assert.Empty(session.Sent());
     }
 
@@ -73,7 +73,7 @@ public class MachineEdgeTests
 
         var closed = Assert.Single(session.Of<Output.CloseRun>());
         Assert.Equal(id, closed.RunId);
-        Assert.Equal("pop_invalid", closed.Cause().Error);
+        Assert.Equal("pop_invalid", closed.Cause().ErrorCode);
         Assert.Empty(session.State.Sources);
     }
 

@@ -65,7 +65,7 @@ function classifyUpgrade(status: number | undefined, retryAfter: number | undefi
 
 function classifyClose({ code, reason }: SocketClosed, facts: Facts): Verdict {
   if (code === undefined) return { kind: 'retry', cause: connectionFailed('the socket dropped') }
-  const cause: SdkError = { kind: 'closed', message: 'the socket closed', closeCode: code, error: reason }
+  const cause: SdkError = { kind: 'closed', message: 'the socket closed', closeCode: code, errorCode: reason }
   if (code === 1011 && reason === 'pipeline_stopped' && facts.popPending) return { kind: 'popStopped', cause }
   if (code === 1008 && reason === 'credential_expired') return { kind: 'retryWithNewToken', cause, after: 'expiry' }
   // The SDK broke the upload protocol, so sending the upload again would break it again.
