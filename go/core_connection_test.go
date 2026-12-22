@@ -319,3 +319,16 @@ func TestAMalformedFrameIsCountedWithItsReason(t *testing.T) {
 	expect(t, "the count", s.state.diagnostics.malformed, 2)
 	expect(t, "the reason", s.state.diagnostics.lastMalformed, "missing id")
 }
+
+func TestTheExpiryOfATokenHasNoMonotonicReading(t *testing.T) {
+	s := newSession(t)
+	s.ping()
+	expires := time.Now().Add(time.Hour)
+
+	s.feed(exchangedInput{s.stamp(), expires})
+
+	// Only the monotonic reading makes two equal instants differ under ==.
+	if got := s.state.credential.expiresAt; got == expires || !got.Equal(expires) {
+		t.Fatalf("the expiry is %v, want %v without its monotonic reading", got, expires)
+	}
+}

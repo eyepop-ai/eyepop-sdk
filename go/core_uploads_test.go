@@ -161,3 +161,27 @@ func TestALateAnswerToAWholeReadOfACancelledSourceIsIgnored(t *testing.T) {
 
 	s.expectNoOutput()
 }
+
+func TestAnUploadIsReadFromItsStartAfterAReconnect(t *testing.T) {
+	s, id, stale := readingSession(t)
+	s.drop()
+	s.open()
+
+	s.heard(send{ID: id, Credit: 100})
+
+	if fresh := only[readUploadOutput](s); fresh.token == stale.token {
+		t.Fatal("the read continues the upload of the old socket")
+	}
+	expect(t, "the number of uploads", len(s.state.uploads.uploads), 1)
+}
+
+func TestAStreamFailureDoesNotReplaceACancel(t *testing.T) {
+	s, id, read := readingSession(t)
+	// A cancel drops the uploads of its source, so no input leads here.
+	s.state.sources = changed(s.state.sources, func(s *openSource) { s.stop = cancelled{} })
+
+	s.uploadFailed(read, errBroken)
+	s.heard(EndMessage{ID: id, Reason: EndMessageReasonStopped})
+
+	expectOutcome(t, s, runEnded{})
+}

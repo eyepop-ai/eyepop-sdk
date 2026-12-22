@@ -104,3 +104,17 @@ func TestASecondQuitDoesNothing(t *testing.T) {
 	s.expectNoOutput()
 	expectSameState(t, s.state, before)
 }
+
+func TestALaterRefusedSetPopKeepsTheLastPopAndDoesNotBlockCommands(t *testing.T) {
+	s := openedSession(t)
+	s.refused(s.setPop(Pop{Components: []PopComponent{RawComponent{Type: "source"}}}), "pop_invalid")
+
+	s.ping()
+	expect(t, "the command", s.sentCommands()[0]["type"], any("ping"))
+
+	s.drop()
+	s.open()
+	if pop := s.sentCommands()[0]["pop"]; !sameJSON(pop, mustParse(t, `{"components":[]}`)) {
+		t.Fatalf("the reconnect sent the pop %v", pop)
+	}
+}

@@ -86,6 +86,10 @@ func (in uploadFailedInput) apply(t *transition) {
 	if _, ok := t.state.uploads.find(in.sourceID, in.token); !ok || t.state.phase != phaseOpen {
 		return
 	}
-	t.changeSource(in.sourceID, func(s *openSource) { s.stop = streamFailed{in.cause} })
+	t.changeSource(in.sourceID, func(s *openSource) {
+		if !s.isCancelled() {
+			s.stop = streamFailed{in.cause}
+		}
+	})
 	t.stopOnServer(in.sourceID)
 }

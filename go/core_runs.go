@@ -101,13 +101,17 @@ func (t *transition) markSent(id string, as sendState) {
 
 // sourceTaken records an answer of the server about a source, which shows that the source has a slot.
 func (t *transition) sourceTaken(id string) {
-	if _, ok := t.sourceOnServer(id); !ok {
+	s, ok := t.sourceOnServer(id)
+	if !ok {
 		return
 	}
-	t.changeSource(id, func(s *openSource) {
-		s.send = sent
-		s.accepted = true
-	})
+	// Every prediction comes here, and a write copies the whole list.
+	if s.send != sent || !s.accepted {
+		t.changeSource(id, func(s *openSource) {
+			s.send = sent
+			s.accepted = true
+		})
+	}
 	if t.state.waiting.probe == id {
 		t.state.waiting = t.state.waiting.accepted(id, t.now.elapsed)
 		t.trySendHead()

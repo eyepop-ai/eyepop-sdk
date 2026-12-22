@@ -54,3 +54,69 @@ func TestASourceSentAgainThatIsCancelledAndEndsUnansweredLetsTheHeadGo(t *testin
 
 	expect(t, "the source sent", s.sentCommands()[0]["id"], any(waiting))
 }
+
+func TestTheHeadThatIsOutDoesNotExpireAtTheWaitBound(t *testing.T) {
+	s, head, _ := headOutWithOneBehind(t)
+	s.wait(15 * time.Minute)
+
+	s.ping()
+
+	for _, closed := range outputsOf[closeRunOutput](s) {
+		if closed.runID == head {
+			t.Fatal("the head expired while its answer was due")
+		}
+	}
+	expect(t, "the head that is out", s.state.waiting.probe, head)
+}
+
+func TestTheWaitBoundIsCheckedAfterAStepThatIsNotTheWaitingTimer(t *testing.T) {
+	s := openedSession(t)
+	id := s.setURL()
+	s.refused(id, "queue_full")
+	s.wait(15 * time.Minute)
+
+	s.ping()
+
+	closed := only[closeRunOutput](s)
+	expect(t, "the Run that ends", closed.runID, id)
+	expect(t, "the error", closed.outcome.(runFailed).err.code, "queue_full")
+}
+
+func TestASourceSetAfterThePipelineWentIdleDoesNotJoinTheOldWaitingList(t *testing.T) {
+	s, _, _ := headOutWithOneBehind(t)
+	s.fail(socketClosed{code: 1009})
+
+	s.setURL()
+
+	only[connectOutput](s)
+	expect(t, "the number of messages", len(outputsOf[deliverOutput](s)), 0)
+}
+
+func TestASourceThatComesBackGoesAheadOfOneThatCameBackOnAnEarlierSocket(t *testing.T) {
+	s := openedSession(t)
+	earlier, later := s.setURL(), s.setURL()
+	s.heard(result{ID: earlier})
+	s.heard(result{ID: later})
+	s.drop()
+	s.open()
+	s.refused(earlier, "queue_full")
+	s.drop()
+	s.open()
+
+	s.refused(later, "queue_full")
+
+	expect(t, "the head", s.state.waiting.waiters[0].id, later)
+}
+
+func TestAMessageForAnAcceptedSourceDoesNotCopyTheSources(t *testing.T) {
+	s := openedSession(t)
+	id := s.setURL()
+	s.heard(result{ID: id})
+	before := s.state
+
+	s.heard(PredictionMessage{ID: id})
+
+	if &s.state.sources[0] != &before.sources[0] {
+		t.Fatal("the list of sources was copied")
+	}
+}

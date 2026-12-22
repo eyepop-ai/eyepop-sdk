@@ -106,3 +106,21 @@ func TestAWriteByTheCallerAfterACommandDoesNotChangeWhatAReconnectSends(t *testi
 		t.Fatalf("sent %v and %v", pop, source)
 	}
 }
+
+func TestAWriteToTheStreamLengthAfterASourceIsMadeDoesNotChangeIt(t *testing.T) {
+	for name, wrap := range map[string]func(uploadMedia) media{
+		"an upload": func(m uploadMedia) media { return m },
+		"a group":   func(m uploadMedia) media { return groupMedia{[]memberMedia{m}} },
+	} {
+		length := int64(10)
+		made, err := newSource(wrap(uploadMedia{"image/png", streamContent{length: &length}}), sourceOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		length = 99
+
+		got, _ := made.uploads[0].content.size()
+		expect(t, "the length in "+name, got, 10)
+	}
+}

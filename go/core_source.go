@@ -50,6 +50,17 @@ func (c streamContent) size() (int64, bool) {
 	return *c.length, true
 }
 
+// withOwnLength copies the length, so that a later write by the caller cannot change it.
+func withOwnLength(content uploadContent) uploadContent {
+	stream, ok := content.(streamContent)
+	if !ok || stream.length == nil {
+		return content
+	}
+	length := *stream.length
+	stream.length = &length
+	return stream
+}
+
 // uploadPart is one upload of a source. member is its place in a group, or nil when it is the whole source.
 type uploadPart struct {
 	member  *int64
@@ -92,6 +103,9 @@ func newSource(m media, options sourceOptions) (source, error) {
 	copied, err := snapshot(header, setSourceFromJSON)
 	if err != nil {
 		return source{}, invalidConfig("the source holds a value the protocol cannot carry")
+	}
+	for i := range uploads {
+		uploads[i].content = withOwnLength(uploads[i].content)
 	}
 	return source{header: copied, uploads: uploads}, nil
 }

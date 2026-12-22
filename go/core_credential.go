@@ -29,6 +29,7 @@ func (c credential) owingExchange() credential {
 
 func (in exchangedInput) apply(t *transition) {
 	if t.state.phase == phaseConnecting {
-		t.state.credential = credential{expiresAt: in.expiresAt}
+		// Round drops the monotonic reading. The server expires the token by the wall clock, which can jump.
+		t.state.credential = credential{expiresAt: in.expiresAt.Round(0)}
 	}
 }
