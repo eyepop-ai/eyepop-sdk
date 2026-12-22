@@ -22,9 +22,9 @@ type Rule = fn(&Run) -> Result<(), String>;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Server {
-    /// Answers only a `setSource` that is out, and ends only a source it accepted or one that waits.
+    /// Answers only a `setSource` that is out, and ends only a source it accepted.
     Lawful,
-    /// Also gives answers a server never gives: ones it gave before, and `overloaded` for a waiter that is not being sent.
+    /// Also gives answers a server never gives: ones it gave before, and `overloaded` or `end` for a waiter that is not being sent.
     RepeatsAnswers,
 }
 
@@ -233,6 +233,9 @@ impl Run {
         }
         if self.random.one_in(6) {
             let waiter = self.random.pick(self.state.waiting.waiters.clone())?;
+            if self.random.one_in(2) {
+                return Some(json!({"type": "end", "id": waiter.id, "reason": "error"}));
+            }
             return Some(refusal(&waiter.id, "overloaded"));
         }
         None
@@ -281,9 +284,7 @@ impl Run {
                 } else {
                     "stopped"
                 };
-                let waiting = self.state.waiting.waiters.iter().map(|waiter| &waiter.id);
-                let id = self.random.pick(self.accepted.iter().chain(waiting))?;
-                json!({"type": "end", "id": id, "reason": reason})
+                json!({"type": "end", "id": self.random.pick(&self.accepted)?, "reason": reason})
             }
             15 => return Some(self.reported(Report::Failed(closed(1001, None)))),
             16 => return Some(Input::SetSource(preempting(url()))),

@@ -204,8 +204,10 @@ fn stream_failed(step: &mut Step, token: UploadToken, failure: StopCause) {
 fn stop_on_wire(step: &mut Step, id: &str) {
     let state = &mut step.state;
     let awaits_resend = state.source_on_server(id).is_none();
-    let waits_unsent = state.waiting.contains(id) && !state.waiting.is_probe(id);
-    if state.phase == Phase::Open && !awaits_resend && !waits_unsent && !state.uploads.is_unsent(id)
+    if state.phase == Phase::Open
+        && !awaits_resend
+        && !state.waiting.holds_back(id)
+        && !state.uploads.is_unsent(id)
     {
         step.send(&Command::StopSource(StopSource {
             id: id.to_string(),
@@ -270,6 +272,10 @@ fn pass_on(step: &mut Step, id: &str, message: RunMessage) {
 }
 
 fn ended(step: &mut Step, end: EndMessage) {
+    // This answers no send, and a resend would send the source twice.
+    if step.state.waiting.holds_back(&end.id) {
+        return;
+    }
     let Some(source) = step.state.source_on_server(&end.id) else {
         return;
     };
@@ -327,9 +333,8 @@ fn source_refused(step: &mut Step, id: &str, rejected: Error) {
 }
 
 fn overloaded(step: &mut Step, id: &str, rejected: Error) {
-    let waiting = &step.state.waiting;
-    // A waiting source is on the wire only as the probe, so this answers no send, and a resend would send the source twice.
-    if waiting.contains(id) && !waiting.is_probe(id) {
+    // This answers no send, and a resend would send the source twice.
+    if step.state.waiting.holds_back(id) {
         return;
     }
     let is_live = step.state.source(id).is_some_and(OpenSource::is_live);

@@ -41,6 +41,11 @@ impl WaitingList {
         self.probe.as_deref() == Some(id)
     }
 
+    /// Whether it waits unsent. Only the head is on the wire, so no answer of the server can be about this source.
+    pub fn holds_back(&self, id: &str) -> bool {
+        self.contains(id) && !self.is_probe(id)
+    }
+
     /// Adds the source and returns its place, where 1 is the head.
     pub fn join(&mut self, id: &str, standing: Standing, now: Duration) -> usize {
         let ahead = match standing {

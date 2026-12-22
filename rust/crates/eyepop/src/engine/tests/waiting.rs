@@ -1,6 +1,7 @@
 use super::session::{Session, closed, dropped, live, only, preempting, url};
 use crate::engine::io::Outcome;
 use crate::engine::settings::Settings;
+use crate::engine::state::Phase;
 use crate::engine::timers::TimerKind;
 use crate::protocol::EndMessageReason;
 use serde_json::json;
@@ -85,40 +86,62 @@ fn a_head_that_was_being_sent_when_the_socket_dropped_waits_again() {
     assert!(session.state.waiting.contains(&head));
 }
 
-/// A live waiter behind a refused head, with the timer of its resend armed by an `end` from the server.
-fn waiter_with_a_resend_due() -> (Session, String, String) {
+#[test]
+fn an_end_for_a_source_the_list_holds_back_changes_nothing() {
+    for source in [url(), live(url())] {
+        for reason in ["eos", "error", "stopped"] {
+            let mut session = Session::opened();
+            let head = session.set_source(url());
+            session.refuse(&head, "queue_full");
+            let behind = session.set_source(source.clone());
+            let before = session.state.clone();
+
+            session.hear(json!({"type": "end", "id": behind, "reason": reason}));
+
+            assert_eq!(session.out, [], "{reason}");
+            assert_eq!(session.state, before, "{reason}");
+        }
+    }
+}
+
+#[test]
+fn an_end_for_the_head_being_sent_ends_a_finite_one_and_sends_a_live_one_again() {
+    let (mut finite, head, _) = head_being_sent_with_one_behind_it();
+    finite.hear(json!({"type": "end", "id": head, "reason": "eos"}));
+    assert_eq!(finite.closed_runs(), [(head, Outcome::Ended)]);
+
     let mut session = Session::opened();
-    let head = session.set_source(url());
+    let head = session.set_source(live(url()));
     session.refuse(&head, "queue_full");
-    let waiter = session.set_source(live(url()));
-    session.hear(json!({"type": "end", "id": waiter, "reason": "error"}));
-    (session, head, waiter)
+    session.elapse(&TimerKind::Waiting);
+    session.hear(json!({"type": "end", "id": head, "reason": "eos"}));
+    assert_eq!(session.closed_runs(), []);
+    session.elapse(&TimerKind::Resend(head.clone()));
+    assert!(is_sent(&session, &head));
 }
 
 #[test]
-fn a_waiter_sent_as_the_head_before_its_resend_is_due_is_not_sent_again() {
-    let (mut session, head, waiter) = waiter_with_a_resend_due();
-    session.cancel(&head);
+fn an_end_for_a_source_the_list_holds_back_does_not_make_a_later_drop_give_up() {
+    let mut session = Session::opened();
+    let first = session.set_source(url());
+    let second = session.set_source(live(url()));
+    let accepted = session.set_source(url());
+    session.hear(json!({"type": "result", "id": accepted}));
+    session.refuse(&first, "queue_full");
+    session.refuse(&second, "queue_full");
+    session.hear(json!({"type": "end", "id": second, "reason": "error"}));
+    session.cancel(&first);
     session.elapse(&TimerKind::Waiting);
-    assert!(is_sent(&session, &waiter));
-    let healthy_since = session.state.series.healthy_since;
+    assert!(is_sent(&session, &second));
+    session.hear(json!({"type": "result", "id": second}));
+    session.cancel(&second);
+    session.hear(json!({"type": "end", "id": second, "reason": "stopped"}));
 
-    session.advance(5).elapse(&TimerKind::Resend(waiter));
+    session.advance(60 * 60).fail(dropped());
 
-    assert_eq!(session.out, []);
-    assert_eq!(session.state.series.healthy_since, healthy_since);
-}
-
-#[test]
-fn a_waiter_behind_the_head_is_sent_in_its_turn_not_when_its_resend_is_due() {
-    let (mut session, head, waiter) = waiter_with_a_resend_due();
-    session.elapse(&TimerKind::Resend(waiter.clone()));
-    assert_eq!(session.out, []);
-
-    session.cancel(&head);
-    session.elapse(&TimerKind::Waiting);
-
-    assert!(is_sent(&session, &waiter));
+    assert_eq!(session.closed_runs(), []);
+    assert_eq!(session.state.phase, Phase::BackingOff);
+    assert!(session.state.source(&accepted).is_some());
 }
 
 #[test]

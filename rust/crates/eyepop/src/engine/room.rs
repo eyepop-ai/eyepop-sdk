@@ -32,7 +32,7 @@ pub(super) fn enqueue(step: &mut Step, id: &str, standing: Standing) {
 pub(super) fn refused(step: &mut Step, id: &str) {
     let is_waiting = step.state.waiting.contains(id);
     // Only the head is sent from the list, so a refusal of any other waiter answers nothing.
-    if is_waiting && !step.state.waiting.is_probe(id) {
+    if step.state.waiting.holds_back(id) {
         return;
     }
     let is_full = is_full(step);
