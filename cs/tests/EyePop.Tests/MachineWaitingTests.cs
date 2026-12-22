@@ -18,7 +18,7 @@ public class MachineWaitingTests
     [Fact]
     public void A_queued_message_is_written_with_its_position_and_the_number_waiting()
     {
-        Assert.Equal("""{"position":2,"waiting":5,"type":"queued"}""", new Queued(2, 5).ToJson().ToJsonString());
+        Assert.Equal("""{"position":2,"waiting":5,"type":"queued"}""", new QueuedMessage(2, 5).ToJson().ToJsonString());
     }
 
     [Fact]

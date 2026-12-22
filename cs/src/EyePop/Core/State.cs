@@ -46,7 +46,7 @@ internal sealed record State
     public required Settings Settings { get; init; }
     public Phase Phase { get; init; } = Phase.Idle;
 
-    public Pop? Pop { get; init; }
+    public Protocol.Pop? Pop { get; init; }
 
     public EyePopException? PopError { get; init; }
 
@@ -67,15 +67,24 @@ internal sealed record State
     public ReconnectSeries Series { get; init; } = new();
     public Diagnostics Diagnostics { get; init; } = new();
 
+    /// <summary>The id <see cref="WithReservedRun"/> keeps for a Run that exists before its source is set.</summary>
+    public const string ReservedRunId = "1";
+
     public static State Initial(Settings settings) => new() { Settings = settings };
+
+    /// <summary>The initial state of a Pipeline whose first source is set with <see cref="ReservedRunId"/>, which the counter then never gives out.</summary>
+    public static State WithReservedRun(Settings settings) => Initial(settings) with { NextId = 2 };
 }
 
 internal abstract record Input
 {
     private Input() { }
 
-    public sealed record SetPop(Pop Pop) : Input;
-    public sealed record SetSource(Source Source) : Input;
+    public sealed record SetPop(Protocol.Pop Pop) : Input;
+
+    /// <summary>ReservedId is the id the state reserved for this Run; null takes the next one.</summary>
+    public sealed record SetSource(Source Source, string? ReservedId = null) : Input;
+
     public sealed record StopSource(string Id) : Input;
     public sealed record GetGraph(GetGraphFormat Format, bool? Verbose = null) : Input;
     public sealed record Ping : Input;
@@ -101,6 +110,31 @@ internal abstract record Input
     public sealed record UploadRead(int Epoch, string Id, int Token, int? Member, ReadOnlyMemory<byte> Data, bool Last) : Bound(Epoch);
 
     public sealed record UploadFailed(int Epoch, string Id, int Token, Exception Cause) : Bound(Epoch);
+}
+
+/// <summary>Why the Pipeline stays without a socket.</summary>
+internal abstract record IdleReason
+{
+    private IdleReason() { }
+
+    /// <summary>The socket already failed or was closed by the server, so the shell closes it without draining.</summary>
+    public abstract bool SocketFailed { get; }
+
+    public sealed record ClosedByCaller : IdleReason
+    {
+        public override bool SocketFailed => false;
+    }
+
+    public sealed record IdledByServer : IdleReason
+    {
+        public override bool SocketFailed => true;
+    }
+
+    /// <summary>The Pipeline stopped trying. A refused pop gives up while the socket still works; every other cause is the socket's own.</summary>
+    public sealed record GaveUp(EyePopException Cause, bool OnFailedSocket) : IdleReason
+    {
+        public override bool SocketFailed => OnFailedSocket;
+    }
 }
 
 internal abstract record Output
@@ -129,8 +163,7 @@ internal abstract record Output
     public sealed record Accept(int Epoch) : Output;
 
     /// <summary>Close the socket, abandon a connect in flight, and stay without a socket until the next command. After a <c>quit</c> frame the shell must flush before closing.</summary>
-    /// <param name="SocketFailed">The socket already failed or was closed by the server, so the shell closes it without draining.</param>
-    public sealed record GoIdle(bool SocketFailed = false) : Output;
+    public sealed record GoIdle(IdleReason Reason) : Output;
 
     public sealed record CloseSocket : Output;
 

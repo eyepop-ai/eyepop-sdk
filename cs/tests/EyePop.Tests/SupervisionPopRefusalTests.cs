@@ -39,7 +39,7 @@ public class SupervisionPopRefusalTests
         Assert.Null(session.ConnectDelay);
         Assert.Empty(session.State.Sources);
 
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
+        session.Feed(new Input.SetPop(new Protocol.Pop([new Protocol.RawComponent("source")])));
         Assert.NotNull(session.ConnectDelay);
         session.Open();
         var sent = Assert.Single(session.Sent());
@@ -51,7 +51,7 @@ public class SupervisionPopRefusalTests
     public void A_refused_first_setPop_keeps_other_commands_failing_until_a_pop_works()
     {
         var session = new Session();
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
+        session.Feed(new Input.SetPop(new Protocol.Pop([new Protocol.RawComponent("source")])));
         var pop = session.Issued();
         session.Open();
 
@@ -66,7 +66,7 @@ public class SupervisionPopRefusalTests
     public void A_first_setPop_that_fails_with_1011_keeps_other_commands_failing_until_a_pop_works()
     {
         var session = new Session();
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
+        session.Feed(new Input.SetPop(new Protocol.Pop([new Protocol.RawComponent("source")])));
         session.Open();
         session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
 

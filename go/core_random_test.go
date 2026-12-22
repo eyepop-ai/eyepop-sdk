@@ -73,7 +73,7 @@ func (r *randomRun) now() moment {
 }
 
 func (r *randomRun) play() {
-	pop, err := newSetPopInput(Pop{})
+	pop, err := newSetPopInput(pop{})
 	if err != nil {
 		r.t.Fatal(err)
 	}

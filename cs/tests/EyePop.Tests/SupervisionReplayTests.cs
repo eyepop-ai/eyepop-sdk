@@ -17,15 +17,15 @@ public class SupervisionReplayTests
         session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
         var reconnecting = session.Of<Output.Deliver>().ToList();
         Assert.Equal(new[] { a, b }, reconnecting.Select(d => d.RunId));
-        var message = Assert.IsType<Reconnecting>(reconnecting[0].Message);
+        var message = Assert.IsType<ReconnectingMessage>(reconnecting[0].Message);
         Assert.Equal(1, message.Attempt);
-        Assert.Equal(TimeSpan.FromSeconds(1), message.Delay);
+        Assert.Equal(1000, message.Delay);
         Assert.Equal(1001, message.Cause.CloseCode);
 
         session.Open();
         var after = session.Of<Output.Deliver>().ToList();
         Assert.Equal(new[] { a, b }, after.Select(d => d.RunId));
-        Assert.All(after, d => Assert.IsType<Reconnected>(d.Message));
+        Assert.All(after, d => Assert.IsType<ReconnectedMessage>(d.Message));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class SupervisionReplayTests
     public void A_setPop_still_pending_when_the_socket_drops_is_sent_again_after_the_current_pop()
     {
         var session = Session.Opened();
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
+        session.Feed(new Input.SetPop(new Protocol.Pop([new Protocol.RawComponent("source")])));
         var pending = session.Issued();
         session.Fail(new Failure.SocketClosed(1001, null));
 
@@ -64,7 +64,7 @@ public class SupervisionReplayTests
     public void Close_1011_with_a_setPop_pending_for_any_reason_but_pipeline_stopped_reconnects_and_sends_the_setPop_again()
     {
         var session = WithLiveRun(out _);
-        session.Feed(new Input.SetPop(new Pop(new PopComponent[] { new RawComponent("source") })));
+        session.Feed(new Input.SetPop(new Protocol.Pop([new Protocol.RawComponent("source")])));
         var pending = session.Issued();
 
         session.Fail(new Failure.SocketClosed(1011, "internal"));

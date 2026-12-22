@@ -54,13 +54,17 @@ internal sealed class Rig
     public Dependencies Deps(bool exchange = false, Settings? settings = null) =>
         new(exchange ? Exchange : null, Sockets, Time, () => 0.5, settings ?? new Settings(), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
 
-    public static Config LocalConfig => Config.Create(new Uri("http://127.0.0.1:9002"), Auth.Anonymous);
+    public static ResolvedConfig LocalConfig => ResolvedConfig.Create(new Uri("http://127.0.0.1:9002"), Auth.Anonymous);
 
-    public static Pop EmptyPop => new(Array.Empty<PopComponent>());
+    public static Pop EmptyPop => new();
 
-    public async Task<(Pipeline, FakeSocket)> Open(bool exchange = false, Settings? settings = null)
+    /// <summary>A single pass on this rig's sockets. Nothing has answered yet.</summary>
+    public Run RunOnce(Source source, params Handler[] handlers) =>
+        Pipeline.RunOnce(EmptyPop, source, handlers, () => (LocalConfig, Deps()));
+
+    public async Task<(Pipeline, FakeSocket)> Open(bool exchange = false, Settings? settings = null, params Handler[] handlers)
     {
-        var connecting = Pipeline.ConnectAsync(LocalConfig, EmptyPop, Deps(exchange, settings));
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, Deps(exchange, settings), default, handlers);
         var socket = await Sockets.Socket(0);
         await Answer(socket, "setPop");
         Pipeline = await connecting;

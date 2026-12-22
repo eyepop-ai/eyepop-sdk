@@ -66,7 +66,7 @@ public class MachineTests
     public void A_setPop_changes_the_pop_only_when_the_server_answers_result()
     {
         var session = Session.Opened();
-        var pop = new Pop(new PopComponent[] { new RawComponent("source") });
+        var pop = new Protocol.Pop([new Protocol.RawComponent("source")]);
 
         session.Feed(new Input.SetPop(pop));
         var id = session.Issued();

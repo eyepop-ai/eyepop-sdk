@@ -12,7 +12,7 @@ internal static partial class Machine
     {
         var state = step.State;
         var waiting = state.Waiting.Insert(index, new Waiter(source.Id, moment.Elapsed, returned));
-        return step.Emit(new Output.Deliver(source.Id, new Queued(index + 1, waiting.Count))).With(state with { Waiting = waiting });
+        return step.Emit(new Output.Deliver(source.Id, new QueuedMessage(index + 1, waiting.Count))).With(state with { Waiting = waiting });
     }
 
     private static Step Refuse(Step step, OpenSource source, Moment moment)

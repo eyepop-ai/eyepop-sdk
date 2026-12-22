@@ -139,7 +139,7 @@ public class PipelineRunTests
 
         await using var messages = run.Messages().GetAsyncEnumerator();
 
-        Assert.Equal(new Queued(1, 1), await messages.NextAsync());
+        Assert.Equal(new QueuedMessage(1, 1), await messages.NextAsync());
     }
 
     [Fact]

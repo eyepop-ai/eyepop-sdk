@@ -24,7 +24,7 @@ internal static partial class Machine
             Input.SetPop i => Issue(step, id => new SetPop(id, i.Pop), moment),
             Input.GetGraph i => Issue(step, id => new GetGraph(id, i.Format, i.Verbose), moment),
             Input.Ping => Issue(step, id => new Ping(id), moment),
-            Input.SetSource i => OpenSource(step, i.Source, moment),
+            Input.SetSource i => OpenSource(step, i, moment),
             Input.StopSource i => Stop(step, i.Id, moment),
             Input.Quit => Close(step),
             Input.Reading when state.Phase == Phase.Open => Listen(step, moment),
@@ -43,13 +43,13 @@ internal static partial class Machine
         return (done.State, done.Outputs);
     }
 
-    // A reconnect and a Terminate record their own cause, since no output carries it when no source is open.
+    // A reconnect and a Terminate record their own cause, since no output carries it when no source is open, and a reconnecting
+    // message holds only its wire form.
     private static Step WithLastError(Step step)
     {
         var error = step.Outputs
             .Select(o => o switch
             {
-                Output.Deliver { Message: Reconnecting r } => r.Cause,
                 Output.CloseRun { Error: EyePopException e, FromCaller: false } => e,
                 Output.CommandFailed f => f.Error,
                 _ => null,
@@ -66,8 +66,8 @@ internal static partial class Machine
             case Input.SetPop or Input.GetGraph or Input.Ping:
                 var (command, s) = NewId(step.State);
                 return step.With(s).Emit(new Output.Issued(command)).Emit(new Output.CommandFailed(command, closed));
-            case Input.SetSource:
-                var (run, t) = NewId(step.State);
+            case Input.SetSource source:
+                var (run, t) = IdFor(step.State, source);
                 return step.With(t).Emit(new Output.Issued(run)).Emit(new Output.CloseRun(run, closed));
             default:
                 return step;
@@ -91,9 +91,13 @@ internal static partial class Machine
         return Dispatch(issued.With(s), command, moment);
     }
 
-    private static Step OpenSource(Step step, Source source, Moment moment)
+    private static (string Id, State State) IdFor(State state, Input.SetSource input) =>
+        input.ReservedId is { } reserved ? (reserved, state) : NewId(state);
+
+    private static Step OpenSource(Step step, Input.SetSource input, Moment moment)
     {
-        var (id, s) = NewId(step.State);
+        var source = input.Source;
+        var (id, s) = IdFor(step.State, input);
         var issued = step.With(s).Emit(new Output.Issued(id));
         if (s.PopError is { } popError)
         {
@@ -165,7 +169,7 @@ internal static partial class Machine
         }
         var closed = new EyePopException(ErrorKind.Closed, "the pipeline was closed");
         var closing = quitting.State.Sources.Aggregate(quitting, (acc, source) => CloseRun(acc, source, null));
-        return GoIdle(FailPending(closing, closed), Phase.Closed, socketFailed: false);
+        return GoIdle(FailPending(closing, closed), Phase.Closed, new IdleReason.ClosedByCaller());
     }
 
     private static Step Dispatch(Step step, Command command, Moment moment)
@@ -195,7 +199,7 @@ internal static partial class Machine
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
 
-    private static SetSource ToCommand(string id, Source source)
+    internal static SetSource ToCommand(string id, Source source)
     {
         var o = source.Options;
         var command = new SetSource(id, Params: o.Params, Fps: o.Fps, Roi: o.Roi, Camera: o.Camera, Live: o.Live ? true : null, Mode: o.Preempt ? SetSourceMode.Preempt : null);
@@ -245,7 +249,8 @@ internal static partial class Machine
         }
     }
 
-    // The throw covers a schema variant not handled here; MachineTests checks every generated one.
+    // The throw covers a schema variant not handled here; MachineTests checks every generated one. The messages the SDK makes have no
+    // source id, and never get here: they are not an IMessage, so nothing decodes to one.
     internal static string RunId(RunMessage message) => message switch
     {
         StartMessage m => m.Id,
@@ -400,7 +405,7 @@ internal static partial class Machine
         switch (verdict)
         {
             case Verdict.Idle:
-                var idle = CancelTimers(step).Emit(new Output.GoIdle(SocketFailed: true));
+                var idle = CancelTimers(step).Emit(new Output.GoIdle(new IdleReason.IdledByServer()));
                 return idle.With(idle.State with { Phase = Phase.Idle, Uploads = ImmutableList<UploadTask>.Empty });
             case Verdict.Terminal terminal:
                 return Terminate(step, terminal.Cause, socketFailed: true);
@@ -455,7 +460,7 @@ internal static partial class Machine
     {
         var ended = step.State.Sources.Aggregate(step, (acc, source) => EndRun(acc, source, cause));
         var failed = FailPending(ended, cause);
-        return GoIdle(failed.With(failed.State with { Diagnostics = failed.State.Diagnostics.Failed(cause) }), Phase.Idle, socketFailed);
+        return GoIdle(failed.With(failed.State with { Diagnostics = failed.State.Diagnostics.Failed(cause) }), Phase.Idle, new IdleReason.GaveUp(cause, socketFailed));
     }
 
     // A command a reconnect sent for the pop has no caller waiting for it.
@@ -465,9 +470,9 @@ internal static partial class Machine
             .Aggregate(step, (acc, pending) => acc.Emit(new Output.CommandFailed(pending.Id, cause)));
 
     // Also abandons a connect waiting out its delay.
-    private static Step GoIdle(Step step, Phase phase, bool socketFailed)
+    private static Step GoIdle(Step step, Phase phase, IdleReason reason)
     {
-        var idle = CancelTimers(step).Emit(new Output.GoIdle(socketFailed));
+        var idle = CancelTimers(step).Emit(new Output.GoIdle(reason));
         return idle.With(idle.State with
         {
             Phase = phase,
@@ -526,7 +531,7 @@ internal static partial class Machine
         }
 
         var notified = reconnecting.State.Sources
-            .Aggregate(reconnecting, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new Reconnecting(cause, attempt + 1, delay))));
+            .Aggregate(reconnecting, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new ReconnectingMessage(cause.ToCause(), attempt + 1, (long)delay.TotalMilliseconds))));
         return delay > TimeSpan.Zero
             ? Arm(notified.With(notified.State with { Phase = Phase.BackingOff }), delay, new TimerKind.Backoff())
             : EmitConnect(notified, moment);
@@ -570,7 +575,7 @@ internal static partial class Machine
         opening = TrySendHead(ExpireWaiting(opening, moment), moment);
         if (opening.State.Series.AfterFailure)
         {
-            opening = opening.State.Sources.Aggregate(opening, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new Reconnected())));
+            opening = opening.State.Sources.Aggregate(opening, (acc, source) => acc.Emit(new Output.Deliver(source.Id, new ReconnectedMessage())));
         }
         return opening.With(opening.State with { Series = opening.State.Series.Recovered() });
     }

@@ -6,7 +6,7 @@ namespace EyePop.Tests;
 
 public class MachineEdgeTests
 {
-    private static readonly Pop AnotherPop = new(new PopComponent[] { new RawComponent("source") });
+    private static readonly Protocol.Pop AnotherPop = new([new Protocol.RawComponent("source")]);
 
     private static Session FirstPopRefused()
     {

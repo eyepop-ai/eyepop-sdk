@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Threading.Channels;
 using EyePop.Protocol;
 using EyePop.Shell;
 
@@ -12,41 +11,23 @@ namespace EyePop;
 /// </summary>
 public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 {
-    internal const int BufferLimit = 256;
-
-    private readonly ReadDemand _demand;
-    private readonly Action _stop;
-    // Unbounded because the Pipeline's own queued, reconnecting and reconnected messages can pass BufferLimit.
-    private readonly Channel<RunMessage> _queue = Channel.CreateUnbounded<RunMessage>(new UnboundedChannelOptions { SingleReader = true });
-    private int _buffered;
+    private readonly IRunFeed _feed;
     private int _taken;
-    private int _abandoned;
 
-    internal Run(string id, ReadDemand demand, Action stop)
-    {
-        _demand = demand;
-        _stop = stop;
-        Id = id;
-    }
+    internal Run(IRunFeed feed) => _feed = feed;
 
     /// <summary>Identifies this Run within its Pipeline.</summary>
-    public string Id { get; }
-
-    internal int Buffered => Volatile.Read(ref _buffered);
-
-    internal bool Full => !Abandoned && Buffered >= BufferLimit;
-
-    internal bool Abandoned => Volatile.Read(ref _abandoned) == 1;
+    public string Id => _feed.Id;
 
     /// <summary>
-    /// Every message for this source, and the Pipeline's reconnecting and reconnected messages. The enumeration fails with
+    /// Every message for this source, and the Pipeline's queued, reconnecting and reconnected messages. The enumeration fails with
     /// the exception the caller's own upload stream threw, not an <see cref="EyePopException"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
     public IAsyncEnumerable<RunMessage> Messages()
     {
         TakeReader();
-        return Read(default);
+        return _feed.Read(default);
     }
 
     /// <summary>
@@ -60,23 +41,30 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
         return ReadPredictions(ct).GetAsyncEnumerator(ct);
     }
 
+    /// <summary>
+    /// Reads the Run to its end, for a program whose handlers do the work. It fails as iterating the Run does, and cancelling
+    /// <paramref name="ct"/> cancels the Run.
+    /// </summary>
+    /// <param name="ct">Stops reading.</param>
+    /// <exception cref="EyePopException">The Run ended with an error, or with end reason error.</exception>
+    /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    public async Task DrainAsync(CancellationToken ct = default)
+    {
+        await foreach (var _ in this.WithCancellation(ct).ConfigureAwait(false))
+        {
+        }
+    }
+
     /// <summary>Stops the source. The Run ends with end reason stopped and no error, whatever happens afterwards.</summary>
-    public void Cancel() => _stop();
+    public void Cancel() => _feed.Cancel();
 
-    /// <summary>Cancels the Run, as <see cref="Cancel"/> does, and stops reading it. A Run nobody reads stops holding up the others.</summary>
-    public ValueTask DisposeAsync()
-    {
-        Cancel();
-        Abandon();
-        return default;
-    }
-
-    // An unread Run would fill to the limit and stall every other Run. Its end is still processed.
-    private void Abandon()
-    {
-        Volatile.Write(ref _abandoned, 1);
-        _demand.Signal();
-    }
+    /// <summary>
+    /// Cancels the Run, as <see cref="Cancel"/> does, and stops reading it. A Run nobody reads stops holding up the others. For a Run of
+    /// <see cref="Pipeline.RunOnce(Pop, Source, Handler[])"/> it waits until the Pipeline has closed, and throws what an Event handler has thrown
+    /// unless the reader already got a failure. It does not wait for an <see cref="OpenedEvent"/> handler that a cancelled reader left running.
+    /// </summary>
+    public ValueTask DisposeAsync() => _feed.DisposeAsync();
 
     private void TakeReader()
     {
@@ -86,57 +74,38 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
         }
     }
 
-    private async IAsyncEnumerable<RunMessage> Read([EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<Prediction> ReadPredictions([EnumeratorCancellation] CancellationToken ct)
     {
-        _demand.BeginPull();
+        EyePopException? failure = null;
+        var messages = _feed.Read(ct).GetAsyncEnumerator(ct);
         try
         {
-            while (await _queue.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
+            while (failure is null && await messages.MoveNextAsync().ConfigureAwait(false))
             {
-                while (_queue.Reader.TryRead(out var message))
+                if (messages.Current is PredictionMessage prediction)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (Interlocked.Decrement(ref _buffered) == BufferLimit - 1)
-                    {
-                        _demand.Signal();
-                    }
-                    yield return message;
+                    yield return prediction.Prediction;
+                }
+                else if (messages.Current is EndMessage { Reason: EndMessageReason.Error } end)
+                {
+                    failure = new EyePopException(ErrorKind.CommandRejected, end.Message ?? "the source ended with an error", error: "end_error");
                 }
             }
         }
         finally
         {
-            _demand.EndPull();
-            // A loop that stops early must not leave its source running: a live one would hold the Pipeline's one live slot.
-            Cancel();
-            Abandon();
-        }
-    }
-
-    private async IAsyncEnumerable<Prediction> ReadPredictions([EnumeratorCancellation] CancellationToken ct)
-    {
-        await foreach (var message in Read(ct).WithCancellation(ct).ConfigureAwait(false))
-        {
-            if (message is PredictionMessage prediction)
+            try
             {
-                yield return prediction.Prediction;
+                await messages.DisposeAsync().ConfigureAwait(false);
             }
-            else if (message is EndMessage { Reason: EndMessageReason.Error } end)
+            catch when (failure is not null)
             {
-                throw new EyePopException(ErrorKind.CommandRejected, end.Message ?? "the source ended with an error", error: "end_error");
+                // The source's own error came first.
             }
         }
-    }
-
-    internal void Enqueue(RunMessage message)
-    {
-        if (Abandoned)
+        if (failure is not null)
         {
-            return;
+            throw failure;
         }
-        Interlocked.Increment(ref _buffered);
-        _queue.Writer.TryWrite(message);
     }
-
-    internal void Complete(Exception? error) => _queue.Writer.TryComplete(error);
 }

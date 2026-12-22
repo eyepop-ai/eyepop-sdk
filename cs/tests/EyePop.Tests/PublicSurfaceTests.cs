@@ -17,26 +17,24 @@ public class PublicSurfaceTests
         Assert.Equal(
             new[]
             {
-                "Config", "ConfigArgs", "ErrorKind", "EyePopException", "GraphFormat", "Media", "Media+Asset", "Media+Group", "Media+Member", "Media+Upload",
-                "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Queued", "Reconnected", "Reconnecting", "Run", "Sdk", "Source", "SourceOptions", "UploadContent",
+                "Ability", "Config", "ErrorKind", "EyePopException", "EyePopServiceCollectionExtensions", "GraphFormat", "Handler", "Media", "Media+Asset", "Media+Group",
+                "Media+Member", "Media+Upload", "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Pop", "PopComponent", "RawComponent", "Run", "Sdk",
+                "Source", "SourceOptions", "UploadContent",
             },
             exported);
     }
 
     [Fact]
-    public void Config_has_no_public_factory_besides_FromEnvironment()
-    {
-        var factories = typeof(Config).GetMethods().Where(method => method.IsStatic && method.ReturnType == typeof(Config));
-
-        Assert.Equal(new[] { nameof(Config.FromEnvironment) }, factories.Select(method => method.Name).Distinct());
-        Assert.DoesNotContain(typeof(Config).GetConstructors(), constructor => constructor.IsPublic);
-    }
+    public void ConnectAsync_takes_the_handlers_alone_or_a_Config_the_handlers_and_a_token() =>
+        Assert.Equal(["Pop, Handler[]", "Pop, Config, Handler[], CancellationToken"], Overloads(nameof(Pipeline.ConnectAsync)));
 
     [Fact]
-    public void Pipeline_has_one_public_ConnectAsync()
-    {
-        var connects = typeof(Pipeline).GetMethods().Where(method => method.Name == nameof(Pipeline.ConnectAsync));
+    public void RunOnce_takes_the_handlers_alone_or_a_Config_and_the_handlers() =>
+        Assert.Equal(["Pop, Source, Handler[]", "Pop, Source, Config, Handler[]"], Overloads(nameof(Pipeline.RunOnce)));
 
-        Assert.Single(connects);
-    }
+    private static IEnumerable<string> Overloads(string name) =>
+        typeof(Pipeline).GetMethods()
+            .Where(method => method.Name == name)
+            .OrderBy(method => method.GetParameters().Length)
+            .Select(method => string.Join(", ", method.GetParameters().Select(parameter => parameter.ParameterType.Name)));
 }

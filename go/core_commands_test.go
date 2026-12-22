@@ -4,7 +4,7 @@ import "testing"
 
 func firstPopRefused(t *testing.T) *session {
 	s := newSession(t)
-	id := s.setPop(Pop{})
+	id := s.setPop(pop{})
 	s.open()
 	s.refused(id, "pop_invalid")
 	return s
@@ -21,7 +21,7 @@ func TestAnAnswerCarriesWhatTheServerSent(t *testing.T) {
 
 func TestCommandsGoOutAsSoonAsANewSetPopIsIssuedAfterARefusal(t *testing.T) {
 	s := firstPopRefused(t)
-	s.setPop(Pop{})
+	s.setPop(pop{})
 	expect(t, "the command", s.sentCommands()[0]["type"], any("setPop"))
 
 	s.ping()
@@ -53,7 +53,7 @@ func TestARefusedPingWhileNoPopIsHeldDoesNotBlockLaterCommands(t *testing.T) {
 func TestPipelineStoppedFailsThePendingSetPopAndKeepsAPendingPing(t *testing.T) {
 	s := openedSession(t)
 	pinged := s.ping()
-	set := s.setPop(Pop{})
+	set := s.setPop(pop{})
 
 	s.fail(socketClosed{1011, "pipeline_stopped"})
 
@@ -107,7 +107,7 @@ func TestASecondQuitDoesNothing(t *testing.T) {
 
 func TestALaterRefusedSetPopKeepsTheLastPopAndDoesNotBlockCommands(t *testing.T) {
 	s := openedSession(t)
-	s.refused(s.setPop(Pop{Components: []PopComponent{RawComponent{Type: "source"}}}), "pop_invalid")
+	s.refused(s.setPop(pop{Components: []popComponent{rawComponent{Type: "source"}}}), "pop_invalid")
 
 	s.ping()
 	expect(t, "the command", s.sentCommands()[0]["type"], any("ping"))

@@ -323,6 +323,7 @@
               "epoch": {"type": "integer", "minimum": 0},
               "exchange": {"type": "boolean"},
               "socketFailed": {"type": "boolean"},
+              "cause": {"oneOf": [{"$ref": "#/$defs/cause"}, {"type": "null"}], "description": "On goIdle: why the Pipeline gave up, or null when it did not (the caller closed it, or the server closed an idle socket)."},
               "timer": {"$ref": "#/$defs/timer"},
               "delayMs": {"type": "integer", "minimum": 0},
               "whole": {"type": "boolean"},

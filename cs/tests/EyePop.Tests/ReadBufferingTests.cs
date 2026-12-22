@@ -14,7 +14,7 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var abandoned = pipeline.Run(Url);
+        var abandoned = pipeline.Open(Url);
         var read = pipeline.Run(Url);
         var messages = read.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
@@ -32,9 +32,9 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var left = pipeline.Run(Url);
+        var left = pipeline.Open(Url);
         var read = pipeline.Run(Url);
-        var leftMessages = left.Messages().GetAsyncEnumerator();
+        var leftMessages = left.Read(default).GetAsyncEnumerator();
         var leftNext = leftMessages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(left.Id, 0));
         Assert.True(await leftNext);

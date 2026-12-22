@@ -22,11 +22,11 @@ public class ReplacedSocketTests
         first.FailSends = true;
         pipeline.PingAsync().ContinueWith(_ => { }).Ignore();
         Assert.True(await next);
-        Assert.IsType<Reconnecting>(messages.Current);
+        Assert.IsType<ReconnectingMessage>(messages.Current);
         await rig.AdvanceUntilConnect();
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
-        Assert.IsType<Reconnected>(await messages.NextAsync());
+        Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
 
         first.Say(Rig.Prediction(run.Id, 99));
         second.Say(Rig.Prediction(run.Id, 1));
@@ -51,7 +51,7 @@ public class ReplacedSocketTests
         await rig.AdvanceUntilConnect();
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
-        Assert.IsType<Reconnected>(await messages.NextAsync());
+        Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
 
         first.Close(1008, "unexpected_bytes");
         second.Say(Rig.Prediction(run.Id, 1));
@@ -76,7 +76,7 @@ public class ReplacedSocketTests
         await rig.AdvanceUntilConnect();
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
-        Assert.IsType<Reconnected>(await messages.NextAsync());
+        Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
         var pulled = messages.MoveNextAsync().AsTask();
 
         first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");

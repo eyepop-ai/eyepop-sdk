@@ -16,6 +16,6 @@ public class MachineGoIdleTests
 
         session.Fail(new Failure.SocketClosed(code, reason));
 
-        Assert.True(Assert.Single(session.Of<Output.GoIdle>()).SocketFailed);
+        Assert.True(Assert.Single(session.Of<Output.GoIdle>()).Reason.SocketFailed);
     }
 }

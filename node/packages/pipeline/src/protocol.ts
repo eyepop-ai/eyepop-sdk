@@ -256,7 +256,7 @@ export function length(text: string): number {
 }
 
 // What a caller can name; the package entry point exports exactly these types.
-export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'InferenceComponent', 'Mask', 'OpenedEvent', 'Point', 'Pop', 'PopComponent', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'RawComponent', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
+export const publicNames: ReadonlySet<string> = new Set(['Camera', 'CameraDistortion', 'CameraExtrinsics', 'CameraExtrinsicsRotation', 'CameraExtrinsicsTranslation', 'CameraIntrinsics', 'Cause', 'ClosedEvent', 'ComponentParams', 'Contour', 'Depth', 'DroppedMessage', 'EndMessage', 'EndMessageReason', 'FailedEvent', 'Mask', 'OpenedEvent', 'Point', 'PopDepthMap', 'PredictedClass', 'PredictedKeyPoint', 'PredictedKeyPoints', 'PredictedMesh', 'PredictedObject', 'PredictedText', 'PredictedTokens', 'Prediction', 'PredictionMessage', 'QueuedMessage', 'ReconnectedMessage', 'ReconnectingMessage', 'Roi', 'RoiContour', 'RoiContourPoint', 'RoiRectangle', 'RunMessage', 'SourceDefaults', 'StartMessage', 'TrackEvent', 'UsageMessage'])
 
 /** Why the source ended. */
 export type EndMessageReason = 'eos' | 'error' | 'preempted' | 'stopped'
@@ -948,16 +948,11 @@ export function encodeGetGraph(value: GetGraph): JsonObject {
   return out
 }
 
-/** A component that runs an ability. */
 export interface InferenceComponent {
-  /** The ability's name or alias, such as `eyepop.person:latest`. */
   readonly ability?: string
-  /** The ability's UUID. */
   readonly abilityUuid?: string
-  /** Parameters for the ability, as a JSON object. */
   readonly params?: JsonObject
   readonly type: 'inference'
-  /** The component's id, which component parameters name to set values for one source. */
   readonly id?: Integer
   /** The JSON object this value was read from. `encodeInferenceComponent` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -1193,15 +1188,10 @@ export function encodePong(value: Pong): JsonObject {
   return out
 }
 
-/** What the pipeline runs: its components, and settings for the whole pipeline. */
 export interface Pop {
-  /** The components to run. */
   readonly components: ReadonlyArray<PopComponent>
-  /** A JSONata expression the pipeline applies to the result before it returns it. */
   readonly postTransform?: string
-  /** Source options every source of this pop takes, unless the source sets its own. */
   readonly defaults?: SourceDefaults
-  /** The depth ability whose frame-level map feeds world coordinates. */
   readonly depthMap?: PopDepthMap
   /** The JSON object this value was read from. `encodePop` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -2019,9 +2009,7 @@ export function encodeQuit(value: Quit): JsonObject {
   return out
 }
 
-/** A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON. */
 export interface RawComponent {
-  /** The component's kind. */
   readonly type: string
   /** The JSON object this value was read from. `encodeRawComponent` starts from it, so members the typed fields do not name are kept. */
   readonly raw: JsonObject
@@ -2797,7 +2785,6 @@ export function encodeMessage(value: Message): JsonObject {
   return copyObject(value.raw)
 }
 
-/** One component of a pop: an inference component, or a component of a kind the SDK does not type. */
 export type PopComponent = InferenceComponent | RawComponent
 
 const popComponentVariants: Variants<InferenceComponent | RawComponent> = [

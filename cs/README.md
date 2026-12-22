@@ -18,13 +18,11 @@ Replace `Program.cs` with:
 
 ```csharp
 using EyePop;
-using EyePop.Protocol;
 
 var path = args.Length > 0 ? args[0] : "photo.jpg";
-var config = Config.FromEnvironment(); // reads EYEPOP_API_KEY
-var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
+var pop = new Pop(new Ability("eyepop.person:latest"));
 
-await using var pipeline = await Pipeline.ConnectAsync(config, pop);
+await using var pipeline = await Pipeline.ConnectAsync(pop); // reads EYEPOP_API_KEY
 var source = new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => File.OpenRead(path))));
 await foreach (var prediction in pipeline.Run(source))
 {
@@ -39,7 +37,16 @@ export EYEPOP_API_KEY=<your key>
 dotnet run -- path/to/photo.jpg
 ```
 
-It prints the number of objects it found, here people: `9 objects` for a photo of nine people. Without `EYEPOP_API_KEY`, `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig`. `await using` closes the `Pipeline` when the program ends.
+It prints the number of objects it found, here people: `9 objects` for a photo of nine people. Without `EYEPOP_API_KEY`, `ConnectAsync` throws `EyePopException` with kind `InvalidConfig`. `await using` closes the `Pipeline` when the program ends.
+
+A script that processes one source can leave the `Pipeline` to the SDK. `Pipeline.RunOnce` connects, runs the source and closes. It returns the `Run` at once, so any failure, a missing key included, is thrown by the loop:
+
+```csharp
+await foreach (var prediction in Pipeline.RunOnce(pop, source))
+{
+    Console.WriteLine($"{prediction.Objects?.Count ?? 0} objects");
+}
+```
 
 ## Run the examples
 
@@ -66,14 +73,14 @@ A `Pipeline` is your `Pop` running on EyePop's servers. Connect it once, registe
 
 ```csharp
 using EyePop;
-using EyePop.Protocol;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var config = Config.FromEnvironment(new ConfigArgs(ApiKey: builder.Configuration["EyePop:ApiKey"]));
-var pop = new Pop([new InferenceComponent(Ability: "eyepop.person:latest")]);
+var config = new Config(ApiKey: builder.Configuration["EyePop:ApiKey"]);
+var pop = new Pop(new Ability("eyepop.person:latest"));
 
-await using var pipeline = await Pipeline.ConnectAsync(config, pop);
+await using var pipeline = await Pipeline.ConnectAsync(pop, config, []);
+builder.Services.AddEyePop(config);
 builder.Services.AddSingleton(pipeline);
 
 var app = builder.Build();
@@ -81,16 +88,17 @@ var app = builder.Build();
 await app.RunAsync();
 ```
 
-- `Config.FromEnvironment` reads `EYEPOP_API_KEY` from the process environment, and values in the `ConfigArgs` take precedence. It also accepts a dictionary of variables instead of the process environment.
+- `Config` holds the API key, the URLs and the account. `ConnectAsync` takes what you leave unset from the environment: `EYEPOP_API_KEY`, `EYEPOP_URL`, `EYEPOP_AUTH_URL` and `EYEPOP_ACCOUNT_UUID`.
+- `AddEyePop` registers the `Config`, so a service that connects a `Pipeline` of its own can take it in its constructor. `AddEyePop()` registers one that reads everything from the environment.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
-- `Config.FromEnvironment` throws `EyePopException` with kind `InvalidConfig` if the configuration is wrong.
-- `ConnectAsync` returns once the pipeline is ready, so the app fails at startup rather than on the first request. It throws:
+- `ConnectAsync` returns once the pipeline is ready, so the app fails at startup rather than on the first request. It throws `EyePopException` with kind:
+  - `InvalidConfig` if the configuration is missing or wrong.
   - `ExchangeFailed` if the key is refused.
   - `UpgradeRefused` if the server refuses the socket.
   - `CommandRejected` if the server refuses the pop.
   - `Closed` if the server closes the socket in a way the SDK does not retry, such as close code 1009.
-  - `OperationCanceledException` if its token is cancelled.
+- If its token is cancelled, it throws `OperationCanceledException`.
 - It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes. Then it throws the last failure, normally `ConnectionFailed`.
 - `await using` closes the pipeline when `RunAsync` returns.
 
@@ -147,7 +155,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `Queued` message and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -159,6 +167,29 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Every message:** `run.Messages()` yields every message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
 The SDK closes each upload stream once it has read it to the end, if the stream throws, when the `Run` ends or is cancelled, and when a reconnect replaces the socket (the SDK then opens the stream again). It has closed every stream by the time `CloseAsync` returns. Do not change the array you pass to `UploadContent.FromBytes` until the `Run` ends, because the SDK does not copy it.
+
+## Handlers
+
+A handler observes messages and events without changing how you read. Make one with `Handler.On<T>` and pass it when you connect:
+
+```csharp
+using EyePop;
+using EyePop.Protocol;
+
+await using var pipeline = await Pipeline.ConnectAsync(pop,
+    Handler.On<ReconnectingMessage>(async m => await Console.Out.WriteLineAsync($"reconnecting in {m.Delay} ms: {m.Cause.Kind}")),
+    Handler.On<FailedEvent>(async e => await Console.Error.WriteLineAsync($"gave up: {e.Cause.Kind}")));
+```
+
+- `T` is one message type, such as `PredictionMessage`, or one event type: `OpenedEvent`, `FailedEvent` or `ClosedEvent`. Any other type throws `ArgumentException`.
+- A message handler is called for each message a Run's reader pulls, before the reader gets it. With three Runs being read, one reconnect calls it three times. If it throws, the loop throws its exception and the source is cancelled.
+- An event handler is called when the `Pipeline` changes state, whether or not a Run is being read: `OpenedEvent` once connected, `FailedEvent` each time the `Pipeline` gives up, and `ClosedEvent` once it has closed. A `ConnectAsync` that fails throws and fires no event.
+- Cancelling `ConnectAsync` does not wait for an `OpenedEvent` handler that has already started. The handler keeps running and gets no `ClosedEvent`, and what it throws later is discarded.
+- The SDK notices a dropped socket only while it reads, which is while a Run is being read or a command is pending. On an idle `Pipeline`, `FailedEvent` can fire as late as your next Run or command.
+- An event handler can call `CloseAsync`, but must not wait for other code that closes the `Pipeline` or reads a `RunOnce` Run: that code waits for the handler.
+- If an `OpenedEvent` handler throws, `ConnectAsync` throws its exception. If a `FailedEvent` or `ClosedEvent` handler throws, `CloseAsync` throws the first such exception once the `Pipeline` has closed. With `RunOnce`, the loop throws it, or disposing the `Run` does if the loop was cancelled. If the Run itself fails, the loop throws the Run's own error, and the handler's exception is not thrown.
+- Handlers of a type run in the order you pass them, and the SDK awaits each one. A slow message handler slows its Run down, as a slow loop does.
+- Handlers do not read. If they do all the work, read the Run with `await pipeline.Run(source).DrainAsync();`.
 
 ## Errors
 
@@ -176,11 +207,12 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 ## Rules for real programs
 
 - Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others.
-- A Run has one reader. Iterate it or call `Messages()`, and only once.
+- A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
+- Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
-The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with `Reconnecting` and `Reconnected` messages. If reconnecting fails for 15 minutes, it gives up and the Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, it gives up and the Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
-Iterating a `Run` skips `Queued`, `Reconnecting` and `Reconnected`, and every other message that is not a prediction. Use `Run.Messages()` to see them. `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing.
+Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing.
 
 ## The shapes
 
@@ -188,8 +220,10 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 **What you send** (see [sources and options](https://docs.eyepop.ai/platform/sources-and-options))
 
-- `Config`: from `Config.FromEnvironment(ConfigArgs?)`. `ConfigArgs` holds `ApiKey`, `PipelineUrl`, `AuthUrl` and `AccountUuid`, all optional.
-- `Pop(Components, ...)`: what the pipeline runs. `Components` is a list of `InferenceComponent(Ability, Params, ...)`. Build one in code, or read it from JSON with `Pop.FromJson`. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use JSON for pops that chain abilities.
+- `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`: all optional. What you leave unset comes from the environment when you connect.
+- `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
+  - `Ability(Name, Params, Id)`: an ability by its alias, or by its UUID with `Ability.FromUuid(uuid, Params, Id)`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
+  - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities.
 - `Source(Media, SourceOptions?)`: what to process. `Media` is one of:
   - `Media.Upload(contentType, UploadContent)`: bytes you send. `UploadContent.FromBytes` or `UploadContent.FromStream`.
   - `Media.Url(address)`: a URL the EyePop server can reach.
@@ -197,18 +231,21 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Media.Group(...)`: several members the ability sees together.
 - `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings.
 
+The SDK copies a pop and a source when you pass them, except the bytes of an upload. A value JSON cannot hold, such as `NaN`, throws `InvalidConfig` in that call, or in the loop with `RunOnce`.
+
 **What you get back** (see [the response format](https://docs.eyepop.ai/platform/response-format))
 
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
 - `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
-- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `Queued`, `Reconnecting` and `Reconnected`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage`. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`.
 
 ## Using a `Pipeline` and a `Run`
 
-- `Pipeline.ConnectAsync(config, pop, ct)`, `SetPopAsync`, `GetGraphAsync`, `PingAsync` and `CloseAsync` take a `CancellationToken`. `Run` and `Run.Cancel()` are synchronous.
+- `Pipeline.ConnectAsync(pop, handlers...)` reads the configuration from the environment. `Pipeline.ConnectAsync(pop, config, handlers, ct)` takes a `Config`, an array of handlers (`[]` for none) and a `CancellationToken`. `Pipeline.RunOnce(pop, source, handlers...)` and `Pipeline.RunOnce(pop, source, config, handlers)` do the same for a single source.
+- `SetPopAsync`, `GetGraphAsync`, `PingAsync`, `CloseAsync` and `Run.DrainAsync` take a `CancellationToken`. `Run` and `Run.Cancel()` are synchronous.
 - `Status()` returns a `PipelineStatus` with `Id`, `State`, `Reconnects`, `Waiting`, `LastError`, `Malformed` and `LastMalformed`.
 - A `Run` is an `IAsyncEnumerable<Prediction>`. `Run.Messages()` returns an `IAsyncEnumerable<RunMessage>`. A second reader throws `InvalidOperationException`.
-- `Pipeline` and `Run` are `IAsyncDisposable`. Disposing a `Pipeline` is `CloseAsync()`, and disposing a `Run` is `Cancel()`.
+- `Pipeline` and `Run` are `IAsyncDisposable`. Disposing a `Pipeline` is `CloseAsync()`, and disposing a `Run` is `Cancel()`. Read or dispose the `Run` of `RunOnce`: its `Pipeline` stays open until then.
 
 Source and issues: https://github.com/eyepop-ai/eyepop-sdk
