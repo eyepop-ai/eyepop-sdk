@@ -9,7 +9,7 @@ elif [ "$#" -ne 0 ]; then
   echo "usage: publish.sh [--dry-run]" >&2
   exit 2
 fi
-version=$(../scripts/version.sh "${TAG:?set TAG, e.g. v4.0.0}" cargo)
+version=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" cargo)
 
 # shellcheck source=rust/scripts/stamped.sh
 source scripts/stamped.sh

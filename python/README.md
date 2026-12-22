@@ -2,6 +2,6 @@
 
 Scaffold package. The version is the release tag; `eyepop.version()` reports it.
 
-## 4.x is a breaking rewrite
+## 5.x is a breaking rewrite
 
-4.x replaces the 3.x `sessions` API (`from eyepop import EyePopSdk`) with the new pipeline-api, and does not keep the old entry point. Until the rewrite reaches parity every 4.x release is a prerelease (`4.0.0.devN`), which `pip install eyepop` does not pick up by default. The 3.x line continues from `eyepop-ai/eyepop-sdk-python`.
+5.x replaces the 3.x and 4.x SDK (`from eyepop import EyePopSdk`) with a new one for the pipeline API, and does not keep the old entry point. It is not on PyPI yet. The 3.x and 4.x versions come from [`eyepop-sdk-python`](https://github.com/eyepop-ai/eyepop-sdk-python).

@@ -3,7 +3,7 @@ package eyepop
 
 import "runtime/debug"
 
-const modulePath = "github.com/eyepop-ai/eyepop-sdk/go/v4"
+const modulePath = "github.com/eyepop-ai/eyepop-sdk/go/v5"
 
 // Version returns the module version, or "(devel)" when built locally.
 func Version() string {

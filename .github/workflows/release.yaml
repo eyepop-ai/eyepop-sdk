@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build and dry-run, e.g. v4.0.0-dev.1. Never publishes, only a published GitHub release does.
+        description: Release tag to build and dry-run, e.g. v5.0.0-dev.1. Never publishes, only a published GitHub release does.
         type: string
         required: true
 
