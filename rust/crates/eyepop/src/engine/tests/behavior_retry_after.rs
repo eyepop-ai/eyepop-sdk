@@ -1,7 +1,7 @@
 use super::fixtures::{self, millis, text};
 use crate::engine::retry_after::parse;
 use serde_json::Value;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
 fn every_retry_after_case_has_its_stated_delay() {
@@ -38,12 +38,18 @@ fn instant(iso: &str) -> SystemTime {
 
 // The fixture states every other value in milliseconds, which cannot hold a number this large.
 #[test]
-fn a_number_of_seconds_past_the_range_of_a_duration_is_the_longest_duration_of_whole_seconds() {
-    for seconds in ["18446744073709551616", "123456789012345678901234567890"] {
-        assert_eq!(
-            parse(Some(seconds), UNIX_EPOCH),
-            Some(Duration::from_secs(u64::MAX))
-        );
+fn the_longest_wait_can_still_be_added_to_a_duration_and_to_an_instant() {
+    for seconds in [
+        "9223372036854775807",
+        "18446744073709551615",
+        "18446744073709551616",
+        "123456789012345678901234567890",
+    ] {
+        let wait = parse(Some(seconds), UNIX_EPOCH).unwrap();
+
+        assert_eq!(wait, Duration::from_secs(u64::MAX / 4), "{seconds}");
+        assert!(wait.checked_add(wait).is_some());
+        assert!(Instant::now().checked_add(wait).is_some());
     }
 }
 

@@ -5,13 +5,18 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 const DAYS_BEFORE_1970: u64 = 719_162;
+/// An `Instant` counts signed 64-bit seconds on some systems, so a longer wait could not be added to one.
+const LONGEST: Duration = Duration::from_secs(u64::MAX / 4);
 
 /// The wait a `Retry-After` header asks for: delta-seconds or an IMF-fixdate exactly as RFC 9110 writes it. Anything else is no
 /// hint. The backoff caps the result.
 pub(crate) fn parse(value: Option<&str>, now: SystemTime) -> Option<Duration> {
     let text = value?.trim_matches([' ', '\t']);
     if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(Duration::from_secs(text.parse().unwrap_or(u64::MAX)));
+        return Some(
+            text.parse()
+                .map_or(LONGEST, |seconds| LONGEST.min(Duration::from_secs(seconds))),
+        );
     }
     Some(
         imf_fixdate(text)?
