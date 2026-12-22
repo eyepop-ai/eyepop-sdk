@@ -88,10 +88,9 @@ def _stop(t: Transition, source: OpenSource, moment: Moment) -> Transition:
 
 
 def _server_has(state: State, source: OpenSource) -> bool:
-    is_held_back = source.id in state.waiting and state.waiting.probe != source.id
     return (
         state.phase is Phase.OPEN
         and source.send is not SendState.AWAITING_RESEND
         and not state.uploads.is_unsent(source.id)
-        and not is_held_back
+        and not state.waiting.holds_back(source.id)
     )

@@ -34,6 +34,10 @@ class WaitingList:
     def __contains__(self, source_id: str) -> bool:
         return any(waiter.source_id == source_id for waiter in self.waiters)
 
+    def holds_back(self, source_id: str) -> bool:
+        """Whether it waits its turn. Only the probe is on the wire."""
+        return source_id in self and self.probe != source_id
+
     def place_for(self, arrival: Arrival) -> int:
         if arrival is Arrival.NEWCOMER:
             return len(self.waiters)

@@ -63,7 +63,8 @@ def _granted(t: Transition, source_id: str, member: int | None, credit: int) -> 
 
 def _ended(t: Transition, end: EndMessage, moment: Moment) -> Transition:
     source = t.state.sent_source(end.id)
-    if source is None:
+    # The server does not hold a source the list holds back, so this ends no Run.
+    if source is None or t.state.waiting.holds_back(end.id):
         return t
     if source.is_stopping:
         return end_stopped(t, source)
@@ -110,9 +111,8 @@ def _source_refused(
 
 
 def _overloaded(t: Transition, source: OpenSource, cause: ErrorInfo, moment: Moment) -> Transition:
-    waiting = t.state.waiting
     # A waiting source is on the wire only as the probe, so this answers no send of it.
-    if source.id in waiting and waiting.probe != source.id:
+    if t.state.waiting.holds_back(source.id):
         return t
     failing_for = moment.elapsed - t.state.series_start(moment.elapsed)
     if not source.is_live and failing_for >= t.state.settings.give_up_duration:

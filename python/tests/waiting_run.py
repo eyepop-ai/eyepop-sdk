@@ -25,7 +25,7 @@ STEPS = 150
 class Server(Enum):
     LEGAL = auto()
     REPEATS_ANSWERS = auto()
-    """Also gives an answer again, and refuses a waiting source that is not being sent."""
+    """Also gives an answer again, and refuses or ends a waiting source that is not being sent."""
 
 
 class WaitingRun:
@@ -115,7 +115,8 @@ class WaitingRun:
                 return self.heard(chance.choice(self.answers))
             if self.state.waiting and chance.randrange(6) == 0:
                 waiter = chance.choice(self.state.waiting.waiters)
-                return self.heard(refusal("overloaded", waiter.source_id))
+                ended = EndMessage(waiter.source_id, "eos")
+                return self.heard(chance.choice((refusal("overloaded", waiter.source_id), ended)))
         preempting = {s.id for s in self.state.sources if s.source.options.mode is Mode.PREEMPT}
         refusable = [each for each in self.unanswered if each not in preempting]
         match chance.randrange(21):
@@ -148,10 +149,6 @@ class WaitingRun:
                 return self.answer_read(chance.choice(self.reads))
             case 18 if self.accepted:
                 return self.heard(wire.Credit(chance.choice(self.accepted), 64))
-            case 19 if self.state.waiting:
-                # Not a legal answer: a waiting source is on the server only as the head.
-                waiter = chance.choice(self.state.waiting.waiters)
-                return self.heard(EndMessage(waiter.source_id, "eos"))
             case _:
                 if self.state.timers.armed:
                     return inputs.Elapsed(chance.choice(self.state.timers.armed).id)

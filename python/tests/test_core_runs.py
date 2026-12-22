@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import timedelta
+from typing import Literal
 
 import pytest
 from session import DROPPED, STREAM, Session, read_answer, read_failure, refusal, upload, url
@@ -244,34 +245,56 @@ def test_a_source_sent_again_that_is_cancelled_and_ends_unanswered_lets_the_head
     assert [command["id"] for command in session.sent()] == [waiter]
 
 
-def test_a_source_that_ended_while_it_waited_and_then_went_out_as_the_head_is_sent_once():
+@pytest.mark.parametrize("reason", ["eos", "error", "stopped"])
+@pytest.mark.parametrize("live", [True, False], ids=["live", "finite"])
+def test_an_end_for_a_source_the_waiting_list_holds_back_is_ignored(
+    live: bool, reason: Literal["eos", "error", "stopped"]
+):
     session = Session.opened()
-    first, live = session.run(url()), session.run(url(live=True))
+    first, held = session.run(url()), session.run(url(live=live))
     session.hear(refusal("queue_full", first))
-    session.hear(refusal("queue_full", live))
-    session.hear(EndMessage(live, "eos"), random=1.0)
-    session.feed(inputs.StopSource(first))
-    session.elapse(timers.Waiting())
-    assert [command["id"] for command in session.sent()] == [live]
+    session.hear(refusal("queue_full", held))
+    before = session.state
 
-    session.elapse(timers.Resend(live))
+    session.hear(EndMessage(held, reason))
 
     assert session.out == ()
+    assert session.state == before
 
 
-def test_a_source_that_ended_while_it_waits_is_left_to_the_waiting_list():
+def test_an_end_for_the_live_head_that_is_out_schedules_its_resend():
+    session = Session.opened()
+    head = session.run(url(live=True))
+    session.hear(refusal("queue_full", head))
+    session.elapse(timers.Waiting())
+
+    session.hear(EndMessage(head, "eos"))
+
+    assert session.state.timers.is_armed(timers.Resend(head))
+
+
+@pytest.mark.parametrize("first_is_cancelled", [True, False], ids=["at once", "later"])
+def test_an_end_for_a_waiting_source_does_not_cost_a_finite_run_its_retry(first_is_cancelled: bool):
     session = Session.opened()
     first, live = session.run(url()), session.run(url(live=True))
     session.hear(refusal("queue_full", first))
     session.hear(refusal("queue_full", live))
     session.hear(EndMessage(live, "eos"))
-
-    session.elapse(timers.Resend(live))
-    assert session.sent() == []
-
-    session.feed(inputs.StopSource(first))
-    session.elapse(timers.Waiting())
+    if first_is_cancelled:
+        session.feed(inputs.StopSource(first))
+        session.elapse(timers.Waiting())
+    else:
+        session.elapse(timers.Waiting())
+        session.hear(wire.Result(first))
     assert [command["id"] for command in session.sent()] == [live]
+    session.hear(wire.Result(live))
+    finite = session.run(url())
+    session.hear(wire.Result(finite))
+
+    session.fail(DROPPED, after=20 * 60)
+
+    assert session.of(outputs.CloseRun) == []
+    assert session.state.source(finite) is not None
 
 
 def test_the_wait_bound_does_not_end_the_head_that_is_out():
