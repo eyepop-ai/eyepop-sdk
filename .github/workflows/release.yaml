@@ -71,10 +71,9 @@ jobs:
     needs: verify-tag
     permissions:
       contents: read
-    uses: ./.github/workflows/_release-cs.yaml
+    uses: ./.github/workflows/_build-cs.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: false
 
   # Nothing is published until every SDK has built. PyPI does not support trusted publishing from a reusable workflow,
   # so the publish jobs are here; C# is the exception, see _release-cs.yaml.
@@ -83,6 +82,7 @@ jobs:
     needs: [verify-tag, node, python, go, rust, cs]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: read
       id-token: write # npm trusted publishing
@@ -104,6 +104,7 @@ jobs:
     needs: [verify-tag, node, python, go, rust, cs]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: read
       id-token: write # PyPI trusted publishing
@@ -126,6 +127,7 @@ jobs:
     needs: [verify-tag, node, python, go, rust, cs]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: write # push the go/vX.Y.Z tag
     defaults:
@@ -147,6 +149,7 @@ jobs:
     needs: [verify-tag, node, python, go, rust, cs]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: read
       id-token: write # crates.io trusted publishing
@@ -179,7 +182,6 @@ jobs:
     uses: ./.github/workflows/_release-cs.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
-      publish: true
 
   release-summary:
     if: always()
