@@ -67,12 +67,24 @@ pub(super) fn schedule_resend(step: &mut Step, id: &str) {
 }
 
 pub(super) fn resend(step: &mut Step, id: &str) {
-    step.state.series.healthy_since = Some(step.now());
-    // The head of the waiting list is gated by being the probe. Marked as sent again, it would wait for itself.
-    let send = if step.state.waiting.contains(id) {
-        Send::First
-    } else {
-        Send::Again
+    let now = step.now();
+    let state = &mut step.state;
+    let waits = state.waiting.contains(id);
+    let is_head_out = state.waiting.is_probe(id);
+    let Some(source) = state.source_mut(id) else {
+        return;
     };
-    start(step, id, send);
+    // The waiting list may have sent it as the head before its delay ran out.
+    if source.send != SendState::AwaitingResend {
+        return;
+    }
+    source.send = SendState::Sent;
+    state.series.healthy_since = Some(now);
+    if !waits {
+        start(step, id, Send::Again);
+    } else if is_head_out {
+        // The head is gated by being the probe. Marked as sent again, it would wait for itself.
+        start(step, id, Send::First);
+    }
+    // Only the head is sent from the waiting list, so any other waiter goes in its turn.
 }

@@ -1,4 +1,4 @@
-use super::session::{Session, dropped, preempting, url};
+use super::session::{Session, dropped, live, preempting, url};
 use crate::engine::settings::Settings;
 use crate::engine::timers::TimerKind;
 use crate::protocol::EndMessageReason;
@@ -82,4 +82,40 @@ fn a_head_that_was_being_sent_when_the_socket_dropped_waits_again() {
 
     assert_eq!(session.state.waiting.probe, None);
     assert!(session.state.waiting.contains(&head));
+}
+
+/// A live waiter behind a refused head, with the timer of its resend armed by an `end` from the server.
+fn waiter_with_a_resend_due() -> (Session, String, String) {
+    let mut session = Session::opened();
+    let head = session.set_source(url());
+    session.refuse(&head, "queue_full");
+    let waiter = session.set_source(live(url()));
+    session.hear(json!({"type": "end", "id": waiter, "reason": "error"}));
+    (session, head, waiter)
+}
+
+#[test]
+fn a_waiter_sent_as_the_head_before_its_resend_is_due_is_not_sent_again() {
+    let (mut session, head, waiter) = waiter_with_a_resend_due();
+    session.cancel(&head);
+    session.elapse(&TimerKind::Waiting);
+    assert!(is_sent(&session, &waiter));
+    let healthy_since = session.state.series.healthy_since;
+
+    session.advance(5).elapse(&TimerKind::Resend(waiter));
+
+    assert_eq!(session.out, []);
+    assert_eq!(session.state.series.healthy_since, healthy_since);
+}
+
+#[test]
+fn a_waiter_behind_the_head_is_sent_in_its_turn_not_when_its_resend_is_due() {
+    let (mut session, head, waiter) = waiter_with_a_resend_due();
+    session.elapse(&TimerKind::Resend(waiter.clone()));
+    assert_eq!(session.out, []);
+
+    session.cancel(&head);
+    session.elapse(&TimerKind::Waiting);
+
+    assert!(is_sent(&session, &waiter));
 }
