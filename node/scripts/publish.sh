@@ -9,7 +9,7 @@ elif [ "$#" -ne 0 ]; then
   echo "usage: publish.sh [--dry-run]" >&2
   exit 2
 fi
-want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v4.0.0}" npm)
+want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" npm)
 
 # shellcheck source=node/scripts/stamped-build.sh
 source scripts/stamped-build.sh

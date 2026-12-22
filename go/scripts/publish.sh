@@ -9,7 +9,7 @@ elif [ "$#" -ne 0 ]; then
   echo "usage: publish.sh [--dry-run]" >&2
   exit 2
 fi
-tag=${TAG:?set TAG, e.g. v4.0.0}
+tag=${TAG:?set TAG, e.g. v5.0.0}
 go_tag=$(../scripts/version.sh "$tag" go-tag)
 module=$(go list -m)
 

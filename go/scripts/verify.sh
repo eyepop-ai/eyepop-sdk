@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag=${TAG:?set TAG, e.g. v4.0.0}
+tag=${TAG:?set TAG, e.g. v5.0.0}
 module=$(go list -m)
 
 scratch=$(mktemp -d)

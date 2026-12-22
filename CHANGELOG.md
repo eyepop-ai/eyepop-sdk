@@ -17,6 +17,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Changed
 
+- **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
 - **Breaking, C#:** `Pipeline.ConnectAsync(config, pop, ct)` is now `ConnectAsync(pop, handlers...)`, which reads the configuration from the environment, or `ConnectAsync(pop, config, handlers, ct)`.
 - **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text. What is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
 - **Breaking, C#:** `Pop` moved to the `EyePop` namespace and is built with `new Pop(params PopComponent[])`. `PostTransform`, `Defaults` and `DepthMap` are set in an object initializer.

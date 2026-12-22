@@ -9,7 +9,7 @@ elif [ "$#" -ne 0 ]; then
   echo "usage: publish.sh [--dry-run]" >&2
   exit 2
 fi
-: "${TAG:?set TAG, e.g. v4.0.0}"
+: "${TAG:?set TAG, e.g. v5.0.0}"
 
 scripts/build.sh
 uvx twine check dist/*

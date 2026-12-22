@@ -1,4 +1,4 @@
-module github.com/eyepop-ai/eyepop-sdk/go/v4
+module github.com/eyepop-ai/eyepop-sdk/go/v5
 
 go 1.26
 

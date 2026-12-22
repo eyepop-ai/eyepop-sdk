@@ -21,7 +21,7 @@ permissions:
 
 env:
   # Any version works for a dry run; the tag only has to parse.
-  RELEASE_TAG: v4.1.2-alpha.0
+  RELEASE_TAG: v5.1.2-alpha.0
 
 jobs:
   check:
