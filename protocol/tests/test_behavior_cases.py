@@ -36,8 +36,29 @@ REPLAYS = {
         "scenarios": "python/tests/test_behavior_scenarios.py",
         "dispatch": "python/tests/test_behavior_dispatch.py",
     },
+    "node": {
+        "retryAfter": "node/packages/pipeline/test/core/behavior-retry-after.test.ts",
+        "backoff": "node/packages/pipeline/test/core/behavior-backoff.test.ts",
+        "config": "node/packages/pipeline/test/core/behavior-config.test.ts",
+        "classify": "node/packages/pipeline/test/core/behavior-classify.test.ts",
+        "scenarios": "node/packages/pipeline/test/core/behavior-scenarios.test.ts",
+        "dispatch": "node/packages/pipeline/test/core/behavior-dispatch.test.ts",
+    },
+    "go": {
+        "retryAfter": "go/behavior_retry_after_test.go",
+        "backoff": "go/behavior_backoff_test.go",
+        "config": "go/behavior_config_test.go",
+        "classify": "go/behavior_classify_test.go",
+        "scenarios": "go/behavior_scenarios_test.go",
+        "dispatch": "go/behavior_dispatch_test.go",
+    },
 }
-LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")', "python": '@cases("{file}")'}
+LOAD_CALL = {
+    "csharp": 'BehaviorFixtures.Names("{file}")',
+    "python": '@cases("{file}")',
+    "node": "loadFixture('{file}')",
+    "go": 'replayFixture(t, "{file}", ',
+}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 PYTHON_COMMENT = re.compile(r"#[^\n]*")
