@@ -184,9 +184,10 @@ await using var pipeline = await Pipeline.ConnectAsync(pop,
 - `T` is one message type, such as `PredictionMessage`, or one event type: `OpenedEvent`, `FailedEvent` or `ClosedEvent`. Any other type throws `ArgumentException`.
 - A message handler is called for each message a Run's reader pulls, before the reader gets it. With three Runs being read, one reconnect calls it three times. If it throws, the loop throws its exception and the source is cancelled.
 - An event handler is called when the `Pipeline` changes state, whether or not a Run is being read: `OpenedEvent` once connected, `FailedEvent` each time the `Pipeline` gives up, and `ClosedEvent` once it has closed. A `ConnectAsync` that fails throws and fires no event.
+- Cancelling `ConnectAsync` does not wait for an `OpenedEvent` handler that has already started. The handler keeps running and gets no `ClosedEvent`, and what it throws later is discarded.
 - The SDK notices a dropped socket only while it reads, which is while a Run is being read or a command is pending. On an idle `Pipeline`, `FailedEvent` can fire as late as your next Run or command.
 - An event handler can call `CloseAsync`, but must not wait for other code that closes the `Pipeline` or reads a `RunOnce` Run: that code waits for the handler.
-- If an `OpenedEvent` handler throws, `ConnectAsync` throws its exception. If a `FailedEvent` or `ClosedEvent` handler throws, `CloseAsync` throws the first such exception once the `Pipeline` has closed. With `RunOnce`, the loop throws it, or disposing the `Run` does if the loop was cancelled.
+- If an `OpenedEvent` handler throws, `ConnectAsync` throws its exception. If a `FailedEvent` or `ClosedEvent` handler throws, `CloseAsync` throws the first such exception once the `Pipeline` has closed. With `RunOnce`, the loop throws it, or disposing the `Run` does if the loop was cancelled. If the Run itself fails, the loop throws the Run's own error, and the handler's exception is not thrown.
 - Handlers of a type run in the order you pass them, and the SDK awaits each one. A slow message handler slows its Run down, as a slow loop does.
 - Handlers do not read. If they do all the work, read the Run with `await pipeline.Run(source).DrainAsync();`.
 
