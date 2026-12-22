@@ -211,4 +211,19 @@ public class TakenAtTheCallTests
         await pipeline.CloseAsync();
         await draining;
     }
+
+    [Fact]
+    public async Task The_bytes_of_an_upload_are_not_copied()
+    {
+        var rig = new Rig();
+        var bytes = new byte[] { 1, 2, 3 };
+        await using var run = rig.RunOnce(new Source(new Media.Upload("image/jpeg", UploadContent.FromBytes(bytes))));
+
+        bytes[2] = 9;
+
+        var socket = await rig.Sockets.Socket(0);
+        await Answer(socket, "setPop");
+        await Eventually.True(() => socket.Sent.OfType<Core.BinaryFrame>().Any());
+        Assert.Equal(new byte[] { 1, 2, 9 }, socket.Sent.OfType<Core.BinaryFrame>().Single().Bytes.ToArray()[^3..]);
+    }
 }

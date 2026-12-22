@@ -14,13 +14,20 @@ internal sealed class PipelineEvents(Handlers handlers)
     private readonly TaskCompletionSource<bool> _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task _delivered = Task.CompletedTask;
     private ExceptionDispatchInfo? _failure;
+    private volatile Task<ExceptionDispatchInfo?>? _opening;
 
     /// <summary>True in the code a running handler calls or awaits. Waiting there for the handlers to finish would never end.</summary>
     public bool InHandler => _call.Value is { Running: true };
 
     /// <summary>
+    /// The first exception a handler threw, if any did. It includes one from a handler that <see cref="Open"/> left behind, once that
+    /// handler has ended.
+    /// </summary>
+    public ExceptionDispatchInfo? Failure => _failure ?? (_opening is { IsCompletedSuccessfully: true } ended ? ended.Result : null);
+
+    /// <summary>
     /// Tells the <see cref="OpenedEvent"/> handlers, then lets the other Events through. The first handler that throws stops the
-    /// rest. Cancelling <paramref name="ct"/> leaves a running handler behind, and what it throws later is lost.
+    /// rest. Cancelling <paramref name="ct"/> leaves a running handler behind.
     /// </summary>
     public async Task Open(CancellationToken ct)
     {
@@ -29,21 +36,9 @@ internal sealed class PipelineEvents(Handlers handlers)
         {
             ct.ThrowIfCancellationRequested();
             // On the pool, so a handler that blocks its thread cannot hold up the cancellation either.
-            var running = Task.Run(() => Run(handler, opened), CancellationToken.None);
-            try
-            {
-                await running.WaitAsync(ct).ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                if (running.IsCompleted && !running.IsCompletedSuccessfully)
-                {
-                    // The handler can throw just as ct is cancelled, when e is the cancellation. One that threw a cancellation of its own has no Exception.
-                    _failure = ExceptionDispatchInfo.Capture(running.Exception?.InnerException ?? e);
-                }
-                _ = running.ContinueWith(left => left.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                throw;
-            }
+            var opening = Task.Run(() => Run(handler, opened), CancellationToken.None);
+            _opening = opening;
+            (await opening.WaitAsync(ct).ConfigureAwait(false))?.Throw();
         }
         _connected.TrySetResult(true);
     }
@@ -60,16 +55,13 @@ internal sealed class PipelineEvents(Handlers handlers)
         }
     }
 
-    /// <summary>Waits for every Event published so far. Returns the first exception a handler threw, if any did.</summary>
-    public async Task<ExceptionDispatchInfo?> WhenDelivered()
+    /// <summary>Waits for every Event published so far.</summary>
+    public Task WhenDelivered()
     {
-        Task delivered;
         lock (_gate)
         {
-            delivered = _delivered;
+            return _delivered;
         }
-        await delivered.ConfigureAwait(false);
-        return _failure;
     }
 
     private async Task Deliver(object notice, Task earlier)
@@ -81,18 +73,13 @@ internal sealed class PipelineEvents(Handlers handlers)
         }
         foreach (var handler in handlers.For(notice))
         {
-            try
-            {
-                await Run(handler, notice).ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                _failure ??= ExceptionDispatchInfo.Capture(e);
-            }
+            var thrown = await Run(handler, notice).ConfigureAwait(false);
+            _failure ??= thrown;
         }
     }
 
-    private async Task Run(Handler handler, object notice)
+    // Returns what the handler threw, so that an exception nobody waits for never becomes an unobserved one.
+    private async Task<ExceptionDispatchInfo?> Run(Handler handler, object notice)
     {
         // Work the handler starts and leaves behind keeps this value, so the end of the handler has to be visible through it.
         var call = new Call { Running = true };
@@ -100,6 +87,11 @@ internal sealed class PipelineEvents(Handlers handlers)
         try
         {
             await handler.Handle(notice).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception e)
+        {
+            return ExceptionDispatchInfo.Capture(e);
         }
         finally
         {

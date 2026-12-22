@@ -385,7 +385,7 @@ public class RunOnceTests
 
         cancel.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(Soon));
+        await reading.WaitAsync(Soon);
         await run.DisposeAsync().AsTask().WaitAsync(Soon);
     }
 
@@ -419,5 +419,140 @@ public class RunOnceTests
 
         Assert.DoesNotContain(socket.SentJson, j => Type(j) == "setSource");
         await run.DisposeAsync();
+    }
+
+    /// <summary>A Run whose reader was cancelled while its OpenedEvent handler still ran. The handler ends as <paramref name="release"/> does.</summary>
+    private static async Task<Run> WithAHandlerLeftBehind(TaskCompletionSource release)
+    {
+        var rig = new Rig();
+        var entered = new TaskCompletionSource();
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await release.Task; }));
+        var draining = run.DrainAsync(cancel.Token);
+        await Answer(await rig.Sockets.Socket(0), "setPop");
+        await entered.Task.WaitAsync(Soon);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => draining.WaitAsync(Soon));
+        return run;
+    }
+
+    public static TheoryData<Exception> Thrown() => [new InvalidOperationException("late"), new OperationCanceledException("late")];
+
+    [Theory]
+    [MemberData(nameof(Thrown))]
+    public async Task What_a_handler_left_behind_threw_before_Dispose_reaches_it(Exception thrown)
+    {
+        var release = new TaskCompletionSource();
+        var run = await WithAHandlerLeftBehind(release);
+        release.SetException(thrown);
+        // That the handler has ended has no event to wait for.
+        await Eventually.Settle();
+
+        Assert.Same(thrown, await Record.ExceptionAsync(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
+    }
+
+    [Fact]
+    public async Task What_a_handler_left_behind_throws_after_Dispose_is_discarded()
+    {
+        var release = new TaskCompletionSource();
+        var run = await WithAHandlerLeftBehind(release);
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+
+        release.SetException(new InvalidOperationException("late"));
+        await Eventually.Settle();
+
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task What_a_handler_left_behind_throws_is_never_an_unobserved_task_exception()
+    {
+        var thrown = new InvalidOperationException("late, and seen by nobody");
+        var unobserved = new ConcurrentQueue<Exception>();
+        EventHandler<UnobservedTaskExceptionEventArgs> watch = (_, e) => unobserved.Enqueue(e.Exception);
+        TaskScheduler.UnobservedTaskException += watch;
+        try
+        {
+            await LeaveOneBehind(thrown);
+            for (var i = 0; i < 3; i++)
+            {
+                await Eventually.Settle();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= watch;
+        }
+
+        Assert.DoesNotContain(unobserved, e => e.ToString().Contains(thrown.Message));
+
+        static async Task LeaveOneBehind(Exception thrown)
+        {
+            var release = new TaskCompletionSource();
+            var run = await WithAHandlerLeftBehind(release);
+            await run.DisposeAsync();
+            release.SetException(thrown);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_loop_that_cancels_its_token_and_breaks_exits_quietly(bool handlerThrows)
+    {
+        var rig = new Rig();
+        var thrown = new InvalidOperationException("the handler broke");
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => handlerThrows ? throw thrown : default));
+        var reading = Task.Run(async () => { await foreach (var _ in run.WithCancellation(cancel.Token)) { cancel.Cancel(); break; } });
+        var socket = await Connected(rig);
+        socket.Say(Prediction(run.Id, 1));
+
+        await reading.WaitAsync(Soon);
+
+        Assert.Same(handlerThrows ? thrown : null, await Record.ExceptionAsync(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
+        AssertClosed(socket);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_token_that_fires_while_the_Pipeline_closes_does_not_fail_a_Run_read_to_its_end(bool handlerThrows)
+    {
+        var rig = new Rig();
+        var thrown = new InvalidOperationException("the handler broke");
+        var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await release.Task; if (handlerThrows) throw thrown; }));
+        var draining = run.DrainAsync(cancel.Token);
+        var socket = await Connected(rig);
+        socket.Say(new { type = "end", id = run.Id, reason = "eos" });
+        await entered.Task.WaitAsync(Soon);
+
+        cancel.Cancel();
+
+        await draining.WaitAsync(Soon);
+        release.SetResult();
+        Assert.Same(handlerThrows ? thrown : null, await Record.ExceptionAsync(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
+    }
+
+    [Fact]
+    public async Task A_Run_its_opened_handler_cancelled_before_it_threw_has_no_stopped_end()
+    {
+        var rig = new Rig();
+        Run run = null!;
+        var ready = new TaskCompletionSource();
+        var thrown = new EyePopException(ErrorKind.Closed, "mine");
+        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; run.Cancel(); throw thrown; }));
+        ready.SetResult();
+        await Answer(await rig.Sockets.Socket(0), "setPop");
+        var seen = new List<RunMessage>();
+
+        var failure = await Record.ExceptionAsync(() => Task.Run(async () => { await foreach (var message in run.Messages()) seen.Add(message); }).WaitAsync(Soon));
+
+        Assert.Same(thrown, failure);
+        Assert.Empty(seen);
     }
 }

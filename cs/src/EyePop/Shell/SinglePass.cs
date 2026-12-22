@@ -80,7 +80,8 @@ internal sealed class SinglePass : IRunFeed
         }
     }
 
-    // Always waits for the socket to close, and no longer for the handlers once the reader is cancelled.
+    // Always waits for the socket to close, and no longer for the handlers once ct is cancelled. A reader that stops here has its
+    // outcome already, so ct does not change it, and what a handler threw is left to disposal.
     private async Task Close(bool failed, CancellationToken ct)
     {
         var (stopped, closed) = _pipeline.StartClosing();
@@ -91,19 +92,19 @@ internal sealed class SinglePass : IRunFeed
         }
         try
         {
-            var failure = await closed.WaitAsync(ct).ConfigureAwait(false);
-            if (!failed && failure is not null && TakeFailure())
-            {
-                failure.Throw();
-            }
+            await closed.WaitAsync(ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (failed && ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // The reader already gets what ended it.
+            return;
+        }
+        if (!failed && !ct.IsCancellationRequested && TakeFailure())
+        {
+            _pipeline.HandlerFailure?.Throw();
         }
     }
 
-    /// <summary>True for the one place that gives the program its failure.</summary>
+    /// <summary>True once, for the reader or the disposal that settles which failure the program gets, if any.</summary>
     private bool TakeFailure() => Interlocked.Exchange(ref _failureGiven, 1) == 0;
 
     // The Pipeline closes even when nobody reads the Run, so the reader makes the end the server would have sent.

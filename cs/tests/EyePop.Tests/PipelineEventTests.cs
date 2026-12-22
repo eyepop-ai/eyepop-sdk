@@ -90,6 +90,30 @@ public class PipelineEventTests
     }
 
     [Fact]
+    public async Task An_opened_handler_that_blocks_its_thread_does_not_hold_up_a_cancelled_Connect()
+    {
+        var rig = new Rig();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var cancel = new CancellationTokenSource();
+        var connecting = Pipeline.ConnectAsync(EmptyPop, LocalConfig, rig.Deps(), cancel.Token,
+            Handler.On<OpenedEvent>(_ => { entered.SetResult(); release.Wait(TimeSpan.FromSeconds(30)); return default; }));
+        await Answer(await rig.Sockets.Socket(0), "setPop");
+        await entered.Task.WaitAsync(Soon);
+
+        cancel.Cancel();
+
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(Soon));
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
     public async Task A_refused_Connect_fires_no_Event()
     {
         var rig = new Rig();

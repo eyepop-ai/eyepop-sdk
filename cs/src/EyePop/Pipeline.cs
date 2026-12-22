@@ -67,7 +67,7 @@ public sealed class Pipeline : IAsyncDisposable
     // Closing has two halves, because a handler that closes the Pipeline cannot wait for itself: the sockets and the background work
     // end first, then the last Events are delivered.
     private Task? _stopped;
-    private Task<ExceptionDispatchInfo?>? _closed;
+    private Task? _closed;
 
     private Pipeline(ResolvedConfig config, Dependencies deps, Handlers handlers, State initial)
     {
@@ -106,7 +106,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// retries failures a retry can fix, until <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or
     /// reconnecting has failed for 15 minutes, when it throws the last failure. Any failure or cancellation closes the Pipeline
     /// before it is thrown, and no Event reports it. What an <see cref="OpenedEvent"/> handler throws is such a failure. Cancelling does
-    /// not wait for a running handler.
+    /// not wait for a running handler: it keeps running, gets no <see cref="ClosedEvent"/>, and what it throws later is discarded.
     /// </summary>
     /// <param name="pop">What the pipeline runs.</param>
     /// <param name="config">Where to connect and how to authenticate. What it leaves unset comes from the environment.</param>
@@ -287,7 +287,8 @@ public sealed class Pipeline : IAsyncDisposable
             await stopped.WaitAsync(ct).ConfigureAwait(false);
             return;
         }
-        (await closed.WaitAsync(ct).ConfigureAwait(false))?.Throw();
+        await closed.WaitAsync(ct).ConfigureAwait(false);
+        HandlerFailure?.Throw();
     }
 
     /// <summary>Closes the Pipeline, as <see cref="CloseAsync"/> does.</summary>
@@ -298,8 +299,11 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>True in the code a running Event handler of this Pipeline calls or awaits.</summary>
     internal bool InEventHandler => _events.InHandler;
 
+    /// <summary>The first exception an Event handler of this Pipeline threw, if one has.</summary>
+    internal ExceptionDispatchInfo? HandlerFailure => _events.Failure;
+
     /// <summary>Begins to close, once. The first task ends when the sockets and the background work have, the second when the Event handlers have too.</summary>
-    internal (Task Stopped, Task<ExceptionDispatchInfo?> Closed) StartClosing()
+    internal (Task Stopped, Task Closed) StartClosing()
     {
         lock (_lock)
         {
@@ -321,7 +325,7 @@ public sealed class Pipeline : IAsyncDisposable
         _background.Dispose();
     }
 
-    private async Task<ExceptionDispatchInfo?> FinishClosing(Task stopped)
+    private async Task FinishClosing(Task stopped)
     {
         try
         {
@@ -331,7 +335,7 @@ public sealed class Pipeline : IAsyncDisposable
         {
             _events.Publish(new ClosedEvent());
         }
-        return await _events.WhenDelivered().ConfigureAwait(false);
+        await _events.WhenDelivered().ConfigureAwait(false);
     }
 
     private static GetGraphFormat ToCore(GraphFormat format) => format switch

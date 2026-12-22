@@ -61,8 +61,8 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 
     /// <summary>
     /// Cancels the Run, as <see cref="Cancel"/> does, and stops reading it. A Run nobody reads stops holding up the others. For a Run of
-    /// <see cref="Pipeline.RunOnce(Pop, Source, Handler[])"/> it waits until the Pipeline has closed, and throws what an Event handler threw
-    /// unless the reader already got a failure.
+    /// <see cref="Pipeline.RunOnce(Pop, Source, Handler[])"/> it waits until the Pipeline has closed, and throws what an Event handler has thrown
+    /// unless the reader already got a failure. It does not wait for an <see cref="OpenedEvent"/> handler that a cancelled reader left running.
     /// </summary>
     public ValueTask DisposeAsync() => _feed.DisposeAsync();
 
