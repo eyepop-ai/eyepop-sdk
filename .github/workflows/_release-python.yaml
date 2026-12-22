@@ -6,9 +6,6 @@ on:
       tag:
         type: string
         required: true
-      publish:
-        type: boolean
-        default: false
 
 jobs:
   release:
@@ -16,7 +13,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write # PyPI trusted publishing
     defaults:
       run:
         working-directory: python
@@ -40,9 +36,3 @@ jobs:
           name: eyepop-python-${{ inputs.tag }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-      - if: ${{ !inputs.publish }}
-        run: echo "- $TAG, publish is off, would publish to PyPI here" >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/publish.sh
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/verify.sh

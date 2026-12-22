@@ -20,10 +20,11 @@ workspaces=$(node scripts/workspaces.mjs) # "dir name version" lines
 case $want in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
 
 while read -r dir name version; do
-  if [ "$dry_run" = true ]; then
-    npm publish --workspace "$dir" --tag "$dist_tag" --dry-run </dev/null
-  elif [ -n "$(npm view "$name@$version" version 2>/dev/null </dev/null)" ]; then
+  # First, because npm fails even a dry run of a stable version that exists.
+  if [ -n "$(npm view "$name@$version" version 2>/dev/null </dev/null)" ]; then
     echo "$name@$version is already published, skipping"
+  elif [ "$dry_run" = true ]; then
+    npm publish --workspace "$dir" --tag "$dist_tag" --dry-run </dev/null
   else
     npm publish --workspace "$dir" --tag "$dist_tag" --provenance </dev/null
   fi
