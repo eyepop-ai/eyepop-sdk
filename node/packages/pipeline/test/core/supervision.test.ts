@@ -143,3 +143,20 @@ test('the delay a Run is told is a whole number of milliseconds', () => {
 
   expect(session.only('deliver').message).toMatchObject({ type: 'reconnecting', attempt: 1, delay: 123 })
 })
+
+test('a live source refused with overloaded past the give-up limit is still sent again', () => {
+  const session = Session.opened({ giveUpDuration: 10 * SECOND })
+  const id = session.run(urlSource({ live: true }))
+  session.refuse(id, 'overloaded').elapse({ kind: 'resend', sourceId: id })
+
+  session.refuse(id, 'overloaded', { after: 20 * SECOND }).elapse({ kind: 'resend', sourceId: id })
+
+  expect(session.sent()).toMatchObject([{ type: 'setSource', id }])
+})
+
+test('a 1000 close for a reason other than idle is retried even with no work', () => {
+  const session = Session.opened().fail({ kind: 'closed', code: 1000, reason: 'going away' })
+
+  expect(session.all('goIdle')).toEqual([])
+  expect(session.state.phase).toBe('backingOff')
+})

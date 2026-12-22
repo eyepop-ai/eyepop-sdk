@@ -55,3 +55,37 @@ test('a preempting source ends a head that was cancelled with stopped, not preem
   expect(session.all('closeRun').map(({ runId }) => runId)).toEqual([head, behind])
   expect(session.endReasons()).toEqual(['stopped', 'preempted'])
 })
+
+test('the head being sent does not expire at the wait bound, and the one behind it does', () => {
+  const { session, head, behind } = headBeingSent()
+
+  session.feed({ kind: 'ping' }, { after: 15 * MINUTE })
+
+  expect(session.only('closeRun').runId).toBe(behind)
+  expect(session.state.waiting.waiters.map(({ id }) => id)).toEqual([head])
+})
+
+test('the give-up limit ends a finite waiter, and the live one behind it is sent after the reconnect', () => {
+  const session = Session.opened()
+  const finite = session.run(urlSource())
+  session.refuse(finite, 'queue_full')
+  const live = session.run(urlSource({ live: true }))
+
+  session.fail(dropped).fail(dropped, { after: 15 * MINUTE })
+  expect(session.only('closeRun').runId).toBe(finite)
+  session.open()
+
+  expect(session.sent()).toMatchObject([{ type: 'setPop' }, { type: 'setSource', id: live }])
+})
+
+test('a source that came back in an earlier connect waits behind one that comes back in this one', () => {
+  const session = Session.opened()
+  const [earlier, later] = [session.run(urlSource()), session.run(urlSource())]
+  session.hear({ type: 'result', id: earlier }).hear({ type: 'result', id: later })
+  session.fail(dropped).open().refuse(earlier, 'queue_full').hear({ type: 'result', id: later })
+  session.fail(dropped).open()
+
+  session.refuse(later, 'queue_full')
+
+  expect(session.state.waiting.waiters.map(({ id }) => id)).toEqual([later, earlier])
+})

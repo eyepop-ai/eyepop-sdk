@@ -194,3 +194,24 @@ test('an unreachable server fails no command while the Pipeline retries', () => 
 
   expect(session.all('commandFailed')).toEqual([])
 })
+
+test('a setPop refused while a pop is held does not block the commands after it', () => {
+  const session = Session.opened()
+  session.refuse(session.setPop(), 'pop_invalid')
+
+  session.ping()
+
+  expect(session.sent()).toMatchObject([{ type: 'ping' }])
+})
+
+test('a second cancel sends no second stopSource', () => {
+  const session = Session.opened()
+  const id = session.run(urlSource())
+  const before = session.cancel(id).state
+  expect(session.sent()).toEqual([{ type: 'stopSource', id }])
+
+  session.cancel(id)
+
+  expect(session.out).toEqual([])
+  expect(session.state).toBe(before)
+})

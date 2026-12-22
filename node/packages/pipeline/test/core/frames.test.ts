@@ -75,6 +75,10 @@ test('a message type the SDK does not know decodes with no type and keeps its JS
   expect(decodeText(JSON.stringify(json))).toEqual({ kind: 'message', message: { raw: json } })
 })
 
+test.each(['constructor', '__proto__'])('a message of type %s, a name every object has, is unknown', (type) => {
+  expect(decodeText(JSON.stringify({ type }))).toEqual({ kind: 'message', message: { raw: { type } } })
+})
+
 const messageTags: readonly string[] = JSON.parse(readExample('../schema/message.json')).oneOf.map(
   ({ $ref }: { $ref: string }) => JSON.parse(readExample(`../schema/${$ref}`)).properties.type.const,
 )
