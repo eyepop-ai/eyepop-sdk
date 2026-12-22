@@ -28,8 +28,8 @@ class Malformed:
 
 
 def encode(command: wire.Command) -> TextFrame:
-    # NaN and Infinity are not JSON, so they are refused here and not by the server.
-    return TextFrame(json.dumps(command.to_json(), separators=(",", ":"), allow_nan=False))
+    """Raises ValueError for a value that JSON cannot hold."""
+    return TextFrame(_written(command.to_json()))
 
 
 def chunk(media: bytes) -> BinaryFrame:
@@ -64,3 +64,25 @@ def decode(frame: Frame) -> wire.Message | Malformed:
 
 def _refuse_constant(token: str) -> NoReturn:
     raise ValueError(f"{token} is not JSON")
+
+
+def _written(value: object) -> str:
+    # Not json.dumps for the whole tree: it refuses a Decimal, which is what `decode` reads.
+    match value:
+        case dict():
+            members = cast(dict[object, object], value).items()
+            return "{" + ",".join(f"{_key(key)}:{_written(each)}" for key, each in members) + "}"
+        case list() | tuple():
+            return "[" + ",".join(_written(each) for each in cast(list[object], value)) + "]"
+        case Decimal() if value.is_finite():
+            return str(value)
+        case str() | int() | float() | None:
+            return json.dumps(value, allow_nan=False)
+        case _:
+            raise ValueError(f"a {type(value).__name__} is not JSON")
+
+
+def _key(key: object) -> str:
+    if not isinstance(key, str):
+        raise ValueError(f"a {type(key).__name__} is not a JSON key")
+    return json.dumps(key)

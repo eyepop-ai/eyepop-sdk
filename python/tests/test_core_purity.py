@@ -12,6 +12,7 @@ import eyepop._core
 CORE = Path(eyepop._core.__file__).parent
 PURE_MODULES = {
     "collections.abc",
+    "copy",
     "dataclasses",
     "datetime",
     "decimal",

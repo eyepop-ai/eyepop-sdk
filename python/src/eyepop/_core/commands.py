@@ -4,6 +4,7 @@ from typing import Literal, assert_never
 
 from eyepop._core import frames, wire
 from eyepop._core.connection import connect
+from eyepop._core.given import owned
 from eyepop._core.moment import Moment
 from eyepop._core.outputs import CommandFailed, Issued, Send
 from eyepop._core.state import PendingCommand, Phase
@@ -11,6 +12,7 @@ from eyepop._core.transition import Transition
 
 
 def set_pop(t: Transition, pop: wire.Pop, moment: Moment) -> Transition:
+    pop = owned(pop, lambda kept: wire.SetPop("", kept))
     command_id, t = t.new_id()
     t = t.emit(Issued(command_id)).change(pop_error=None)
     return _give(t, wire.SetPop(command_id, pop), moment)

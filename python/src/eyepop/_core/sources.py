@@ -6,12 +6,13 @@ from typing import assert_never
 from eyepop._core import frames, wire
 from eyepop._core.connection import connect
 from eyepop._core.errors import ErrorInfo
+from eyepop._core.given import owned
 from eyepop._core.inputs import UploadFailed
 from eyepop._core.moment import Moment
 from eyepop._core.outputs import CloseRun, Errored, Issued, Send
 from eyepop._core.runs import end_stopped
 from eyepop._core.sending import send_source
-from eyepop._core.source import Mode, Source
+from eyepop._core.source import Mode, Source, SourceOptions, set_source_command
 from eyepop._core.state import Cancelled, OpenSource, Phase, SendState, State, StreamFailed
 from eyepop._core.transition import Transition
 from eyepop._core.waiting import LIST_FULL, join, preempt
@@ -19,6 +20,7 @@ from eyepop._core.waiting_list import Arrival
 
 
 def open_source(t: Transition, source: Source, moment: Moment) -> Transition:
+    source = _owned(source)
     run_id, t = t.new_id()
     t = t.emit(Issued(run_id))
     if t.state.pop_error is not None:
@@ -60,6 +62,15 @@ def stream_failed(t: Transition, failed: UploadFailed, moment: Moment) -> Transi
         return t
     broken = replace(source, stop=StreamFailed(failed.cause))
     return _stop(t.to(t.state.with_source(broken)), broken, moment)
+
+
+def _owned(source: Source) -> Source:
+    def with_options(options: SourceOptions) -> Source:
+        return replace(source, options=options)
+
+    # Not the media: a copy of the function that opens a stream could copy the stream.
+    options = owned(source.options, lambda kept: set_source_command("", with_options(kept)))
+    return with_options(options)
 
 
 def _refuse(t: Transition, run_id: str, error: ErrorInfo) -> Transition:
