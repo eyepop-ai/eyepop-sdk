@@ -19,6 +19,8 @@ on:
       - 'go/protocol_examples_test.go'
       - 'node/packages/pipeline/test/protocol-decoding.test.ts'
       - 'rust/crates/eyepop/src/lib.rs'
+      - 'rust/crates/eyepop/src/engine/tests/behavior_*.rs'
+      - 'rust/crates/eyepop/src/engine/tests/fixtures.rs'
   push:
     branches: [main]
     paths: *paths

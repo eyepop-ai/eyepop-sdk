@@ -28,8 +28,19 @@ REPLAYS = {
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
         "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
     },
+    "rust": {
+        "retryAfter": "rust/crates/eyepop/src/engine/tests/behavior_retry_after.rs",
+        "backoff": "rust/crates/eyepop/src/engine/tests/behavior_backoff.rs",
+        "config": "rust/crates/eyepop/src/engine/tests/behavior_config.rs",
+        "classify": "rust/crates/eyepop/src/engine/tests/behavior_classify.rs",
+        "scenarios": "rust/crates/eyepop/src/engine/tests/behavior_scenarios.rs",
+        "dispatch": "rust/crates/eyepop/src/engine/tests/behavior_dispatch.rs",
+    },
 }
-LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
+LOAD_CALL = {
+    "csharp": 'BehaviorFixtures.Names("{file}")',
+    "rust": 'fixtures::load("{file}")',
+}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
