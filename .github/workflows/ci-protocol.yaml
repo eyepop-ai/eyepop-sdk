@@ -16,6 +16,7 @@ on:
       - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
       - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
       - 'python/tests/test_protocol.py'
+      - 'python/tests/test_behavior_*.py'
       - 'go/protocol_examples_test.go'
       - 'node/packages/pipeline/test/protocol-decoding.test.ts'
       - 'rust/crates/eyepop/src/lib.rs'
