@@ -16,6 +16,7 @@
   {"name": "a uuid with a dash in the wrong place is refused", "value": "0b9a4a7c5-d1e-4c3a-9f2b-6e8d1a2c3b4d", "error": {"kind": "invalid_config"}},
   {"name": "a uuid with only some of its dashes is refused", "value": "0b9a4a7c-5d1e4c3a9f2b6e8d1a2c3b4d", "error": {"kind": "invalid_config"}},
   {"name": "32 characters that are not all hex digits are refused", "value": "0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4g", "error": {"kind": "invalid_config"}},
+  {"name": "a uuid with a digit that is not ASCII is refused", "value": "\uff10b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d", "error": {"kind": "invalid_config"}},
   {"name": "a uuid with a sign in place of a digit is refused", "value": "+b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d", "error": {"kind": "invalid_config"}},
   {"name": "a uuid in braces is refused", "value": "{0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d}", "error": {"kind": "invalid_config"}},
   {"name": "a uuid after a space is refused", "value": " 0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d", "error": {"kind": "invalid_config"}},

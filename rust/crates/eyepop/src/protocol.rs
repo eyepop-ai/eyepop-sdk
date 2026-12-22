@@ -291,6 +291,16 @@ pub struct CameraIntrinsics {
 }
 
 impl CameraIntrinsics {
+    pub fn new(fx: f64, fy: f64, cx: f64, cy: f64) -> CameraIntrinsics {
+        CameraIntrinsics {
+            fx,
+            fy,
+            cx,
+            cy,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<CameraIntrinsics, DecodeError> {
         let obj = parse_object(value)?;
         Ok(CameraIntrinsics {
@@ -313,7 +323,7 @@ impl CameraIntrinsics {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CameraDistortion {
     pub k1: Option<f64>,
     pub k2: Option<f64>,
@@ -378,6 +388,16 @@ pub struct CameraExtrinsicsRotation {
 }
 
 impl CameraExtrinsicsRotation {
+    pub fn new(w: f64, x: f64, y: f64, z: f64) -> CameraExtrinsicsRotation {
+        CameraExtrinsicsRotation {
+            w,
+            x,
+            y,
+            z,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<CameraExtrinsicsRotation, DecodeError> {
         let obj = parse_object(value)?;
         Ok(CameraExtrinsicsRotation {
@@ -409,6 +429,15 @@ pub struct CameraExtrinsicsTranslation {
 }
 
 impl CameraExtrinsicsTranslation {
+    pub fn new(x: f64, y: f64, z: f64) -> CameraExtrinsicsTranslation {
+        CameraExtrinsicsTranslation {
+            x,
+            y,
+            z,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<CameraExtrinsicsTranslation, DecodeError> {
         let obj = parse_object(value)?;
         Ok(CameraExtrinsicsTranslation {
@@ -429,7 +458,7 @@ impl CameraExtrinsicsTranslation {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CameraExtrinsics {
     pub rotation: Option<CameraExtrinsicsRotation>,
     pub translation: Option<CameraExtrinsicsTranslation>,
@@ -463,7 +492,7 @@ impl CameraExtrinsics {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Camera {
     pub intrinsics: Option<CameraIntrinsics>,
     pub hfov_degrees: Option<f64>,
@@ -588,6 +617,14 @@ pub struct ComponentParams {
 }
 
 impl ComponentParams {
+    pub fn new(component_id: i64, values: Map<String, Value>) -> ComponentParams {
+        ComponentParams {
+            component_id,
+            values,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<ComponentParams, DecodeError> {
         let obj = parse_object(value)?;
         Ok(ComponentParams {
@@ -2221,7 +2258,7 @@ impl SetSource {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SourceDefaults {
     pub camera: Option<Camera>,
     pub fps: Option<String>,
@@ -2548,6 +2585,16 @@ pub struct RoiRectangle {
 }
 
 impl RoiRectangle {
+    pub fn new(x: f64, y: f64, width: f64, height: f64) -> RoiRectangle {
+        RoiRectangle {
+            x,
+            y,
+            width,
+            height,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<RoiRectangle, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("rectangle"))?;
@@ -2580,6 +2627,14 @@ pub struct RoiContourPoint {
 }
 
 impl RoiContourPoint {
+    pub fn new(x: f64, y: f64) -> RoiContourPoint {
+        RoiContourPoint {
+            x,
+            y,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<RoiContourPoint, DecodeError> {
         let obj = parse_object(value)?;
         Ok(RoiContourPoint {
@@ -2605,6 +2660,13 @@ pub struct RoiContour {
 }
 
 impl RoiContour {
+    pub fn new(points: Vec<RoiContourPoint>) -> RoiContour {
+        RoiContour {
+            points,
+            raw: Map::new(),
+        }
+    }
+
     pub fn from_json(value: &Value) -> std::result::Result<RoiContour, DecodeError> {
         let obj = parse_object(value)?;
         required(obj, "type", parse_const("contour"))?;

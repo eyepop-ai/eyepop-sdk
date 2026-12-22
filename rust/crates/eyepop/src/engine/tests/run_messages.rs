@@ -25,9 +25,10 @@ fn a_reconnecting_message_writes_the_example_json() {
         close_code: Some(1001),
         ..Error::new(ErrorKind::Closed, "unused")
     };
-    let unreachable = Error {
-        error_code: Some("connection refused".to_string()),
-        ..Error::new(ErrorKind::ConnectionFailed, "unused")
+    let with_reason = Error {
+        close_code: Some(1011),
+        error_code: Some("overloaded".to_string()),
+        ..Error::new(ErrorKind::Closed, "unused")
     };
     let refused = Error {
         status: Some(503),
@@ -36,7 +37,7 @@ fn a_reconnecting_message_writes_the_example_json() {
 
     for (file, cause, attempt, delay) in [
         ("reconnecting-close-code", close, 3, 4000),
-        ("reconnecting-connection-failed", unreachable, 1, 0),
+        ("reconnecting-server-reason", with_reason, 1, 0),
         ("reconnecting-status", refused, 2, 1500),
     ] {
         let message = reconnecting(&cause, attempt, Duration::from_millis(delay));
