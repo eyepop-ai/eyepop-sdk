@@ -155,7 +155,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits 15 minutes (the default of `GiveUpAfter`) with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits for `GiveUpAfter` (15 minutes by default) with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -222,7 +222,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 **What you send** (see [sources and options](https://docs.eyepop.ai/platform/sources-and-options))
 
-- `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid, GiveUpAfter)`: all optional. The URLs, key and account you leave unset come from the environment when you connect. `GiveUpAfter` is how long the SDK keeps retrying, 15 minutes by default.
+- `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid, GiveUpAfter)`: all optional. The URLs, key and account you leave unset come from the environment when you connect. `GiveUpAfter` is how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full: 15 minutes by default, and `TimeSpan.MaxValue` never gives up. It is checked when an attempt fails, so giving up can come a minute or more later. Failures less than 30 healthy seconds apart count as one, so with a shorter limit a second drop can end it without another try. To stop connecting at an exact time, use a `CancellationToken`.
 - `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
   - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
   - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities. Use it too for a legacy ability whose id is not a UUID: `{"type":"inference","abilityUuid":"<id>"}`.

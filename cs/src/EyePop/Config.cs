@@ -12,9 +12,12 @@ namespace EyePop;
 /// <param name="ApiKey">The API key. Printing a Config does not show it.</param>
 /// <param name="AccountUuid">The account the token is issued for, as hyphenated or 32-digit hex text.</param>
 /// <param name="GiveUpAfter">
-/// How long to keep retrying a failing connection, on the first connect and on every reconnect, and how long a source that is not
-/// live waits in a full queue without progress. It does not limit how long a Run takes, and an open live source is retried until it
-/// is cancelled. Null means 15 minutes. Zero or less is refused. Not read from the environment.
+/// How long to keep trying: to connect, to reconnect, and to send a source that is not live while the server is overloaded or its
+/// queue is full and makes no progress. Null means 15 minutes. Zero or less is refused; <see cref="TimeSpan.MaxValue"/> never gives
+/// up. Not read from the environment.
+/// <para>It is checked when an attempt fails, so giving up can come later, by one backoff of up to a minute and one attempt. Failures
+/// less than 30 healthy seconds apart count as one series, so with a shorter limit a second drop can end it without another try.</para>
+/// <para>It does not limit how long a Run takes, and an open live source is retried until it is cancelled.</para>
 /// </param>
 public sealed record Config(
     string? PipelineUrl = null, string? AuthUrl = null, string? ApiKey = null, string? AccountUuid = null, TimeSpan? GiveUpAfter = null)

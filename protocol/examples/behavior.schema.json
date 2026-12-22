@@ -203,7 +203,7 @@
         {"const": "liveness", "description": "No message for at least the liveness window (default 60 s)"},
         {"const": "overloaded-setsource", "description": "`error` `overloaded` for a `setSource`"},
         {"const": "queue-full-setsource", "description": "`error` `queue_full` for a `setSource`"},
-        {"const": "queue-full-given-up", "description": "A `setSource` set while the waiting list is full, or a finite one that waited 15 minutes without progress"},
+        {"const": "queue-full-given-up", "description": "A `setSource` set while the waiting list is full, or a finite one that waited for the wait bound without progress"},
         {"const": "command-rejected", "description": "Any other `error` for a command, such as `live_source_open`, or `queue_full` for any command but `setSource`"},
         {"const": "live-source-ended", "description": "`end` with reason `eos` or `error` on a live source"},
         {"const": "finite-source-ended", "description": "`end` on a finite source"},

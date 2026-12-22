@@ -14,14 +14,14 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - C#: `Pipeline.RunOnce(pop, source, ...)` connects, runs one source and closes.
 - C#: `Run.DrainAsync()` reads a Run to its end.
 - C#: `Ability` and `RawComponent` are the components of a `Pop`.
-- C#: `Config.GiveUpAfter` sets how long the SDK keeps retrying a failing connection, and how long a source that is not live waits in a full queue without progress. The default stays 15 minutes.
+- C#: `Config.GiveUpAfter` sets how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full. The default stays 15 minutes.
 - C#: `services.AddEyePop(config)` registers the `Config` for dependency injection. The package now depends on `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
 - **Breaking, C#:** `Pipeline.ConnectAsync(config, pop, ct)` is now `ConnectAsync(pop, handlers...)`, which reads the configuration from the environment, or `ConnectAsync(pop, config, handlers, ct)`.
-- **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text. What is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
+- **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text, and `GiveUpAfter`. Text that is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
 - **Breaking, C#:** `Pop` moved to the `EyePop` namespace and is built with `new Pop(params PopComponent[])`. `PostTransform`, `Defaults` and `DepthMap` are set in an object initializer.
 - **Breaking, C#:** `Ability` replaces `InferenceComponent`: `new Ability(name)` takes an alias with a tag, such as `eyepop.person:latest`, or a UUID, and throws `InvalidConfig` for anything else. Reach a legacy ability whose id is not a UUID with a `RawComponent`. `Params` is a dictionary, not a `JsonObject`.
 - **Breaking, C#:** `PopDepthMap` moved to the `EyePop` namespace and names its ability the same way: `new PopDepthMap(ability, toWorld)`. Its `AbilityUuid`, `Raw`, `FromJson` and `ToJson` are gone, and it cannot name a legacy ability whose id is not a UUID.

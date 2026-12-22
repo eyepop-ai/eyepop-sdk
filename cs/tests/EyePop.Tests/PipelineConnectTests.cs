@@ -94,6 +94,7 @@ public class PipelineConnectTests
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(ErrorKind.UpgradeRefused, error.Kind);
+        Assert.InRange(rig.Time.GetUtcNow() - FakeTime.Start, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(1));
     }
 
     [Fact]
