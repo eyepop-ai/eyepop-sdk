@@ -28,8 +28,19 @@ REPLAYS = {
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
         "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
     },
+    "go": {
+        "retryAfter": "go/behavior_retry_after_test.go",
+        "backoff": "go/behavior_backoff_test.go",
+        "config": "go/behavior_config_test.go",
+        "classify": "go/behavior_classify_test.go",
+        "scenarios": "go/behavior_scenarios_test.go",
+        "dispatch": "go/behavior_dispatch_test.go",
+    },
 }
-LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
+LOAD_CALL = {
+    "csharp": 'BehaviorFixtures.Names("{file}")',
+    "go": 'replayFixture(t, "{file}", ',
+}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
