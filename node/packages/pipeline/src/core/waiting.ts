@@ -9,6 +9,7 @@ import {
   isStopping,
   patchSource,
   removeSource,
+  restartHealthy,
   startSource,
   type OpenSource,
 } from './runs'
@@ -151,7 +152,7 @@ function heldSlot(state: State, id: string): boolean {
 }
 
 /** The server drops the sources it queued when a preempting one arrives, so the ones waiting here end too. */
-export function preemptWaiting(progress: Progress): Progress {
+export function preemptWaiting(progress: Progress, moment: Moment): Progress {
   const emptied = progress.state.waiting.waiters.reduce((acc, { id }) => {
     const source = findSource(acc.state, id)
     if (source === undefined) return acc
@@ -161,7 +162,7 @@ export function preemptWaiting(progress: Progress): Progress {
       runId: id,
       message: { type: 'end', id, reason: 'preempted', raw: {} },
     })
-    return removeSource(closeRun(ended, source), id)
+    return removeSource(closeRun(restartHealthy(ended, source, moment), source), id)
   }, progress)
   return cancelTimer(update(emptied, { waiting: { ...emptied.state.waiting, attempt: 0 } }), { kind: 'waiting' })
 }

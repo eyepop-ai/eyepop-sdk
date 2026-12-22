@@ -66,6 +66,7 @@ func (t *transition) answered(id string, answer message) {
 	t.forgetCommand(id)
 	if applied, ok := pending.command.(setPop); ok {
 		t.state.appliedPop = &applied
+		t.state.popError = nil
 	}
 	if pending.origin == fromCaller {
 		t.emit(completedOutput{id, answer})

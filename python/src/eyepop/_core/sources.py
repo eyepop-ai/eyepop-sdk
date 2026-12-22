@@ -10,6 +10,7 @@ from eyepop._core.given import owned
 from eyepop._core.inputs import UploadFailed
 from eyepop._core.moment import Moment
 from eyepop._core.outputs import CloseRun, Errored, Issued, Send
+from eyepop._core.resending import restart_healthy
 from eyepop._core.runs import end_stopped
 from eyepop._core.sending import send_source
 from eyepop._core.source import Mode, Source, SourceOptions, set_source_command
@@ -26,7 +27,7 @@ def open_source(t: Transition, source: Source, moment: Moment) -> Transition:
     if t.state.pop_error is not None:
         return _refuse(t, run_id, t.state.pop_error)
     if source.options.mode is Mode.PREEMPT:
-        t = preempt(t)
+        t = preempt(t, moment)
     must_wait = bool(t.state.waiting)
     if must_wait and len(t.state.waiting) >= t.state.settings.waiting_limit:
         return _refuse(t, run_id, LIST_FULL)
@@ -81,10 +82,7 @@ def _stop(t: Transition, source: OpenSource, moment: Moment) -> Transition:
     if _server_has(t.state, source):
         stop = Send(frames.encode(wire.StopSource(source.id)))
         return t.emit(stop).remove_uploads(source.id)
-    # The wait for a resend stopped the healthy clock, and no resend will start it again.
-    if source.send is SendState.AWAITING_RESEND:
-        t = t.change(series=t.state.series.healthy_from(moment.elapsed))
-    return end_stopped(t, source)
+    return end_stopped(restart_healthy(t, source, moment), source)
 
 
 def _server_has(state: State, source: OpenSource) -> bool:

@@ -12,7 +12,7 @@ import { isLive, preempts } from './source'
 import { unreachable } from './unreachable'
 import { addCredit } from './uploads'
 import { sourceRefused, sourceTaken } from './waiting'
-import { isWaiting } from './waitingList'
+import { isHeldBack } from './waitingList'
 
 export function receive(progress: Progress, message: Message, moment: Moment): Progress {
   switch (message.type) {
@@ -53,7 +53,8 @@ function deliver(progress: Progress, message: Extract<RunMessage, { id: string }
 
 function sourceEnded(progress: Progress, end: EndMessage, moment: Moment): Progress {
   const source = findSentSource(progress.state, end.id)
-  if (source === undefined) return progress
+  // The server does not hold a source that the waiting list holds back, so an end for it ends nothing.
+  if (source === undefined || isHeldBack(progress.state.waiting, end.id)) return progress
   if (isStopping(source)) return endStopped(progress, source)
   // A live source that ends this way is a stream that stopped, not a result: it starts again.
   if (isLive(source.source) && (end.reason === 'eos' || end.reason === 'error')) {
@@ -81,7 +82,7 @@ function refuseSource(progress: Progress, source: OpenSource, error: SdkError, m
 function sourceOverloaded(progress: Progress, source: OpenSource, error: SdkError, moment: Moment): Progress {
   const { state } = progress
   // A waiting source is on the wire only as the probe, so this answers no send, and a resend would send it twice.
-  if (isWaiting(state.waiting, source.id) && state.waiting.probe !== source.id) return progress
+  if (isHeldBack(state.waiting, source.id)) return progress
   const isPastLimit = moment.elapsed - seriesStart(state, moment) >= state.settings.giveUpDuration
   return isPastLimit && !isLive(source.source)
     ? removeSource(closeRun(progress, source, error), source.id)

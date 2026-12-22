@@ -50,7 +50,7 @@ def _answered(t: Transition, answer: wire.Result | wire.Pong, moment: Moment) ->
         return taken(t, answer.id, moment)
     t = t.to(t.state.without_pending(pending.id))
     if isinstance(pending.command, wire.SetPop):
-        t = t.change(pop=pending.command.pop)
+        t = t.change(pop=pending.command.pop, pop_error=None)
     if pending.issuer is Issuer.RECONNECT:
         return t
     return t.emit(Completed(pending.id, answer))

@@ -130,7 +130,7 @@ internal static partial class Machine
     }
 
     // The server drops the running source and every source it queued; the ones waiting here were never queued there.
-    private static Step Preempt(Step step)
+    private static Step Preempt(Step step, Moment moment)
     {
         var preempting = step;
         foreach (var waiter in step.State.Waiting.Waiters)
@@ -142,7 +142,7 @@ internal static partial class Machine
                 continue;
             }
             var delivered = preempting.Emit(new Output.Deliver(source.Id, new EndMessage(source.Id, EndMessageReason.Preempted)));
-            preempting = Without(CloseRun(delivered, source, null), source);
+            preempting = Without(CloseRun(RestartHealthy(delivered, source, moment), source, null), source);
         }
         return CancelTimer(preempting.With(preempting.State with { Waiting = preempting.State.Waiting.AttemptsReset() }), new TimerKind.Waiting());
     }

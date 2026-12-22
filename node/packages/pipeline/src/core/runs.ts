@@ -8,7 +8,7 @@ import type { State } from './state'
 import { cancelTimer } from './timers'
 import { unreachable } from './unreachable'
 import { addChunkedUpload, findUpload, removeUploads, startUpload } from './uploads'
-import { isWaiting, withoutWaiter } from './waitingList'
+import { isHeldBack, withoutWaiter } from './waitingList'
 
 /** Why a source is stopping. A cancel wins over a failed stream. */
 export type StopCause =
@@ -92,24 +92,25 @@ export function uploadFailed(progress: Progress, { id, token, cause }: UploadFai
   return stopSource(patchSource(progress, id, { stop }), id, moment)
 }
 
-function stopSource(progress: Progress, id: string, { elapsed }: Moment): Progress {
+function stopSource(progress: Progress, id: string, moment: Moment): Progress {
   const source = findSource(progress.state, id)
   if (source === undefined) return progress
   if (isOnServer(progress.state, source)) {
     return removeUploads(send(progress, { type: 'stopSource', id, raw: {} }), id)
   }
-  // The wait before a resend stopped the healthy clock, and no resend will start it again.
-  const resumed =
-    source.send === 'awaitingResend'
-      ? update(progress, { series: { ...progress.state.series, healthySince: elapsed } })
-      : progress
-  return endStopped(resumed, source)
+  return endStopped(restartHealthy(progress, source, moment), source)
+}
+
+/** The wait before a resend stopped the healthy clock, and a source that ends has no resend to start it again. */
+export function restartHealthy(progress: Progress, ending: OpenSource, { elapsed }: Moment): Progress {
+  return ending.send === 'awaitingResend'
+    ? update(progress, { series: { ...progress.state.series, healthySince: elapsed } })
+    : progress
 }
 
 function isOnServer({ phase, uploads, waiting }: State, { id, send: sendState }: OpenSource): boolean {
   const isUnread = uploads.some((upload) => upload.id === id && upload.kind === 'whole')
-  const isHeldBack = isWaiting(waiting, id) && waiting.probe !== id
-  return phase === 'open' && sendState !== 'awaitingResend' && !isUnread && !isHeldBack
+  return phase === 'open' && sendState !== 'awaitingResend' && !isUnread && !isHeldBack(waiting, id)
 }
 
 export function endStopped(progress: Progress, source: OpenSource): Progress {

@@ -117,6 +117,7 @@ func (t *transition) reconnect(cause *sdkError, delayAfter func(attempt int) tim
 	t.state.series = t.state.series.counted(attempt, startedAt).socketLost()
 	t.state.uploads = t.state.uploads.cleared()
 	t.state.waiting = t.state.waiting.withoutProbe()
+	t.stopAwaitingResends()
 	if t.isPastGiveUp(startedAt) && !t.hasLiveSource() {
 		t.giveUp(cause, socketFailed)
 		return
@@ -137,6 +138,15 @@ func (t *transition) reconnect(cause *sdkError, delayAfter func(attempt int) tim
 	} else {
 		t.requestSocket()
 	}
+}
+
+// The timer of a resend goes with the socket, so its source waits for the next socket like any other.
+func (t *transition) stopAwaitingResends() {
+	t.state.sources = changed(t.state.sources, func(s *openSource) {
+		if s.send == awaitingResend {
+			s.send = sent
+		}
+	})
 }
 
 func (t *transition) hasLiveSource() bool {

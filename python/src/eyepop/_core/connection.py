@@ -180,7 +180,8 @@ def _reconnect(
         return _give_up(t, cause, SocketHealth.FAILED)
 
     t = (
-        t.cancel_timers()
+        t.to(state.without_resends())
+        .cancel_timers()
         .change(
             series=state.series.failed(attempt, since),
             uploads=state.uploads.cleared(),

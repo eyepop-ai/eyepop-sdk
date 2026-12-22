@@ -42,7 +42,7 @@ export function openRun(progress: Progress, source: Source, moment: Moment): Pro
   if (!preempts(source) && waiting.waiters.length > 0) {
     return isListFull(issued.state) ? refuseRun(issued, id, waitingListFull) : joinTail(add(issued), id, moment)
   }
-  const added = add(preempts(source) ? preemptWaiting(issued) : issued)
+  const added = add(preempts(source) ? preemptWaiting(issued, moment) : issued)
   switch (added.state.phase) {
     case 'open':
       return startSource(added, open)
@@ -73,7 +73,7 @@ export function commandAnswered(
   answer: Result | Pong,
 ): Progress {
   const answered = removePending(progress, command.id)
-  const applied = command.type === 'setPop' ? update(answered, { pop: command.pop }) : answered
+  const applied = command.type === 'setPop' ? update(answered, { pop: command.pop, popError: undefined }) : answered
   return issuedBy === 'caller' ? emit(applied, { kind: 'completed', commandId: command.id, answer }) : applied
 }
 

@@ -137,11 +137,7 @@ func (t *transition) stopOnServer(id string) {
 		t.dropUploads(id)
 		return
 	}
-	// The server does not know the source now, so it will never answer with an end. The source stopped the healthy clock while it
-	// waited to be sent again.
-	if s.send == awaitingResend && t.state.phase == phaseOpen {
-		t.state.series = t.state.series.healthyFrom(t.now.elapsed)
-	}
+	// The server does not know the source now, so it will never answer with an end.
 	t.endStopped(s)
 }
 
@@ -149,7 +145,8 @@ func (t *transition) ended(end EndMessage) {
 	s, ok := t.sourceOnServer(end.ID)
 	streamStopped := end.Reason == EndMessageReasonEos || end.Reason == EndMessageReasonError
 	switch {
-	case !ok:
+	// The server does not hold a source that the waiting list holds back, so an end for it ends nothing.
+	case !ok, t.state.waiting.isHeldBack(s.id):
 	case s.isStopping():
 		t.endStopped(s)
 	case s.source.isLive() && streamStopped:
@@ -234,6 +231,10 @@ func (t *transition) closeRun(s openSource, otherwise runOutcome) {
 }
 
 func (t *transition) forgetSource(id string) {
+	// The wait before a resend stopped the healthy clock, and this source has no resend to start it again.
+	if s, ok := t.source(id); ok && s.send == awaitingResend {
+		t.state.series = t.state.series.healthyFrom(t.now.elapsed)
+	}
 	t.state.sources = removed(t.state.sources, func(s openSource) bool { return s.id == id })
 	t.state.waiting = t.state.waiting.without(id)
 	t.cancelTimer(resendTimer{id})

@@ -161,6 +161,10 @@ function reconnect(progress: Progress, cause: SdkError, moment: Moment, pace: Pa
     series: { ...series, attempt: attempt + 1, reconnectingSince: since, reconnecting: true },
     uploads: [],
     waiting: { ...waiting, probe: undefined },
+    // Its timer goes with the socket, so a source that waited for its resend waits for the next socket like any other.
+    sources: state.sources.map((source) =>
+      source.send === 'awaitingResend' ? { ...source, send: 'sent' as const } : source,
+    ),
   })
 
   const isPastLimit = moment.elapsed - since >= settings.giveUpDuration
