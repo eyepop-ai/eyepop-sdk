@@ -21,7 +21,8 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text. What is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
 - **Breaking, C#:** `Pop` moved to the `EyePop` namespace and is built with `new Pop(params PopComponent[])`. `PostTransform`, `Defaults` and `DepthMap` are set in an object initializer.
 - **Breaking, C#:** `Ability` replaces `InferenceComponent`: `new Ability("eyepop.person:latest")` for an alias, `Ability.FromUuid(uuid)` for a UUID. `Params` is a dictionary, not a `JsonObject`.
-- **Breaking, C#:** `RawComponent` and `PopComponent` moved to the `EyePop` namespace. `RawComponent` takes the component's whole `JsonObject`.
+- **Breaking, C#:** `RawComponent` and `PopComponent` moved to the `EyePop` namespace. `RawComponent` takes the component's whole `JsonObject`, and its `Type` is gone: read `Json["type"]`.
+- **Breaking, C#:** `ConnectAsync`, `SetPopAsync` and `Pipeline.Run` copy the pop or source they are given, and throw `InvalidConfig` when it holds a value JSON cannot hold, such as `NaN`.
 - **Breaking, C#:** a Run delivers the generated `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` instead of `Queued`, `Reconnecting` and `Reconnected`. `ReconnectingMessage.Delay` is in milliseconds, not a `TimeSpan`, and its `Cause` is a `Cause` (`Kind`, `Status`, `CloseCode`, `Error`), not an `EyePopException`. Their counts are `long`.
 - **Breaking, C#:** `Start`, `End`, `Usage` and `Dropped` are now `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`.
 - **Breaking, C#:** `EndReason` is now `EndMessageReason`.

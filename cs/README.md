@@ -184,7 +184,9 @@ await using var pipeline = await Pipeline.ConnectAsync(pop,
 - `T` is one message type, such as `PredictionMessage`, or one event type: `OpenedEvent`, `FailedEvent` or `ClosedEvent`. Any other type throws `ArgumentException`.
 - A message handler is called for each message a Run's reader pulls, before the reader gets it. With three Runs being read, one reconnect calls it three times. If it throws, the loop throws its exception and the source is cancelled.
 - An event handler is called when the `Pipeline` changes state, whether or not a Run is being read: `OpenedEvent` once connected, `FailedEvent` each time the `Pipeline` gives up, and `ClosedEvent` once it has closed. A `ConnectAsync` that fails throws and fires no event.
-- If an `OpenedEvent` handler throws, `ConnectAsync` throws its exception. If a `FailedEvent` or `ClosedEvent` handler throws, `CloseAsync` throws the first such exception once the `Pipeline` has closed.
+- The SDK notices a dropped socket only while it reads, which is while a Run is being read or a command is pending. On an idle `Pipeline`, `FailedEvent` can fire as late as your next Run or command.
+- An event handler can call `CloseAsync`, but must not wait for other code that closes the `Pipeline` or reads a `RunOnce` Run: that code waits for the handler.
+- If an `OpenedEvent` handler throws, `ConnectAsync` throws its exception. If a `FailedEvent` or `ClosedEvent` handler throws, `CloseAsync` throws the first such exception once the `Pipeline` has closed. With `RunOnce`, the loop throws it, or disposing the `Run` does if the loop was cancelled.
 - Handlers of a type run in the order you pass them, and the SDK awaits each one. A slow message handler slows its Run down, as a slow loop does.
 - Handlers do not read. If they do all the work, read the Run with `await pipeline.Run(source).DrainAsync();`.
 
@@ -219,7 +221,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 - `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`: all optional. What you leave unset comes from the environment when you connect.
 - `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
-  - `Ability(Name, Params, Id)`: an ability by its alias, or by its UUID with `Ability.FromUuid(uuid, Params, Id)`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`.
+  - `Ability(Name, Params, Id)`: an ability by its alias, or by its UUID with `Ability.FromUuid(uuid, Params, Id)`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
   - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities.
 - `Source(Media, SourceOptions?)`: what to process. `Media` is one of:
   - `Media.Upload(contentType, UploadContent)`: bytes you send. `UploadContent.FromBytes` or `UploadContent.FromStream`.
@@ -227,6 +229,8 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Media.Asset(assetUuid)`: an asset EyePop already holds.
   - `Media.Group(...)`: several members the ability sees together.
 - `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings.
+
+The SDK copies a pop and a source when you pass them, except the bytes of an upload. A value JSON cannot hold, such as `NaN`, throws `InvalidConfig` in that call, or in the loop with `RunOnce`.
 
 **What you get back** (see [the response format](https://docs.eyepop.ai/platform/response-format))
 
