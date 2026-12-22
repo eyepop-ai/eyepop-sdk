@@ -15,8 +15,8 @@ namespace EyePop;
 /// How long to keep trying: to connect, to reconnect, and to send a source that is not live while the server is overloaded or its
 /// queue is full and makes no progress. Null means 15 minutes. Zero or less is refused; <see cref="TimeSpan.MaxValue"/> never gives
 /// up. Not read from the environment.
-/// <para>It is checked when an attempt fails, so giving up can come later, by one backoff of up to a minute and one attempt. Failures
-/// less than 30 healthy seconds apart count as one series, so with a shorter limit a second drop can end it without another try.</para>
+/// <para>For retries it is checked when an attempt fails, so giving up can come later, by one backoff of up to a minute and one attempt.
+/// Failures less than 30 healthy seconds apart count as one series, so a drop soon after a long outage can end it without another try.</para>
 /// <para>It does not limit how long a Run takes, and an open live source is retried until it is cancelled.</para>
 /// </param>
 public sealed record Config(

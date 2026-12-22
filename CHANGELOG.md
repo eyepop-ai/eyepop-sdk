@@ -14,7 +14,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - C#: `Pipeline.RunOnce(pop, source, ...)` connects, runs one source and closes.
 - C#: `Run.DrainAsync()` reads a Run to its end.
 - C#: `Ability` and `RawComponent` are the components of a `Pop`.
-- C#: `Config.GiveUpAfter` sets how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full. The default stays 15 minutes.
+- C#: `Config.GiveUpAfter` sets how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full and makes no progress. The default stays 15 minutes.
 - C#: `services.AddEyePop(config)` registers the `Config` for dependency injection. The package now depends on `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ### Changed
