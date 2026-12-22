@@ -1,7 +1,9 @@
 use super::error::{Error, ErrorKind};
+use super::settings::Settings;
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::time::Duration;
 
 /// What a Pipeline needs, checked: nothing downstream checks it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,6 +12,7 @@ pub(crate) struct ResolvedConfig {
     pub auth: Auth,
     /// 32 lowercase hex digits.
     pub account_uuid: Option<String>,
+    pub give_up_after: Duration,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -39,6 +42,8 @@ pub(crate) struct ConfigArgs {
     pub auth_url: Option<String>,
     pub api_key: Option<String>,
     pub account_uuid: Option<String>,
+    /// Not read from the environment.
+    pub give_up_after: Option<Duration>,
 }
 
 /// A named row of URLs. No auth URL means no exchange: the pipeline takes anonymous sockets.
@@ -92,7 +97,14 @@ pub(crate) fn from_environment(
             api_key,
         },
     };
+    let give_up_after = args
+        .give_up_after
+        .unwrap_or_else(|| Settings::default().give_up_duration);
+    if give_up_after.is_zero() {
+        return Err(invalid("the give-up limit must be more than zero"));
+    }
     Ok(ResolvedConfig {
+        give_up_after,
         pipeline_url: checked_url(pipeline_url)?,
         auth,
         account_uuid: given(&args.account_uuid, "EYEPOP_ACCOUNT_UUID")

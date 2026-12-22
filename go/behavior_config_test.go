@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 type configCase struct {
@@ -15,6 +16,7 @@ type configCase struct {
 		AuthURL     string `json:"authUrl"`
 		APIKey      string `json:"apiKey"`
 		AccountUUID string `json:"accountUuid"`
+		GiveUpMs    int64  `json:"giveUpMs"`
 	} `json:"args"`
 	Config *shownConfig `json:"config"`
 	Error  *struct {
@@ -31,11 +33,12 @@ type shownConfig struct {
 		APIKey  string `json:"apiKey"`
 	} `json:"auth"`
 	AccountUUID string `json:"accountUuid"`
+	GiveUpMs    int64  `json:"giveUpMs"`
 }
 
 func TestAConfigCaseHasItsStatedOutcome(t *testing.T) {
 	replayFixture(t, "config.json", func(c configCase) string {
-		got, err := configFromEnvironment(c.Env, configArgs{c.Args.PipelineURL, c.Args.AuthURL, c.Args.APIKey, c.Args.AccountUUID})
+		got, err := configFromEnvironment(c.Env, configArgs{c.Args.PipelineURL, c.Args.AuthURL, c.Args.APIKey, c.Args.AccountUUID, milliseconds(c.Args.GiveUpMs)})
 		if err == nil {
 			if c.Config == nil {
 				return "built a config, want " + c.Error.Kind
@@ -59,7 +62,7 @@ func TestAConfigCaseHasItsStatedOutcome(t *testing.T) {
 }
 
 func showConfig(c config) shownConfig {
-	shown := shownConfig{PipelineURL: strings.TrimSuffix(c.pipelineURL, "/"), AccountUUID: c.accountUUID}
+	shown := shownConfig{PipelineURL: strings.TrimSuffix(c.pipelineURL, "/"), AccountUUID: c.accountUUID, GiveUpMs: c.giveUpAfter.Milliseconds()}
 	switch a := c.auth.(type) {
 	case anonymousAuth:
 		shown.Auth.Kind = "anonymous"
@@ -84,6 +87,13 @@ func TestAPrintedConfigDoesNotShowTheAPIKey(t *testing.T) {
 				t.Errorf("%s of a %T shows the key: %s", verb, value, printed)
 			}
 		}
+	}
+}
+
+func TestTheGiveUpLimitOfAConfigIsBothTheGiveUpLimitAndTheWaitBound(t *testing.T) {
+	got := settingsFrom(config{giveUpAfter: 30 * time.Minute})
+	if got.giveUpAfter != 30*time.Minute || got.waitBound != 30*time.Minute {
+		t.Errorf("the settings give up after %v and bound a wait at %v", got.giveUpAfter, got.waitBound)
 	}
 }
 

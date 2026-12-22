@@ -1,7 +1,8 @@
+from datetime import timedelta
 from typing import assert_never
 
 import pytest
-from behavior import Case, cases, replay
+from behavior import Case, cases, in_ms, ms, replay
 
 from eyepop._core.config import (
     Anonymous,
@@ -11,6 +12,7 @@ from eyepop._core.config import (
     config_from_environment,
 )
 from eyepop._core.errors import ErrorKind, EyePopError
+from eyepop._core.settings import settings_for
 
 
 def described(config: ResolvedConfig) -> Case:
@@ -22,6 +24,7 @@ def described(config: ResolvedConfig) -> Case:
         case _:
             assert_never(config.auth)
     shown: Case = {"pipelineUrl": config.pipeline_url.removesuffix("/"), "auth": auth}
+    shown["giveUpMs"] = in_ms(config.give_up_after)
     return (
         shown if config.account_uuid is None else shown | {"accountUuid": config.account_uuid.hex}
     )
@@ -34,6 +37,7 @@ def problem(case: Case) -> str | None:
         auth_url=given.get("authUrl"),
         api_key=given.get("apiKey"),
         account_uuid=given.get("accountUuid"),
+        give_up_after=ms(given["giveUpMs"]) if "giveUpMs" in given else None,
     )
     try:
         got = described(config_from_environment(case["env"], args))
@@ -107,3 +111,11 @@ def test_the_api_key_is_in_no_repr():
     args = ConfigArgs(api_key="secret-key")
 
     assert "secret-key" not in repr(args) + repr(config_from_environment({}, args))
+
+
+def test_the_give_up_limit_of_a_config_is_both_the_give_up_limit_and_the_wait_bound():
+    args = ConfigArgs(give_up_after=timedelta(minutes=30))
+
+    settings = settings_for(config_from_environment({"EYEPOP_ENV": "local"}, args))
+
+    assert (settings.give_up_duration, settings.wait_bound) == (timedelta(minutes=30),) * 2

@@ -16,6 +16,21 @@ public class MachineWaitingTests
     }
 
     [Fact]
+    public void The_longest_wait_bound_does_not_overflow()
+    {
+        var session = new Session(State.Initial(new Settings { WaitBound = TimeSpan.MaxValue }))
+            .Feed(new Input.SetPop(new Protocol.Pop([])))
+            .Exchanged(TimeSpan.FromHours(1))
+            .Open(advanceSeconds: 1)
+            .Heard(new Result("1"));
+        var id = session.SetSource(Session.Url());
+
+        session.Heard(new Protocol.ErrorMessage("queue_full", "full", id), advanceSeconds: 1);
+
+        Assert.Single(session.State.Waiting.Waiters);
+    }
+
+    [Fact]
     public void A_queued_message_is_written_with_its_position_and_the_number_waiting()
     {
         Assert.Equal("""{"position":2,"waiting":5,"type":"queued"}""", new QueuedMessage(2, 5).ToJson().ToJsonString());

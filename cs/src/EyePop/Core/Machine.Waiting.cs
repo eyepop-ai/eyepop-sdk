@@ -52,7 +52,8 @@ internal static partial class Machine
         var delay = BackoffPolicy.Delay(s.Waiting.Attempt, moment.Random, s.Settings);
         foreach (var waiter in s.Waiting.Waiters.Where(w => !IsLive(s, w.Id)))
         {
-            var left = waiter.Since + s.Settings.WaitBound - moment.Elapsed;
+            // Not a sum with the bound, which may be the longest TimeSpan there is.
+            var left = s.Settings.WaitBound - (moment.Elapsed - waiter.Since);
             delay = left < delay ? left : delay;
         }
         return Arm(expired.With(s with { Waiting = s.Waiting.AttemptCounted() }), delay, new TimerKind.Waiting());

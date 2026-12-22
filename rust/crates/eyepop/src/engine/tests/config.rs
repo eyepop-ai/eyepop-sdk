@@ -1,6 +1,8 @@
 use crate::engine::config::{ConfigArgs, ResolvedConfig, from_environment};
 use crate::engine::error::Error;
+use crate::engine::settings::Settings;
 use std::collections::HashMap;
+use std::time::Duration;
 
 fn with_key(url: &str) -> Result<ResolvedConfig, Error> {
     let args = ConfigArgs {
@@ -91,4 +93,20 @@ fn an_account_uuid_with_misplaced_hyphens_or_other_characters_is_refused() {
         };
         assert!(from_environment(&HashMap::new(), &args).is_err(), "{uuid}");
     }
+}
+
+#[test]
+fn the_give_up_limit_of_a_config_is_both_the_give_up_limit_and_the_wait_bound() {
+    let args = ConfigArgs {
+        give_up_after: Some(Duration::from_secs(30 * 60)),
+        ..ConfigArgs::default()
+    };
+    let environment = HashMap::from([("EYEPOP_ENV".to_string(), "local".to_string())]);
+
+    let settings = Settings::from_config(&from_environment(&environment, &args).unwrap());
+
+    assert_eq!(
+        (settings.give_up_duration, settings.wait_bound),
+        (Duration::from_secs(30 * 60), Duration::from_secs(30 * 60))
+    );
 }

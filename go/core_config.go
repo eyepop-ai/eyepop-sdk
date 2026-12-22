@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // config is what a Pipeline needs. One made by configFromEnvironment is valid, and nothing checks it again.
@@ -14,6 +15,7 @@ type config struct {
 	auth        auth
 	// 32 lowercase hex digits, or empty for none.
 	accountUUID string
+	giveUpAfter time.Duration
 }
 
 // auth is a closed union of how a Pipeline gets its token.
@@ -45,6 +47,8 @@ type configArgs struct {
 	authURL     string
 	apiKey      string
 	accountUUID string
+	// Zero is unset, the default. It is not read from the environment.
+	giveUpAfter time.Duration
 }
 
 type deployment struct {
@@ -86,7 +90,14 @@ func configFromEnvironment(env map[string]string, args configArgs) (config, erro
 	if !ok {
 		return config{}, invalidConfig("the account UUID is not a UUID")
 	}
-	return config{pipelineURL: pipelineURL, auth: auth, accountUUID: accountUUID}, nil
+	giveUpAfter := args.giveUpAfter
+	if giveUpAfter == 0 {
+		giveUpAfter = defaultSettings().giveUpAfter
+	}
+	if giveUpAfter < 0 {
+		return config{}, invalidConfig("the give-up limit must be more than zero")
+	}
+	return config{pipelineURL: pipelineURL, auth: auth, accountUUID: accountUUID, giveUpAfter: giveUpAfter}, nil
 }
 
 func authFrom(authURL, apiKey string) (auth, error) {

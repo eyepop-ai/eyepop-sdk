@@ -104,7 +104,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>
     /// Opens the socket, sets the pop and returns when the server has applied it and the <see cref="OpenedEvent"/> handlers have run. It
     /// retries failures a retry can fix, until <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or
-    /// reconnecting has failed for 15 minutes, when it throws the last failure. Any failure or cancellation closes the Pipeline
+    /// reconnecting has failed for <see cref="Config.GiveUpAfter"/> (15 minutes by default), when it throws the last failure. Any failure or cancellation closes the Pipeline
     /// before it is thrown, and no Event reports it. What an <see cref="OpenedEvent"/> handler throws is such a failure. Cancelling does
     /// not wait for a running handler: it keeps running, gets no <see cref="ClosedEvent"/>, and what it throws later is discarded.
     /// </summary>
@@ -113,7 +113,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
     /// <param name="ct">Stops connecting.</param>
     /// <returns>The connected Pipeline. Close it when you are done.</returns>
-    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.InvalidConfig"/> (the configuration is missing or wrong, or the pop holds a value JSON cannot hold), <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
+    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.InvalidConfig"/> (the configuration is missing or wrong, or the pop holds a value JSON cannot hold), <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after <see cref="Config.GiveUpAfter"/> (15 minutes by default) of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     public static async Task<Pipeline> ConnectAsync(Pop pop, Config config, Handler[] handlers, CancellationToken ct = default)
     {

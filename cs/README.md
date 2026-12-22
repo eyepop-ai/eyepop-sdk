@@ -88,7 +88,7 @@ var app = builder.Build();
 await app.RunAsync();
 ```
 
-- `Config` holds the API key, the URLs and the account. `ConnectAsync` takes what you leave unset from the environment: `EYEPOP_API_KEY`, `EYEPOP_URL`, `EYEPOP_AUTH_URL` and `EYEPOP_ACCOUNT_UUID`.
+- `Config` holds the API key, the URLs, the account and the give-up limit. `ConnectAsync` takes what you leave unset from the environment: `EYEPOP_API_KEY`, `EYEPOP_URL`, `EYEPOP_AUTH_URL` and `EYEPOP_ACCOUNT_UUID`.
 - `AddEyePop` registers the `Config`, so a service that connects a `Pipeline` of its own can take it in its constructor. `AddEyePop()` registers one that reads everything from the environment.
 - The SDK exchanges the API key for a token when it connects and refreshes it as needed, so your code never handles the token.
 - A `Pop` describes what the pipeline runs. Here it is the `eyepop.person:latest` ability.
@@ -99,7 +99,7 @@ await app.RunAsync();
   - `CommandRejected` if the server refuses the pop.
   - `Closed` if the server closes the socket in a way the SDK does not retry, such as close code 1009.
 - If its token is cancelled, it throws `OperationCanceledException`.
-- It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes. Then it throws the last failure, normally `ConnectionFailed`.
+- It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes by default (`GiveUpAfter` in `Config`). Then it throws the last failure, normally `ConnectionFailed`.
 - `await using` closes the pipeline when `RunAsync` returns.
 
 ## Analyze a request
@@ -155,7 +155,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits 15 minutes (the default of `GiveUpAfter`) with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -201,7 +201,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 |------|---------|
 | `InvalidConfig` | The configuration is wrong, such as a missing `EYEPOP_API_KEY`, or a value is refused, such as an ability name without a tag. |
 | `ExchangeFailed` | The API key was refused or could not be exchanged for a token. |
-| `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up after 15 minutes. |
+| `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up, after 15 minutes by default. |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
 | `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
 | `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `ErrorCode` hold the close code and reason. |
@@ -212,7 +212,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 - A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
 - Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
-The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for `GiveUpAfter` (15 minutes by default), the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
 Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. For a source that is not live, `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing. A live source that ends this way is sent again, and `Messages()` delivers a `RetryingMessage` instead.
 
@@ -222,7 +222,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 **What you send** (see [sources and options](https://docs.eyepop.ai/platform/sources-and-options))
 
-- `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`: all optional. What you leave unset comes from the environment when you connect.
+- `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid, GiveUpAfter)`: all optional. The URLs, key and account you leave unset come from the environment when you connect. `GiveUpAfter` is how long the SDK keeps retrying, 15 minutes by default.
 - `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
   - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
   - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities. Use it too for a legacy ability whose id is not a UUID: `{"type":"inference","abilityUuid":"<id>"}`.

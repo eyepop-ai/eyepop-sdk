@@ -2,6 +2,7 @@ use super::fixtures::{self, text};
 use crate::engine::config::{Auth, ConfigArgs, ResolvedConfig, from_environment};
 use crate::engine::error::{Error, ErrorKind};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 #[test]
 fn every_config_case_has_its_stated_outcome() {
@@ -21,6 +22,12 @@ fn outcome(case: &Value) -> Result<(), String> {
         auth_url: arg("authUrl"),
         api_key: arg("apiKey"),
         account_uuid: arg("accountUuid"),
+        give_up_after: match case["args"].get("giveUpMs") {
+            Some(ms) => Some(Duration::from_millis(
+                ms.as_u64().ok_or("a Duration cannot be negative")?,
+            )),
+            None => None,
+        },
     };
 
     match (
@@ -68,7 +75,11 @@ fn written(config: &ResolvedConfig) -> Value {
             json!({"kind": "exchange", "authUrl": without_slash(auth_url), "apiKey": api_key})
         }
     };
-    let mut written = json!({"pipelineUrl": without_slash(&config.pipeline_url), "auth": auth});
+    let mut written = json!({
+        "pipelineUrl": without_slash(&config.pipeline_url),
+        "auth": auth,
+        "giveUpMs": u64::try_from(config.give_up_after.as_millis()).unwrap(),
+    });
     if let Some(uuid) = &config.account_uuid {
         written["accountUuid"] = json!(uuid);
     }

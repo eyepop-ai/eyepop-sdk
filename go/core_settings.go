@@ -25,3 +25,11 @@ func defaultSettings() settings {
 		waitBound:      15 * time.Minute,
 	}
 }
+
+// settingsFrom makes the one limit both values: time spent reconnecting counts towards the wait bound, so a shorter bound
+// would cut the limit short.
+func settingsFrom(c config) settings {
+	s := defaultSettings()
+	s.giveUpAfter, s.waitBound = c.giveUpAfter, c.giveUpAfter
+	return s
+}

@@ -1,3 +1,4 @@
+using EyePop.Shell;
 using EyePop.Protocol;
 using Xunit;
 using static EyePop.Tests.Rig;
@@ -73,6 +74,26 @@ public class PipelineConnectTests
 
         await Assert.ThrowsAsync<EyePopException>(() => connecting);
         await Eventually.True(() => socket.Disposed);
+    }
+
+    [Fact]
+    public async Task Connect_gives_up_after_the_configured_limit()
+    {
+        var rig = new Rig();
+        var config = ResolvedConfig.FromEnvironment(
+            new Dictionary<string, string> { ["EYEPOP_ENV"] = "local" }, new Config(GiveUpAfter: TimeSpan.FromSeconds(5)));
+        for (var i = 0; i < 100; i++) rig.Sockets.FailNext(503);
+        var deps = Dependencies.For(config) with { Sockets = rig.Sockets, Time = rig.Time, Random = () => 0.5 };
+        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, config, deps);
+
+        while (!connecting.IsCompleted && rig.Time.GetUtcNow() - FakeTime.Start < TimeSpan.FromMinutes(1))
+        {
+            rig.Time.Advance(TimeSpan.FromMilliseconds(500));
+            await Task.Delay(2);
+        }
+
+        var error = await Assert.ThrowsAsync<EyePopException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(ErrorKind.UpgradeRefused, error.Kind);
     }
 
     [Fact]

@@ -86,7 +86,7 @@
       }
     },
     "config": {
-      "description": "configFromEnvironment(env, args). Compare URLs with one trailing '/' stripped. accountUuid is given as hyphenated or 32 hex digits and is expected as 32 lowercase hex digits. A case holds exactly one of config and error. messageLacks lists values the error message must not hold, so a secret is never echoed; message text is not compared otherwise.",
+      "description": "configFromEnvironment(env, args). giveUpMs has no environment variable, and unset it is 900000. Compare URLs with one trailing '/' stripped. accountUuid is given as hyphenated or 32 hex digits and is expected as 32 lowercase hex digits. A case holds exactly one of config and error. messageLacks lists values the error message must not hold, so a secret is never echoed; message text is not compared otherwise.",
       "type": "array",
       "minItems": 1,
       "items": {
@@ -104,13 +104,14 @@
               "pipelineUrl": {"type": "string"},
               "authUrl": {"type": "string"},
               "apiKey": {"type": "string"},
-              "accountUuid": {"type": "string"}
+              "accountUuid": {"type": "string"},
+              "giveUpMs": {"type": "integer"}
             }
           },
           "config": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["pipelineUrl", "auth"],
+            "required": ["pipelineUrl", "auth", "giveUpMs"],
             "properties": {
               "pipelineUrl": {"type": "string", "minLength": 1},
               "auth": {
@@ -133,7 +134,8 @@
                   }
                 ]
               },
-              "accountUuid": {"type": "string", "pattern": "^[0-9a-f]{32}$"}
+              "accountUuid": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "giveUpMs": {"type": "integer", "minimum": 1}
             }
           },
           "error": {

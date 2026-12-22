@@ -1,5 +1,9 @@
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from eyepop._core.config import ResolvedConfig
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -14,3 +18,8 @@ class Settings:
     waiting_limit: int = 256
     """The server's own limit on open sources."""
     wait_bound: timedelta = timedelta(minutes=15)
+
+
+def settings_for(config: "ResolvedConfig") -> Settings:
+    # One value for both: time spent reconnecting counts towards the wait bound.
+    return Settings(give_up_duration=config.give_up_after, wait_bound=config.give_up_after)
