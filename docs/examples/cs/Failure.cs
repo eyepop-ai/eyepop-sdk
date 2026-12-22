@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EyePop.Protocol;
 
 namespace EyePop.Examples;
 
@@ -15,7 +16,6 @@ public static class Failure
             : $"timed out after {timeoutSeconds} seconds; check your network, or raise it with --timeout",
         EyePopException e => Describe(e),
         JsonException => "the pop is not valid JSON",
-        FormatException => $"the pop is not a valid pop: {error.Message}",
         _ => error.Message,
     };
 
@@ -26,6 +26,14 @@ public static class Failure
         ErrorKind.UpgradeRefused => "EyePop refused the connection; check your API key and network",
         ErrorKind.CommandRejected => $"EyePop rejected the request: {error.Message}",
         ErrorKind.Closed => "the connection closed before the run finished",
-        _ => $"invalid configuration: {error.Message}",
+        _ => $"invalid configuration: {error.Message}; you can create an API key in the EyePop dashboard at https://dashboard.eyepop.ai",
+    };
+
+    /// <summary>Why the Pipeline is reconnecting. The kind is the wire name of an <see cref="ErrorKind"/>.</summary>
+    public static string Describe(Cause cause) => cause.Kind switch
+    {
+        "connection_failed" => "cannot reach EyePop; check your network connection",
+        "closed" => "the connection closed",
+        _ => $"EyePop did not take the connection ({cause.Kind}{(cause.Status is { } status ? $", HTTP {status}" : "")})",
     };
 }

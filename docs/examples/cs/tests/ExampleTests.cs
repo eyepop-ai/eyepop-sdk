@@ -11,8 +11,7 @@ public class ExampleTests
     private static (Example Example, StringWriter Output) NewExample(Options options)
     {
         var output = new StringWriter();
-        var config = Config.FromEnvironment(new Dictionary<string, string> { ["EYEPOP_ENV"] = "local" });
-        return (new Example(config, new Source(new Media.Url("https://example.com/a.jpg")), options, default, output), output);
+        return (new Example(new Source(new Media.Url("https://example.com/a.jpg")), options, default, output), output);
     }
 
     private static PredictionMessage Prediction() =>
@@ -44,7 +43,7 @@ public class ExampleTests
     {
         var (example, output) = NewExample(Plain);
 
-        example.Report(new Reconnecting(new EyePopException(ErrorKind.ConnectionFailed, "x"), 2, TimeSpan.FromSeconds(1)));
+        example.Report(new ReconnectingMessage(new Cause("connection_failed"), 2, 1000));
 
         Assert.Equal("reconnecting (attempt 2): cannot reach EyePop; check your network connection" + Environment.NewLine, output.ToString());
     }
@@ -54,7 +53,7 @@ public class ExampleTests
     {
         var (example, output) = NewExample(Plain);
 
-        example.Report(new Reconnected());
+        example.Report(new ReconnectedMessage());
 
         Assert.Equal("reconnected" + Environment.NewLine, output.ToString());
     }

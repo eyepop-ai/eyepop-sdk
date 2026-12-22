@@ -1,4 +1,3 @@
-using System.Collections;
 using EyePop;
 using EyePop.Examples;
 
@@ -23,24 +22,6 @@ if (options.Command is Command.List)
 {
     foreach (var (name, _) in Scenarios.All) Console.WriteLine(name);
     return 0;
-}
-
-var environment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
-    .ToDictionary(e => (string)e.Key, e => (string)(e.Value ?? ""));
-Config config;
-switch (ConfigSetup.Load(environment))
-{
-    case ConfigSetup.Result.Ok ok:
-        config = ok.Config;
-        break;
-    case ConfigSetup.Result.MissingKey:
-        Console.Error.WriteLine("Set EYEPOP_API_KEY to your EyePop API key; you can create one in the EyePop dashboard at https://dashboard.eyepop.ai");
-        return 2;
-    case ConfigSetup.Result.Invalid invalid:
-        Console.Error.WriteLine(Failure.Describe(invalid.Error));
-        return 2;
-    default:
-        throw new InvalidOperationException("Result is a closed hierarchy");
 }
 
 Source source;
@@ -71,9 +52,15 @@ foreach (var (name, execute) in scenarios)
     Example? example = null;
     try
     {
-        example = new Example(config, source, options, timeout.Token);
+        example = new Example(source, options, timeout.Token);
         await execute(example);
         Console.WriteLine($"PASS {name}");
+    }
+    catch (EyePopException e) when (e.Kind == ErrorKind.InvalidConfig)
+    {
+        // The environment is wrong, so every scenario would fail the same way.
+        Console.Error.WriteLine(Failure.Describe(e));
+        return 2;
     }
     catch (Exception e)
     {

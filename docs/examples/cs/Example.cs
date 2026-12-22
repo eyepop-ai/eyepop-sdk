@@ -2,11 +2,10 @@ using EyePop.Protocol;
 
 namespace EyePop.Examples;
 
-public sealed class Example(Config config, Source source, Options options, CancellationToken ct, TextWriter? output = null)
+public sealed class Example(Source source, Options options, CancellationToken ct, TextWriter? output = null)
 {
     private readonly TextWriter _out = output ?? Console.Out;
 
-    public Config Config => config;
     public Source Source => source;
     public CancellationToken Ct => ct;
 
@@ -22,10 +21,10 @@ public sealed class Example(Config config, Source source, Options options, Cance
                 Predictions++;
                 _out.WriteLine(options.Json ? p.Prediction.ToJson().ToJsonString() : Summary.Line(p.Prediction));
                 break;
-            case Reconnecting r:
+            case ReconnectingMessage r:
                 _out.WriteLine($"reconnecting (attempt {r.Attempt}): {Failure.Describe(r.Cause)}");
                 break;
-            case Reconnected:
+            case ReconnectedMessage:
                 _out.WriteLine("reconnected");
                 break;
             case EndMessage { Reason: EndMessageReason.Error } end:
