@@ -67,6 +67,29 @@ public class PipelineEventTests
     }
 
     [Fact]
+    public async Task Connect_cancelled_while_an_opened_handler_runs_closes_without_waiting_for_it()
+    {
+        var rig = new Rig();
+        var log = new ConcurrentQueue<string>();
+        var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
+        using var cancel = new CancellationTokenSource();
+        var connecting = Pipeline.ConnectAsync(EmptyPop, LocalConfig, rig.Deps(), cancel.Token,
+            [Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await release.Task; }), .. Logging(log)]);
+        var socket = await rig.Sockets.Socket(0);
+        await Answer(socket, "setPop");
+        await entered.Task.WaitAsync(Soon);
+
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(Soon));
+        Assert.True(socket.Disposed);
+        release.SetResult();
+        // That no later handler is called has no event to wait for.
+        await Eventually.Settle();
+        Assert.Empty(log);
+    }
+
+    [Fact]
     public async Task A_refused_Connect_fires_no_Event()
     {
         var rig = new Rig();

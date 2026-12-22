@@ -6,7 +6,8 @@ namespace EyePop.Shell;
 
 /// <summary>
 /// The feed of the one Run of a Pipeline it owns: it connects the Pipeline, runs the source and closes the Pipeline, whichever way
-/// the Run ends. Every failure on the way goes to the reader, the earliest one when there are several.
+/// the Run ends. One failure reaches the program, the earliest: the reader gets it, or disposal throws it when the reader got none.
+/// The caller's own cancellation is no failure.
 /// </summary>
 internal sealed class SinglePass : IRunFeed
 {
@@ -14,8 +15,9 @@ internal sealed class SinglePass : IRunFeed
     private readonly Pipeline _pipeline;
     private readonly Handlers _handlers;
     private readonly Task<RunFeed?> _started;
+    private readonly CancellationTokenSource _abandoned = new();
     private volatile bool _cancelled;
-    private volatile bool _read;
+    private int _failureGiven;
 
     /// <summary>Takes a Pipeline whose state reserved an id for this Run, and that nothing has connected yet.</summary>
     public SinglePass(Pipeline pipeline, Handlers handlers, Protocol.Pop pop, Source source)
@@ -31,7 +33,6 @@ internal sealed class SinglePass : IRunFeed
 
     public async IAsyncEnumerable<RunMessage> Read([EnumeratorCancellation] CancellationToken ct)
     {
-        _read = true;
         var failed = false;
         var ended = false;
         IAsyncEnumerator<RunMessage>? messages = null;
@@ -47,9 +48,18 @@ internal sealed class SinglePass : IRunFeed
                         : _cancelled && !ended ? await Stopped().ConfigureAwait(false)
                         : null;
                 }
-                catch
+                catch (Exception e)
                 {
                     failed = true;
+                    if (e is OperationCanceledException && ct.IsCancellationRequested)
+                    {
+                        // Else closing would wait for an OpenedEvent handler that hangs.
+                        _abandoned.Cancel();
+                    }
+                    else
+                    {
+                        TakeFailure();
+                    }
                     throw;
                 }
                 if (message is null)
@@ -66,16 +76,35 @@ internal sealed class SinglePass : IRunFeed
             {
                 await messages.DisposeAsync().ConfigureAwait(false);
             }
-            try
-            {
-                await _pipeline.CloseAsync().ConfigureAwait(false);
-            }
-            catch when (failed)
-            {
-                // The reader already has the earlier failure.
-            }
+            await Close(failed, ct).ConfigureAwait(false);
         }
     }
+
+    // Always waits for the socket to close, and no longer for the handlers once the reader is cancelled.
+    private async Task Close(bool failed, CancellationToken ct)
+    {
+        var (stopped, closed) = _pipeline.StartClosing();
+        await stopped.ConfigureAwait(false);
+        if (_pipeline.InEventHandler)
+        {
+            return;
+        }
+        try
+        {
+            var failure = await closed.WaitAsync(ct).ConfigureAwait(false);
+            if (!failed && failure is not null && TakeFailure())
+            {
+                failure.Throw();
+            }
+        }
+        catch (OperationCanceledException) when (failed && ct.IsCancellationRequested)
+        {
+            // The reader already gets what ended it.
+        }
+    }
+
+    /// <summary>True for the one place that gives the program its failure.</summary>
+    private bool TakeFailure() => Interlocked.Exchange(ref _failureGiven, 1) == 0;
 
     // The Pipeline closes even when nobody reads the Run, so the reader makes the end the server would have sent.
     public void Cancel()
@@ -90,14 +119,7 @@ internal sealed class SinglePass : IRunFeed
     public async ValueTask DisposeAsync()
     {
         Cancel();
-        try
-        {
-            await _pipeline.CloseAsync().ConfigureAwait(false);
-        }
-        catch when (_read)
-        {
-            // The reader got this failure, or an earlier one that this must not replace.
-        }
+        await Close(failed: false, CancellationToken.None).ConfigureAwait(false);
     }
 
     // Null when the Run was cancelled before its source was sent.
@@ -105,16 +127,22 @@ internal sealed class SinglePass : IRunFeed
     {
         try
         {
-            await _pipeline.OpenAsync(pop, CancellationToken.None).ConfigureAwait(false);
+            await _pipeline.OpenAsync(pop, _abandoned.Token).ConfigureAwait(false);
+            lock (_gate)
+            {
+                return _cancelled ? null : _pipeline.Open(source, Id);
+            }
         }
-        catch (EyePopException) when (_cancelled)
+        catch (EyePopException e) when (_cancelled && !_pipeline.PopApplied && e is { Kind: ErrorKind.Closed, CloseCode: null })
         {
-            // A cancelled Run ends stopped and without an error.
+            // Cancelling closed the Pipeline under the pop. A cancelled Run ends stopped and without an error.
             return null;
         }
-        lock (_gate)
+        catch
         {
-            return _cancelled ? null : _pipeline.Open(source, Id);
+            // Nobody else closes the Pipeline of a Run that is never read.
+            _pipeline.StartClosing();
+            throw;
         }
     }
 

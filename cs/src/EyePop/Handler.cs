@@ -24,7 +24,9 @@ public abstract class Handler
     /// <para>An Event handler is called when the Pipeline's state changes, whether or not a Run is read. If an
     /// <see cref="Protocol.OpenedEvent"/> handler throws, connecting fails with its exception. If a
     /// <see cref="Protocol.FailedEvent"/> or <see cref="Protocol.ClosedEvent"/> handler throws, the others still run, and
-    /// <see cref="Pipeline.CloseAsync"/> throws the first such exception once it has closed.</para>
+    /// <see cref="Pipeline.CloseAsync"/> throws the first such exception once it has closed. Closing waits for
+    /// these handlers, so one that waits for other code that closes the Pipeline, or for the reader of a
+    /// <see cref="Pipeline.RunOnce(Pop, Source, Handler[])"/> Run, waits forever. It may close or dispose the Pipeline itself.</para>
     /// </summary>
     /// <typeparam name="T">A Message type a Run delivers, such as <see cref="Protocol.ReconnectingMessage"/>, or an Event type, such as <see cref="Protocol.FailedEvent"/>. Not a base type: <see cref="Protocol.RunMessage"/> is refused.</typeparam>
     /// <param name="handler">The function to call.</param>

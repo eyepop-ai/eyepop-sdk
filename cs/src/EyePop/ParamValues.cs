@@ -22,6 +22,8 @@ internal static class ParamValues
         double number => double.IsFinite(number) ? JsonValue.Create(number) : throw NotJson(path),
         JsonNode node => Copy(node, path),
         JsonElement element => Copy(element, path),
+        // As a sequence of numbers it would be sent in a form no ability reads.
+        byte[] => throw Refused(path, "is a byte array: pass a base64 string"),
         // A collection that holds itself would never end, and the server reads no deeper than this.
         IEnumerable when depth >= WireRules.MaxDepth => throw Refused(path, "is nested too deeply"),
         IEnumerable<KeyValuePair<string, object?>> members => Members(members, path + ".", depth + 1),

@@ -18,13 +18,32 @@ internal sealed class PipelineEvents(Handlers handlers)
     /// <summary>True in the code a running handler calls or awaits. Waiting there for the handlers to finish would never end.</summary>
     public bool InHandler => _call.Value is { Running: true };
 
-    /// <summary>Tells the <see cref="OpenedEvent"/> handlers, then lets the other Events through. The first handler that throws stops the rest.</summary>
-    public async Task Open()
+    /// <summary>
+    /// Tells the <see cref="OpenedEvent"/> handlers, then lets the other Events through. The first handler that throws stops the
+    /// rest. Cancelling <paramref name="ct"/> leaves a running handler behind, and what it throws later is lost.
+    /// </summary>
+    public async Task Open(CancellationToken ct)
     {
         var opened = new OpenedEvent();
         foreach (var handler in handlers.For(opened))
         {
-            await Run(handler, opened).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            // On the pool, so a handler that blocks its thread cannot hold up the cancellation either.
+            var running = Task.Run(() => Run(handler, opened), CancellationToken.None);
+            try
+            {
+                await running.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                if (running.IsCompleted && !running.IsCompletedSuccessfully)
+                {
+                    // The handler can throw just as ct is cancelled, when e is the cancellation. One that threw a cancellation of its own has no Exception.
+                    _failure = ExceptionDispatchInfo.Capture(running.Exception?.InnerException ?? e);
+                }
+                _ = running.ContinueWith(left => left.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                throw;
+            }
         }
         _connected.TrySetResult(true);
     }

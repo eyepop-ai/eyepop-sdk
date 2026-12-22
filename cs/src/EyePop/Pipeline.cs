@@ -105,14 +105,15 @@ public sealed class Pipeline : IAsyncDisposable
     /// Opens the socket, sets the pop and returns when the server has applied it and the <see cref="OpenedEvent"/> handlers have run. It
     /// retries failures a retry can fix, until <paramref name="ct"/> is cancelled, a failure a retry cannot fix happens, or
     /// reconnecting has failed for 15 minutes, when it throws the last failure. Any failure or cancellation closes the Pipeline
-    /// before it is thrown, and no Event reports it. What an <see cref="OpenedEvent"/> handler throws is such a failure.
+    /// before it is thrown, and no Event reports it. What an <see cref="OpenedEvent"/> handler throws is such a failure. Cancelling does
+    /// not wait for a running handler.
     /// </summary>
     /// <param name="pop">What the pipeline runs.</param>
     /// <param name="config">Where to connect and how to authenticate. What it leaves unset comes from the environment.</param>
     /// <param name="handlers">Called for Messages and Events. See <see cref="Handler.On{T}"/>.</param>
     /// <param name="ct">Stops connecting.</param>
     /// <returns>The connected Pipeline. Close it when you are done.</returns>
-    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.InvalidConfig"/> (the configuration is missing or wrong), <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
+    /// <exception cref="EyePopException">The kind says what ended it: <see cref="ErrorKind.InvalidConfig"/> (the configuration is missing or wrong, or the pop holds a value JSON cannot hold), <see cref="ErrorKind.ExchangeFailed"/> (key refused), <see cref="ErrorKind.UpgradeRefused"/> (socket upgrade refused), <see cref="ErrorKind.CommandRejected"/> (pop refused), <see cref="ErrorKind.Closed"/> (the server closed the socket in a way the SDK does not retry, such as close code 1009), or, after 15 minutes of failed attempts, the last failure, normally <see cref="ErrorKind.ConnectionFailed"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     public static async Task<Pipeline> ConnectAsync(Pop pop, Config config, Handler[] handlers, CancellationToken ct = default)
     {
@@ -144,6 +145,13 @@ public sealed class Pipeline : IAsyncDisposable
     /// the Run's reader. Read or dispose the Run: the Pipeline stays open until then. For more than one source, connect once
     /// with <see cref="ConnectAsync(Pop, Handler[])"/>.
     /// </summary>
+    /// <remarks>
+    /// <para>One failure reaches the program, the earliest: the reader gets it, or <see cref="EyePop.Run.DisposeAsync"/> throws what an Event
+    /// handler threw when the reader got none. When the body of a loop over the Run throws and a <see cref="ClosedEvent"/> handler
+    /// throws too, C# replaces the body's exception with the handler's.</para>
+    /// <para>The Run's reader waits for the Event handlers, so a <see cref="FailedEvent"/> or <see cref="ClosedEvent"/> handler that waits
+    /// for that reader waits forever, unless the reader is cancelled.</para>
+    /// </remarks>
     /// <param name="pop">What the pipeline runs.</param>
     /// <param name="source">What to process, and the options to process it with.</param>
     /// <param name="config">Where to connect and how to authenticate. What it leaves unset comes from the environment.</param>
@@ -163,8 +171,9 @@ public sealed class Pipeline : IAsyncDisposable
             ArgumentNullException.ThrowIfNull(source);
             var (config, deps) = resolve();
             var wire = pop.ToWire();
+            var taken = Taken.Source(source);
             var called = new Handlers(handlers);
-            return new Run(new SinglePass(new Pipeline(config, deps, called, State.WithReservedRun(deps.Settings)), called, wire, source));
+            return new Run(new SinglePass(new Pipeline(config, deps, called, State.WithReservedRun(deps.Settings)), called, wire, taken));
         }
         catch (Exception refused)
         {
@@ -178,18 +187,22 @@ public sealed class Pipeline : IAsyncDisposable
         return ResolvedConfig.FromEnvironment(ProcessEnvironment.Read(), config);
     }
 
+    /// <summary>True once the server has applied the first pop, so what fails while opening after that is an <see cref="OpenedEvent"/> handler.</summary>
+    internal bool PopApplied { get; private set; }
+
     /// <summary>Connects a new Pipeline. When it fails, the Pipeline is closed before this throws.</summary>
     internal async Task OpenAsync(Protocol.Pop pop, CancellationToken ct)
     {
         try
         {
             await CommandAsync(new Input.SetPop(pop), ct).ConfigureAwait(false);
-            await _events.Open().ConfigureAwait(false);
+            PopApplied = true;
+            await _events.Open(ct).ConfigureAwait(false);
         }
         catch
         {
             _events.Discard();
-            await CloseAsync().ConfigureAwait(false);
+            await StartClosing().Closed.ConfigureAwait(false);
             throw;
         }
     }
@@ -199,8 +212,13 @@ public sealed class Pipeline : IAsyncDisposable
     /// the source, a refusal included, goes through the Run. When the socket is full, the source waits and its Run gets a
     /// <see cref="QueuedMessage"/>.
     /// </summary>
-    /// <param name="source">What to process, and the options to process it with.</param>
-    public Run Run(Source source) => new(Open(source));
+    /// <param name="source">What to process, and the options to process it with. The Pipeline copies all of it except the bytes of an upload.</param>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="source"/> holds a value JSON cannot hold, such as NaN.</exception>
+    public Run Run(Source source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new(Open(Taken.Source(source)));
+    }
 
     /// <summary>Sets the source and returns its messages. The id is the one the state reserved for this Run; null takes the next one.</summary>
     internal RunFeed Open(Source source, string? reservedId = null)
@@ -213,7 +231,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Replaces the pop in place, under the sources already running or queued. Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
     /// <param name="pop">The new pop.</param>
     /// <param name="ct">Stops waiting for the answer. A command already sent is not recalled.</param>
-    /// <exception cref="EyePopException">The server refused the pop (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
+    /// <exception cref="EyePopException">The pop holds a value JSON cannot hold (<see cref="ErrorKind.InvalidConfig"/>), the server refused it (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled before the answer arrived.</exception>
     public async Task SetPopAsync(Pop pop, CancellationToken ct = default)
     {

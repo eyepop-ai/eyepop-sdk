@@ -72,7 +72,7 @@ public sealed record Ability : PopComponent
 /// <summary>A component written as JSON, for one the SDK does not type, such as tracking, a contour finder, or an inference component with a <c>forward</c> tree.</summary>
 public sealed record RawComponent : PopComponent
 {
-    /// <summary>The component's JSON. The SDK sends it unchanged.</summary>
+    /// <summary>The component's JSON. The SDK sends it unchanged. A Pipeline copies it when it takes the pop, and refuses one that holds a value JSON cannot hold, such as NaN.</summary>
     public JsonObject Json { get; }
 
     /// <summary>Creates the component.</summary>
@@ -128,5 +128,5 @@ public sealed record Pop
             : Components.ToArray();
     }
 
-    internal Protocol.Pop ToWire() => new(Components.Select(c => c.ToWire()).ToList(), PostTransform, Defaults, DepthMap);
+    internal Protocol.Pop ToWire() => Taken.Pop(this);
 }

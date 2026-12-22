@@ -97,6 +97,15 @@ public class PopTests
     }
 
     [Fact]
+    public void Bytes_as_a_param_value_are_refused_with_the_advice_to_send_base64()
+    {
+        var error = Assert.Throws<EyePopException>(() => new Ability("a", Param(new byte[] { 1, 2 })));
+
+        Assert.Equal(ErrorKind.InvalidConfig, error.Kind);
+        Assert.Contains("base64 string", error.Message);
+    }
+
+    [Fact]
     public void A_param_value_that_holds_itself_is_refused()
     {
         var loop = new List<object?>();

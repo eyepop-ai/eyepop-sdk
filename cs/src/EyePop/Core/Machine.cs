@@ -199,7 +199,7 @@ internal static partial class Machine
 
     private static (string Id, State State) NewId(State state) => (state.NextId.ToString(), state with { NextId = state.NextId + 1 });
 
-    private static SetSource ToCommand(string id, Source source)
+    internal static SetSource ToCommand(string id, Source source)
     {
         var o = source.Options;
         var command = new SetSource(id, Params: o.Params, Fps: o.Fps, Roi: o.Roi, Camera: o.Camera, Live: o.Live ? true : null, Mode: o.Preempt ? SetSourceMode.Preempt : null);
