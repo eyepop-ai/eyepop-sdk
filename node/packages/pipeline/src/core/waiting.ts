@@ -115,7 +115,8 @@ export function trySendHead(progress: Progress): Progress {
   if (phase !== 'open' || waiting.probe !== undefined || sources.some(({ send }) => send === 'sentAgain')) {
     return progress
   }
-  const head = waiting.waiters.map(({ id }) => findSource(progress.state, id)).at(0)
+  const [first] = waiting.waiters
+  const head = first && findSource(progress.state, first.id)
   if (head === undefined) return progress
   // Cancelled while it was being sent, and the socket dropped before the server answered: it is not sent again.
   if (isStopping(head)) return trySendHead(endStopped(progress, head))
