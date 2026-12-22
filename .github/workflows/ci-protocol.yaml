@@ -18,6 +18,8 @@ on:
       - 'python/tests/test_protocol.py'
       - 'go/protocol_examples_test.go'
       - 'node/packages/pipeline/test/protocol-decoding.test.ts'
+      - 'node/packages/pipeline/test/core/behavior-*.test.ts'
+      - 'node/packages/pipeline/test/core/fixtures.ts'
       - 'rust/crates/eyepop/src/lib.rs'
   push:
     branches: [main]

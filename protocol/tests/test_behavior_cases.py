@@ -28,8 +28,19 @@ REPLAYS = {
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
         "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
     },
+    "node": {
+        "retryAfter": "node/packages/pipeline/test/core/behavior-retry-after.test.ts",
+        "backoff": "node/packages/pipeline/test/core/behavior-backoff.test.ts",
+        "config": "node/packages/pipeline/test/core/behavior-config.test.ts",
+        "classify": "node/packages/pipeline/test/core/behavior-classify.test.ts",
+        "scenarios": "node/packages/pipeline/test/core/behavior-scenarios.test.ts",
+        "dispatch": "node/packages/pipeline/test/core/behavior-dispatch.test.ts",
+    },
 }
-LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
+LOAD_CALL = {
+    "csharp": 'BehaviorFixtures.Names("{file}")',
+    "node": "loadFixture('{file}')",
+}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
