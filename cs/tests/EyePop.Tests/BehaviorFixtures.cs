@@ -48,9 +48,9 @@ internal static class BehaviorFixtures
         };
     }
 
-    // Kind, status, close code and error only: the message text is not part of the contract.
-    public static string CauseOf(EyePopException cause) => $"{cause.Kind.ToWire()} status={cause.Status} closeCode={cause.CloseCode} error={cause.Error}";
+    // Kind, status, close code and error code only: the message text is not part of the contract.
+    public static string CauseOf(EyePopException cause) => $"{cause.Kind.ToWire()} status={cause.Status} closeCode={cause.CloseCode} errorCode={cause.ErrorCode}";
 
     public static string CauseOf(JsonNode cause) =>
-        $"{cause["kind"]!.GetValue<string>()} status={cause["status"]?.GetValue<int>()} closeCode={cause["closeCode"]?.GetValue<int>()} error={cause["error"]?.GetValue<string>()}";
+        $"{cause["kind"]!.GetValue<string>()} status={cause["status"]?.GetValue<int>()} closeCode={cause["closeCode"]?.GetValue<int>()} errorCode={cause["errorCode"]?.GetValue<string>()}";
 }

@@ -705,7 +705,7 @@ type Cause struct {
 	Kind      string
 	Status    *int64
 	CloseCode *int64
-	Error     *string
+	ErrorCode *string
 	Raw       map[string]any
 }
 
@@ -726,11 +726,11 @@ func CauseFromJSON(value any) (Cause, error) {
 	if err != nil {
 		return Cause{}, err
 	}
-	v3, err := optional(obj, "error", parseString)
+	v3, err := optional(obj, "errorCode", parseString)
 	if err != nil {
 		return Cause{}, err
 	}
-	return Cause{Kind: v0, Status: v1, CloseCode: v2, Error: v3, Raw: copyMap(obj)}, nil
+	return Cause{Kind: v0, Status: v1, CloseCode: v2, ErrorCode: v3, Raw: copyMap(obj)}, nil
 }
 
 func (v Cause) ToJSON() any {
@@ -746,10 +746,10 @@ func (v Cause) ToJSON() any {
 	} else {
 		delete(out, "closeCode")
 	}
-	if v.Error != nil {
-		out["error"] = (*v.Error)
+	if v.ErrorCode != nil {
+		out["errorCode"] = (*v.ErrorCode)
 	} else {
-		delete(out, "error")
+		delete(out, "errorCode")
 	}
 	return out
 }
@@ -1481,7 +1481,7 @@ type pop struct {
 	Components    []popComponent
 	PostTransform *string
 	Defaults      *SourceDefaults
-	DepthMap      *PopDepthMap
+	DepthMap      *popDepthMap
 	Raw           map[string]any
 }
 
@@ -1502,7 +1502,7 @@ func popFromJSON(value any) (pop, error) {
 	if err != nil {
 		return pop{}, err
 	}
-	v3, err := optional(obj, "depthMap", PopDepthMapFromJSON)
+	v3, err := optional(obj, "depthMap", popDepthMapFromJSON)
 	if err != nil {
 		return pop{}, err
 	}
@@ -1530,37 +1530,37 @@ func (v pop) ToJSON() any {
 	return out
 }
 
-type PopDepthMap struct {
+type popDepthMap struct {
 	Ability     *string
 	AbilityUUID *string
 	ToWorld     *bool
 	Raw         map[string]any
 }
 
-func PopDepthMapFromJSON(value any) (PopDepthMap, error) {
+func popDepthMapFromJSON(value any) (popDepthMap, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return PopDepthMap{}, err
+		return popDepthMap{}, err
 	}
 	if err := exactlyOne(obj, "ability", "abilityUuid"); err != nil {
-		return PopDepthMap{}, err
+		return popDepthMap{}, err
 	}
 	v0, err := optional(obj, "ability", parseString)
 	if err != nil {
-		return PopDepthMap{}, err
+		return popDepthMap{}, err
 	}
 	v1, err := optional(obj, "abilityUuid", parseString)
 	if err != nil {
-		return PopDepthMap{}, err
+		return popDepthMap{}, err
 	}
 	v2, err := optional(obj, "toWorld", parseBoolean)
 	if err != nil {
-		return PopDepthMap{}, err
+		return popDepthMap{}, err
 	}
-	return PopDepthMap{Ability: v0, AbilityUUID: v1, ToWorld: v2, Raw: copyMap(obj)}, nil
+	return popDepthMap{Ability: v0, AbilityUUID: v1, ToWorld: v2, Raw: copyMap(obj)}, nil
 }
 
-func (v PopDepthMap) ToJSON() any {
+func (v popDepthMap) ToJSON() any {
 	out := copyMap(v.Raw)
 	if v.Ability != nil {
 		out["ability"] = (*v.Ability)

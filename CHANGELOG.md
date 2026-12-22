@@ -8,11 +8,11 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - All languages: `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` are public generated types, and `RunMessage` includes them.
 - All languages: the Event types `OpenedEvent`, `ClosedEvent` and `FailedEvent`. The C# SDK makes them, on a change of the Pipeline's state. In the other languages they are only types for now. They never travel on the wire.
-- All languages: one `Cause` type, `{kind, status, closeCode, error}`, which `ReconnectingMessage` and `FailedEvent` share.
+- All languages: one `Cause` type, `{kind, status, closeCode, errorCode}`, which `ReconnectingMessage` and `FailedEvent` share.
 - C#: handlers. `Handler.On<T>(...)` observes one Message or Event type; pass handlers to `Pipeline.ConnectAsync`.
 - C#: `Pipeline.RunOnce(pop, source, ...)` connects, runs one source and closes.
 - C#: `Run.DrainAsync()` reads a Run to its end.
-- C#: `Ability`, with `Ability.FromUuid`, and `RawComponent` are the components of a `Pop`.
+- C#: `Ability` and `RawComponent` are the components of a `Pop`.
 - C#: `services.AddEyePop(config)` registers the `Config` for dependency injection. The package now depends on `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ### Changed
@@ -20,10 +20,12 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** `Pipeline.ConnectAsync(config, pop, ct)` is now `ConnectAsync(pop, handlers...)`, which reads the configuration from the environment, or `ConnectAsync(pop, config, handlers, ct)`.
 - **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text. What is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
 - **Breaking, C#:** `Pop` moved to the `EyePop` namespace and is built with `new Pop(params PopComponent[])`. `PostTransform`, `Defaults` and `DepthMap` are set in an object initializer.
-- **Breaking, C#:** `Ability` replaces `InferenceComponent`: `new Ability("eyepop.person:latest")` for an alias, `Ability.FromUuid(uuid)` for a UUID. `Params` is a dictionary, not a `JsonObject`.
+- **Breaking, C#:** `Ability` replaces `InferenceComponent`: `new Ability(name)` takes an alias with a tag, such as `eyepop.person:latest`, or a UUID, and throws `InvalidConfig` for anything else. Reach a legacy ability whose id is not a UUID with a `RawComponent`. `Params` is a dictionary, not a `JsonObject`.
+- **Breaking, C#:** `PopDepthMap` moved to the `EyePop` namespace and names its ability the same way: `new PopDepthMap(ability, toWorld)`. Its `AbilityUuid`, `Raw`, `FromJson` and `ToJson` are gone, and it cannot name a legacy ability whose id is not a UUID.
+- **Breaking, C#:** `EyePopException.Error` is now `ErrorCode`, and the constructor parameter `error` is now `errorCode`.
 - **Breaking, C#:** `RawComponent` and `PopComponent` moved to the `EyePop` namespace. `RawComponent` takes the component's whole `JsonObject`, and its `Type` is gone: read `Json["type"]`.
 - **Breaking, C#:** `ConnectAsync`, `SetPopAsync` and `Pipeline.Run` copy the pop or source they are given, and throw `InvalidConfig` when it holds a value JSON cannot hold, such as `NaN`.
-- **Breaking, C#:** a Run delivers the generated `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` instead of `Queued`, `Reconnecting` and `Reconnected`. `ReconnectingMessage.Delay` is in milliseconds, not a `TimeSpan`, and its `Cause` is a `Cause` (`Kind`, `Status`, `CloseCode`, `Error`), not an `EyePopException`. Their counts are `long`.
+- **Breaking, C#:** a Run delivers the generated `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` instead of `Queued`, `Reconnecting` and `Reconnected`. `ReconnectingMessage.Delay` is in milliseconds, not a `TimeSpan`, and its `Cause` is a `Cause` (`Kind`, `Status`, `CloseCode`, `ErrorCode`), not an `EyePopException`. Their counts are `long`.
 - **Breaking, C#:** `Start`, `End`, `Usage` and `Dropped` are now `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`.
 - **Breaking, C#:** `EndReason` is now `EndMessageReason`.
 - **Breaking, Go, Node, Python and Rust:** the generated types for `start`, `end`, `usage` and `dropped` are renamed the same way, to `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`, with `EndMessageReason` for the reason of an `EndMessage`.
@@ -33,7 +35,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** `Config.FromEnvironment`, both overloads, and `ConfigArgs`. Nothing replaces the overload that reads a dictionary: pass the values in a `Config`.
 - **Breaking, C#:** `Queued`, `Reconnecting` and `Reconnected`.
 - **Breaking, C#:** `InferenceComponent`, and `FromJson`, `ToJson` and `Raw` on `Pop`, `PopComponent` and `RawComponent`. Pass each component's JSON to `new RawComponent(json)`.
-- **Breaking, Go, Node, Python and Rust:** the generated `Pop`, `PopComponent`, `InferenceComponent` and `RawComponent` are internal. These languages have no public `Pop` until their own API lands.
+- **Breaking, Go, Node, Python and Rust:** the generated `Pop`, `PopComponent`, `InferenceComponent`, `RawComponent` and `PopDepthMap` are internal. These languages have no public `Pop` until their own API lands.
 
 ### Fixed
 

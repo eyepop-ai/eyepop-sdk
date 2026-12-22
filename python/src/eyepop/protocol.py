@@ -414,13 +414,13 @@ class Cause:
     kind: str
     status: int | None = None
     close_code: int | None = None
-    error: str | None = None
+    error_code: str | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> Cause:
         obj = _object(value)
-        return Cause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error=_optional(obj, 'error', _string), raw=copy.deepcopy(obj))
+        return Cause(kind=_required(obj, 'kind', _limit(_string, min_length=1)), status=_optional(obj, 'status', _integer), close_code=_optional(obj, 'closeCode', _integer), error_code=_optional(obj, 'errorCode', _string), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -433,10 +433,10 @@ class Cause:
             out['closeCode'] = _dump(self.close_code)
         else:
             out.pop('closeCode', None)
-        if self.error is not None:
-            out['error'] = _dump(self.error)
+        if self.error_code is not None:
+            out['errorCode'] = _dump(self.error_code)
         else:
-            out.pop('error', None)
+            out.pop('errorCode', None)
         return out
 
 
@@ -894,13 +894,13 @@ class _Pop:
     components: list[_PopComponent]
     post_transform: str | None = None
     defaults: SourceDefaults | None = None
-    depth_map: PopDepthMap | None = None
+    depth_map: _PopDepthMap | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
     def from_json(value: Any) -> _Pop:
         obj = _object(value)
-        return _Pop(components=_required(obj, 'components', _array(_decode_popcomponent)), post_transform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depth_map=_optional(obj, 'depthMap', PopDepthMap.from_json), raw=copy.deepcopy(obj))
+        return _Pop(components=_required(obj, 'components', _array(_decode_popcomponent)), post_transform=_optional(obj, 'postTransform', _string), defaults=_optional(obj, 'defaults', SourceDefaults.from_json), depth_map=_optional(obj, 'depthMap', _PopDepthMap.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
@@ -922,17 +922,17 @@ class _Pop:
 
 
 @dataclass(frozen=True)
-class PopDepthMap:
+class _PopDepthMap:
     ability: str | None = None
     ability_uuid: str | None = None
     to_world: bool | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> PopDepthMap:
+    def from_json(value: Any) -> _PopDepthMap:
         obj = _object(value)
         _exactly_one(obj, ('ability', 'abilityUuid'))
-        return PopDepthMap(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), to_world=_optional(obj, 'toWorld', _boolean), raw=copy.deepcopy(obj))
+        return _PopDepthMap(ability=_optional(obj, 'ability', _string), ability_uuid=_optional(obj, 'abilityUuid', _string), to_world=_optional(obj, 'toWorld', _boolean), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))

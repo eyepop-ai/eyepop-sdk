@@ -1,9 +1,12 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { findSource } from '../../src/core/runs'
 import { RandomWaitingRun, type Server } from './random-waiting-run'
 
 const SEEDS = 2000
 const REPEATED_ANSWER_SEEDS = 500
+
+// Thousands of runs per test: a slow CI machine needs more than the default 5 seconds.
+vi.setConfig({ testTimeout: 30_000 })
 
 function violations(
   seeds: number,

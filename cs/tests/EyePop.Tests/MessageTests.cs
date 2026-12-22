@@ -20,7 +20,7 @@ public class MessageTests
         "unused",
         cause["status"]?.GetValue<int>(),
         cause["closeCode"]?.GetValue<int>(),
-        cause["error"]?.GetValue<string>());
+        cause["errorCode"]?.GetValue<string>());
 
     [Theory]
     [MemberData(nameof(ReconnectingFiles))]

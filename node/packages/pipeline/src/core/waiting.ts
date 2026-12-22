@@ -23,13 +23,13 @@ import { headAccepted, insertWaiter, isWaiting, type Waiter } from './waitingLis
 export const waitingListFull: SdkError = {
   kind: 'command_rejected',
   message: 'the waiting list is full',
-  error: 'queue_full',
+  errorCode: 'queue_full',
 }
 
 const waitedTooLong: SdkError = {
   kind: 'command_rejected',
   message: 'the source waited too long for room',
-  error: 'queue_full',
+  errorCode: 'queue_full',
 }
 
 export function isListFull({ waiting, settings }: State): boolean {

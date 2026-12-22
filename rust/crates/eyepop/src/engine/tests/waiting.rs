@@ -164,7 +164,7 @@ fn a_waiter_at_the_wait_bound_ends_at_the_next_step_whatever_it_is() {
     let (run_id, outcome) = only(session.closed_runs());
     assert_eq!(run_id, behind);
     assert!(
-        matches!(outcome, Outcome::Failed(error) if error.error.as_deref() == Some("queue_full"))
+        matches!(outcome, Outcome::Failed(error) if error.error_code.as_deref() == Some("queue_full"))
     );
 }
 

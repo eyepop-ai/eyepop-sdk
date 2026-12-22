@@ -11,13 +11,13 @@ const (
 	errorClosed           errorKind = "closed"
 )
 
-// sdkError is a failure that a retry would meet again. A zero status, closeCode or code means that the failure has none.
+// sdkError is a failure that a retry would meet again. A zero status, closeCode or errorCode means that the failure has none.
 type sdkError struct {
 	kind      errorKind
 	message   string
 	status    int
 	closeCode int
-	code      string
+	errorCode string
 }
 
 func (e *sdkError) Error() string { return e.message }
@@ -32,9 +32,9 @@ func (e *sdkError) cause() Cause {
 		closeCode := int64(e.closeCode)
 		cause.CloseCode = &closeCode
 	}
-	if e.code != "" {
-		code := e.code
-		cause.Error = &code
+	if e.errorCode != "" {
+		errorCode := e.errorCode
+		cause.ErrorCode = &errorCode
 	}
 	return cause
 }
@@ -48,5 +48,5 @@ func pipelineClosed() *sdkError {
 }
 
 func queueFull(message string) *sdkError {
-	return &sdkError{kind: errorCommandRejected, message: message, code: "queue_full"}
+	return &sdkError{kind: errorCommandRejected, message: message, errorCode: "queue_full"}
 }

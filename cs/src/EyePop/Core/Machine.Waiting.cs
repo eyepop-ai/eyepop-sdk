@@ -6,7 +6,7 @@ namespace EyePop.Core;
 /// <summary>A source refused with queue_full waits here instead of failing its Run. Only the head is sent, when a slot may be free.</summary>
 internal static partial class Machine
 {
-    private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the waiting list is full", error: "queue_full");
+    private static EyePopException QueueFull => new(ErrorKind.CommandRejected, "the waiting list is full", errorCode: "queue_full");
 
     private static Step Enqueue(Step step, OpenSource source, int index, Moment moment, bool returned = false)
     {
@@ -72,7 +72,7 @@ internal static partial class Machine
                 continue;
             }
             var source = state.Sources.First(s => s.Id == waiter.Id);
-            var closed = CloseRun(expiring, source, new EyePopException(ErrorKind.CommandRejected, "the source waited too long for room", error: "queue_full"));
+            var closed = CloseRun(expiring, source, new EyePopException(ErrorKind.CommandRejected, "the source waited too long for room", errorCode: "queue_full"));
             expiring = Without(closed, source);
         }
         return expiring;

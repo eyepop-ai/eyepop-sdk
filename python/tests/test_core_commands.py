@@ -79,7 +79,8 @@ def test_an_error_about_nothing_is_only_the_last_error():
 
     last = session.state.diagnostics.last_error
     assert session.out == ()
-    assert last is not None and (last.kind, last.error) == (ErrorKind.COMMAND_REJECTED, "internal")
+    assert last is not None
+    assert (last.kind, last.error_code) == (ErrorKind.COMMAND_REJECTED, "internal")
 
 
 def test_when_the_first_pop_is_refused_other_commands_fail_with_that_error():
@@ -87,7 +88,7 @@ def test_when_the_first_pop_is_refused_other_commands_fail_with_that_error():
 
     session.feed(inputs.Ping())
 
-    assert session.one(outputs.CommandFailed).error.error == "pop_invalid"
+    assert session.one(outputs.CommandFailed).error.error_code == "pop_invalid"
     assert session.sent() == []
 
 
@@ -96,7 +97,7 @@ def test_when_the_first_pop_is_refused_a_source_ends_with_that_error():
 
     session.run(url())
 
-    assert session.run_error().error == "pop_invalid"
+    assert session.run_error().error_code == "pop_invalid"
     assert session.state.sources == ()
 
 

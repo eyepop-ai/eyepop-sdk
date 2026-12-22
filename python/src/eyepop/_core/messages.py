@@ -78,7 +78,7 @@ def _refused(t: Transition, error: wire.ErrorMessage, moment: Moment) -> Transit
     rejected = ErrorInfo(
         ErrorKind.COMMAND_REJECTED,
         f"the server refused the command: {error.message}",
-        error=error.error,
+        error_code=error.error,
     )
     if pending := t.state.pending_command(error.id):
         return _command_refused(t, pending, rejected)
@@ -101,7 +101,7 @@ def _source_refused(
 ) -> Transition:
     if source.is_stopping:
         return end_stopped(t, source)
-    match cause.error:
+    match cause.error_code:
         case "queue_full" if source.source.options.mode is not Mode.PREEMPT:
             return refused(t, source, moment)
         case "overloaded":

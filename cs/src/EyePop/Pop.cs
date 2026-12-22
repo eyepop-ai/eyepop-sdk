@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using EyePop.Core;
 using EyePop.Protocol;
 
 namespace EyePop;
@@ -11,14 +12,11 @@ public abstract record PopComponent
     internal abstract Protocol.PopComponent ToWire();
 }
 
-/// <summary>Runs one ability, named by its alias, such as <c>eyepop.person:latest</c>, or by its UUID with <see cref="FromUuid"/>.</summary>
+/// <summary>Runs one ability, named by its alias, such as <c>eyepop.person:latest</c>, or by its UUID.</summary>
 public sealed record Ability : PopComponent
 {
-    /// <summary>The ability's alias, or null when it is named by <see cref="Uuid"/>.</summary>
-    public string? Name { get; private init; }
-
-    /// <summary>The ability's UUID, or null when it is named by <see cref="Name"/>.</summary>
-    public string? Uuid { get; private init; }
+    /// <summary>The ability's alias or its UUID.</summary>
+    public string Name { get; }
 
     /// <summary>
     /// Parameters for the ability, or null for none. A value is null, a string, a bool, a number, a <see cref="JsonNode"/>, a
@@ -38,35 +36,27 @@ public sealed record Ability : PopComponent
     /// <summary>The component's id, which <see cref="ComponentParams.ComponentId"/> names to set parameters for one source.</summary>
     public long? Id { get; init; }
 
-    /// <summary>Names an ability by its alias.</summary>
-    /// <param name="Name">The alias, such as <c>eyepop.person:latest</c>.</param>
+    /// <summary>Names an ability.</summary>
+    /// <param name="Name">The ability's alias with its tag, such as <c>eyepop.person:latest</c>, or its UUID: 32 hex digits, with or without dashes.</param>
     /// <param name="Params">Parameters for the ability. See <see cref="Params"/> for the values it takes.</param>
     /// <param name="Id">The component's id.</param>
-    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="Name"/> is null, empty or blank, or a parameter value is refused.</exception>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="Name"/> is neither an alias with a tag nor a UUID, or a parameter value is refused.</exception>
     public Ability(string Name, IReadOnlyDictionary<string, object?>? Params = null, long? Id = null)
-        : this(Params, Id) => this.Name = NonBlank(Name, "an ability needs a name");
-
-    private Ability(IReadOnlyDictionary<string, object?>? parameters, long? id)
     {
-        Params = parameters;
-        Id = id;
+        _ = AbilityName.ToWire(Name);
+        this.Name = Name;
+        this.Params = Params;
+        this.Id = Id;
     }
 
-    /// <summary>Names an ability by its UUID.</summary>
-    /// <param name="uuid">The ability's UUID.</param>
-    /// <param name="Params">Parameters for the ability. See <see cref="Params"/> for the values it takes.</param>
-    /// <param name="Id">The component's id.</param>
-    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="uuid"/> is null, empty or blank, or a parameter value is refused.</exception>
-    public static Ability FromUuid(string uuid, IReadOnlyDictionary<string, object?>? Params = null, long? Id = null) =>
-        new(Params, Id) { Uuid = NonBlank(uuid, "an ability needs a UUID") };
-
-    internal override Protocol.PopComponent ToWire() => new InferenceComponent(Name, Uuid, ToJson(Params), Id);
+    internal override Protocol.PopComponent ToWire()
+    {
+        var (ability, uuid) = AbilityName.ToWire(Name);
+        return new InferenceComponent(ability, uuid, ToJson(Params), Id);
+    }
 
     private static JsonObject? ToJson(IReadOnlyDictionary<string, object?>? parameters) =>
         parameters is null ? null : ParamValues.ToJson(parameters);
-
-    private static string NonBlank(string value, string refusal) =>
-        string.IsNullOrWhiteSpace(value) ? throw new EyePopException(ErrorKind.InvalidConfig, refusal) : value;
 }
 
 /// <summary>A component written as JSON, for one the SDK does not type, such as tracking, a contour finder, or an inference component with a <c>forward</c> tree.</summary>
@@ -100,6 +90,33 @@ public sealed record RawComponent : PopComponent
             throw new EyePopException(ErrorKind.InvalidConfig, "a raw component repeats a member");
         }
         throw new EyePopException(ErrorKind.InvalidConfig, "a raw component needs its kind in \"type\"");
+    }
+}
+
+/// <summary>The depth ability that makes the frame-level depth map for world coordinates.</summary>
+public sealed record PopDepthMap
+{
+    /// <summary>The depth ability's alias or its UUID.</summary>
+    public string Ability { get; }
+
+    /// <summary>When true, each prediction also carries the depth map, with its world-coordinate point cloud.</summary>
+    public bool? ToWorld { get; init; }
+
+    /// <summary>Names the depth ability.</summary>
+    /// <param name="Ability">The depth ability's alias with its tag, or its UUID, as <see cref="EyePop.Ability"/> takes it.</param>
+    /// <param name="ToWorld">Whether each prediction also carries the depth map.</param>
+    /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="Ability"/> is neither an alias with a tag nor a UUID.</exception>
+    public PopDepthMap(string Ability, bool? ToWorld = null)
+    {
+        _ = AbilityName.ToWire(Ability);
+        this.Ability = Ability;
+        this.ToWorld = ToWorld;
+    }
+
+    internal Protocol.PopDepthMap ToWire()
+    {
+        var (ability, uuid) = AbilityName.ToWire(Ability);
+        return new Protocol.PopDepthMap(ability, uuid, ToWorld);
     }
 }
 

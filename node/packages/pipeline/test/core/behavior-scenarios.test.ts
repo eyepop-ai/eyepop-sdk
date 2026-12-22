@@ -245,8 +245,8 @@ function timerName(purpose: TimerPurpose): string {
   return purpose.kind === 'resend' ? `resend:${purpose.sourceId}` : purpose.kind
 }
 
-function projectCause({ kind, status, closeCode, error }: SdkError): Json {
-  return { kind, status, closeCode, error }
+function projectCause({ kind, status, closeCode, errorCode }: SdkError): Json {
+  return { kind, status, closeCode, errorCode }
 }
 
 function projectState(state: State): Json {

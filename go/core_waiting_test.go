@@ -79,7 +79,7 @@ func TestTheWaitBoundIsCheckedAfterAStepThatIsNotTheWaitingTimer(t *testing.T) {
 
 	closed := only[closeRunOutput](s)
 	expect(t, "the Run that ends", closed.runID, id)
-	expect(t, "the error", closed.outcome.(runFailed).err.code, "queue_full")
+	expect(t, "the error", closed.outcome.(runFailed).err.errorCode, "queue_full")
 }
 
 func TestASourceSetAfterThePipelineWentIdleDoesNotJoinTheOldWaitingList(t *testing.T) {

@@ -130,7 +130,7 @@ def test_a_reconnecting_message_built_from_an_error_writes_the_example(file: str
         "unused",
         status=cause.get("status"),
         close_code=cause.get("closeCode"),
-        error=cause.get("error"),
+        error_code=cause.get("errorCode"),
     )
 
     message = ReconnectingMessage(error.to_cause(), example["attempt"], example["delay"])

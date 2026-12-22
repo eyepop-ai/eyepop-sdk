@@ -159,13 +159,16 @@ fn is_loopback(host: &str) -> bool {
 }
 
 fn account_uuid(text: &str) -> Result<String, Error> {
-    let groups: Vec<usize> = text.split('-').map(str::len).collect();
-    let digits: String = text.chars().filter(|c| *c != '-').collect();
-    if matches!(groups.as_slice(), [32] | [8, 4, 4, 4, 12])
-        && digits.bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        Ok(digits.to_ascii_lowercase())
+    if is_uuid(text) {
+        Ok(text.replace('-', "").to_ascii_lowercase())
     } else {
         Err(invalid("the account UUID is not a UUID"))
     }
+}
+
+/// 32 hex digits in either case, bare or in the 8-4-4-4-12 form.
+pub(super) fn is_uuid(text: &str) -> bool {
+    let groups: Vec<usize> = text.split('-').map(str::len).collect();
+    matches!(groups.as_slice(), [32] | [8, 4, 4, 4, 12])
+        && text.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit())
 }

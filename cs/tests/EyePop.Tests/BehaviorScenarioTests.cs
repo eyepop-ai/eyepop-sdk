@@ -195,7 +195,7 @@ public class BehaviorScenarioTests
         };
 
         private static JsonNode Cause(EyePopException e) =>
-            new JsonObject { ["kind"] = e.Kind.ToWire(), ["status"] = e.Status, ["closeCode"] = e.CloseCode, ["error"] = e.Error };
+            new JsonObject { ["kind"] = e.Kind.ToWire(), ["status"] = e.Status, ["closeCode"] = e.CloseCode, ["errorCode"] = e.ErrorCode };
 
         private JsonNode Shown() => new JsonObject
         {

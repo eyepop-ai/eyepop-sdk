@@ -110,7 +110,7 @@ pub(crate) fn classify(failure: Failure, facts: Facts) -> Verdict {
 fn classify_close(code: u16, reason: Option<String>, facts: Facts) -> Verdict {
     let cause = Error {
         close_code: Some(code),
-        error: reason.clone(),
+        error_code: reason.clone(),
         ..Error::new(ErrorKind::Closed, "the socket closed")
     };
     match (code, reason.as_deref()) {

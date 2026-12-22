@@ -399,7 +399,7 @@ internal static class WireRules
 
 internal static class PublicTypes
 {
-    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "Mask", "OpenedEvent", "Point", "PopDepthMap", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "Camera", "CameraDistortion", "CameraExtrinsics", "CameraExtrinsicsRotation", "CameraExtrinsicsTranslation", "CameraIntrinsics", "Cause", "ClosedEvent", "ComponentParams", "Contour", "Depth", "DroppedMessage", "EndMessage", "EndMessageReason", "FailedEvent", "Mask", "OpenedEvent", "Point", "PredictedClass", "PredictedKeyPoint", "PredictedKeyPoints", "PredictedMesh", "PredictedObject", "PredictedText", "PredictedTokens", "Prediction", "PredictionMessage", "QueuedMessage", "ReconnectedMessage", "ReconnectingMessage", "Roi", "RoiContour", "RoiContourPoint", "RoiRectangle", "RunMessage", "SourceDefaults", "StartMessage", "TrackEvent", "UsageMessage" };
 }
 
 
@@ -704,16 +704,16 @@ public sealed record Camera(CameraIntrinsics? Intrinsics = null, double? HfovDeg
 /// <param name="Kind">The kind of failure, such as connection_failed.</param>
 /// <param name="Status">The HTTP status, when the failure had one.</param>
 /// <param name="CloseCode">The WebSocket close code, when the socket closed with one.</param>
-/// <param name="Error">The error text, when there is one.</param>
+/// <param name="ErrorCode">The server's error code for a refused command, or its reason for closing the socket, when there is one.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record Cause(string Kind, long? Status = null, long? CloseCode = null, string? Error = null, JsonObject? Raw = null)
+public sealed record Cause(string Kind, long? Status = null, long? CloseCode = null, string? ErrorCode = null, JsonObject? Raw = null)
 {
     /// <summary>Reads a <see cref="Cause"/> from JSON.</summary>
     /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static Cause FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
-        return new Cause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "error", Wire.String), obj);
+        return new Cause(Wire.Required(obj, "kind", Wire.Limit(Wire.String, minLength: 1)), Wire.OptionalValue(obj, "status", Wire.Integer), Wire.OptionalValue(obj, "closeCode", Wire.Integer), Wire.Optional(obj, "errorCode", Wire.String), obj);
     }
 
     /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
@@ -725,8 +725,8 @@ public sealed record Cause(string Kind, long? Status = null, long? CloseCode = n
         else result.Remove("status");
         if (CloseCode is not null) result["closeCode"] = JsonValue.Create(CloseCode!.Value);
         else result.Remove("closeCode");
-        if (Error is not null) result["error"] = JsonValue.Create(Error!);
-        else result.Remove("error");
+        if (ErrorCode is not null) result["errorCode"] = JsonValue.Create(ErrorCode!);
+        else result.Remove("errorCode");
         return result;
     }
 }
@@ -1198,15 +1198,8 @@ internal sealed record Pop(IReadOnlyList<PopComponent> Components, string? PostT
 }
 
 
-/// <summary>The depth ability that makes the frame-level depth map for world coordinates. Set exactly one of the ability's name and its UUID.</summary>
-/// <param name="Ability">The depth ability's name or alias.</param>
-/// <param name="AbilityUuid">The depth ability's UUID.</param>
-/// <param name="ToWorld">When true, each prediction also carries the depth map, with its world-coordinate point cloud.</param>
-/// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
-public sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = null, bool? ToWorld = null, JsonObject? Raw = null)
+internal sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = null, bool? ToWorld = null, JsonObject? Raw = null)
 {
-    /// <summary>Reads a <see cref="PopDepthMap"/> from JSON.</summary>
-    /// <exception cref="FormatException">The JSON does not match the schema.</exception>
     public static PopDepthMap FromJson(JsonNode? value)
     {
         var obj = Wire.Snapshot(value);
@@ -1214,7 +1207,6 @@ public sealed record PopDepthMap(string? Ability = null, string? AbilityUuid = n
         return new PopDepthMap(Wire.Optional(obj, "ability", Wire.String), Wire.Optional(obj, "abilityUuid", Wire.String), Wire.OptionalValue(obj, "toWorld", Wire.Boolean), obj);
     }
 
-    /// <summary>Writes the value as JSON, starting from <c>Raw</c>.</summary>
     public JsonNode ToJson()
     {
         var result = Wire.Copy(Raw);

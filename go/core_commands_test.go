@@ -35,7 +35,7 @@ func TestASourceSetAfterTheFirstPopWasRefusedEndsWithThatError(t *testing.T) {
 	s.setURL()
 
 	failed := only[closeRunOutput](s).outcome.(runFailed)
-	expect(t, "the error", failed.err.code, "pop_invalid")
+	expect(t, "the error", failed.err.errorCode, "pop_invalid")
 	expect(t, "the number of open sources", len(s.state.sources), 0)
 }
 

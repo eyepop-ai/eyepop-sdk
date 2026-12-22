@@ -145,7 +145,9 @@ curl -X POST -H "Content-Type: image/jpeg" --data-binary @photo.jpg http://local
 ```
 
 - `pipeline.Run(source)` returns a `Run` at once. The server's response, including a refusal, arrives through the Run.
-- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If a source that is not live ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `Error` set to `end_error`.
+- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If a source that is not live ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `ErrorCode` set to `end_error`.
+||||||| 74b47aa
+- Iterating a `Run` yields one `Prediction` per processed frame and ends when the source does. For an image that is one prediction. If the source ends with reason `Error`, it throws `EyePopException` with kind `CommandRejected` and `ErrorCode` set to `end_error`.
 - `ct` is the request's `RequestAborted` token. When the client disconnects, the loop stops, and a loop that stops early cancels its Run.
 - `X` and `Y` are the top-left corner of the bounding box, and `Width` and `Height` are its size, all in pixels of the source image. `prediction.SourceWidth` and `SourceHeight` give the size of the image.
 
@@ -155,7 +157,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits 15 minutes with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -164,7 +166,7 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Large files:** `UploadContent.FromStream(() => File.OpenRead(path), length)` reads the file only when it is sent.
 - **Options:** `new Source(media, new SourceOptions(Fps: "1/1"))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
 - **Live streams:** `new Source(new Media.Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. Do not set `Live` on a `Media.Group`: the server refuses it with `invalid_request`.
-  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. The Run then gets no message about it and never throws, `Status().LastError` stays null, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
+  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. The Run gets no message about it and does not throw for it, `Status().LastError` does not show it, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
@@ -199,11 +201,14 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 
 | Kind | Meaning |
 |------|---------|
-| `InvalidConfig` | The configuration is wrong, such as a missing `EYEPOP_API_KEY`. |
+| `InvalidConfig` | The configuration is wrong, such as a missing `EYEPOP_API_KEY`, or a value is refused, such as an ability name without a tag. |
 | `ExchangeFailed` | The API key was refused or could not be exchanged for a token. |
 | `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up after 15 minutes. |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
-| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `Error` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
+| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
+| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
+||||||| 74b47aa
+| `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or the source ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
 | `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `Error` hold the close code and reason. |
 
 ## Rules for real programs
@@ -224,8 +229,9 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 - `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`: all optional. What you leave unset comes from the environment when you connect.
 - `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
-  - `Ability(Name, Params, Id)`: an ability by its alias, or by its UUID with `Ability.FromUuid(uuid, Params, Id)`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
-  - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities.
+  - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
+  - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities. Use it too for a legacy ability whose id is not a UUID: `{"type":"inference","abilityUuid":"<id>"}`.
+- `PopDepthMap(Ability, ToWorld)`: the depth ability for `Pop.DepthMap`, named the same way as an `Ability`.
 - `Source(Media, SourceOptions?)`: what to process. `Media` is one of:
   - `Media.Upload(contentType, UploadContent)`: bytes you send. `UploadContent.FromBytes` or `UploadContent.FromStream`.
   - `Media.Url(address)`: a URL the EyePop server can reach.
