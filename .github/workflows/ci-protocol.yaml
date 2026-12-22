@@ -16,9 +16,15 @@ on:
       - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
       - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
       - 'python/tests/test_protocol.py'
+      - 'python/tests/test_behavior_*.py'
+      - 'go/behavior_*_test.go'
       - 'go/protocol_examples_test.go'
       - 'node/packages/pipeline/test/protocol-decoding.test.ts'
+      - 'node/packages/pipeline/test/core/behavior-*.test.ts'
+      - 'node/packages/pipeline/test/core/fixtures.ts'
       - 'rust/crates/eyepop/src/lib.rs'
+      - 'rust/crates/eyepop/src/engine/tests/behavior_*.rs'
+      - 'rust/crates/eyepop/src/engine/tests/fixtures.rs'
   push:
     branches: [main]
     paths: *paths

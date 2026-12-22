@@ -1,3 +1,8 @@
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the shell that calls it is not written yet")
+)]
+mod engine;
 #[rustfmt::skip]
 pub mod protocol;
 

@@ -28,10 +28,49 @@ REPLAYS = {
         "scenarios": "cs/tests/EyePop.Tests/BehaviorScenarioTests.cs",
         "dispatch": "cs/tests/EyePop.Tests/BehaviorDispatchTests.cs",
     },
+    "python": {
+        "retryAfter": "python/tests/test_behavior_retry_after.py",
+        "backoff": "python/tests/test_behavior_backoff.py",
+        "config": "python/tests/test_behavior_config.py",
+        "classify": "python/tests/test_behavior_classify.py",
+        "scenarios": "python/tests/test_behavior_scenarios.py",
+        "dispatch": "python/tests/test_behavior_dispatch.py",
+    },
+    "node": {
+        "retryAfter": "node/packages/pipeline/test/core/behavior-retry-after.test.ts",
+        "backoff": "node/packages/pipeline/test/core/behavior-backoff.test.ts",
+        "config": "node/packages/pipeline/test/core/behavior-config.test.ts",
+        "classify": "node/packages/pipeline/test/core/behavior-classify.test.ts",
+        "scenarios": "node/packages/pipeline/test/core/behavior-scenarios.test.ts",
+        "dispatch": "node/packages/pipeline/test/core/behavior-dispatch.test.ts",
+    },
+    "go": {
+        "retryAfter": "go/behavior_retry_after_test.go",
+        "backoff": "go/behavior_backoff_test.go",
+        "config": "go/behavior_config_test.go",
+        "classify": "go/behavior_classify_test.go",
+        "scenarios": "go/behavior_scenarios_test.go",
+        "dispatch": "go/behavior_dispatch_test.go",
+    },
+    "rust": {
+        "retryAfter": "rust/crates/eyepop/src/engine/tests/behavior_retry_after.rs",
+        "backoff": "rust/crates/eyepop/src/engine/tests/behavior_backoff.rs",
+        "config": "rust/crates/eyepop/src/engine/tests/behavior_config.rs",
+        "classify": "rust/crates/eyepop/src/engine/tests/behavior_classify.rs",
+        "scenarios": "rust/crates/eyepop/src/engine/tests/behavior_scenarios.rs",
+        "dispatch": "rust/crates/eyepop/src/engine/tests/behavior_dispatch.rs",
+    },
 }
-LOAD_CALL = {"csharp": 'BehaviorFixtures.Names("{file}")'}
+LOAD_CALL = {
+    "csharp": 'BehaviorFixtures.Names("{file}")',
+    "python": '@cases("{file}")',
+    "node": "loadFixture('{file}')",
+    "go": 'replayFixture(t, "{file}", ',
+    "rust": 'fixtures::load("{file}")',
+}
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+PYTHON_COMMENT = re.compile(r"#[^\n]*")
 
 
 def supervision_rows():
@@ -68,6 +107,7 @@ def test_a_random_value_is_a_multiple_of_one_eighth_so_every_language_computes_i
 @pytest.mark.parametrize("language", sorted(REPLAYS))
 def test_a_language_replays_every_fixture_file_in_its_own_file(language):
     files = REPLAYS[language]
+    comment = PYTHON_COMMENT if language == "python" else COMMENT
     missing = [str(ROOT.parent / path) for path in files.values() if not (ROOT.parent / path).exists()]
     assert missing == []
     assert sorted(set(files) - set(FIXTURES)) == []
@@ -75,7 +115,7 @@ def test_a_language_replays_every_fixture_file_in_its_own_file(language):
         fixture
         for fixture in FIXTURES
         if fixture not in files
-        or LOAD_CALL[language].format(file=f"{fixture}.json") not in COMMENT.sub("", (ROOT.parent / files[fixture]).read_text(encoding="utf-8"))
+        or LOAD_CALL[language].format(file=f"{fixture}.json") not in comment.sub("", (ROOT.parent / files[fixture]).read_text(encoding="utf-8"))
     ]
 
     assert unloaded == []
