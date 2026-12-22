@@ -37,5 +37,5 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
-- C#: when two `SetPopAsync` calls are in flight and the first is refused, the second one that works clears the error. Later commands and Runs no longer fail with it.
+- C#: after a reconnect whose pop the server refused, when two `SetPopAsync` calls are in flight and the first is refused, the second one that works clears the error. Later commands and Runs no longer fail with it.
 - C#: cancelling a queued Run whose source was waiting to be sent again when the connection dropped no longer makes the next reconnect wait longer or give up sooner.
