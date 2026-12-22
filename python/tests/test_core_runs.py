@@ -241,3 +241,33 @@ def test_a_source_sent_again_that_is_cancelled_and_ends_unanswered_lets_the_head
     session.hear(EndMessage(resent, "stopped"))
 
     assert [command["id"] for command in session.sent()] == [waiter]
+
+
+def test_a_source_that_ended_while_it_waited_and_then_went_out_as_the_head_is_sent_once():
+    session = Session.opened()
+    first, live = session.run(url()), session.run(url(live=True))
+    session.hear(refusal("queue_full", first))
+    session.hear(refusal("queue_full", live))
+    session.hear(EndMessage(live, "eos"), random=1.0)
+    session.feed(inputs.StopSource(first))
+    session.elapse(timers.Waiting())
+    assert [command["id"] for command in session.sent()] == [live]
+
+    session.elapse(timers.Resend(live))
+
+    assert session.out == ()
+
+
+def test_a_source_that_ended_while_it_waits_is_left_to_the_waiting_list():
+    session = Session.opened()
+    first, live = session.run(url()), session.run(url(live=True))
+    session.hear(refusal("queue_full", first))
+    session.hear(refusal("queue_full", live))
+    session.hear(EndMessage(live, "eos"))
+
+    session.elapse(timers.Resend(live))
+    assert session.sent() == []
+
+    session.feed(inputs.StopSource(first))
+    session.elapse(timers.Waiting())
+    assert [command["id"] for command in session.sent()] == [live]

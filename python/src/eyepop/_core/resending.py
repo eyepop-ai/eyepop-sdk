@@ -22,8 +22,12 @@ def schedule_resend(t: Transition, source: OpenSource, moment: Moment) -> Transi
 
 def resend(t: Transition, source_id: str, moment: Moment) -> Transition:
     source = t.state.source(source_id)
-    if source is None:
+    if source is None or source.send is not SendState.AWAITING_RESEND:
         return t
-    # A waiting source goes as the probe. Marked as sent again, it would wait for its own answer.
-    send = SendState.SENT if source_id in t.state.waiting else SendState.SENT_AGAIN
+    waiting = t.state.waiting
+    # The waiting list sends it when its turn comes, and a resend now would be a second one.
+    if source_id in waiting and waiting.probe != source_id:
+        return t
+    # Marked as sent again, the head would wait for its own answer.
+    send = SendState.SENT if source_id in waiting else SendState.SENT_AGAIN
     return send_source(t.change(series=t.state.series.healthy_from(moment.elapsed)), source, send)

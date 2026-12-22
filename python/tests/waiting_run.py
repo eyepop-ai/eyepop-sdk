@@ -101,6 +101,7 @@ class WaitingRun:
                 self.unanswered = [each for each in self.unanswered if each != source_id]
                 self.answers.append(message)
             case EndMessage(source_id):
+                self.unanswered = [each for each in self.unanswered if each != source_id]
                 self.accepted = [each for each in self.accepted if each != source_id]
             case _:
                 pass
@@ -147,6 +148,10 @@ class WaitingRun:
                 return self.answer_read(chance.choice(self.reads))
             case 18 if self.accepted:
                 return self.heard(wire.Credit(chance.choice(self.accepted), 64))
+            case 19 if self.state.waiting:
+                # Not a legal answer: a waiting source is on the server only as the head.
+                waiter = chance.choice(self.state.waiting.waiters)
+                return self.heard(EndMessage(waiter.source_id, "eos"))
             case _:
                 if self.state.timers.armed:
                     return inputs.Elapsed(chance.choice(self.state.timers.armed).id)
