@@ -64,7 +64,7 @@ export function toSetSource(id: string, source: Source): SetSource {
     roi,
     camera,
     fps,
-    live: live ? true : undefined,
+    live: live === true ? true : undefined,
     mode: preempts(source) ? 'preempt' : undefined,
     raw: {},
   }
