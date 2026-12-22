@@ -296,3 +296,16 @@ fn the_next_upload_starts_to_read_when_the_current_one_goes_away() {
         assert_eq!(only(session.reads()).run_id, next, "{way}");
     }
 }
+
+#[test]
+fn credit_of_an_earlier_socket_does_not_count_after_a_reconnect() {
+    let (mut session, first) = chunked();
+    let second = session.set_source(upload_source(stream(None)));
+    session.grant(&second, 100);
+    session.fail(dropped());
+    session.open();
+
+    session.hear(json!({"type": "end", "id": first, "reason": "stopped"}));
+
+    assert_eq!(session.reads(), []);
+}

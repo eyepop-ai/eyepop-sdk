@@ -248,3 +248,16 @@ fn the_old_socket_is_closed_after_its_timers_are_cancelled_and_before_the_wait_b
         .collect();
     assert_eq!(kinds, ["cancel", "close", "deliver", "start"]);
 }
+
+#[test]
+fn a_live_source_refused_as_overloaded_past_the_give_up_limit_is_still_sent_again() {
+    let mut session = with_live_run();
+    let id = session.state.sources[0].id.clone();
+    session.fail(dropped());
+    session.advance(15 * 60).open();
+
+    session.refuse(&id, "overloaded");
+
+    assert_eq!(session.closed_runs(), []);
+    assert!(session.delay(&TimerKind::Resend(id)).is_some());
+}
