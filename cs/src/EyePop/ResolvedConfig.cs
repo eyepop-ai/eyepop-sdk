@@ -1,4 +1,5 @@
 using System.Text;
+using EyePop.Core;
 
 namespace EyePop;
 
@@ -56,16 +57,25 @@ internal sealed record ResolvedConfig
     public Uri PipelineUrl { get; }
     public Auth Auth { get; }
     public Guid? AccountUuid { get; }
+    public TimeSpan GiveUpAfter { get; }
 
-    private ResolvedConfig(Uri pipelineUrl, Auth auth, Guid? accountUuid)
+    private ResolvedConfig(Uri pipelineUrl, Auth auth, Guid? accountUuid, TimeSpan giveUpAfter)
     {
+        GiveUpAfter = giveUpAfter;
         PipelineUrl = pipelineUrl;
         Auth = auth;
         AccountUuid = accountUuid;
     }
 
-    public static ResolvedConfig Create(Uri pipelineUrl, Auth auth, Guid? accountUuid = null) =>
-        new(Urls.Checked(pipelineUrl), auth ?? throw new EyePopException(ErrorKind.InvalidConfig, "a config needs an auth"), accountUuid);
+    public static ResolvedConfig Create(Uri pipelineUrl, Auth auth, Guid? accountUuid = null, TimeSpan? giveUpAfter = null) =>
+        new(
+            Urls.Checked(pipelineUrl),
+            auth ?? throw new EyePopException(ErrorKind.InvalidConfig, "a config needs an auth"),
+            accountUuid,
+            Positive(giveUpAfter ?? new Settings().GiveUpDuration));
+
+    private static TimeSpan Positive(TimeSpan giveUpAfter) =>
+        giveUpAfter > TimeSpan.Zero ? giveUpAfter : throw new EyePopException(ErrorKind.InvalidConfig, "the give-up limit must be more than zero");
 
     /// <summary>Fills what <paramref name="config"/> leaves unset from <paramref name="environment"/>. A blank value counts as unset; any other value is used as it is.</summary>
     /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>.</exception>
@@ -86,7 +96,7 @@ internal sealed record ResolvedConfig
             var (url, key) => new Auth.Exchange(url, key),
         };
 
-        return Create(pipelineUrl, auth, ParseGuid(NonBlank(config.AccountUuid) ?? Get("EYEPOP_ACCOUNT_UUID")));
+        return Create(pipelineUrl, auth, ParseGuid(NonBlank(config.AccountUuid) ?? Get("EYEPOP_ACCOUNT_UUID")), config.GiveUpAfter);
     }
 
     private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

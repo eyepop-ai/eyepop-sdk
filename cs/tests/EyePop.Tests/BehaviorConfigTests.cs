@@ -15,7 +15,8 @@ public class BehaviorConfigTests
     {
         var env = c["env"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!.GetValue<string>());
         string? Arg(string key) => c["args"]?[key]?.GetValue<string>();
-        var args = new Config(Arg("pipelineUrl"), Arg("authUrl"), Arg("apiKey"), Arg("accountUuid"));
+        var args = new Config(Arg("pipelineUrl"), Arg("authUrl"), Arg("apiKey"), Arg("accountUuid"),
+            c["args"]?["giveUpMs"] is { } limit ? TimeSpan.FromMilliseconds(limit.GetValue<long>()) : null);
 
         ResolvedConfig got;
         try
@@ -48,6 +49,7 @@ public class BehaviorConfigTests
         return Url(got.PipelineUrl) != want["pipelineUrl"]!.GetValue<string>() ? $"pipelineUrl is {Url(got.PipelineUrl)}"
             : gotAuth != wantAuth ? $"auth is {gotAuth}, want {wantAuth}"
             : gotUuid != want["accountUuid"]?.GetValue<string>() ? $"accountUuid is {gotUuid}"
+            : got.GiveUpAfter != TimeSpan.FromMilliseconds(want["giveUpMs"]!.GetValue<long>()) ? $"the give-up limit is {got.GiveUpAfter}"
             : null;
     }
 

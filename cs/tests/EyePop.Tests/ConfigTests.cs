@@ -1,3 +1,4 @@
+using EyePop.Core;
 using Xunit;
 using static EyePop.Tests.Refusal;
 
@@ -86,6 +87,18 @@ public class ConfigTests
         Assert.DoesNotContain("secret-key", printed);
         Assert.Contains("https://pipeline.example.com", printed);
     }
+
+    [Fact]
+    public void The_give_up_limit_of_a_config_is_both_the_give_up_limit_and_the_wait_bound()
+    {
+        var settings = Settings.For(ResolvedConfig.Create(Pipeline, EyePop.Auth.Anonymous, giveUpAfter: TimeSpan.FromMinutes(30)));
+
+        Assert.Equal((TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(30)), (settings.GiveUpDuration, settings.WaitBound));
+    }
+
+    [Fact]
+    public void Printing_a_Config_shows_the_give_up_limit() =>
+        Assert.Contains("GiveUpAfter = 00:00:05", new Config(GiveUpAfter: TimeSpan.FromSeconds(5)).ToString());
 
     [Fact]
     public void A_wrong_Config_is_not_refused_where_it_is_made() =>

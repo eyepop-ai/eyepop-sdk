@@ -1,3 +1,4 @@
+use super::config::ResolvedConfig;
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +14,15 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    /// The one limit is both values: time spent reconnecting counts towards the wait bound.
+    pub fn from_config(config: &ResolvedConfig) -> Self {
+        Settings {
+            give_up_duration: config.give_up_after,
+            wait_bound: config.give_up_after,
+            ..Settings::default()
+        }
+    }
+
     pub fn half_liveness_window(&self) -> Duration {
         self.liveness_window.checked_div(2).unwrap_or_default()
     }

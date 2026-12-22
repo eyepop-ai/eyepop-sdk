@@ -7,15 +7,17 @@ import {
   type ConfigResult,
   type ResolvedConfig,
 } from '../../src/core/config'
+import { settingsFor } from '../../src/core/settings'
 import { loadFixture, replay, type FixtureCase } from './fixtures'
 
 interface ConfigCase extends FixtureCase {
   readonly env: Readonly<Record<string, string>>
-  readonly args?: ConfigArgs
+  readonly args?: Omit<ConfigArgs, 'giveUpAfterMs'> & { readonly giveUpMs?: number }
   readonly config?: {
     readonly pipelineUrl: string
     readonly auth: { readonly kind: string; readonly authUrl?: string; readonly apiKey?: string }
     readonly accountUuid?: string
+    readonly giveUpMs: number
   }
   readonly error?: { readonly kind: string; readonly messageLacks: readonly string[] }
 }
@@ -23,7 +25,8 @@ interface ConfigCase extends FixtureCase {
 const cases: readonly ConfigCase[] = loadFixture('config.json')
 
 replay(cases, ({ env, args, config, error }) => {
-  const result = configFromEnvironment(env, args)
+  const { giveUpMs, ...texts } = args ?? {}
+  const result = configFromEnvironment(env, { ...texts, giveUpAfterMs: giveUpMs })
   if (result.kind === 'refused') {
     if (error === undefined) return `refused with "${result.error.message}", want a config`
     if (result.error.kind !== error.kind) return `refused with ${result.error.kind}, want ${error.kind}`
@@ -33,14 +36,14 @@ replay(cases, ({ env, args, config, error }) => {
   if (config === undefined) return 'built a config, want it refused'
   const { auth, ...rest } = config
   const got = describeConfig(result.config)
-  const want = JSON.stringify([rest.pipelineUrl, auth.kind, auth.authUrl, auth.apiKey, rest.accountUuid])
+  const want = JSON.stringify([rest.pipelineUrl, auth.kind, auth.authUrl, auth.apiKey, rest.accountUuid, rest.giveUpMs])
   return got === want ? '' : `built ${got}, want ${want}`
 })
 
-function describeConfig({ pipelineUrl, auth, accountUuid }: ResolvedConfig): string {
+function describeConfig({ pipelineUrl, auth, accountUuid, giveUpAfterMs }: ResolvedConfig): string {
   const [authUrl, apiKey] =
     auth.kind === 'exchange' ? [withoutSlash(auth.authUrl), auth.apiKey.reveal()] : [undefined, undefined]
-  return JSON.stringify([withoutSlash(pipelineUrl), auth.kind, authUrl, apiKey, accountUuid])
+  return JSON.stringify([withoutSlash(pipelineUrl), auth.kind, authUrl, apiKey, accountUuid, giveUpAfterMs])
 }
 
 // A URL library may or may not write the "/" of an empty path.
@@ -82,4 +85,17 @@ test.each([
   ['printed', String(new ApiKey('secret-key'))],
 ])('an API key is not shown when it is %s', (_how, shown) => {
   expect(shown).not.toContain('secret-key')
+})
+
+test('the give-up limit of a config is both the give-up limit and the wait bound', () => {
+  const result = configFromEnvironment({ EYEPOP_ENV: 'local' }, { giveUpAfterMs: 1_800_000 })
+
+  expect(result.kind === 'resolved' && settingsFor(result.config)).toMatchObject({
+    giveUpDuration: 1_800_000,
+    waitBound: 1_800_000,
+  })
+})
+
+test('a give-up limit that is not a number is refused', () => {
+  expect(configFromEnvironment({ EYEPOP_ENV: 'local' }, { giveUpAfterMs: Number.NaN }).kind).toBe('refused')
 })

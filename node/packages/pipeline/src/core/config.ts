@@ -1,4 +1,5 @@
 import type { SdkError } from './sdkError'
+import { defaultSettings } from './settings'
 
 /** Holds the key where printing, inspecting or serializing the configuration cannot show it. */
 export class ApiKey {
@@ -29,6 +30,7 @@ export interface ResolvedConfig {
   readonly auth: Auth
   /** 32 lowercase hex digits. */
   readonly accountUuid?: string
+  readonly giveUpAfterMs: number
 }
 
 export interface ConfigArgs {
@@ -36,6 +38,8 @@ export interface ConfigArgs {
   readonly authUrl?: string
   readonly apiKey?: string
   readonly accountUuid?: string
+  /** Not read from the environment. */
+  readonly giveUpAfterMs?: number
 }
 
 export type ConfigResult =
@@ -76,9 +80,13 @@ export function configFromEnvironment(
   const uuid = given(args.accountUuid) ?? given(env.EYEPOP_ACCOUNT_UUID)
   if (uuid !== undefined && !UUID.test(uuid)) return refused('the account UUID is not a UUID')
 
+  const giveUpAfterMs = args.giveUpAfterMs ?? defaultSettings.giveUpDuration
+  // Written so that NaN is refused too.
+  if (!(giveUpAfterMs > 0)) return refused('the give-up limit must be more than zero')
+
   return {
     kind: 'resolved',
-    config: { pipelineUrl, auth, accountUuid: uuid?.replaceAll('-', '').toLowerCase() },
+    config: { pipelineUrl, auth, accountUuid: uuid?.replaceAll('-', '').toLowerCase(), giveUpAfterMs },
   }
 }
 

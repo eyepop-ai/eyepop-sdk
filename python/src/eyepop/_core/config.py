@@ -1,11 +1,13 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import timedelta
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from eyepop._core.errors import invalid_config
+from eyepop._core.settings import Settings
 
 _UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32}")
 _BLANK_OR_CONTROL = re.compile(r"[\s\x00-\x1f\x7f]")
@@ -33,6 +35,7 @@ class ResolvedConfig:
     pipeline_url: str
     auth: Auth
     account_uuid: UUID | None
+    give_up_after: timedelta
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,6 +46,8 @@ class ConfigArgs:
     auth_url: str | None = None
     api_key: str | None = field(default=None, repr=False)
     account_uuid: str | None = None
+    give_up_after: timedelta | None = None
+    """Not read from the environment."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +82,16 @@ def config_from_environment(
             setting(args.api_key, "EYEPOP_API_KEY"),
         ),
         None if account_uuid is None else _checked_uuid(account_uuid),
+        _checked_limit(args.give_up_after),
     )
+
+
+def _checked_limit(given: timedelta | None) -> timedelta:
+    # A zero timedelta is falsy, and it is refused, not replaced by the default.
+    limit = Settings().give_up_duration if given is None else given
+    if limit <= timedelta(0):
+        raise invalid_config("the give-up limit must be more than zero")
+    return limit
 
 
 def _non_blank(value: str | None) -> str | None:

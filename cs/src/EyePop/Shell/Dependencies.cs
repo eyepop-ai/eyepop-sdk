@@ -26,7 +26,7 @@ internal sealed record Dependencies(
         new ClientWebSocketFactory(TimeProvider.System),
         TimeProvider.System,
         System.Random.Shared.NextDouble,
-        new Settings(),
+        Settings.For(config),
         DefaultUpgradeTimeout,
         DefaultDrainLimit);
 }

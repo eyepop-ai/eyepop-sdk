@@ -1,3 +1,5 @@
+import type { ResolvedConfig } from './config'
+
 const SECOND = 1_000
 const MINUTE = 60 * SECOND
 
@@ -26,4 +28,9 @@ export const defaultSettings: Settings = {
   waitBound: 15 * MINUTE,
   tokenMargin: 60 * SECOND,
   liveness: 60 * SECOND,
+}
+
+/** The one limit is both values: time spent reconnecting counts towards the wait bound. */
+export function settingsFor({ giveUpAfterMs }: ResolvedConfig): Settings {
+  return { ...defaultSettings, giveUpDuration: giveUpAfterMs, waitBound: giveUpAfterMs }
 }

@@ -16,4 +16,7 @@ internal sealed record Settings
 
     /// <summary>Silence before the socket counts as dead. The step pings at half-way because the transport answers the server's pings itself.</summary>
     public TimeSpan Liveness { get; init; } = TimeSpan.FromSeconds(60);
+
+    // One value for both: time spent reconnecting counts towards the wait bound, so a shorter bound would cut the limit short.
+    public static Settings For(ResolvedConfig config) => new() { GiveUpDuration = config.GiveUpAfter, WaitBound = config.GiveUpAfter };
 }
