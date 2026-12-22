@@ -28,6 +28,7 @@ Done = protocol._Done  # pyright: ignore[reportPrivateUsage]
 ErrorMessage = protocol._ErrorMessage  # pyright: ignore[reportPrivateUsage]
 UnknownMessage = protocol._UnknownMessage  # pyright: ignore[reportPrivateUsage]
 decode_message = protocol._decode_message  # pyright: ignore[reportPrivateUsage]
+MAX_LEVELS = protocol._MAX_DEPTH  # pyright: ignore[reportPrivateUsage]
 _VARIANTS = protocol._MESSAGE_VARIANTS  # pyright: ignore[reportPrivateUsage]
 
 

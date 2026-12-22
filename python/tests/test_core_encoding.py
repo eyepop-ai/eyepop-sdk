@@ -2,14 +2,24 @@
 
 from collections.abc import Callable
 from decimal import Decimal
+from io import BytesIO
 from typing import Any
 
 import pytest
-from session import DROPPED, Session, refusal, url
+from session import DROPPED, Session, refusal, upload, url
 
+from eyepop import protocol
 from eyepop._core import inputs, outputs, timers, wire
 from eyepop._core.errors import ErrorKind, EyePopError
-from eyepop._core.source import Source, SourceOptions, Url
+from eyepop._core.source import (
+    BytesContent,
+    Source,
+    SourceOptions,
+    StreamContent,
+    Upload,
+    UploadContent,
+    Url,
+)
 from eyepop.protocol import ComponentParams
 
 
@@ -115,3 +125,76 @@ def test_a_source_or_pop_the_caller_changes_afterwards_is_sent_again_as_it_was_g
     restored, source = session.sent()
     assert restored["pop"] == {"components": [{"type": "source", "threshold": 0.5}]}
     assert source["params"][0]["values"] == {"threshold": 0.5}
+
+
+def nested(levels: int, wrap: Callable[[Any], Any]) -> Any:
+    value: Any = 1
+    for _ in range(levels):
+        value = wrap(value)
+    return value
+
+
+def in_list(value: Any) -> Any:
+    return [value]
+
+
+def in_tuple(value: Any) -> Any:
+    return (value,)
+
+
+# Four levels are around the value: the command, its params or pop, an element and its values.
+DEEPEST = 60
+
+
+@pytest.mark.parametrize("make", [with_threshold, pop_with], ids=["source", "pop"])
+def test_a_value_as_deep_as_the_wire_allows_is_sent(make: Callable[[Any], Source | wire.Pop]):
+    session = Session.opened()
+    given = make(nested(DEEPEST, in_list))
+
+    session.feed(inputs.SetSource(given) if isinstance(given, Source) else inputs.SetPop(given))
+
+    (command,) = session.sent()
+    assert not isinstance(protocol._decode_command(command), protocol._UnknownCommand)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize("wrap", [in_list, in_tuple])
+@pytest.mark.parametrize("make", [with_threshold, pop_with], ids=["source", "pop"])
+def test_a_value_deeper_than_the_wire_allows_is_refused_when_it_is_given(
+    make: Callable[[Any], Source | wire.Pop], wrap: Callable[[Any], Any]
+):
+    session = before_the_socket_opens()
+    given = make(nested(DEEPEST + 1, wrap))
+
+    with pytest.raises(EyePopError) as refused:
+        session.feed(inputs.SetSource(given) if isinstance(given, Source) else inputs.SetPop(given))
+
+    assert refused.value.info.kind is ErrorKind.INVALID_CONFIG
+
+
+def test_a_tuple_is_sent_as_an_array():
+    session = Session.opened()
+
+    session.run(with_threshold((0.25, 0.5)))
+
+    assert session.sent()[0]["params"][0]["values"] == {"threshold": [0.25, 0.5]}
+
+
+class Camera:
+    def open(self) -> BytesIO:
+        return BytesIO()
+
+    def __deepcopy__(self, memo: object) -> "Camera":
+        raise AssertionError("the caller's stream was copied")
+
+
+@pytest.mark.parametrize(
+    "content", [BytesContent(bytes(10)), StreamContent(Camera().open)], ids=["bytes", "stream"]
+)
+def test_the_content_of_an_upload_is_not_copied(content: UploadContent):
+    session = Session()
+    run = session.run(upload(content))
+
+    kept = session.state.source(run)
+
+    assert kept is not None and isinstance(kept.source.media, Upload)
+    assert kept.source.media.content is content

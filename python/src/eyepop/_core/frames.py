@@ -28,8 +28,8 @@ class Malformed:
 
 
 def encode(command: wire.Command) -> TextFrame:
-    """Raises ValueError for a value that JSON cannot hold."""
-    return TextFrame(_written(command.to_json()))
+    """Raises ValueError for a value that JSON cannot hold or that nests too deep for the wire."""
+    return TextFrame(_written(command.to_json(), wire.MAX_LEVELS))
 
 
 def chunk(media: bytes) -> BinaryFrame:
@@ -66,14 +66,18 @@ def _refuse_constant(token: str) -> NoReturn:
     raise ValueError(f"{token} is not JSON")
 
 
-def _written(value: object) -> str:
+def _written(value: object, levels: int) -> str:
     # Not json.dumps for the whole tree: it refuses a Decimal, which is what `decode` reads.
     match value:
+        case dict() | list() | tuple() if levels == 0:
+            raise ValueError(f"nested deeper than {wire.MAX_LEVELS} levels")
         case dict():
-            members = cast(dict[object, object], value).items()
-            return "{" + ",".join(f"{_key(key)}:{_written(each)}" for key, each in members) + "}"
+            pairs = cast(dict[object, object], value).items()
+            members = (f"{_key(key)}:{_written(each, levels - 1)}" for key, each in pairs)
+            return "{" + ",".join(members) + "}"
         case list() | tuple():
-            return "[" + ",".join(_written(each) for each in cast(list[object], value)) + "]"
+            elements = (_written(each, levels - 1) for each in cast(list[object], value))
+            return "[" + ",".join(elements) + "]"
         case Decimal() if value.is_finite():
             return str(value)
         case str() | int() | float() | None:
