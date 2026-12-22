@@ -108,7 +108,7 @@ internal static partial class Machine
         // The server drops its queue when a preempting source arrives, so the waiting sources end, once; a resend does not.
         if (source.Options.Preempt)
         {
-            ready = Preempt(issued);
+            ready = Preempt(issued, moment);
         }
         else if (!s.Waiting.IsEmpty)
         {
@@ -145,16 +145,19 @@ internal static partial class Machine
         var state = step.State;
         // A whole read still holds its header: its setSource was never sent, so the server does not know the source.
         var unsent = state.Uploads.Any(t => t.Id == source.Id && t.Header is not null);
-        // A waiting source is not on the server, except the head while it is being sent.
-        var waiting = state.Waiting.Contains(source.Id) && state.Waiting.Probe != source.Id;
-        if (state.Phase == Phase.Open && source.Send != SendState.AwaitingResend && !unsent && !waiting)
+        if (state.Phase == Phase.Open && source.Send != SendState.AwaitingResend && !unsent && !state.Waiting.HoldsBack(source.Id))
         {
             return RemoveUploads(step.Emit(new Output.Send(FrameCodec.Encode(new StopSource(source.Id)))), source.Id);
         }
-        // The server has no such source right now (or has not seen it yet), so it will never answer with an end. A source that waited out
-        // a resend delay left the healthy clock stopped; it was in effect sent now.
-        return EndStopped(source.Send == SendState.AwaitingResend ? step.With(state with { Series = state.Series with { HealthySince = moment.Elapsed } }) : step, source);
+        // The server has no such source right now (or has not seen it yet), so it will never answer with an end.
+        return EndStopped(RestartHealthy(step, source, moment), source);
     }
+
+    // The wait before a resend stopped the healthy clock, and a source that ends has no resend to start it again.
+    private static Step RestartHealthy(Step step, OpenSource ending, Moment moment) =>
+        ending.Send == SendState.AwaitingResend
+            ? step.With(step.State with { Series = step.State.Series with { HealthySince = moment.Elapsed } })
+            : step;
 
     private static Step EndStopped(Step step, OpenSource source) =>
         Without(EndRun(step, source, null), source);
@@ -274,7 +277,7 @@ internal static partial class Machine
         var s = state with { Pending = state.Pending.Remove(pending) };
         if (pending.Command is SetPop setPop)
         {
-            s = s with { Pop = setPop.Pop };
+            s = s with { Pop = setPop.Pop, PopError = null };
         }
         var answered = step.With(s);
         return pending.SentByReconnect ? answered : answered.Emit(new Output.Completed(id, answer));
@@ -282,7 +285,8 @@ internal static partial class Machine
 
     private static Step Ended(Step step, EndMessage end, Moment moment)
     {
-        if (OpenRun(step.State, end.Id) is not { } source)
+        // The server does not hold a source that the waiting list holds back, so an end for it ends nothing.
+        if (OpenRun(step.State, end.Id) is not { } source || step.State.Waiting.HoldsBack(end.Id))
         {
             return step;
         }
@@ -325,7 +329,7 @@ internal static partial class Machine
             if (error.Error == "overloaded")
             {
                 // A waiting source is on the wire only as the probe: any other answer for it is not one to a send, and a resend for it would be sent twice.
-                if (state.Waiting.Probe != errorId && state.Waiting.Contains(errorId))
+                if (state.Waiting.HoldsBack(errorId))
                 {
                     return step;
                 }
@@ -509,6 +513,8 @@ internal static partial class Machine
             Series = state.Series.Failed(attempt, since),
             Uploads = ImmutableList<UploadTask>.Empty,
             Waiting = state.Waiting.WithoutProbe(),
+            // Its timer goes with the socket, so a source that waited for its resend waits for the next socket like any other.
+            Sources = state.Sources.ConvertAll(x => x.Send == SendState.AwaitingResend ? x with { Send = SendState.Sent } : x),
         };
 
         var gaveUp = moment.Elapsed - since >= s.Settings.GiveUpDuration;

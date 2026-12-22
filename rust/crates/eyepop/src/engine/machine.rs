@@ -215,10 +215,6 @@ fn stop_on_wire(step: &mut Step, id: &str) {
         }));
         return stop_uploads(step, id);
     }
-    // The delay of the resend stopped the healthy clock, and nothing else would start it again.
-    if awaits_resend {
-        state.series.healthy_since = Some(step.moment.elapsed);
-    }
     // The server does not hold the source, so it will never answer with an end.
     end_source(step, id, None);
 }
@@ -249,6 +245,7 @@ fn answered(step: &mut Step, id: &str, answer: Value) {
     let answered = pending.remove(position);
     if let Command::SetPop(set_pop) = answered.command {
         step.state.pop = Some(set_pop.pop);
+        step.state.pop_error = None;
     }
     if answered.origin == Origin::Caller {
         step.emit(Output::Completed {

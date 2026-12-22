@@ -139,6 +139,18 @@ class State:
             self, sources=tuple(changed if s.id == changed.id else s for s in self.sources)
         )
 
+    def without_resends(self) -> "State":
+        """The timers of resends go with the socket: their sources wait for the next one."""
+        return replace(
+            self,
+            sources=tuple(
+                replace(source, send=SendState.SENT)
+                if source.send is SendState.AWAITING_RESEND
+                else source
+                for source in self.sources
+            ),
+        )
+
     def without_source(self, source_id: str) -> "State":
         return replace(
             self,

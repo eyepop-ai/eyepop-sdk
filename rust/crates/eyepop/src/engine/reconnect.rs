@@ -8,7 +8,7 @@ use super::room;
 use super::run_ending::{close_run, end_run, end_source};
 use super::run_messages;
 use super::sending::{Send, start};
-use super::state::{Origin, PendingCommand, Phase};
+use super::state::{Origin, PendingCommand, Phase, SendState};
 use super::step::Step;
 use super::supervision::{Facts, Failure, TokenRefusal, Verdict, classify};
 use super::timers::TimerKind;
@@ -149,6 +149,12 @@ fn reconnect(step: &mut Step, cause: Error, floor: Option<Duration>, first: Firs
     state.phase = Phase::BackingOff;
     state.uploads.clear();
     state.waiting.probe = None;
+    // The timer of a resend goes with the socket, so its source waits for the next socket like any other.
+    for source in &mut state.sources {
+        if source.send == SendState::AwaitingResend {
+            source.send = SendState::Sent;
+        }
+    }
     state.diagnostics.reconnecting(cause.clone());
     step.cancel_all_timers();
     step.emit(Output::CloseSocket);

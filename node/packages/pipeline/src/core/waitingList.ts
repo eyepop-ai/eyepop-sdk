@@ -20,6 +20,11 @@ export function isWaiting({ waiters }: WaitingList, id: string): boolean {
   return waiters.some((waiter) => waiter.id === id)
 }
 
+/** Whether it waits and is not on the wire. Only the probe is. */
+export function isHeldBack(list: WaitingList, id: string): boolean {
+  return isWaiting(list, id) && list.probe !== id
+}
+
 export function insertWaiter(list: WaitingList, index: number, waiter: Waiter): WaitingList {
   return { ...list, waiters: list.waiters.toSpliced(index, 0, waiter) }
 }

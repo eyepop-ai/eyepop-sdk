@@ -20,6 +20,9 @@ internal sealed record WaitingList
 
     public bool Contains(string id) => Waiters.Any(w => w.Id == id);
 
+    /// <summary>It waits and is not on the wire: only the probe is.</summary>
+    public bool HoldsBack(string id) => Contains(id) && Probe != id;
+
     public WaitingList Insert(int index, Waiter waiter) => this with { Waiters = Waiters.Insert(index, waiter) };
 
     public WaitingList Without(string id) =>

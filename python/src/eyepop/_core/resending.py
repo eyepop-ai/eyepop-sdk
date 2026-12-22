@@ -20,6 +20,13 @@ def schedule_resend(t: Transition, source: OpenSource, moment: Moment) -> Transi
     return t.arm(timers.Resend(source.id), delay).remove_uploads(source.id)
 
 
+def restart_healthy(t: Transition, ending: OpenSource, moment: Moment) -> Transition:
+    """The wait for a resend stopped the healthy clock, and no resend will start it again."""
+    if ending.send is not SendState.AWAITING_RESEND:
+        return t
+    return t.change(series=t.state.series.healthy_from(moment.elapsed))
+
+
 def resend(t: Transition, source_id: str, moment: Moment) -> Transition:
     source = t.state.source(source_id)
     if source is None or source.send is not SendState.AWAITING_RESEND:

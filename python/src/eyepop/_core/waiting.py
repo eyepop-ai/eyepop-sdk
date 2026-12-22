@@ -7,6 +7,7 @@ from eyepop._core.backoff import backoff
 from eyepop._core.errors import ErrorInfo, ErrorKind
 from eyepop._core.moment import Moment
 from eyepop._core.outputs import CloseRun, Deliver
+from eyepop._core.resending import restart_healthy
 from eyepop._core.runs import close_run, end_stopped, forget
 from eyepop._core.sending import send_source
 from eyepop._core.state import OpenSource, Phase, SendState, State
@@ -84,12 +85,13 @@ def expire(t: Transition, moment: Moment) -> Transition:
     return t
 
 
-def preempt(t: Transition) -> Transition:
+def preempt(t: Transition, moment: Moment) -> Transition:
     """The server drops its queue for a preempting source, so what waits for room in it ends too."""
     for source in t.state.waiting_sources():
         if source.is_stopping:
             t = end_stopped(t, source)
         else:
+            t = restart_healthy(t, source, moment)
             t = t.emit(Deliver(source.id, EndMessage(source.id, "preempted")))
             t = forget(close_run(t, source, None), source.id)
     return t

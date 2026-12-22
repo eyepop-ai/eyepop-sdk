@@ -3,7 +3,7 @@
 use super::error::Error;
 use super::io::{Outcome, Output};
 use super::run_messages;
-use super::state::{OpenSource, StopCause};
+use super::state::{OpenSource, SendState, StopCause};
 use super::step::Step;
 use super::timers::TimerKind;
 use crate::protocol::EndMessageReason;
@@ -41,6 +41,10 @@ pub(super) fn end_run(step: &mut Step, source: &OpenSource, cause: Option<Error>
 pub(super) fn end_source(step: &mut Step, id: &str, cause: Option<Error>) {
     if let Some(source) = step.state.source(id).cloned() {
         end_run(step, &source, cause);
+        // The delay of the resend stopped the healthy clock, and nothing else would start it again.
+        if source.send == SendState::AwaitingResend {
+            step.state.series.healthy_since = Some(step.now());
+        }
         step.state.sources.retain(|source| source.id != id);
         step.state.waiting.remove(id);
         step.cancel(&TimerKind::Resend(id.to_string()));

@@ -34,3 +34,8 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** `Queued`, `Reconnecting` and `Reconnected`.
 - **Breaking, C#:** `InferenceComponent`, and `FromJson`, `ToJson` and `Raw` on `Pop`, `PopComponent` and `RawComponent`. Pass each component's JSON to `new RawComponent(json)`.
 - **Breaking, Go, Node, Python and Rust:** the generated `Pop`, `PopComponent`, `InferenceComponent` and `RawComponent` are internal. These languages have no public `Pop` until their own API lands.
+
+### Fixed
+
+- C#: after a reconnect whose pop the server refused, when two `SetPopAsync` calls are in flight and the first is refused, the second one that works clears the error. Later commands and Runs no longer fail with it.
+- C#: cancelling a queued Run whose source was waiting to be sent again when the connection dropped no longer makes the next reconnect wait longer or give up sooner.
