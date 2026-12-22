@@ -19,7 +19,7 @@ test('a terminal failure goes idle because the Pipeline gave up, with the cause'
   const session = Session.opened().fail({ kind: 'closed', code: 1008, reason: 'unexpected_bytes' })
 
   expect(session.only('goIdle')).toMatchObject({
-    reason: { kind: 'gaveUp', cause: { kind: 'closed', closeCode: 1008, error: 'unexpected_bytes' } },
+    reason: { kind: 'gaveUp', cause: { kind: 'closed', closeCode: 1008, errorCode: 'unexpected_bytes' } },
     socket: 'failed',
   })
 })
@@ -42,7 +42,7 @@ test('a refused setPop of a reconnect goes idle because the Pipeline gave up, on
   session.refuse(session.issuedByReconnect(), 'pop_invalid')
 
   expect(session.only('goIdle')).toMatchObject({
-    reason: { kind: 'gaveUp', cause: { kind: 'command_rejected', error: 'pop_invalid' } },
+    reason: { kind: 'gaveUp', cause: { kind: 'command_rejected', errorCode: 'pop_invalid' } },
     socket: 'usable',
   })
 })

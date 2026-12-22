@@ -81,7 +81,7 @@ func TestAnErrorWithNoIDIsTheLastErrorAndReachesNoRunOrCommand(t *testing.T) {
 	s.heard(errorMessage{Error: "internal", Message: "a group is never live"})
 
 	s.expectNoOutput()
-	expect(t, "the last error", causeOf(s.state.diagnostics.lastError), causeCase{Kind: "command_rejected", Error: "internal"})
+	expect(t, "the last error", causeOf(s.state.diagnostics.lastError), causeCase{Kind: "command_rejected", ErrorCode: "internal"})
 	if text := s.state.diagnostics.lastError.Error(); !strings.Contains(text, "a group is never live") {
 		t.Fatalf("the text %q leaves out the server's reason", text)
 	}

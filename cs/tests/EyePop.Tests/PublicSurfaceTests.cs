@@ -18,7 +18,7 @@ public class PublicSurfaceTests
             new[]
             {
                 "Ability", "Config", "ErrorKind", "EyePopException", "EyePopServiceCollectionExtensions", "GraphFormat", "Handler", "Media", "Media+Asset", "Media+Group",
-                "Media+Member", "Media+Upload", "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Pop", "PopComponent", "RawComponent", "Run", "Sdk",
+                "Media+Member", "Media+Upload", "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Pop", "PopComponent", "PopDepthMap", "RawComponent", "Run", "Sdk",
                 "Source", "SourceOptions", "UploadContent",
             },
             exported);

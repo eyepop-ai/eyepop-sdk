@@ -20,7 +20,6 @@ export type {
   Mask,
   OpenedEvent,
   Point,
-  PopDepthMap,
   PredictedClass,
   PredictedKeyPoint,
   PredictedKeyPoints,

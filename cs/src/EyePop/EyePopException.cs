@@ -13,9 +13,9 @@ public enum ErrorKind
     ConnectionFailed,
     /// <summary>The pipeline refused the socket upgrade. <see cref="EyePopException.Status"/> is the HTTP status.</summary>
     UpgradeRefused,
-    /// <summary>The server refused a command, or the source ended in error. <see cref="EyePopException.Error"/> holds the server's code, such as <c>queue_full</c> or <c>live_source_open</c>, or <c>end_error</c> when the source ended with end reason error.</summary>
+    /// <summary>The server refused a command, or the source ended in error. <see cref="EyePopException.ErrorCode"/> holds the server's code, such as <c>queue_full</c> or <c>live_source_open</c>, or <c>end_error</c> when the source ended with end reason error.</summary>
     CommandRejected,
-    /// <summary>The Pipeline was closed, or the server closed the socket in a way the SDK does not retry. <see cref="EyePopException.CloseCode"/> and <see cref="EyePopException.Error"/> hold the close code and reason when the server closed it.</summary>
+    /// <summary>The Pipeline was closed, or the server closed the socket in a way the SDK does not retry. <see cref="EyePopException.CloseCode"/> and <see cref="EyePopException.ErrorCode"/> hold the close code and reason when the server closed it.</summary>
     Closed,
 }
 
@@ -34,28 +34,28 @@ public sealed class EyePopException : Exception
     public int? CloseCode { get; }
 
     /// <summary>The server's error code for a refused command, the close reason when the server closed the socket, or <c>end_error</c> when the source ended with end reason error.</summary>
-    public string? Error { get; }
+    public string? ErrorCode { get; }
 
     /// <summary>Creates an <see cref="EyePopException"/>.</summary>
     /// <param name="kind">What failed.</param>
     /// <param name="message">Text for a person. It never holds the API key or a token.</param>
     /// <param name="status">The HTTP status, if any.</param>
     /// <param name="closeCode">The WebSocket close code, if any.</param>
-    /// <param name="error">The server's error code or close reason, if any.</param>
+    /// <param name="errorCode">The server's error code or close reason, if any.</param>
     /// <param name="inner">The exception that caused this one, if any.</param>
-    public EyePopException(ErrorKind kind, string message, int? status = null, int? closeCode = null, string? error = null, Exception? inner = null)
+    public EyePopException(ErrorKind kind, string message, int? status = null, int? closeCode = null, string? errorCode = null, Exception? inner = null)
         : base(message, inner)
     {
         Kind = kind;
         Status = status;
         CloseCode = closeCode;
-        Error = error;
+        ErrorCode = errorCode;
     }
 }
 
 internal static class ErrorKindWire
 {
-    public static Cause ToCause(this EyePopException error) => new(error.Kind.ToWire(), error.Status, error.CloseCode, error.Error);
+    public static Cause ToCause(this EyePopException error) => new(error.Kind.ToWire(), error.Status, error.CloseCode, error.ErrorCode);
 
     public static string ToWire(this ErrorKind kind) => kind switch
     {

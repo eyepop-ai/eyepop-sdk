@@ -162,9 +162,9 @@ func (t *transition) sourceRefused(s openSource, rejected *sdkError) {
 	switch {
 	case s.isStopping():
 		t.endStopped(s)
-	case rejected.code == "queue_full" && !s.source.preempts():
+	case rejected.errorCode == "queue_full" && !s.source.preempts():
 		t.waitForRoom(s)
-	case rejected.code == "overloaded":
+	case rejected.errorCode == "overloaded":
 		t.sourceOverloaded(s, rejected)
 	default:
 		t.failSource(s, rejected)

@@ -211,7 +211,7 @@ public class RunOnceTests
         var socket = await Connected(rig);
         socket.Say(new { type = "end", id = run.Id, reason = "error" });
 
-        Assert.Equal("end_error", (await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon))).Error);
+        Assert.Equal("end_error", (await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon))).ErrorCode);
     }
 
     [Fact]

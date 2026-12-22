@@ -113,7 +113,7 @@ public class PipelineRunTests
         var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in run.Messages()) { } });
 
         Assert.Equal(ErrorKind.CommandRejected, error.Kind);
-        Assert.Equal("invalid_request", error.Error);
+        Assert.Equal("invalid_request", error.ErrorCode);
     }
 
     [Fact]

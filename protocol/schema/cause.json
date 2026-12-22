@@ -8,7 +8,7 @@
     "kind": { "type": "string", "minLength": 1, "description": "The kind of failure, such as connection_failed." },
     "status": { "type": "integer", "description": "The HTTP status, when the failure had one." },
     "closeCode": { "type": "integer", "description": "The WebSocket close code, when the socket closed with one." },
-    "error": { "type": "string", "description": "The error text, when there is one." }
+    "errorCode": { "type": "string", "description": "The server's error code for a refused command, or its reason for closing the socket, when there is one." }
   },
   "required": ["kind"]
 }

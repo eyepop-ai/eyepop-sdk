@@ -58,7 +58,7 @@ public class PipelineConnectTests
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => connecting);
         Assert.Equal(ErrorKind.CommandRejected, error.Kind);
-        Assert.Equal("bad_pop", error.Error);
+        Assert.Equal("bad_pop", error.ErrorCode);
     }
 
     [Fact]

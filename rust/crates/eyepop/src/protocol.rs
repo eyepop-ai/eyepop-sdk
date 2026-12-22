@@ -517,7 +517,7 @@ pub struct Cause {
     pub kind: String,
     pub status: Option<i64>,
     pub close_code: Option<i64>,
-    pub error: Option<String>,
+    pub error_code: Option<String>,
     pub raw: Map<String, Value>,
 }
 
@@ -528,7 +528,7 @@ impl Cause {
             kind: required(obj, "kind", limit(parse_string, length, Some(1.0), None, None))?,
             status: optional(obj, "status", parse_integer)?,
             close_code: optional(obj, "closeCode", parse_integer)?,
-            error: optional(obj, "error", parse_string)?,
+            error_code: optional(obj, "errorCode", parse_string)?,
             raw: obj.clone(),
         })
     }
@@ -546,10 +546,10 @@ impl Cause {
         } else {
             out.remove("closeCode");
         }
-        if let Some(x) = &self.error {
-            out.insert("error".to_string(), Value::String(x.clone()));
+        if let Some(x) = &self.error_code {
+            out.insert("errorCode".to_string(), Value::String(x.clone()));
         } else {
-            out.remove("error");
+            out.remove("errorCode");
         }
         Value::Object(out)
     }
@@ -1206,7 +1206,7 @@ impl Pop {
 
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct PopDepthMap {
+pub(crate) struct PopDepthMap {
     pub ability: Option<String>,
     pub ability_uuid: Option<String>,
     pub to_world: Option<bool>,

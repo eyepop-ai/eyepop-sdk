@@ -128,7 +128,7 @@ def _socket_closed(failure: SocketClosed, circumstances: Circumstances) -> Verdi
     if failure.code is None:
         return Retry(_unreachable("the socket dropped"))
     cause = ErrorInfo(
-        ErrorKind.CLOSED, "the socket closed", close_code=failure.code, error=failure.reason
+        ErrorKind.CLOSED, "the socket closed", close_code=failure.code, error_code=failure.reason
     )
     match failure.code, failure.reason:
         case 1011, "pipeline_stopped" if circumstances.pop_pending:

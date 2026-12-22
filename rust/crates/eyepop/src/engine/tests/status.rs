@@ -50,7 +50,7 @@ fn the_error_a_run_ends_with_stays_the_last_error_when_another_run_ends_normally
     session.hear(json!({"type": "end", "id": finished, "reason": "eos"}));
 
     assert_eq!(
-        session.last_error().error.as_deref(),
+        session.last_error().error_code.as_deref(),
         Some("invalid_request")
     );
 }

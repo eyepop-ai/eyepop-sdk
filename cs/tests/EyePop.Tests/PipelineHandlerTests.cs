@@ -210,7 +210,7 @@ public class PipelineHandlerTests
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon));
 
-        Assert.Equal((ErrorKind.CommandRejected, "end_error"), (error.Kind, error.Error));
+        Assert.Equal((ErrorKind.CommandRejected, "end_error"), (error.Kind, error.ErrorCode));
     }
 
     [Fact]

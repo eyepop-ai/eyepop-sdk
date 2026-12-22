@@ -12,7 +12,7 @@ export interface FixtureCause {
   readonly kind: string
   readonly status?: number
   readonly closeCode?: number
-  readonly error?: string
+  readonly errorCode?: string
 }
 
 export interface FixtureFailure {
@@ -67,6 +67,6 @@ export function failureOf({ kind, status, code, reason, retryAfterMs: retryAfter
 }
 
 /** The message text is not part of the contract. */
-export function causeOf({ kind, status, closeCode, error }: FixtureCause | SdkError): string {
-  return JSON.stringify([kind, status ?? null, closeCode ?? null, error ?? null])
+export function causeOf({ kind, status, closeCode, errorCode }: FixtureCause | SdkError): string {
+  return JSON.stringify([kind, status ?? null, closeCode ?? null, errorCode ?? null])
 }

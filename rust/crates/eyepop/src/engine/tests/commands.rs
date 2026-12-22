@@ -101,7 +101,7 @@ fn an_error_with_no_id_is_the_last_error_with_the_servers_words_and_reaches_no_r
     assert_eq!(session.out, []);
     let error = session.last_error();
     assert_eq!(
-        (error.kind, error.error.as_deref()),
+        (error.kind, error.error_code.as_deref()),
         (ErrorKind::CommandRejected, Some("internal"))
     );
     assert!(error.message.contains("a group is never live"));
@@ -193,7 +193,7 @@ fn a_source_set_after_the_first_pop_was_refused_ends_with_that_error() {
     let (run_id, outcome) = only(session.closed_runs());
     assert_eq!(run_id, id);
     assert!(
-        matches!(outcome, Outcome::Failed(error) if error.error.as_deref() == Some("pop_invalid"))
+        matches!(outcome, Outcome::Failed(error) if error.error_code.as_deref() == Some("pop_invalid"))
     );
     assert_eq!(session.state.sources, []);
 }

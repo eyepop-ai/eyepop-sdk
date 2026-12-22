@@ -127,7 +127,7 @@ public class MachineTests
 
         Assert.Empty(session.Out);
         Assert.Equal(ErrorKind.CommandRejected, session.State.Diagnostics.LastError!.Kind);
-        Assert.Equal("internal", session.State.Diagnostics.LastError.Error);
+        Assert.Equal("internal", session.State.Diagnostics.LastError.ErrorCode);
     }
 
     [Fact]

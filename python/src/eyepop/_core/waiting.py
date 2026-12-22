@@ -15,9 +15,11 @@ from eyepop._core.transition import Transition
 from eyepop._core.waiting_list import Arrival
 from eyepop.protocol import EndMessage, QueuedMessage
 
-LIST_FULL = ErrorInfo(ErrorKind.COMMAND_REJECTED, "the waiting list is full", error="queue_full")
+LIST_FULL = ErrorInfo(
+    ErrorKind.COMMAND_REJECTED, "the waiting list is full", error_code="queue_full"
+)
 _WAITED_TOO_LONG = ErrorInfo(
-    ErrorKind.COMMAND_REJECTED, "the source waited too long for room", error="queue_full"
+    ErrorKind.COMMAND_REJECTED, "the source waited too long for room", error_code="queue_full"
 )
 
 

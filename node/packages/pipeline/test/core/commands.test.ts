@@ -54,7 +54,7 @@ test('an error with no id becomes the last error and reaches no Run', () => {
   expect(session.out).toEqual([])
   expect(session.state.diagnostics.lastError).toMatchObject({
     kind: 'command_rejected',
-    error: 'internal',
+    errorCode: 'internal',
     message: expect.stringContaining('boom'),
   })
 })
@@ -93,7 +93,7 @@ test('a source opened after the first pop was refused ends with that error', () 
 
   session.run(urlSource())
 
-  expect(session.runError()).toMatchObject({ kind: 'command_rejected', error: 'pop_invalid' })
+  expect(session.runError()).toMatchObject({ kind: 'command_rejected', errorCode: 'pop_invalid' })
   expect(session.state.sources).toEqual([])
 })
 

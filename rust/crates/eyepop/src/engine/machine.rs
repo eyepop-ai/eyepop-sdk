@@ -290,7 +290,7 @@ fn ended(step: &mut Step, end: EndMessage) {
 
 fn refused(step: &mut Step, message: ErrorMessage) {
     let rejected = Error {
-        error: Some(message.error),
+        error_code: Some(message.error),
         ..Error::new(
             ErrorKind::CommandRejected,
             format!("the server refused the command: {}", message.message),
@@ -321,7 +321,7 @@ fn source_refused(step: &mut Step, id: &str, rejected: Error) {
     let Some(source) = step.state.source(id) else {
         return;
     };
-    match rejected.error.as_deref() {
+    match rejected.error_code.as_deref() {
         _ if source.is_stopping() => end_source(step, id, None),
         Some("queue_full") if !source.source.options.preempt => room::refused(step, id),
         Some("overloaded") => overloaded(step, id, rejected),

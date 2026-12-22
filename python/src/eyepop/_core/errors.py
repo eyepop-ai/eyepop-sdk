@@ -22,10 +22,10 @@ class ErrorInfo:
     message: str
     status: int | None = None
     close_code: int | None = None
-    error: str | None = None
+    error_code: str | None = None
 
     def to_cause(self) -> Cause:
-        return Cause(self.kind.value, self.status, self.close_code, self.error)
+        return Cause(self.kind.value, self.status, self.close_code, self.error_code)
 
 
 class EyePopError(Exception):

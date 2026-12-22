@@ -33,7 +33,7 @@ pub(crate) struct Error {
     pub status: Option<u16>,
     pub close_code: Option<u16>,
     /// The server's error code for a refused command, or its reason for closing the socket.
-    pub error: Option<String>,
+    pub error_code: Option<String>,
 }
 
 impl Error {
@@ -43,7 +43,7 @@ impl Error {
             message: message.into(),
             status: None,
             close_code: None,
-            error: None,
+            error_code: None,
         }
     }
 
@@ -52,7 +52,7 @@ impl Error {
             kind: self.kind.wire_name().to_string(),
             status: self.status.map(i64::from),
             close_code: self.close_code.map(i64::from),
-            error: self.error.clone(),
+            error_code: self.error_code.clone(),
             raw: Map::new(),
         }
     }

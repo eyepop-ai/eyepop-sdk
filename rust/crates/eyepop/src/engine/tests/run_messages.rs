@@ -26,7 +26,7 @@ fn a_reconnecting_message_writes_the_example_json() {
         ..Error::new(ErrorKind::Closed, "unused")
     };
     let unreachable = Error {
-        error: Some("connection refused".to_string()),
+        error_code: Some("connection refused".to_string()),
         ..Error::new(ErrorKind::ConnectionFailed, "unused")
     };
     let refused = Error {

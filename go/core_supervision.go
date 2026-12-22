@@ -91,7 +91,7 @@ func (f upgradeFailure) classify(facts circumstances) verdict {
 }
 
 func (f socketClosed) classify(facts circumstances) verdict {
-	closed := &sdkError{kind: errorClosed, message: "the socket closed", closeCode: f.code, code: f.reason}
+	closed := &sdkError{kind: errorClosed, message: "the socket closed", closeCode: f.code, errorCode: f.reason}
 	switch {
 	case f.code == 0:
 		return retry{cause: connectionFailed("the socket dropped")}

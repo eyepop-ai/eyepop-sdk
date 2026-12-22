@@ -88,7 +88,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
                 }
                 else if (messages.Current is EndMessage { Reason: EndMessageReason.Error } end)
                 {
-                    failure = new EyePopException(ErrorKind.CommandRejected, end.Message ?? "the source ended with an error", error: "end_error");
+                    failure = new EyePopException(ErrorKind.CommandRejected, end.Message ?? "the source ended with an error", errorCode: "end_error");
                 }
             }
         }
