@@ -52,12 +52,21 @@ REPLAYS = {
         "scenarios": "go/behavior_scenarios_test.go",
         "dispatch": "go/behavior_dispatch_test.go",
     },
+    "rust": {
+        "retryAfter": "rust/crates/eyepop/src/engine/tests/behavior_retry_after.rs",
+        "backoff": "rust/crates/eyepop/src/engine/tests/behavior_backoff.rs",
+        "config": "rust/crates/eyepop/src/engine/tests/behavior_config.rs",
+        "classify": "rust/crates/eyepop/src/engine/tests/behavior_classify.rs",
+        "scenarios": "rust/crates/eyepop/src/engine/tests/behavior_scenarios.rs",
+        "dispatch": "rust/crates/eyepop/src/engine/tests/behavior_dispatch.rs",
+    },
 }
 LOAD_CALL = {
     "csharp": 'BehaviorFixtures.Names("{file}")',
     "python": '@cases("{file}")',
     "node": "loadFixture('{file}')",
     "go": 'replayFixture(t, "{file}", ',
+    "rust": 'fixtures::load("{file}")',
 }
 # Line and block comments, which a language's replay must not satisfy its load call with.
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
