@@ -52,7 +52,7 @@ class OpenSource:
 
     @property
     def is_live(self) -> bool:
-        return self.source.options.live
+        return self.source.is_live
 
     @property
     def is_stopping(self) -> bool:

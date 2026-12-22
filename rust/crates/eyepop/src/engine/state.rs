@@ -60,7 +60,7 @@ impl OpenSource {
     }
 
     pub fn is_live(&self) -> bool {
-        self.source.options.live
+        self.source.is_live()
     }
 }
 

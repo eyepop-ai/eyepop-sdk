@@ -58,7 +58,7 @@ internal static partial class Machine
         return Arm(expired.With(s with { Waiting = s.Waiting.AttemptCounted() }), delay, new TimerKind.Waiting());
     }
 
-    private static bool IsLive(State state, string id) => state.Sources.FirstOrDefault(s => s.Id == id)?.Source.Options.Live ?? false;
+    private static bool IsLive(State state, string id) => state.Sources.FirstOrDefault(s => s.Id == id)?.IsLive ?? false;
 
     // A live source waits without a bound, and the head being sent has an answer coming.
     private static Step ExpireWaiting(Step step, Moment moment)

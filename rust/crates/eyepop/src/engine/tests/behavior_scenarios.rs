@@ -286,7 +286,10 @@ fn member(written: &Value) -> Member {
                 length: upload["length"].as_u64(),
             },
         }),
-        None => Member::Url("https://example.com/a.jpg".to_string()),
+        None => {
+            let url = written["url"].as_str();
+            Member::Url(url.unwrap_or("https://example.com/a.jpg").to_string())
+        }
     }
 }
 

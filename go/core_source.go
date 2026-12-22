@@ -2,6 +2,7 @@ package eyepop
 
 import (
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -115,7 +116,19 @@ func (s source) headerFor(id string) setSource {
 	return s.header
 }
 
-func (s source) isLive() bool { return s.header.Live != nil && *s.header.Live }
+// isLive: a stream url is live by itself, as on the server, and false is never sent. A group is never live.
+func (s source) isLive() bool {
+	if s.header.Group != nil {
+		return false
+	}
+	isSetLive := s.header.Live != nil && *s.header.Live
+	return isSetLive || s.header.URL != nil && isStreamURL(*s.header.URL)
+}
+
+func isStreamURL(address string) bool {
+	scheme, _, found := strings.Cut(address, "://")
+	return found && slices.Contains([]string{"rtsp", "rtsps", "rtmp", "rtmps"}, strings.ToLower(scheme))
+}
 
 func (s source) preempts() bool {
 	return s.header.Mode != nil && *s.header.Mode == setSourceModePreempt

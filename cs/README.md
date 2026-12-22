@@ -162,7 +162,8 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Video:** send an MP4 the same way, using `"video/mp4"`. The Run yields one prediction per frame, each with a `Timestamp` in nanoseconds, and ends when the video does.
 - **A public URL:** `new Source(new Media.Url("https://..."))`. The EyePop server fetches the URL, so it must be reachable from the internet.
 - **Large files:** `UploadContent.FromStream(() => File.OpenRead(path), length)` reads the file only when it is sent.
-- **Options:** `new Source(media, new SourceOptions(Fps: "1/1", Live: true))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
+- **Options:** `new Source(media, new SourceOptions(Fps: "1/1"))`. `SourceOptions` has `Params`, `Roi`, `Camera`, `Fps` and `Live`. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
+- **Live streams:** `new Source(new Media.Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. A live source is sent again when its stream ends, until you cancel it. A `Media.Group` is never live.
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
@@ -210,7 +211,7 @@ An `EyePopException` carries a `Kind`. The SDK throws it only when retrying woul
 - A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
 - Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
-The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, it gives up and the Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. If reconnecting fails for 15 minutes, the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
 
 Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing.
 
@@ -229,7 +230,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Media.Url(address)`: a URL the EyePop server can reach.
   - `Media.Asset(assetUuid)`: an asset EyePop already holds.
   - `Media.Group(...)`: several members the ability sees together.
-- `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings.
+- `SourceOptions(Params, Roi, Camera, Fps, Live)`: per-source settings. `Live` is needed only when the URL does not show that the source is live.
 
 The SDK copies a pop and a source when you pass them, except the bytes of an upload. A value JSON cannot hold, such as `NaN`, throws `InvalidConfig` in that call, or in the loop with `RunOnce`.
 

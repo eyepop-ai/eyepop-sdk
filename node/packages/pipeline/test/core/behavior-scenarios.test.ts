@@ -13,6 +13,7 @@ import { deepFreeze } from './deepFreeze'
 import { failureOf, loadFixture, replay, type FixtureCase, type FixtureFailure } from './fixtures'
 
 interface MemberInput {
+  readonly url?: string
   readonly upload?: { readonly contentType: string; readonly length?: number }
 }
 
@@ -224,9 +225,9 @@ function sourceOf(input: Extract<ScenarioInput, { kind: 'setSource' }>): Source 
   }
 }
 
-function memberOf({ upload }: MemberInput): MediaMember {
+function memberOf({ url = 'https://example.com/a.jpg', upload }: MemberInput): MediaMember {
   return upload === undefined
-    ? { kind: 'url', url: 'https://example.com/a.jpg' }
+    ? { kind: 'url', url }
     : {
         kind: 'upload',
         contentType: upload.contentType,

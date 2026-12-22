@@ -1,6 +1,7 @@
 package eyepop
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,7 @@ type scenarioInput struct {
 	// Absent for an input from the latest socket.
 	Epoch       *int            `json:"epoch"`
 	Pop         any             `json:"pop"`
+	URL         string          `json:"url"`
 	Live        bool            `json:"live"`
 	Preempt     bool            `json:"preempt"`
 	Upload      *scenarioUpload `json:"upload"`
@@ -55,6 +57,7 @@ type scenarioInput struct {
 }
 
 type scenarioMedia struct {
+	URL    string          `json:"url"`
 	Upload *scenarioUpload `json:"upload"`
 }
 
@@ -208,7 +211,7 @@ func (in scenarioInput) source() (source, error) {
 		options.mode = setSourceModePreempt
 	}
 	if in.Group == nil {
-		return newSource(scenarioMedia{in.Upload}.media(), options)
+		return newSource(scenarioMedia{in.URL, in.Upload}.media(), options)
 	}
 	var group groupMedia
 	for _, member := range in.Group {
@@ -218,10 +221,10 @@ func (in scenarioInput) source() (source, error) {
 }
 
 func (m scenarioMedia) media() memberMedia {
-	if m.Upload == nil {
-		return urlMedia{"https://example.com/a.jpg"}
+	if m.Upload != nil {
+		return uploadMedia{m.Upload.ContentType, streamContent{length: m.Upload.Length}}
 	}
-	return uploadMedia{m.Upload.ContentType, streamContent{length: m.Upload.Length}}
+	return urlMedia{cmp.Or(m.URL, "https://example.com/a.jpg")}
 }
 
 func (r *scenarioReplay) remember(outputs []output) {
