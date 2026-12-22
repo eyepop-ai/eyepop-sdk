@@ -6,16 +6,13 @@ on:
       tag:
         type: string
         required: true
-      publish:
-        type: boolean
-        default: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write # push the go/vX.Y.Z tag
+      contents: read
     defaults:
       run:
         working-directory: go
@@ -24,8 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # go publish checks and pushes tags
-          persist-credentials: true # go publish pushes the go/vX.Y.Z tag with the checkout's token
+          persist-credentials: false
       - uses: ./.github/actions/setup-go
       - run: |
           scripts/lint.sh
@@ -38,9 +34,3 @@ jobs:
           name: eyepop-go-${{ inputs.tag }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-      - if: ${{ !inputs.publish }}
-        run: echo "- $TAG, publish is off, would publish to proxy.golang.org (git tag go/vX.Y.Z) here" >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/publish.sh
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/verify.sh

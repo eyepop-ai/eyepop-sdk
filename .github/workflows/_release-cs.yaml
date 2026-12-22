@@ -11,12 +11,12 @@ on:
         default: false
 
 jobs:
-  release:
+  build:
+    if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write # NuGet trusted publishing
     defaults:
       run:
         working-directory: cs
@@ -38,18 +38,30 @@ jobs:
           name: eyepop-cs-${{ inputs.tag }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-      - if: ${{ !inputs.publish }}
-        run: echo "- $TAG, publish is off, would publish to nuget.org here" >> "$GITHUB_STEP_SUMMARY"
+
+  # The nuget.org trusted publishing policy names this file, so the upload cannot move to release.yaml.
+  publish:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # No permissions here: asking for id-token would make the build call grant it too. The publish call grants it.
+    defaults:
+      run:
+        working-directory: cs
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-cs
       - id: login
-        if: ${{ inputs.publish }}
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/publish.sh
+      - run: TAG="$TAG" scripts/publish.sh
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-      - if: ${{ inputs.publish }}
-        run: TAG="$TAG" scripts/verify.sh
+      - run: TAG="$TAG" scripts/verify.sh
         env:
           ALLOW_UNLISTED: true
