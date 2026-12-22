@@ -20,7 +20,7 @@ def emit(model: Model) -> str:
 
     tolerated = {f.type.name for o in model.objects for f in o.typed if f.tolerant}
     parts = [emit_enum(e, access(e.name)) for e in model.enums]
-    parts += [emit_object(o, access(o.name), o.name in tolerated) for o in model.objects]
+    parts += [emit_object(o, access(o.name), o.name in tolerated, o.name in model.built) for o in model.objects]
     parts += [emit_union(u, access(u.name)) for u in model.unions]
     return HEADER + "\n" + constants(model.wire) + "\n".join(parts)
 
@@ -138,7 +138,23 @@ impl {enum.name} {{
 """
 
 
-def emit_object(obj: Object, access: str, tolerated: bool) -> str:
+def constructor(obj: Object) -> str:
+    parameters = ", ".join(f"{member(f.name)}: {rust_type(f.type)}" for f in obj.typed if f.required)
+    values = "".join(f"            {member(f.name)}{'' if f.required else ': None'},\n" for f in obj.typed)
+    return f"""    pub fn new({parameters}) -> {obj.name} {{
+        {obj.name} {{
+{values}            raw: Map::new(),
+        }}
+    }}
+
+"""
+
+
+def emit_object(obj: Object, access: str, tolerated: bool, built: bool) -> str:
+    # A default would fill a required member with a value nobody chose, so a type that has one gets a constructor instead.
+    needs_values = any(f.required for f in obj.typed)
+    default = tolerated or (built and not needs_values)
+    new = constructor(obj) if built and needs_values else ""
     fields = "\n".join(
         f"    pub {member(f.name)}: {rust_type(f.type) if f.required else f'Option<{rust_type(f.type)}>'},"
         for f in obj.typed
@@ -169,14 +185,14 @@ def emit_object(obj: Object, access: str, tolerated: bool) -> str:
             )
     writes += [f'        out.insert("{f.name}".to_string(), Value::from("{f.type.value}"));' for f in obj.consts]
     return f"""
-#[derive(Debug, Clone, PartialEq{", Default" if tolerated else ""})]
+#[derive(Debug, Clone, PartialEq{", Default" if default else ""})]
 {access} struct {obj.name} {{
 {fields}
     pub raw: Map<String, Value>,
 }}
 
 impl {obj.name} {{
-    pub fn from_json(value: &Value) -> std::result::Result<{obj.name}, DecodeError> {{
+{new}    pub fn from_json(value: &Value) -> std::result::Result<{obj.name}, DecodeError> {{
         let obj = parse_object(value)?;
 {checks}        Ok({obj.name} {{
 {reads}

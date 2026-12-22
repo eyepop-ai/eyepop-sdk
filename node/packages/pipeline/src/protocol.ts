@@ -314,8 +314,8 @@ export interface CameraIntrinsics {
   readonly cx: number
   /** Principal point down the frame, as a fraction of the height from 0 to 1. A centred lens is 0.5. */
   readonly cy: number
-  /** The JSON object this value was read from. `encodeCameraIntrinsics` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCameraIntrinsics` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCameraIntrinsics(value: unknown): CameraIntrinsics {
@@ -330,7 +330,7 @@ export function decodeCameraIntrinsics(value: unknown): CameraIntrinsics {
 }
 
 export function encodeCameraIntrinsics(value: CameraIntrinsics): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   putNumber(out, 'fx', value.fx)
   putNumber(out, 'fy', value.fy)
   putNumber(out, 'cx', value.cx)
@@ -350,8 +350,8 @@ export interface CameraDistortion {
   readonly p2?: number
   /** Third radial coefficient. */
   readonly k3?: number
-  /** The JSON object this value was read from. `encodeCameraDistortion` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCameraDistortion` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCameraDistortion(value: unknown): CameraDistortion {
@@ -367,7 +367,7 @@ export function decodeCameraDistortion(value: unknown): CameraDistortion {
 }
 
 export function encodeCameraDistortion(value: CameraDistortion): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   if (value.k1 !== undefined) {
     putNumber(out, 'k1', value.k1)
   } else {
@@ -406,8 +406,8 @@ export interface CameraExtrinsicsRotation {
   readonly y: number
   /** Z part of the quaternion. */
   readonly z: number
-  /** The JSON object this value was read from. `encodeCameraExtrinsicsRotation` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCameraExtrinsicsRotation` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCameraExtrinsicsRotation(value: unknown): CameraExtrinsicsRotation {
@@ -422,7 +422,7 @@ export function decodeCameraExtrinsicsRotation(value: unknown): CameraExtrinsics
 }
 
 export function encodeCameraExtrinsicsRotation(value: CameraExtrinsicsRotation): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   putNumber(out, 'w', value.w)
   putNumber(out, 'x', value.x)
   putNumber(out, 'y', value.y)
@@ -438,8 +438,8 @@ export interface CameraExtrinsicsTranslation {
   readonly y: number
   /** Z position in metres. */
   readonly z: number
-  /** The JSON object this value was read from. `encodeCameraExtrinsicsTranslation` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCameraExtrinsicsTranslation` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCameraExtrinsicsTranslation(value: unknown): CameraExtrinsicsTranslation {
@@ -453,7 +453,7 @@ export function decodeCameraExtrinsicsTranslation(value: unknown): CameraExtrins
 }
 
 export function encodeCameraExtrinsicsTranslation(value: CameraExtrinsicsTranslation): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   putNumber(out, 'x', value.x)
   putNumber(out, 'y', value.y)
   putNumber(out, 'z', value.z)
@@ -466,8 +466,8 @@ export interface CameraExtrinsics {
   readonly rotation?: CameraExtrinsicsRotation
   /** Where the camera sits, in metres. */
   readonly translation?: CameraExtrinsicsTranslation
-  /** The JSON object this value was read from. `encodeCameraExtrinsics` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCameraExtrinsics` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCameraExtrinsics(value: unknown): CameraExtrinsics {
@@ -480,7 +480,7 @@ export function decodeCameraExtrinsics(value: unknown): CameraExtrinsics {
 }
 
 export function encodeCameraExtrinsics(value: CameraExtrinsics): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   if (value.rotation !== undefined) {
     out['rotation'] = encodeCameraExtrinsicsRotation(value.rotation)
   } else {
@@ -504,8 +504,8 @@ export interface Camera {
   readonly distortion?: CameraDistortion
   /** Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame. */
   readonly extrinsics?: CameraExtrinsics
-  /** The JSON object this value was read from. `encodeCamera` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeCamera` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeCamera(value: unknown): Camera {
@@ -521,7 +521,7 @@ export function decodeCamera(value: unknown): Camera {
 }
 
 export function encodeCamera(value: Camera): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   if (value.intrinsics !== undefined) {
     out['intrinsics'] = encodeCameraIntrinsics(value.intrinsics)
   } else {
@@ -618,8 +618,8 @@ export interface ComponentParams {
   readonly componentId: Integer
   /** The parameter values, as a JSON object. */
   readonly values: JsonObject
-  /** The JSON object this value was read from. `encodeComponentParams` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeComponentParams` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeComponentParams(value: unknown): ComponentParams {
@@ -632,7 +632,7 @@ export function decodeComponentParams(value: unknown): ComponentParams {
 }
 
 export function encodeComponentParams(value: ComponentParams): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   out['componentId'] = value.componentId
   out['values'] = copyObject(value.values)
   return out
@@ -1237,8 +1237,8 @@ export interface PopDepthMap {
   readonly abilityUuid?: string
   /** When true, each prediction also carries the depth map, with its world-coordinate point cloud. */
   readonly toWorld?: boolean
-  /** The JSON object this value was read from. `encodePopDepthMap` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodePopDepthMap` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodePopDepthMap(value: unknown): PopDepthMap {
@@ -1253,7 +1253,7 @@ export function decodePopDepthMap(value: unknown): PopDepthMap {
 }
 
 export function encodePopDepthMap(value: PopDepthMap): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   if (value.ability !== undefined) {
     out['ability'] = value.ability
   } else {
@@ -2299,8 +2299,8 @@ export interface SourceDefaults {
   readonly motionGridX?: Integer
   /** Grid cells down the frame. */
   readonly motionGridY?: Integer
-  /** The JSON object this value was read from. `encodeSourceDefaults` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeSourceDefaults` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeSourceDefaults(value: unknown): SourceDefaults {
@@ -2320,7 +2320,7 @@ export function decodeSourceDefaults(value: unknown): SourceDefaults {
 }
 
 export function encodeSourceDefaults(value: SourceDefaults): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   if (value.camera !== undefined) {
     out['camera'] = encodeCamera(value.camera)
   } else {
@@ -2604,8 +2604,8 @@ export interface RoiRectangle {
   readonly width: number
   /** Height, in source pixels. */
   readonly height: number
-  /** The JSON object this value was read from. `encodeRoiRectangle` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeRoiRectangle` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeRoiRectangle(value: unknown): RoiRectangle {
@@ -2621,7 +2621,7 @@ export function decodeRoiRectangle(value: unknown): RoiRectangle {
 }
 
 export function encodeRoiRectangle(value: RoiRectangle): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   putNumber(out, 'x', value.x)
   putNumber(out, 'y', value.y)
   putNumber(out, 'width', value.width)
@@ -2636,8 +2636,8 @@ export interface RoiContourPoint {
   readonly x: number
   /** Distance from the top edge, in source pixels. */
   readonly y: number
-  /** The JSON object this value was read from. `encodeRoiContourPoint` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeRoiContourPoint` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeRoiContourPoint(value: unknown): RoiContourPoint {
@@ -2650,7 +2650,7 @@ export function decodeRoiContourPoint(value: unknown): RoiContourPoint {
 }
 
 export function encodeRoiContourPoint(value: RoiContourPoint): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   putNumber(out, 'x', value.x)
   putNumber(out, 'y', value.y)
   return out
@@ -2661,8 +2661,8 @@ export interface RoiContour {
   readonly type: 'contour'
   /** The ring's points, in order. */
   readonly points: ReadonlyArray<RoiContourPoint>
-  /** The JSON object this value was read from. `encodeRoiContour` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+  /** The JSON object this value was read from. `encodeRoiContour` starts from it, so members the typed fields do not name are kept. Leave it out of a value you build. */
+  readonly raw?: JsonObject
 }
 
 export function decodeRoiContour(value: unknown): RoiContour {
@@ -2675,7 +2675,7 @@ export function decodeRoiContour(value: unknown): RoiContour {
 }
 
 export function encodeRoiContour(value: RoiContour): JsonObject {
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw ?? {})
   out['points'] = value.points.map((item) => encodeRoiContourPoint(item))
   out['type'] = 'contour'
   return out
