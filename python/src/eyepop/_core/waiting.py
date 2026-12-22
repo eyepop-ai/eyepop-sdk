@@ -129,5 +129,6 @@ def _arm(t: Transition, moment: Moment) -> Transition:
     delay = backoff(state.waiting.attempt, moment.random, state.settings)
     for waiter, source in zip(state.waiting.waiters, state.waiting_sources(), strict=True):
         if not source.is_live:
-            delay = min(delay, waiter.since + state.settings.wait_bound - moment.elapsed)
+            # Not a sum with the bound, which may be the longest timedelta there is.
+            delay = min(delay, state.settings.wait_bound - (moment.elapsed - waiter.since))
     return t.change(waiting=state.waiting.attempt_counted()).arm(timers.Waiting(), delay)

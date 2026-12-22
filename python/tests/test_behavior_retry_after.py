@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from time import process_time
 
 import pytest
 from behavior import Case, cases, in_ms, replay
@@ -44,3 +45,11 @@ def test_digits_outside_ascii_are_no_hint(digits: str):
 @pytest.mark.parametrize("time", ["30 Feb 2026 00:00:00", "01 Jan 0000 00:00:00"])
 def test_a_date_that_does_not_exist_is_no_hint(time: str):
     assert parse_retry_after(f"Mon, {time} GMT", NOW) is None
+
+
+def test_a_long_value_that_is_no_number_is_read_in_linear_time():
+    started = process_time()
+
+    assert parse_retry_after("0" * 100_000 + "x", NOW) is None
+
+    assert process_time() - started < 1

@@ -6,6 +6,7 @@ from session import DROPPED, STREAM, Session, read_answer, read_failure, refusal
 
 from eyepop._core import inputs, outputs, timers, wire
 from eyepop._core.errors import ErrorInfo, ErrorKind, EyePopError
+from eyepop._core.settings import Settings
 from eyepop._core.source import (
     Asset,
     Group,
@@ -271,3 +272,66 @@ def test_a_source_that_ended_while_it_waits_is_left_to_the_waiting_list():
     session.feed(inputs.StopSource(first))
     session.elapse(timers.Waiting())
     assert [command["id"] for command in session.sent()] == [live]
+
+
+def test_the_wait_bound_does_not_end_the_head_that_is_out():
+    session, head, behind = head_out_with_one_behind()
+
+    session.feed(inputs.Ping(), after=16 * 60)
+
+    assert session.one(outputs.CloseRun).run_id == behind
+    assert [waiter.source_id for waiter in session.state.waiting.waiters] == [head]
+
+
+def test_the_wait_bound_is_checked_in_every_step():
+    session = Session.opened()
+    session.hear(refusal("queue_full", session.run(url())))
+
+    session.feed(inputs.Ping(), after=15 * 60)
+
+    assert session.run_error().error == "queue_full"
+
+
+def test_the_longest_wait_bound_does_not_overflow():
+    session = Session.opened(Settings(wait_bound=timedelta.max))
+
+    session.hear(refusal("queue_full", session.run(url())), after=1, random=1.0)
+
+    assert session.one(outputs.StartTimer).delay == timedelta(seconds=1)
+
+
+def test_a_source_that_came_back_on_an_earlier_socket_yields_to_one_that_comes_back_now():
+    session = Session.opened()
+    earlier, now = session.run(url()), session.run(url())
+    for run in (earlier, now):
+        session.hear(wire.Result(run))
+    session.fail(DROPPED)
+    session.open()
+    session.hear(refusal("queue_full", earlier))
+    session.hear(wire.Result(now))
+    session.fail(DROPPED)
+    session.open()
+
+    session.hear(refusal("queue_full", now))
+
+    assert [waiter.source_id for waiter in session.state.waiting.waiters] == [now, earlier]
+
+
+def test_a_live_source_kept_overloaded_is_sent_again_past_the_give_up_window():
+    session = Session.opened()
+    live = session.run(url(live=True))
+    session.hear(refusal("overloaded", live), random=1.0)
+
+    while session.elapsed < timedelta(minutes=20):
+        delay = session.one(outputs.StartTimer).delay
+        session.elapse(timers.Resend(live), after=delay.total_seconds())
+        assert session.sent_types() == ["setSource"]
+        session.hear(refusal("overloaded", live), after=1, random=1.0)
+
+
+def test_the_error_a_run_ends_with_is_the_last_error():
+    session = Session.opened()
+
+    session.hear(refusal("invalid_request", session.run(url())))
+
+    assert session.state.diagnostics.last_error == session.run_error()

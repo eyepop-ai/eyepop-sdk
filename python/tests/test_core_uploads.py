@@ -218,3 +218,13 @@ def test_when_the_current_upload_goes_away_the_next_one_with_credit_is_read(leav
             session.feed(read_answer(session.one(outputs.ReadUpload), last=True))
 
     assert session.one(outputs.ReadUpload).source_id == following
+
+
+def test_credit_after_a_reconnect_reads_for_the_new_send_not_the_one_in_flight():
+    session, run, stale = reading(100)
+    session.fail(DROPPED)
+    session.open()
+
+    session.hear(wire.Send(run, 100))
+
+    assert session.one(outputs.ReadUpload).token != stale.token
