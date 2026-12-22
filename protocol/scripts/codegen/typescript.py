@@ -41,7 +41,7 @@ def doc(text: str | None, indent: str = "") -> str:
 
 def emit(model: Model) -> str:
     parts = [emit_enum(e, model.is_public(e.name)) for e in model.enums]
-    parts += [emit_object(o, model.is_public(o.name)) for o in model.objects]
+    parts += [emit_object(o, model.is_public(o.name), o.name in model.built) for o in model.objects]
     parts += [emit_union(u, model.is_public(u.name)) for u in model.unions]
     return HEADER + constants(model.wire) + public_names(model) + "\n" + "\n\n".join(part.strip("\n") for part in parts) + "\n"
 
@@ -133,7 +133,7 @@ def emit_enum(enum: Enum, public: bool) -> str:
     return f"\n{doc(enum.doc) if public else ''}export type {enum.name} = {members}\n"
 
 
-def emit_object(obj: Object, public: bool) -> str:
+def emit_object(obj: Object, public: bool, built: bool) -> str:
     name = obj.name
     members = "".join(
         f"{doc(f.doc, '  ') if public else ''}  readonly {f.name}{'' if f.required else '?'}: {annotation(f.type)}\n" for f in obj.fields
@@ -141,10 +141,11 @@ def emit_object(obj: Object, public: bool) -> str:
     selector = f"  exactlyOne(obj, [{', '.join(literal(k) for k in obj.exactly_one)}])\n" if obj.exactly_one else ""
     reads = "".join(f"    {f.name}: {read_field(f)},\n" for f in obj.fields)
     writes = "\n".join([write_field(f) for f in obj.typed] + [f"  out[{literal(f.name)}] = {literal(f.type.value)}" for f in obj.consts])
+    absent = " Leave it out of a value you build." if built else ""
     return f"""
 {doc(obj.doc) if public else ''}export interface {name} {{
-{members}  /** The JSON object this value was read from. `encode{name}` starts from it, so members the typed fields do not name are kept. */
-  readonly raw: JsonObject
+{members}  /** The JSON object this value was read from. `encode{name}` starts from it, so members the typed fields do not name are kept.{absent} */
+  readonly raw{"?" if built else ""}: JsonObject
 }}
 
 export function decode{name}(value: unknown): {name} {{
@@ -155,7 +156,7 @@ export function decode{name}(value: unknown): {name} {{
 }}
 
 export function encode{name}(value: {name}): JsonObject {{
-  const out = copyObject(value.raw)
+  const out = copyObject(value.raw{" ?? {}" if built else ""})
 {writes}
   return out
 }}

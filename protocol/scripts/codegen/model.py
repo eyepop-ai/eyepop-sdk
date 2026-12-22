@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import NoReturn
 
@@ -60,6 +61,21 @@ class Constrained:
 
 
 Type = str | Constrained | Const | Enum | Free | Array | Ref
+
+
+# The union of everything a client sends.
+SENT = "Command"
+
+
+def held(type_: Type) -> tuple[str, ...]:
+    """The object or union a value of this type holds, if any."""
+    match type_:
+        case Ref(name):
+            return (name,)
+        case Array(item):
+            return held(item)
+        case _:
+            return ()
 
 
 def is_number(type_: Type) -> bool:
@@ -186,6 +202,18 @@ class Model:
 
     def is_public(self, name: str) -> bool:
         return self.public is None or name in self.public
+
+    @cached_property
+    def built(self) -> frozenset[str]:
+        """The types a caller builds: the public ones a command can hold. Any other public type is only ever read."""
+        parts = {o.name: {name for f in o.fields for name in held(f.type)} for o in self.objects}
+        parts |= {u.name: {v.name for v in u.variants} for u in self.unions}
+
+        def reached(names: frozenset[str]) -> frozenset[str]:
+            wider = names.union(*(parts.get(name, ()) for name in names))
+            return names if wider == names else reached(wider)
+
+        return frozenset(name for name in reached(frozenset({SENT})) if self.is_public(name))
 
     @property
     def enums(self) -> tuple[Enum, ...]:
@@ -474,17 +502,8 @@ def public_types(objects: Mapping[str, Object], unions: Sequence[Union], sources
         if not any(origin.split(".json#")[0] == file for origin in sources.values()):
             raise SchemaError("public_no_type", f"the public list names {file!r}, which defines no type")
 
-    def holds(type_: Type) -> list[str]:
-        match type_:
-            case Ref(name):
-                return [name]
-            case Array(item):
-                return holds(item)
-            case _:
-                return []
-
     for obj in objects.values():
-        for name in (n for f in obj.fields for n in holds(f.type)) if obj.name in public else ():
+        for name in (n for f in obj.fields for n in held(f.type)) if obj.name in public else ():
             if name not in public:
                 raise SchemaError("public_holds_internal", f"public type {obj.name} holds {name}, which is not on the public list")
     for union in unions:
