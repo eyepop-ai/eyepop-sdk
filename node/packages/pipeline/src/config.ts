@@ -4,15 +4,16 @@ export interface Config {
   jwt?: string
 }
 
-export type Environment = Record<string, string | undefined>
+export type EnvironmentVariables = Record<string, string | undefined>
 
-export function settingsFrom(config: Config, env: Environment) {
+export function resolveConfig(config: Config, env: EnvironmentVariables) {
+  const pipelineUrl = env.EYEPOP_URL ?? 'https://pipeline.eyepop.ai'
   return {
     credential: config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY,
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
-    pipelineUrl: env.EYEPOP_URL ?? 'https://pipeline.eyepop.ai',
-    authUrl: env.EYEPOP_AUTH_URL ?? 'https://compute.eyepop.ai',
+    pipelineUrl,
+    exchangeUrl: pipelineUrl.replace('//pipeline.', '//compute.'),
   }
 }
 
-export type Settings = ReturnType<typeof settingsFrom>
+export type ResolvedConfig = ReturnType<typeof resolveConfig>

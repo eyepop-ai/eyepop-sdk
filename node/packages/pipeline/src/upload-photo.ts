@@ -1,25 +1,31 @@
-import { errorFrom } from './error.ts'
+import { refusal } from './error.ts'
 import type { Pop, PredictedObject, Prediction as ServerPrediction } from './protocol.ts'
 
 export type Photo = Blob | Uint8Array<ArrayBuffer>
 export type Prediction = ServerPrediction & { objects: PredictedObject[] }
 
-export async function uploadPhoto(
-  fetch: typeof globalThis.fetch,
-  pipelineUrl: string,
-  token: string,
-  pop: Pop,
-  photo: Photo,
-): Promise<Prediction> {
+export interface Upload {
+  pipelineUrl: string
+  token: string
+  pop: Pop
+  photo: Photo
+}
+
+export async function uploadPhoto(fetch: typeof globalThis.fetch, upload: Upload): Promise<Prediction> {
+  const { pipelineUrl, token, pop, photo } = upload
   const response = await fetch(new URL('/api/v1/pipeline', pipelineUrl), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: photoForm(pop, photo),
   })
-  if (!response.ok) throw await errorFrom(response)
+  if (!response.ok) {
+    const { error, message } = await response.json().catch(() => ({}))
+    throw refusal(response.status, error, message)
+  }
 
   const { predictions } = await response.json()
-  return { objects: [], ...predictions[0] }
+  const [prediction] = predictions
+  return { ...prediction, objects: prediction.objects ?? [] }
 }
 
 function photoForm(pop: Pop, photo: Photo): FormData {

@@ -8,9 +8,6 @@ export class EyePopError extends Error {
   }
 }
 
-export async function errorFrom(response: Response): Promise<EyePopError> {
-  const { error, message } = await response.json().catch(() => ({}))
-  const details = typeof error === 'object' ? error : { code: error, message }
-  const code = details.code ?? `http_${response.status}`
-  return new EyePopError(code, details.message ?? code)
+export function refusal(status: number, code = `http_${status}`, message = code): EyePopError {
+  return new EyePopError(code, message)
 }

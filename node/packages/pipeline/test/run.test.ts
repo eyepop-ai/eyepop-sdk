@@ -5,35 +5,54 @@ import { createRun } from '../src/run.ts'
 const ability = 'eyepop.person:latest'
 const photo = new Uint8Array([1, 2, 3])
 const env = { EYEPOP_API_KEY: 'key' }
+const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
 
-function fakeServer(photoAnswer: Response) {
+function fakeServer({
+  exchange = Response.json({ access_token: 'token' }),
+  upload = Response.json({ predictions: [emptyFrame] }),
+}) {
   const requests: Request[] = []
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init)
     requests.push(request)
-    return request.url.includes('/authenticate') ? Response.json({ access_token: 'token' }) : photoAnswer
+    return request.url.includes('/authenticate') ? exchange : upload
   }
   return { fetch, requests }
 }
 
-test('sends the photo and its Pop with the token from signing in', async () => {
-  const { fetch, requests } = fakeServer(Response.json({ predictions: [{}] }))
+test('uploads the photo with its Pop', async () => {
+  const { fetch, requests } = fakeServer({})
 
   await createRun({ fetch, env })(ability, photo)
 
-  const [signIn, upload] = requests
-  assert.ok(signIn && upload)
-  assert.equal(signIn.headers.get('Authorization'), 'Bearer key')
-  assert.equal(upload.headers.get('Authorization'), 'Bearer token')
-
+  const [, upload] = requests
+  assert.ok(upload)
   const form = await upload.formData()
   const pop = { components: [{ type: 'inference', ability }] }
   assert.deepEqual(await new Response(form.get('request')).json(), { pop })
   assert.deepEqual(await new Response(form.get('image')).bytes(), photo)
 })
 
+test('exchanges the API key for the token that the upload carries', async () => {
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env })(ability, photo)
+
+  const credentials = requests.map(({ headers }) => headers.get('Authorization'))
+  assert.deepEqual(credentials, ['Bearer key', 'Bearer token'])
+})
+
+test('EYEPOP_URL moves both requests to its environment', async () => {
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env: { ...env, EYEPOP_URL: 'https://pipeline.example.com' } })(ability, photo)
+
+  const hosts = requests.map(({ url }) => new URL(url).host)
+  assert.deepEqual(hosts, ['compute.example.com', 'pipeline.example.com'])
+})
+
 test('objects is an empty list when the server leaves it out', async () => {
-  const { fetch } = fakeServer(Response.json({ predictions: [{}] }))
+  const { fetch } = fakeServer({})
 
   const { objects } = await createRun({ fetch, env })(ability, photo)
 
@@ -42,7 +61,21 @@ test('objects is an empty list when the server leaves it out', async () => {
 
 test("a refused photo throws the server's code and message", async () => {
   const refusal = { error: 'ability_unavailable', message: 'no such ability' }
-  const { fetch } = fakeServer(Response.json(refusal, { status: 422 }))
+  const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 422 }) })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: refusal.error, message: refusal.message })
+})
+
+test("a refused API key throws the server's code and message", async () => {
+  const error = { code: 'AUTH_001', message: 'Authentication failed' }
+  const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), error)
+})
+
+test('a rate limited exchange throws a code, not a sentence', async () => {
+  const refusal = { error: 'rate limit exceeded', message: 'too many requests from this IP' }
+  const { fetch } = fakeServer({ exchange: Response.json(refusal, { status: 429 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'http_429', message: refusal.message })
 })

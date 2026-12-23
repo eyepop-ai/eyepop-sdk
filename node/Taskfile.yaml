@@ -38,12 +38,12 @@ tasks:
       - npm test --workspaces
 
   check:
-    desc: The CI gate. lint, build, typecheck, test
+    desc: The CI gate. lint, typecheck, build, test
     cmds:
       - task: lint
-      - task: build
       - task: typecheck
-      - npm test --workspaces
+      - task: build
+      - task: test
 
   package:
     desc: Pack every workspace at TAG's version into OUT (stamps and restores the manifests)
