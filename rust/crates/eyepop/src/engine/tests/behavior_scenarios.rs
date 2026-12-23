@@ -355,32 +355,36 @@ fn matches(want: &Value, got: &Value) -> bool {
 }
 
 #[test]
-fn an_item_that_fits_two_outputs_leaves_the_one_a_stricter_item_needs() {
-    let want = [
-        json!({"kind": "closeRun"}),
-        json!({"kind": "closeRun", "run": "1"}),
-    ];
-    let got = [
-        json!({"kind": "closeRun", "run": "1"}),
-        json!({"kind": "closeRun", "run": "2"}),
-    ];
+fn the_matcher_accepts_and_refuses_what_its_rules_say() {
+    for (rule, want, got, matched) in [
+        (
+            "an item that fits two outputs leaves the one a stricter item needs",
+            json!([{"kind": "closeRun"}, {"kind": "closeRun", "run": "1"}]),
+            json!([{"kind": "closeRun", "run": "1"}, {"kind": "closeRun", "run": "2"}]),
+            true,
+        ),
+        (
+            "ordered items match only in the order written",
+            json!([{"kind": "closeSocket", "ordered": true}, {"kind": "connect", "ordered": true}]),
+            json!([{"kind": "connect"}, {"kind": "closeSocket"}]),
+            false,
+        ),
+        (
+            "a key written as null matches an absent one",
+            json!([{"cause": null}]),
+            json!([{}]),
+            true,
+        ),
+        (
+            "a key written as null does not match a value",
+            json!([{"cause": null}]),
+            json!([{"cause": "x"}]),
+            false,
+        ),
+    ] {
+        let want = want.as_array().unwrap();
+        let got = got.as_array().unwrap();
 
-    assert!(outputs_match(&want, &got));
-}
-
-#[test]
-fn ordered_items_match_only_in_the_order_written() {
-    let want = [
-        json!({"kind": "closeSocket", "ordered": true}),
-        json!({"kind": "connect", "ordered": true}),
-    ];
-    let got = [json!({"kind": "connect"}), json!({"kind": "closeSocket"})];
-
-    assert!(!outputs_match(&want, &got));
-}
-
-#[test]
-fn a_key_written_as_null_does_not_match_a_value() {
-    assert!(matches(&json!({"cause": null}), &json!({})));
-    assert!(!matches(&json!({"cause": null}), &json!({"cause": "x"})));
+        assert_eq!(outputs_match(want, got), matched, "{rule}");
+    }
 }

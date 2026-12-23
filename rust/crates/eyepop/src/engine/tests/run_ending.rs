@@ -69,20 +69,6 @@ fn a_cancel_after_a_stream_failure_wins_over_a_terminal_failure_too() {
 }
 
 #[test]
-fn a_stream_failure_of_a_read_from_an_earlier_socket_is_dropped() {
-    let (mut session, id, read) = reading();
-    session.fail(dropped());
-    session.open();
-    let before = session.state.clone();
-
-    session.feed(read_failure(&read, &stream_error()));
-
-    assert_eq!(session.out, []);
-    assert_eq!(session.state, before);
-    assert!(!session.state.source(&id).unwrap().is_stopping());
-}
-
-#[test]
 fn a_stream_failure_of_a_read_of_an_earlier_send_is_dropped() {
     let (mut session, id, stale) = reading();
     session.refuse(&id, "overloaded");

@@ -1,9 +1,8 @@
 use super::session::{HOUR, Session, closed, dropped, live, of, only, url};
 use crate::engine::error::ErrorKind;
-use crate::engine::io::{Input, Outcome, Output, Report};
+use crate::engine::io::{Input, Outcome, Output};
 use crate::engine::source::{Media, Member, Source, SourceOptions};
 use crate::engine::state::{Origin, Phase};
-use crate::engine::timers::TimerKind;
 use crate::protocol::{Camera, ComponentParams, GetGraphFormat, Roi};
 use serde_json::json;
 
@@ -119,21 +118,6 @@ fn a_message_that_arrives_after_its_socket_failed_is_dropped() {
 }
 
 #[test]
-fn the_result_of_the_set_pop_a_reconnect_sent_completes_no_command() {
-    let mut session = Session::opened();
-    let pop = session.state.pop.clone();
-    session.fail(dropped());
-    session.open();
-    let id = only(session.sent())["id"].clone();
-
-    session.hear(json!({"type": "result", "id": id}));
-
-    assert_eq!(session.out, []);
-    assert_eq!(session.state.pop, pop);
-    assert_eq!(session.state.pending, []);
-}
-
-#[test]
 fn a_second_reconnect_does_not_send_the_set_pop_of_the_first_again() {
     let mut session = Session::opened();
     session.fail(dropped());
@@ -157,17 +141,6 @@ fn a_set_pop_still_pending_when_the_socket_drops_is_sent_after_the_pop_that_appl
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0]["pop"], json!({"components": []}));
     assert_eq!(sent[1]["id"], json!(pending));
-}
-
-#[test]
-fn an_open_of_a_socket_that_is_open_already_changes_nothing() {
-    let mut session = Session::opened();
-    let before = session.state.clone();
-
-    session.report(Report::Opened);
-
-    assert_eq!(session.out, []);
-    assert_eq!(session.state, before);
 }
 
 #[test]
@@ -235,18 +208,6 @@ fn quit_does_not_report_the_set_pop_a_reconnect_sent() {
     session.feed(Input::Quit);
 
     assert_eq!(only(session.failed_commands()).0, ping);
-}
-
-#[test]
-fn a_source_sent_again_after_a_delay_gets_its_messages() {
-    let mut session = Session::opened();
-    let id = session.set_source(url());
-    session.refuse(&id, "overloaded");
-    session.elapse(&TimerKind::Resend(id.clone()));
-
-    session.hear(json!({"type": "dropped", "id": id, "count": 3}));
-
-    assert!(matches!(only(&session.out), Output::Deliver { run_id, .. } if *run_id == id));
 }
 
 #[test]

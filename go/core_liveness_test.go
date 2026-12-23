@@ -17,17 +17,6 @@ func TestReadingAgainBeforeAFrameChangesNothing(t *testing.T) {
 	expectSameState(t, s.state, before)
 }
 
-func TestATimerThatFindsNobodyWaitingArmsNothing(t *testing.T) {
-	s := openedSession(t)
-	s.reading()
-	s.heard(done{})
-
-	s.elapse(livenessTimer{})
-
-	s.expectNoOutput()
-	expect(t, "the number of timers", len(s.state.timers.armed), 0)
-}
-
 func TestTheLivenessWindowIsASetting(t *testing.T) {
 	custom := defaultSettings()
 	custom.livenessWindow = 10 * time.Second

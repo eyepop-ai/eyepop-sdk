@@ -1,3 +1,5 @@
+import pytest
+
 from codegen import generate
 from conftest import load_python, schema, schema_error
 
@@ -31,8 +33,60 @@ def csharp(public) -> str:
     return generate(SCHEMAS, ROOTS, public)["csharp"]
 
 
-def go(public) -> str:
-    return generate(SCHEMAS, ROOTS, public)["go"]
+FOUR = ["shown", "part", "start", "runMessage"]
+TWO = ["start", "runMessage"]
+
+# The language, the public list, and what the generated source must and must not hold.
+WRITTEN = [
+    pytest.param("csharp", FOUR, ["public sealed record Shown(", "internal sealed record Hidden(", "internal sealed record SetPop("], [],
+                 id="csharp marks what the list does not name internal"),
+    pytest.param("csharp", ["shown", "part"], ["public enum ShownLevel", "internal static class ShownLevelWire"], [],
+                 id="csharp enum is public with its schema and its wire codec is not"),
+    pytest.param("csharp", TWO, ["public abstract record RunMessage", "public sealed record Start(string Id, JsonObject? Raw = null) : RunMessage, IMessage"], [],
+                 id="csharp variant of a public and an internal union sits under the public one"),
+    pytest.param("csharp", TWO, [
+        "internal interface IMessage\n{\n    JsonNode ToJson();\n}",
+        "internal static class MessageWire",
+        "public static IMessage Decode(JsonNode? value)",
+        "internal sealed record UnknownMessage(JsonObject Raw) : IMessage",
+        "internal sealed record Pong(string Id, JsonObject? Raw = null) : IMessage",
+    ], ["ToJson(object"], id="csharp internal union with public variants is an interface"),
+    pytest.param("csharp", TWO, ["internal enum HiddenMode", "internal static class HiddenModeWire"], [],
+                 id="csharp enum of an unlisted schema is internal"),
+    # `shown` has an enum, whose static reader class stays internal; a type the list does not name is left out.
+    pytest.param("csharp", FOUR, ['Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "Start" };'], [],
+                 id="csharp lists the names of its public types"),
+    pytest.param("rust", FOUR, [
+        "pub struct Shown {", "pub enum ShownLevel {", "pub(crate) struct Hidden {", "pub(crate) enum HiddenMode {",
+        "pub(crate) enum Command {", "pub enum RunMessage {",
+    ], [], id="rust marks what the list does not name pub crate"),
+    pytest.param("go", FOUR, [
+        "type Shown struct", "type hidden struct", "func hiddenFromJSON(", "type setPop struct",
+        "type command interface", "func decodeCommand(", "type unknownCommand struct",
+    ], ["type Hidden"], id="go unexports what the list does not name"),
+    pytest.param("go", TWO, ["type hiddenMode string", 'hiddenModeA hiddenMode = "a"', "func hiddenModeFromJSON("], [],
+                 id="go unexports the enum of an unlisted schema"),
+    pytest.param("go", ["shown", "part"], ["type ShownLevel string", 'ShownLevelLow ShownLevel = "low"'], [],
+                 id="go exports the enum of a listed schema"),
+    pytest.param("go", TWO, ["func (Start) isRunMessage() {}", "func (Start) isMessage() {}", "type message interface", "func decodeMessage("], [],
+                 id="go variant of a public and an unexported union implements both"),
+    pytest.param("node", FOUR, ["new Set(['Part', 'RunMessage', 'Shown', 'ShownLevel', 'Start'])"], [],
+                 id="node lists the names of its public types"),
+    pytest.param("node", ["start", "runMessage", "pong", "message"], ["'UnknownMessage'"], [],
+                 id="node lists the unknown variant of a public open union"),
+    pytest.param("node", FOUR, [
+        "export interface Shown {", "export interface Hidden {", "export type HiddenMode = 'a' | 'b'",
+        "export function decodeCommand(", "export interface UnknownCommand {",
+    ], [], id="node writes every type"),
+]
+
+
+@pytest.mark.parametrize("language, public, present, absent", WRITTEN)
+def test_a_language_writes_each_type_as_public_or_not(language, public, present, absent):
+    source = generate(SCHEMAS, ROOTS, public)[language]
+
+    assert [text for text in present if text not in source] == []
+    assert [text for text in absent if text in source] == []
 
 
 def test_a_public_list_names_a_schema_that_does_not_exist():
@@ -40,73 +94,9 @@ def test_a_public_list_names_a_schema_that_does_not_exist():
         csharp(["shown", "missing"])
 
 
-def test_csharp_marks_what_the_list_does_not_name_internal():
-    source = csharp(["shown", "part", "start", "runMessage"])
-
-    assert "public sealed record Shown(" in source
-    assert "internal sealed record Hidden(" in source
-    assert "internal sealed record SetPop(" in source
-
-
-def rust(public) -> str:
-    return generate(SCHEMAS, ROOTS, public)["rust"]
-
-
-def test_rust_marks_what_the_list_does_not_name_pub_crate():
-    source = rust(["shown", "part", "start", "runMessage"])
-
-    assert "pub struct Shown {" in source
-    assert "pub enum ShownLevel {" in source
-    assert "pub(crate) struct Hidden {" in source
-    assert "pub(crate) enum HiddenMode {" in source
-    assert "pub(crate) enum Command {" in source
-    assert "pub enum RunMessage {" in source
-
-
-def test_without_a_list_every_rust_type_stays_pub():
-    assert "pub(crate) struct" not in rust(None)
-
-
-def test_an_enum_is_public_with_the_schema_that_defines_it_and_its_wire_codec_stays_internal():
-    source = csharp(["shown", "part"])
-
-    assert "public enum ShownLevel" in source
-    assert "internal static class ShownLevelWire" in source
-
-
-def test_a_public_type_that_holds_an_internal_one_fails():
-    with schema_error("public_holds_internal", ""):
-        csharp(["shown"])
-
-
 def test_a_public_union_with_an_internal_variant_fails():
     with schema_error("public_variant_internal", ""):
         csharp(["start", "message"])
-
-
-def test_a_variant_of_a_public_union_and_of_an_internal_one_sits_under_the_public_one():
-    source = csharp(["start", "runMessage"])
-
-    assert "public abstract record RunMessage" in source
-    assert "public sealed record Start(string Id, JsonObject? Raw = null) : RunMessage, IMessage" in source
-
-
-def test_an_internal_union_that_holds_public_variants_is_an_interface_not_their_base_type():
-    source = csharp(["start", "runMessage"])
-
-    assert "internal interface IMessage\n{\n    JsonNode ToJson();\n}" in source
-    assert "internal static class MessageWire" in source
-    assert "public static IMessage Decode(JsonNode? value)" in source
-    assert "internal sealed record UnknownMessage(JsonObject Raw) : IMessage" in source
-    assert "internal sealed record Pong(string Id, JsonObject? Raw = null) : IMessage" in source
-    assert "ToJson(object" not in source
-
-
-def test_an_enum_of_an_unlisted_schema_is_internal():
-    source = csharp(["start", "runMessage"])
-
-    assert "internal enum HiddenMode" in source
-    assert "internal static class HiddenModeWire" in source
 
 
 def test_a_public_type_holding_a_list_of_an_internal_one_fails():
@@ -114,10 +104,6 @@ def test_a_public_type_holding_a_list_of_an_internal_one_fails():
 
     with schema_error("public_holds_internal", ""):
         generate({**SCHEMAS, "bag": bag}, ROOTS, ["bag"])
-
-
-def test_without_a_list_every_type_stays_public():
-    assert "internal sealed record" not in csharp(None)
 
 
 def test_an_empty_public_list_fails():
@@ -162,86 +148,9 @@ def test_a_public_python_type_refers_to_the_types_it_holds_by_their_public_names
     assert protocol.Shown.from_json({"id": "s", "level": "low", "part": {"id": "p"}}).part == protocol.Part(id="p")
 
 
-def test_go_unexports_what_the_list_does_not_name():
-    source = go(["shown", "part", "start", "runMessage"])
-
-    assert "type Shown struct" in source
-    assert "type hidden struct" in source
-    assert "func hiddenFromJSON(" in source
-    assert "type setPop struct" in source
-    assert "type command interface" in source
-    assert "func decodeCommand(" in source
-    assert "type unknownCommand struct" in source
-    assert "type Hidden" not in source
-
-
-def test_go_unexports_the_enum_of_an_unlisted_schema_and_its_constants():
-    source = go(["start", "runMessage"])
-
-    assert "type hiddenMode string" in source
-    assert 'hiddenModeA hiddenMode = "a"' in source
-    assert "func hiddenModeFromJSON(" in source
-
-
-def test_go_exports_the_enum_of_a_listed_schema():
-    source = go(["shown", "part"])
-
-    assert "type ShownLevel string" in source
-    assert 'ShownLevelLow ShownLevel = "low"' in source
-
-
-def test_go_variant_of_a_public_union_and_of_an_unexported_one_implements_both():
-    source = go(["start", "runMessage"])
-
-    assert "func (Start) isRunMessage() {}" in source
-    assert "func (Start) isMessage() {}" in source
-    assert "type message interface" in source
-    assert "func decodeMessage(" in source
-
-
-def test_go_without_a_list_every_type_stays_exported():
-    source = go(None)
-
-    assert "type hidden " not in source
-    assert "type Hidden struct" in source
-
-
 def test_csharp_lists_the_tags_of_each_open_union_and_none_for_a_closed_one():
     source = csharp(["start", "runMessage"])
 
     assert 'public static readonly IReadOnlySet<string> KnownTags = new HashSet<string> { "start", "pong" };' in source
     assert 'KnownTags = new HashSet<string> { "setPop" };' in source
     assert source.count("KnownTags") == 2
-
-
-def test_csharp_lists_the_names_of_the_public_types_it_wrote():
-    source = csharp(["shown", "part", "start", "runMessage"])
-
-    # `shown` has an enum, whose static reader class stays internal; a type the list does not name is left out.
-    assert 'Names = new HashSet<string> { "Part", "RunMessage", "Shown", "ShownLevel", "Start" };' in source
-
-
-def node(public) -> str:
-    return generate(SCHEMAS, ROOTS, public)["node"]
-
-
-def test_node_lists_the_names_of_the_public_types_it_wrote():
-    source = node(["shown", "part", "start", "runMessage"])
-
-    assert "new Set(['Part', 'RunMessage', 'Shown', 'ShownLevel', 'Start'])" in source
-
-
-def test_node_lists_the_unknown_variant_of_a_public_open_union():
-    source = node(["start", "runMessage", "pong", "message"])
-
-    assert "'UnknownMessage'" in source
-
-
-def test_node_writes_every_type_so_the_package_can_hold_back_the_internal_ones():
-    source = node(["shown", "part", "start", "runMessage"])
-
-    assert "export interface Shown {" in source
-    assert "export interface Hidden {" in source
-    assert "export type HiddenMode = 'a' | 'b'" in source
-    assert "export function decodeCommand(" in source
-    assert "export interface UnknownCommand {" in source

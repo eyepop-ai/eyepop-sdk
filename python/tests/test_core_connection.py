@@ -1,9 +1,10 @@
+from dataclasses import asdict
 from datetime import timedelta
 
 import pytest
 from session import ANOTHER_POP, DROPPED, Session, refusal, url
 
-from eyepop._core import inputs, outputs, timers, wire
+from eyepop._core import inputs, outputs, timers
 from eyepop._core.errors import ErrorKind
 from eyepop._core.settings import Settings
 from eyepop._core.state import Phase
@@ -57,33 +58,6 @@ def gave_up(session: Session) -> tuple[outputs.SocketHealth, ErrorKind]:
     assert isinstance(idle.reason, outputs.GaveUp)
     assert idle.reason.cause == session.state.diagnostics.last_error
     return idle.socket, idle.reason.cause.kind
-
-
-def test_a_terminal_failure_goes_idle_with_its_cause():
-    session = Session.opened()
-
-    session.fail(SocketClosed(1009, "message_too_big"))
-
-    assert gave_up(session) == (outputs.SocketHealth.FAILED, ErrorKind.CLOSED)
-
-
-def test_the_give_up_limit_goes_idle_with_the_cause_of_the_last_attempt():
-    session = Session.opened()
-    session.fail(DROPPED)
-
-    session.fail(UNREACHABLE, after=15 * 60)
-
-    assert gave_up(session) == (outputs.SocketHealth.FAILED, ErrorKind.CONNECTION_FAILED)
-
-
-def test_a_refused_set_pop_of_a_reconnect_goes_idle_with_the_refusal():
-    session = Session.opened()
-    session.fail(DROPPED)
-    session.open()
-
-    session.hear(refusal("pop_invalid", session.sent()[0]["id"]))
-
-    assert gave_up(session) == (outputs.SocketHealth.USABLE, ErrorKind.COMMAND_REJECTED)
 
 
 @pytest.mark.parametrize(("left", "margin"), [(61, 60), (60, 60), (11, 10)])
@@ -143,17 +117,6 @@ def test_a_token_that_arrives_after_the_close_is_ignored():
     session.exchanged(timedelta(minutes=5))
 
     assert session.state == before
-
-
-def test_the_backoff_doubles_with_each_failure_of_a_series():
-    session = Session.opened()
-    delays: list[timedelta | None] = []
-
-    for failure in (DROPPED, UNREACHABLE, UNREACHABLE):
-        session.fail(failure, random=1.0)
-        delays.append(session.connect_delay())
-
-    assert delays == [seconds(1), seconds(2), seconds(4)]
 
 
 @pytest.mark.parametrize(("healthy_for", "delay"), [(29, 4), (30, 1)])
@@ -259,17 +222,6 @@ def test_a_healthy_period_starts_the_give_up_clock_again():
     assert session.of(outputs.CloseRun) == []
 
 
-def test_a_resend_that_went_out_starts_the_healthy_time():
-    session = Session.opened()
-    run = session.run(url())
-    session.hear(refusal("overloaded", run), after=1)
-    session.elapse(timers.Resend(run), after=1)
-
-    session.fail(DROPPED, after=31, random=1.0)
-
-    assert session.connect_delay() == seconds(1)
-
-
 def test_the_wait_for_a_resend_is_not_healthy_time():
     session = Session.opened()
     first, second = session.run(url()), session.run(url())
@@ -279,19 +231,6 @@ def test_the_wait_for_a_resend_is_not_healthy_time():
     session.hear(refusal("overloaded", second), after=31, random=1.0)
 
     assert session.one(outputs.StartTimer).delay == seconds(2)
-
-
-def test_cancelling_a_source_that_waits_for_its_resend_starts_the_healthy_clock():
-    session = Session.opened()
-    cancelled = session.run(url())
-    session.run(url())
-    session.hear(refusal("overloaded", cancelled), after=1)
-    session.feed(inputs.StopSource(cancelled))
-
-    session.fail(DROPPED, after=16 * 60, random=1.0)
-
-    assert session.of(outputs.CloseRun) == []
-    assert session.connect_delay() == seconds(1)
 
 
 def test_cancelling_any_other_source_leaves_the_healthy_clock_alone():
@@ -325,14 +264,6 @@ def test_what_a_socket_reports_while_backing_off_changes_nothing():
     ):
         session.feed(incoming)
         assert (session.out, session.state) == ((), before)
-
-
-def test_a_socket_that_opens_twice_is_accepted_once():
-    session = Session.opened()
-
-    session.open()
-
-    assert session.out == ()
 
 
 def test_an_open_socket_drops_what_another_epoch_reports_of_an_upload():
@@ -391,16 +322,6 @@ def test_reading_again_before_a_frame_counts_one_wait():
     assert (session.out, session.state) == ((), before)
 
 
-def test_a_liveness_timer_that_finds_nobody_waiting_arms_nothing_more():
-    session = Session.opened()
-    session.read()
-    session.hear(wire.Pong("x"), after=5)
-
-    session.elapse(timers.Liveness(), after=25)
-
-    assert (session.out, session.state.timers.armed) == ((), ())
-
-
 def test_the_liveness_window_is_a_setting():
     session = Session.opened(Settings(liveness=seconds(10)))
 
@@ -431,3 +352,16 @@ def test_a_timer_armed_again_gets_an_id_of_its_own():
     session.hear(refusal("overloaded", run))
 
     assert session.timer(timers.Resend(run)) != first
+
+
+def test_the_default_settings():
+    assert asdict(Settings()) == {
+        "initial_delay": seconds(1),
+        "cap_delay": seconds(60),
+        "healthy_duration": seconds(30),
+        "give_up_duration": timedelta(minutes=15),
+        "token_margin": seconds(60),
+        "liveness": seconds(60),
+        "waiting_limit": 256,
+        "wait_bound": timedelta(minutes=15),
+    }

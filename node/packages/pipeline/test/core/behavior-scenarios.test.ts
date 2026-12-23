@@ -304,19 +304,20 @@ function isJson(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-test('the matcher finds an assignment that the first fit misses', () => {
-  const specific = { kind: 'closeRun', run: '1' }
+const specific = { kind: 'closeRun', run: '1' }
+const [close, connect] = [{ kind: 'closeSocket' }, { kind: 'connect' }]
+const inOrder = [close, connect].map((item) => ({ ...item, ordered: true }))
 
-  expect(outputsMatch([{ kind: 'closeRun' }, specific], [specific, { kind: 'closeRun', run: '2' }])).toBe(true)
-})
-
-test('the matcher refuses ordered items in another order', () => {
-  const [close, connect] = [{ kind: 'closeSocket' }, { kind: 'connect' }]
-  const want = [close, connect].map((item) => ({ ...item, ordered: true }))
-
-  expect([outputsMatch(want, [close, connect]), outputsMatch(want, [connect, close])]).toEqual([true, false])
-})
-
-test('the matcher refuses an output that no item names', () => {
-  expect(outputsMatch([], [{ kind: 'closeSocket' }])).toBe(false)
+test.each([
+  [
+    'finds an assignment that the first fit misses',
+    [{ kind: 'closeRun' }, specific],
+    [specific, { kind: 'closeRun', run: '2' }],
+    true,
+  ],
+  ['accepts ordered items in the order written', inOrder, [close, connect], true],
+  ['refuses ordered items in another order', inOrder, [connect, close], false],
+  ['refuses an output that no item names', [], [close], false],
+])('the matcher %s', (_, want, got, matched) => {
+  expect(outputsMatch(want, got)).toBe(matched)
 })

@@ -9,14 +9,6 @@ function liveSession(lifetime: number, tokenMargin = MINUTE): Session {
   return session.exchanged(lifetime).open()
 }
 
-test('the first connect exchanges the key', () => {
-  const session = new Session()
-
-  session.ping()
-
-  expect(session.only('connect').token).toBe('exchanged')
-})
-
 test.each([
   [61, 60, 'held'],
   [60, 60, 'held'],

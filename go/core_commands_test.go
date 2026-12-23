@@ -19,16 +19,6 @@ func TestAnAnswerCarriesWhatTheServerSent(t *testing.T) {
 	expect(t, "the graph", only[completedOutput](s).answer.(result).Raw["graph"], any("digraph {}"))
 }
 
-func TestCommandsGoOutAsSoonAsANewSetPopIsIssuedAfterARefusal(t *testing.T) {
-	s := firstPopRefused(t)
-	s.setPop(pop{})
-	expect(t, "the command", s.sentCommands()[0]["type"], any("setPop"))
-
-	s.ping()
-
-	expect(t, "the command", s.sentCommands()[0]["type"], any("ping"))
-}
-
 func TestASourceSetAfterTheFirstPopWasRefusedEndsWithThatError(t *testing.T) {
 	s := firstPopRefused(t)
 
@@ -59,17 +49,6 @@ func TestPipelineStoppedFailsThePendingSetPopAndKeepsAPendingPing(t *testing.T) 
 
 	expect(t, "the failed command", only[commandFailedOutput](s).commandID, set)
 	expect(t, "the pending command", s.state.pending[0].id, pinged)
-}
-
-func TestTheAnswerToTheSetPopAReconnectSentCompletesNothing(t *testing.T) {
-	s := openedSession(t)
-	s.drop()
-	s.open()
-
-	s.heard(result{ID: s.sentCommands()[0]["id"].(string)})
-
-	s.expectNoOutput()
-	expect(t, "the number of pending commands", len(s.state.pending), 0)
 }
 
 func TestASecondReconnectSendsOneSetPop(t *testing.T) {

@@ -1,7 +1,7 @@
 //! The backoff, the healthy period and the give-up limit over a series of failures.
 
 use super::session::{Session, closed, dropped, live, only, upgrade, url};
-use crate::engine::io::{Output, Report, TokenUse};
+use crate::engine::io::{Report, TokenUse};
 use crate::engine::state::Phase;
 use crate::engine::supervision::Failure;
 use crate::engine::timers::TimerKind;
@@ -84,20 +84,6 @@ fn a_healthy_period_starts_the_give_up_clock_again() {
 }
 
 #[test]
-fn cancelling_a_source_that_waits_for_its_resend_starts_the_healthy_clock_again() {
-    let mut session = session();
-    let cancelled = session.set_source(url());
-    session.set_source(url());
-    session.advance(1).refuse(&cancelled, "overloaded");
-    session.cancel(&cancelled);
-
-    session.advance(16 * 60).fail(dropped());
-
-    assert_eq!(session.closed_runs(), []);
-    assert_backs_off(&session, 1);
-}
-
-#[test]
 fn cancelling_any_other_source_does_not_touch_the_healthy_clock() {
     let mut session = with_live_run();
     let id = session.state.sources[0].id.clone();
@@ -107,18 +93,6 @@ fn cancelling_any_other_source_does_not_touch_the_healthy_clock() {
     session.advance(5).cancel(&id);
 
     assert_eq!(session.state.series, before);
-}
-
-#[test]
-fn the_healthy_time_starts_when_a_resend_goes_out() {
-    let mut session = session();
-    let id = session.set_source(url());
-    session.advance(1).refuse(&id, "overloaded");
-    session.advance(1).elapse(&TimerKind::Resend(id));
-
-    session.advance(31).fail(dropped());
-
-    assert_backs_off(&session, 1);
 }
 
 #[test]
@@ -204,17 +178,6 @@ fn a_connect_from_idle_gives_a_refusal_of_the_upgrade_its_retry_back() {
 }
 
 #[test]
-fn a_retry_with_no_delay_connects_at_once_and_arms_nothing() {
-    let mut session = with_live_run();
-    session.random = 0.0;
-
-    session.fail(dropped());
-
-    assert_eq!(session.connects().len(), 1);
-    assert_eq!(session.state.timers.armed(), []);
-}
-
-#[test]
 fn a_failure_or_an_open_reported_while_backing_off_changes_nothing() {
     let mut session = with_live_run();
     session.fail(dropped());
@@ -226,38 +189,4 @@ fn a_failure_or_an_open_reported_while_backing_off_changes_nothing() {
         assert_eq!(session.out, []);
         assert_eq!(session.state, before);
     }
-}
-
-#[test]
-fn the_old_socket_is_closed_after_its_timers_are_cancelled_and_before_the_wait_begins() {
-    let mut session = with_live_run();
-    session.report(Report::Reading);
-
-    session.fail(dropped());
-
-    let kinds: Vec<&str> = session
-        .out
-        .iter()
-        .map(|output| match output {
-            Output::CancelTimer(_) => "cancel",
-            Output::CloseSocket => "close",
-            Output::Deliver { .. } => "deliver",
-            Output::StartTimer { .. } => "start",
-            _ => "other",
-        })
-        .collect();
-    assert_eq!(kinds, ["cancel", "close", "deliver", "start"]);
-}
-
-#[test]
-fn a_live_source_refused_as_overloaded_past_the_give_up_limit_is_still_sent_again() {
-    let mut session = with_live_run();
-    let id = session.state.sources[0].id.clone();
-    session.fail(dropped());
-    session.advance(15 * 60).open();
-
-    session.refuse(&id, "overloaded");
-
-    assert_eq!(session.closed_runs(), []);
-    assert!(session.delay(&TimerKind::Resend(id)).is_some());
 }

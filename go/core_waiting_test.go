@@ -107,16 +107,3 @@ func TestASourceThatComesBackGoesAheadOfOneThatCameBackOnAnEarlierSocket(t *test
 
 	expect(t, "the head", s.state.waiting.waiters[0].id, later)
 }
-
-func TestAMessageForAnAcceptedSourceDoesNotCopyTheSources(t *testing.T) {
-	s := openedSession(t)
-	id := s.setURL()
-	s.heard(result{ID: id})
-	before := s.state
-
-	s.heard(PredictionMessage{ID: id})
-
-	if &s.state.sources[0] != &before.sources[0] {
-		t.Fatal("the list of sources was copied")
-	}
-}

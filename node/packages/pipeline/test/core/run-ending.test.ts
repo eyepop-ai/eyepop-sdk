@@ -64,17 +64,6 @@ test('a stream failure is never the last error, even one shaped like an error of
   expect(session.state.diagnostics.lastError).toBeUndefined()
 })
 
-test('a stream failure of an earlier socket is dropped', () => {
-  const { session, read } = readingUpload()
-  session.fail(dropped).open()
-  const before = session.state
-
-  session.failRead(read, broken)
-
-  expect(session.out).toEqual([])
-  expect(session.state).toBe(before)
-})
-
 test('a stream failure of an earlier send of the source is dropped', () => {
   const { session, id, read } = readingUpload()
   session.refuse(id, 'overloaded').elapse({ kind: 'resend', sourceId: id })

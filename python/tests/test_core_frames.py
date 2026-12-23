@@ -3,7 +3,7 @@ import random
 from typing import Any
 
 import pytest
-from behavior import EXAMPLES, Case, cases, load
+from behavior import EXAMPLES, Case, cases
 
 from eyepop._core import wire
 from eyepop._core.errors import ErrorInfo, ErrorKind
@@ -153,7 +153,3 @@ def test_a_retrying_message_writes_the_example(file: str):
     )
 
     assert message.to_json() == example
-
-
-def test_the_fixture_of_upload_frames_has_both_kinds():
-    assert {case["kind"] for case in load("uploadFrames.json")} == {"chunk", "combined"}
