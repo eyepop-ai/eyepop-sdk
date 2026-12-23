@@ -1,5 +1,6 @@
 using EyePop.Core;
 using EyePop.Protocol;
+using EyePop.Shell;
 using Xunit;
 using static EyePop.Tests.Rig;
 using static EyePop.Tests.Frames;
@@ -161,5 +162,81 @@ public class ReadBufferingTests
         Assert.Equal(300, socket.Received - before);
         socket.Say(Rig.Prediction(pulled.Id, 1));
         Assert.True(await pulling);
+    }
+
+    [Fact]
+    public async Task More_than_256_retries_of_an_unread_Run_leave_another_Run_readable()
+    {
+        var (rig, socket, live, other) = await OpenLiveAndOther();
+        var messages = other.Messages().GetAsyncEnumerator();
+
+        for (var i = 0; i < 300; i++)
+        {
+            socket.Say(End(live.Id, "no route"));
+            socket.Say(Rig.Prediction(other.Id, i));
+            await messages.NextAsync();
+            await Resend(rig, socket, i);
+        }
+
+        Assert.Equal(1, live.Buffered);
+    }
+
+    [Fact]
+    public async Task An_unread_Run_delivers_only_its_newest_retry_after_the_messages_that_came_before_it()
+    {
+        var (rig, socket, live, other) = await OpenLiveAndOther();
+        var others = other.Messages().GetAsyncEnumerator();
+        socket.Say(End(live.Id, "first"));
+        socket.Say(Rig.Prediction(other.Id, 0));
+        await others.NextAsync();
+        await Resend(rig, socket, 0);
+        socket.Say(Rig.Prediction(live.Id, 1));
+        socket.Say(End(live.Id, "second"));
+        socket.Say(Rig.Prediction(other.Id, 2));
+        await others.NextAsync();
+
+        var messages = live.Read(default).GetAsyncEnumerator();
+        var taken = await Take(messages, 2);
+
+        Assert.IsType<PredictionMessage>(taken[0]);
+        Assert.Equal("second", Assert.IsType<RetryingMessage>(taken[1]).Message);
+        Assert.Equal(0, live.Buffered);
+    }
+
+    [Fact]
+    public async Task A_reader_that_keeps_up_gets_every_retry()
+    {
+        var (rig, socket, live, _) = await OpenLiveAndOther();
+        var messages = live.Read(default).GetAsyncEnumerator();
+        var texts = new List<string?>();
+
+        for (var i = 0; i < 3; i++)
+        {
+            socket.Say(End(live.Id, $"failure {i}"));
+            texts.Add(Assert.IsType<RetryingMessage>(await messages.NextAsync()).Message);
+            await Resend(rig, socket, i);
+        }
+
+        Assert.Equal(["failure 0", "failure 1", "failure 2"], texts);
+    }
+
+    // A short cap, so that one step of time is enough for every resend.
+    private static async Task<(Rig, FakeSocket, RunFeed Live, Run Other)> OpenLiveAndOther()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open(settings: new Settings { CapDelay = TimeSpan.FromSeconds(1) });
+        var live = pipeline.Open(LiveUrl);
+        var other = pipeline.Run(Url);
+        await socket.SentOfType("setSource", 1);
+        return (rig, socket, live, other);
+    }
+
+    private static object End(string id, string message) => new { type = "end", id, reason = "error", message };
+
+    // The first two setSource frames open the sources; each later one is a resend.
+    private static async Task Resend(Rig rig, FakeSocket socket, int earlier)
+    {
+        await rig.Elapse(TimeSpan.FromSeconds(1));
+        await socket.SentOfType("setSource", earlier + 2);
     }
 }
