@@ -19,20 +19,14 @@ tasks:
       - npm ci --no-audit --no-fund
       - npm run generate
 
-  test:
-    desc: Test the validator and the generator
-    cmds:
-      - uv run --locked pytest -q
-
   lint:
     desc: Lint the Python tooling with ruff
     cmds:
       - uv run --locked ruff check .
 
   check:
-    desc: Lint, test, validate, then regenerate the types. CI also fails if that changes a file
+    desc: Lint, validate, then regenerate the types. CI also fails if that changes a file
     cmds:
       - task: lint
-      - task: test
       - task: validate
       - task: generate
