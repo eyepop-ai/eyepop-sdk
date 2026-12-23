@@ -28,6 +28,12 @@
   "scripts": {
     "build": "tsdown",
     "test": "node --test",
+    "test:live": "vitest run --config live/vitest.config.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "^5.1.2",
+    "playwright": "^1.66.1",
+    "vitest": "^5.1.2"
   }
 }
