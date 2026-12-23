@@ -10,7 +10,7 @@ export type Prediction = ServerPrediction & { objects: PredictedObject[] }
 export interface Result {
   source: Photo
   predictions: Prediction[]
-  milliComputeUnits: number
+  computeUnits: number
   error?: EyePopError
 }
 export type PipelineApi = ReturnType<typeof createPipelineApi>
@@ -33,7 +33,7 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi) {
 
     const { predictions, milliComputeUnits = 0 } = await answerOf<UploadAnswer>(response)
     if (!predictions) throw new EyePopError('unexpected_answer')
-    return { source: photo, predictions: predictions.map(withObjects), milliComputeUnits }
+    return { source: photo, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
   }
 
   return { uploadPhoto }

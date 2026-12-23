@@ -122,10 +122,10 @@ test('objects is an empty list when the server leaves it out', async () => {
 test('gives back every prediction and the compute units', async () => {
   const person = { ...emptyFrame, objects: [{ classLabel: 'person' }] }
   const selected = { ...emptyFrame, selected: true, objects: [{ classLabel: 'face' }] }
-  const answer = { predictions: [person, selected], milliComputeUnits: 12 }
-  const { fetch } = fakeServer({ upload: Response.json(answer) })
+  const predictions = [person, selected]
+  const { fetch } = fakeServer({ upload: Response.json({ predictions, milliComputeUnits: 1250 }) })
 
-  assert.deepEqual(await createRun({ fetch, env })(ability, photo), { source: photo, ...answer })
+  assert.deepEqual(await createRun({ fetch, env })(ability, photo), { source: photo, predictions, computeUnits: 1.25 })
 })
 
 test("a refused Pop throws the server's code and message", async () => {
