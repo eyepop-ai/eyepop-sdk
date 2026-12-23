@@ -7,7 +7,7 @@ namespace EyePop;
 /// <summary>
 /// One run of the Pipeline over one Source. Iterate it for the source's predictions, or call <see cref="Messages"/>
 /// for every kind of message. It has one reader, and the Pipeline reads the socket only while a Run is read, so a slow
-/// reader slows the server down. A loop over it that stops before the end cancels the Run.
+/// reader slows the server down, and a live source drops predictions instead. A loop over it that stops before the end cancels the Run.
 /// </summary>
 public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 {
@@ -22,8 +22,9 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
     /// <summary>
     /// Every message for this source, and the Pipeline's queued, retrying, reconnecting and reconnected messages. A Run holds at most one
     /// unread message of each of these types: retrying, reconnecting, reconnected, queued and start. A reader that falls
-    /// behind gets only the newest of each. The enumeration fails with the exception the caller's own upload stream threw, not
-    /// an <see cref="EyePopException"/>.
+    /// behind gets only the newest of each. An end with reason error is delivered as a message and not thrown. When the Run
+    /// fails, the enumeration throws an <see cref="EyePopException"/>, or the exception the caller's own upload stream or
+    /// handler threw.
     /// </summary>
     /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
     public IAsyncEnumerable<RunMessage> Messages()

@@ -24,6 +24,9 @@ public sealed class Example(Source source, Options options, CancellationToken ct
             case ReconnectingMessage r:
                 _out.WriteLine($"reconnecting (attempt {r.Attempt}): {Failure.Describe(r.Cause)}");
                 break;
+            case RetryingMessage r:
+                _out.WriteLine($"retrying (attempt {r.Attempt}): {Failure.Describe(r)}");
+                break;
             case ReconnectedMessage:
                 _out.WriteLine("reconnected");
                 break;

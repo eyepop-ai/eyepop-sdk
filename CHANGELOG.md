@@ -10,7 +10,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it when its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type and the rule in their core, but no Run yet.
 - All languages: the Event types `OpenedEvent`, `ClosedEvent` and `FailedEvent`. The C# SDK makes them, on a change of the Pipeline's state. In the other languages they are only types for now. They never travel on the wire.
 - All languages: one `Cause` type, `{kind, status, closeCode, errorCode}`, which `ReconnectingMessage` and `FailedEvent` share.
-- C#: handlers. `Handler.On<T>(...)` observes one Message or Event type with a plain or `async` function; pass handlers to `Pipeline.ConnectAsync`.
+- C#: handlers. `Handler.On<T>(...)` observes one Message or Event type with a plain or `async` function; pass handlers to `Pipeline.ConnectAsync` or `Pipeline.RunOnce`.
 - C#: `Pipeline.RunOnce(pop, source, ...)` connects, runs one source and closes.
 - C#: `Run.DrainAsync()` reads a Run to its end.
 - C#: `Ability` and `RawComponent` are the components of a `Pop`.

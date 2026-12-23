@@ -29,6 +29,18 @@ public static class Failure
         _ => $"invalid configuration: {error.Message}; you can create an API key in the EyePop dashboard at https://dashboard.eyepop.ai",
     };
 
+    /// <summary>Why the source is being sent again, with the server's text when it sent any.</summary>
+    public static string Describe(RetryingMessage retry)
+    {
+        var why = retry.Reason switch
+        {
+            RetryingMessageReason.Eos => "the stream ended",
+            RetryingMessageReason.Error => "the stream failed",
+            _ => "EyePop is busy",
+        };
+        return retry.Message is { } text ? $"{why}: {text}" : why;
+    }
+
     /// <summary>Why the Pipeline is reconnecting. The kind is the wire name of an <see cref="ErrorKind"/>.</summary>
     public static string Describe(Cause cause) => cause.Kind switch
     {
