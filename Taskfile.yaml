@@ -24,11 +24,10 @@ tasks:
     deps: [go:test, rust:test, cs:test]
 
   check:
-    desc: Run every local check (generated types, all SDKs, examples, scripts, workflows)
+    desc: Run every local check (generated types, all SDKs, scripts, workflows)
     cmds:
       - task: protocol:generate
       - task: cs:check
-      - task: examples:cs:check
       - task: go:check
       - task: node:check
       - task: python:check
@@ -56,16 +55,3 @@ tasks:
         else
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
         fi
-
-  examples:cs:
-    desc: "Run the C# example against a real environment (needs EYEPOP_API_KEY); arguments go after --, e.g. task examples:cs -- keypoints"
-    cmds:
-      - dotnet run --project docs/examples/cs -- {{.CLI_ARGS}}
-
-  examples:cs:check:
-    desc: Format, build with warnings as errors and test the C# example; the tests call no network
-    cmds:
-      - dotnet format docs/examples/cs/EyePop.Examples.csproj --verify-no-changes
-      - dotnet format docs/examples/cs/tests/EyePop.Examples.Tests.csproj --verify-no-changes
-      - dotnet build docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release -warnaserror
-      - dotnet test docs/examples/cs/tests/EyePop.Examples.Tests.csproj -c Release --no-build

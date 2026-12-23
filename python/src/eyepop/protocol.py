@@ -225,7 +225,7 @@ class StartMessage(TypedDict):
     type: Literal['start']
     id: str
     """
-    The id of the Run the message belongs to.
+    The id of the source the message belongs to.
     """
 
 
@@ -415,7 +415,7 @@ class DroppedMessage(TypedDict):
     type: Literal['dropped']
     id: str
     """
-    The id of the Run the message belongs to.
+    The id of the source the message belongs to.
     """
     count: int
     """
@@ -427,7 +427,7 @@ class UsageMessage(TypedDict):
     type: Literal['usage']
     id: str
     """
-    The id of the Run the message belongs to.
+    The id of the source the message belongs to.
     """
     milliComputeUnits: int
     """
@@ -439,7 +439,7 @@ class EndMessage(TypedDict):
     type: Literal['end']
     id: str
     """
-    The id of the Run the message belongs to.
+    The id of the source the message belongs to.
     """
     reason: Literal['eos', 'error', 'preempted', 'stopped']
     """
@@ -469,78 +469,6 @@ class ErrorMessage(TypedDict):
     id: NotRequired[str]
     error: str
     message: str
-
-
-class QueuedMessage(TypedDict):
-    type: Literal['queued']
-    position: int
-    """
-    Place in the waiting list when it started to wait; 1 is the head.
-    """
-    waiting: int
-    """
-    Sources waiting at that moment, this one included.
-    """
-
-
-class RetryingMessage(TypedDict):
-    type: Literal['retrying']
-    reason: Literal['eos', 'error', 'overloaded']
-    """
-    Why the source is sent again.
-    """
-    attempt: int
-    """
-    The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time.
-    """
-    delay: int
-    """
-    Milliseconds before the source is sent again.
-    """
-    errorCode: NotRequired[str]
-    """
-    The server's error code, when it sent one.
-    """
-    message: NotRequired[str]
-    """
-    The server's text for the reason, when it sent any.
-    """
-
-
-class Cause(TypedDict):
-    kind: str
-    """
-    The kind of failure, such as connection_failed.
-    """
-    status: NotRequired[int]
-    """
-    The HTTP status, when the failure had one.
-    """
-    closeCode: NotRequired[int]
-    """
-    The WebSocket close code, when the socket closed with one.
-    """
-    errorCode: NotRequired[str]
-    """
-    The server's error code for a refused command, or its reason for closing the socket, when there is one.
-    """
-
-
-class ReconnectedMessage(TypedDict):
-    type: Literal['reconnected']
-
-
-class OpenedEvent(TypedDict):
-    type: Literal['opened']
-
-
-class ClosedEvent(TypedDict):
-    type: Literal['closed']
-
-
-class FailedEvent(TypedDict):
-    type: Literal['failed']
-    cause: Cause
 
 
 class InferenceComponent(Ability):
@@ -586,19 +514,6 @@ class PredictedKeyPoints(TypedDict):
     points: NotRequired[list[PredictedKeyPoint]]
     """
     The key points, with coordinates in source pixels.
-    """
-
-
-class ReconnectingMessage(TypedDict):
-    type: Literal['reconnecting']
-    cause: Cause
-    attempt: int
-    """
-    The number of this attempt, from 1.
-    """
-    delay: int
-    """
-    Milliseconds before the attempt.
     """
 
 
@@ -869,18 +784,12 @@ class PredictionMessage(TypedDict):
     type: Literal['prediction']
     id: str
     """
-    The id of the Run the message belongs to.
+    The id of the source the message belongs to.
     """
     prediction: Prediction
     """
     The prediction.
     """
-
-
-type RunMessage = StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | QueuedMessage | RetryingMessage | ReconnectingMessage | ReconnectedMessage
-"""
-A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, retrying, reconnecting and reconnected.
-"""
 
 
 class SetPop(TypedDict):
@@ -895,4 +804,4 @@ type Message = Result | Send | Credit | StartMessage | PredictionMessage | Dropp
 type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit
 
 
-type Protocol = Command | Message | RunMessage | OpenedEvent | ClosedEvent | FailedEvent
+type Protocol = Command | Message

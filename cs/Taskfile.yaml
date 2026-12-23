@@ -13,21 +13,9 @@ tasks:
       - dotnet build EyePop.sln -c Release
 
   test:
-    desc: Run the unit tests, which open no socket
+    desc: Run the unit tests
     cmds:
-      - dotnet test EyePop.sln -c Release --filter "Category!=Socket"
-
-  test:sockets:
-    desc: Run the tests that open sockets on loopback
-    cmds:
-      - dotnet test EyePop.sln -c Release --filter "Category=Socket"
-
-  coverage:
-    desc: Run the tests with coverage; Cobertura XML under artifacts/coverage, overall rates printed
-    cmds:
-      - rm -rf artifacts/coverage
-      - dotnet test EyePop.sln -c Release --collect:"XPlat Code Coverage" --results-directory artifacts/coverage
-      - grep -m1 -o 'line-rate="[0-9.]*" branch-rate="[0-9.]*"' artifacts/coverage/*/coverage.cobertura.xml
+      - dotnet test EyePop.sln -c Release
 
   lint:
     desc: Fail if dotnet format would change anything
@@ -40,12 +28,11 @@ tasks:
       - dotnet build EyePop.sln -c Release -warnaserror
 
   check:
-    desc: The CI gate. lint, typecheck, test, test:sockets
+    desc: The CI gate. lint, typecheck, test
     cmds:
       - task: lint
       - task: typecheck
       - task: test
-      - task: test:sockets
 
   package:
     desc: Pack EyePop.Sdk.<version>.nupkg at TAG's version into OUT

@@ -5,7 +5,7 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type Protocol = Command | Message | RunMessage | OpenedEvent | ClosedEvent | FailedEvent;
+export type Protocol = Command | Message;
 export type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit;
 /**
  * One component of a pop: an inference component, or a component of a kind the SDK does not type.
@@ -59,19 +59,6 @@ export type PredictedKeyPoint = Point & {
    */
   visible?: boolean;
 };
-/**
- * A message a Run delivers. The server sends start, prediction, dropped, usage and end; the Pipeline adds queued, retrying, reconnecting and reconnected.
- */
-export type RunMessage =
-  | StartMessage
-  | PredictionMessage
-  | DroppedMessage
-  | UsageMessage
-  | EndMessage
-  | QueuedMessage
-  | RetryingMessage
-  | ReconnectingMessage
-  | ReconnectedMessage;
 
 export interface SetPop {
   type: "setPop";
@@ -413,7 +400,7 @@ export interface Credit {
 export interface StartMessage {
   type: "start";
   /**
-   * The id of the Run the message belongs to.
+   * The id of the source the message belongs to.
    */
   id: string;
 }
@@ -423,7 +410,7 @@ export interface StartMessage {
 export interface PredictionMessage {
   type: "prediction";
   /**
-   * The id of the Run the message belongs to.
+   * The id of the source the message belongs to.
    */
   id: string;
   prediction: Prediction;
@@ -796,7 +783,7 @@ export interface TrackEvent {
 export interface DroppedMessage {
   type: "dropped";
   /**
-   * The id of the Run the message belongs to.
+   * The id of the source the message belongs to.
    */
   id: string;
   /**
@@ -805,12 +792,12 @@ export interface DroppedMessage {
   count: number;
 }
 /**
- * The compute the source's remote calls used so far. Each message carries the total since the source was last sent: it starts again from zero when the SDK sends the source again.
+ * The compute the source's remote calls used so far. Each message carries the total so far.
  */
 export interface UsageMessage {
   type: "usage";
   /**
-   * The id of the Run the message belongs to.
+   * The id of the source the message belongs to.
    */
   id: string;
   /**
@@ -819,12 +806,12 @@ export interface UsageMessage {
   milliComputeUnits: number;
 }
 /**
- * The source ended. It is the last message of a Run that ends normally. A Run that ends with an error gets that error instead, and a live source that ends with reason eos or error, and was not cancelled, is sent again: the Run gets a retrying message instead of that end.
+ * The source ended.
  */
 export interface EndMessage {
   type: "end";
   /**
-   * The id of the Run the message belongs to.
+   * The id of the source the message belongs to.
    */
   id: string;
   /**
@@ -852,105 +839,4 @@ export interface ErrorMessage {
   id?: string;
   error: string;
   message: string;
-}
-/**
- * Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. It is sent to a Run when its source starts to wait, and again if a source sent again after a reconnect goes back to the list. A reader that falls behind may get only the newest one.
- */
-export interface QueuedMessage {
-  type: "queued";
-  /**
-   * Place in the waiting list when it started to wait; 1 is the head.
-   */
-  position: number;
-  /**
-   * Sources waiting at that moment, this one included.
-   */
-  waiting: number;
-}
-/**
- * Made by the SDK, never sent by the server: it tells a Run that its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. A reader that falls behind may get only the newest one.
- */
-export interface RetryingMessage {
-  type: "retrying";
-  /**
-   * Why the source is sent again.
-   */
-  reason: "eos" | "error" | "overloaded";
-  /**
-   * The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time.
-   */
-  attempt: number;
-  /**
-   * Milliseconds before the source is sent again.
-   */
-  delay: number;
-  /**
-   * The server's error code, when it sent one.
-   */
-  errorCode?: string;
-  /**
-   * The server's text for the reason, when it sent any.
-   */
-  message?: string;
-}
-/**
- * Made by the SDK, never sent by the server: it tells a Run that a reconnect attempt is about to be made. A reader that falls behind may get only the newest one.
- */
-export interface ReconnectingMessage {
-  type: "reconnecting";
-  cause: Cause;
-  /**
-   * The number of this attempt, from 1.
-   */
-  attempt: number;
-  /**
-   * Milliseconds before the attempt.
-   */
-  delay: number;
-}
-/**
- * Why the Pipeline lost its connection or gave up.
- */
-export interface Cause {
-  /**
-   * The kind of failure, such as connection_failed.
-   */
-  kind: string;
-  /**
-   * The HTTP status, when the failure had one.
-   */
-  status?: number;
-  /**
-   * The WebSocket close code, when the socket closed with one.
-   */
-  closeCode?: number;
-  /**
-   * The server's error code for a refused command, or its reason for closing the socket, when there is one.
-   */
-  errorCode?: string;
-}
-/**
- * Made by the SDK, never sent by the server: the new socket is open and the sources were sent again.
- */
-export interface ReconnectedMessage {
-  type: "reconnected";
-}
-/**
- * Made by the SDK, never sent by the server: the Pipeline connected and is ready for sources.
- */
-export interface OpenedEvent {
-  type: "opened";
-}
-/**
- * Made by the SDK, never sent by the server: the Pipeline was closed or disposed.
- */
-export interface ClosedEvent {
-  type: "closed";
-}
-/**
- * Made by the SDK, never sent by the server: the Pipeline gave up, and the cause says why.
- */
-export interface FailedEvent {
-  type: "failed";
-  cause: Cause;
 }
