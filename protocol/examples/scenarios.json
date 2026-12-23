@@ -3641,5 +3641,61 @@
         "state": {"timers":[]}
       }
     ]
+  },
+  {
+    "name": "a reconnect sends the pop of the last setPop the server answered with a result",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setPop","pop":{"components":[{"type":"source"}]}},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","pop":{"components":[{"type":"source"}]},"type":"setPop"}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"message","message":{"type":"result","id":"2"}},
+        "out": [{"kind":"completed","command":"2"}]
+      },
+      {
+        "atMs": 1000,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff"}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}]
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"opened"},
+        "out": [{"kind":"accept","epoch":2,"ordered":true},{"kind":"send","command":{"id":"3","pop":{"components":[{"type":"source"}]},"type":"setPop"}}],
+        "state": {"phase":"open"}
+      }
+    ]
+  },
+  {
+    "name": "the Retry-After of a refused upgrade is the floor of the backoff",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 1000,
+        "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500,"ordered":true}],
+        "state": {"phase":"backingOff"}
+      },
+      {
+        "atMs": 1500,
+        "in": {"kind":"elapsed","timer":"backoff"},
+        "out": [{"kind":"connect","epoch":2,"exchange":false}]
+      },
+      {
+        "atMs": 1600,
+        "in": {"kind":"failed","failure":{"kind":"upgrade","status":429,"retryAfterMs":20000}},
+        "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":20000,"ordered":true}],
+        "state": {"phase":"backingOff","reconnects":2,"timers":["backoff"]}
+      }
+    ]
   }
 ]

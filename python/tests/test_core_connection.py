@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import timedelta
 
 import pytest
@@ -431,3 +432,16 @@ def test_a_timer_armed_again_gets_an_id_of_its_own():
     session.hear(refusal("overloaded", run))
 
     assert session.timer(timers.Resend(run)) != first
+
+
+def test_the_default_settings():
+    assert asdict(Settings()) == {
+        "initial_delay": seconds(1),
+        "cap_delay": seconds(60),
+        "healthy_duration": seconds(30),
+        "give_up_duration": timedelta(minutes=15),
+        "token_margin": seconds(60),
+        "liveness": seconds(60),
+        "waiting_limit": 256,
+        "wait_bound": timedelta(minutes=15),
+    }

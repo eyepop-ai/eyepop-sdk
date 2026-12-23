@@ -60,14 +60,15 @@ def test_a_value_that_is_not_json_is_refused_and_changes_nothing(
     given_to: Callable[[], Session], make: Callable[[Any], Source | wire.Pop], value: Any
 ):
     session = given_to()
-    before = session.state
+    # The text, not the object: a refused step returns no state, so it could only change this one.
+    before = repr(session.state)
     given = make(value)
 
     with pytest.raises(EyePopError) as refused:
         session.feed(inputs.SetSource(given) if isinstance(given, Source) else inputs.SetPop(given))
 
     assert refused.value.info.kind is ErrorKind.INVALID_CONFIG
-    assert session.state is before
+    assert repr(session.state) == before
 
 
 def test_a_source_given_before_a_refused_one_is_still_sent():
