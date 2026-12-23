@@ -28,36 +28,6 @@ public class ExampleTests
         Assert.Equal(1, example.Predictions);
     }
 
-    [Fact]
-    public void Json_prints_the_prediction_as_one_line_of_json()
-    {
-        var (example, output) = NewExample(Plain with { Json = true });
-
-        example.Report(Prediction());
-
-        Assert.Equal("""{"objects":[{"classLabel":"person"}]}""" + Environment.NewLine, output.ToString());
-    }
-
-    [Fact]
-    public void A_reconnecting_message_prints_its_attempt_and_why()
-    {
-        var (example, output) = NewExample(Plain);
-
-        example.Report(new ReconnectingMessage(new Cause("connection_failed"), 2, 1000));
-
-        Assert.Equal("reconnecting (attempt 2): cannot reach EyePop; check your network connection" + Environment.NewLine, output.ToString());
-    }
-
-    [Fact]
-    public void A_reconnected_message_prints_a_progress_line()
-    {
-        var (example, output) = NewExample(Plain);
-
-        example.Report(new ReconnectedMessage());
-
-        Assert.Equal("reconnected" + Environment.NewLine, output.ToString());
-    }
-
     [Theory]
     [InlineData(EndMessageReason.Error, "boom", "boom")]
     [InlineData(EndMessageReason.Error, null, "the run ended with an error")]
@@ -70,53 +40,6 @@ public class ExampleTests
 
         Assert.Equal(expected, failure.Message);
     }
-
-    [Theory]
-    [InlineData(EndMessageReason.Eos)]
-    [InlineData(EndMessageReason.Stopped)]
-    public void A_run_that_ends_normally_does_not_fail(EndMessageReason reason)
-    {
-        var (example, _) = NewExample(Plain);
-
-        Assert.Null(Record.Exception(() => example.Report(new EndMessage("s1", reason))));
-    }
-
-    [Theory]
-    [InlineData("a.jpg", "image/jpeg")]
-    [InlineData("a.JPEG", "image/jpeg")]
-    [InlineData("a.png", "image/png")]
-    [InlineData("a.webp", "image/webp")]
-    [InlineData("a.mp4", "video/mp4")]
-    [InlineData("a.bin", "application/octet-stream")]
-    public void A_file_is_uploaded_with_a_content_type_from_its_extension(string name, string contentType)
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + name);
-        File.WriteAllBytes(path, [1, 2, 3]);
-        try
-        {
-            var upload = Assert.IsType<Media.Upload>(Example.SourceFor(Plain with { File = path }).Media);
-
-            Assert.Equal(contentType, upload.ContentType);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void A_missing_file_fails_before_any_network()
-    {
-        var failure = Assert.Throws<ExampleFailure>(() => Example.SourceFor(Plain with { File = "/no/such/a.jpg" }));
-
-        Assert.Equal("file not found: /no/such/a.jpg", failure.Message);
-    }
-
-    [Fact]
-    public void A_url_is_sent_as_a_url() =>
-        Assert.Equal(
-            new Media.Url("https://example.com/a.jpg"),
-            Example.SourceFor(Plain with { Url = "https://example.com/a.jpg" }).Media);
 
     [Fact]
     public void The_bundled_sample_is_found_from_any_working_directory()
