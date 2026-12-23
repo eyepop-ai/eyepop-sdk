@@ -14,18 +14,15 @@ want=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" npm)
 # shellcheck source=node/scripts/stamped-build.sh
 source scripts/stamped-build.sh
 
-workspaces=$(node scripts/workspaces.mjs) # "dir name version" lines
-[ -n "$workspaces" ] || { echo "no workspaces found" >&2; exit 1; }
+name=$(node -p "require('./packages/pipeline/package.json').name")
 
 case $want in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
 
-while read -r dir name version; do
-  # First, because npm fails even a dry run of a stable version that exists.
-  if [ -n "$(npm view "$name@$version" version 2>/dev/null </dev/null)" ]; then
-    echo "$name@$version is already published, skipping"
-  elif [ "$dry_run" = true ]; then
-    npm publish --workspace "$dir" --tag "$dist_tag" --dry-run </dev/null
-  else
-    npm publish --workspace "$dir" --tag "$dist_tag" --provenance </dev/null
-  fi
-done <<<"$workspaces"
+# First, because npm fails even a dry run of a stable version that exists.
+if [ -n "$(npm view "$name@$want" version 2>/dev/null)" ]; then
+  echo "$name@$want is already published, skipping"
+elif [ "$dry_run" = true ]; then
+  npm publish --workspace packages/pipeline --tag "$dist_tag" --dry-run
+else
+  npm publish --workspace packages/pipeline --tag "$dist_tag" --provenance
+fi
