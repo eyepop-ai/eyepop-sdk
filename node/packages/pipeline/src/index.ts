@@ -1,11 +1,14 @@
-import { run } from './run'
+import { createRun } from './run.ts'
 
 declare const __VERSION__: string
 
-export const eyepop = { run, version: (): string => __VERSION__ }
+export const eyepop = {
+  run: createRun({ fetch: globalThis.fetch, env: globalThis.process?.env ?? {} }),
+  version: (): string => __VERSION__,
+}
 
-export type { Config } from './config'
-export { EyePopError } from './error'
+export type { Config } from './config.ts'
+export { EyePopError } from './error.ts'
 export type {
   Camera,
   CameraDistortion,
@@ -37,5 +40,5 @@ export type {
   StartMessage,
   TrackEvent,
   UsageMessage,
-} from './protocol'
-export type { Photo, Prediction } from './run'
+} from './protocol.ts'
+export type { Photo, Prediction } from './upload-photo.ts'

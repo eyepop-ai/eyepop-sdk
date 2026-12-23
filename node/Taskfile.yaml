@@ -32,8 +32,8 @@ tasks:
       - npm run typecheck --workspaces
 
   test:
-    desc: Test the built package against a fake server
-    deps: [build]
+    desc: Run the tests
+    deps: [install]
     cmds:
       - npm test --workspaces
 
