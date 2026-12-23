@@ -31,12 +31,19 @@ tasks:
     cmds:
       - npm run typecheck --workspaces
 
+  test:
+    desc: Test the built package against a fake server
+    deps: [build]
+    cmds:
+      - npm test --workspaces
+
   check:
-    desc: The CI gate. lint, typecheck, build
+    desc: The CI gate. lint, build, typecheck, test
     cmds:
       - task: lint
-      - task: typecheck
       - task: build
+      - task: typecheck
+      - npm test --workspaces
 
   package:
     desc: Pack every workspace at TAG's version into OUT (stamps and restores the manifests)

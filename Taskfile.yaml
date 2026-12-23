@@ -21,7 +21,7 @@ tasks:
 
   test:
     desc: Test every Language SDK
-    deps: [go:test, rust:test, cs:test]
+    deps: [node:test, go:test, rust:test, cs:test]
 
   check:
     desc: Run every local check (generated types, all SDKs, scripts, workflows)

@@ -6,6 +6,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 Version 5 is being written from the start, TypeScript first.
 
+### Added
+
+- TypeScript: `eyepop.run(pop, photo)` looks at one photo and gives back what it found.
+
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.

@@ -27,8 +27,9 @@ jobs:
           cache: 'true'
       - run: |
           npx biome ci .
-          npm run typecheck --workspaces
           npm run build --workspaces
+          npm run typecheck --workspaces
+          npm test --workspaces
       - name: Release dry-run
         run: |
           TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh

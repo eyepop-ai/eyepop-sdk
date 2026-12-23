@@ -1,6 +1,11 @@
+import { run } from './run'
+
 declare const __VERSION__: string
 
-export const eyepop = { version: (): string => __VERSION__ }
+export const eyepop = { run, version: (): string => __VERSION__ }
+
+export type { Config } from './config'
+export { EyePopError } from './error'
 export type {
   Camera,
   CameraDistortion,
@@ -15,6 +20,7 @@ export type {
   EndMessage,
   Mask,
   Point,
+  Pop,
   PredictedClass,
   PredictedKeyPoint,
   PredictedKeyPoints,
@@ -22,7 +28,6 @@ export type {
   PredictedObject,
   PredictedText,
   PredictedTokens,
-  Prediction,
   PredictionMessage,
   Roi,
   RoiContour,
@@ -33,3 +38,4 @@ export type {
   TrackEvent,
   UsageMessage,
 } from './protocol'
+export type { Photo, Prediction } from './run'

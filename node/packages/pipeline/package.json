@@ -1,7 +1,7 @@
 {
   "name": "@eyepop.ai/pipeline",
   "version": "0.0.0",
-  "description": "TypeScript types for the EyePop pipeline WebSocket",
+  "description": "EyePop for TypeScript: find things in photos and video",
   "license": "MIT",
   "engines": {
     "node": ">=24"
@@ -27,6 +27,7 @@
   },
   "scripts": {
     "build": "tsdown",
+    "test": "node --test",
     "typecheck": "tsc --noEmit"
   }
 }
