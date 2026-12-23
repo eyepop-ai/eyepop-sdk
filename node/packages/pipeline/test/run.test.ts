@@ -13,6 +13,10 @@ let answer = { status: 200, body: {} }
 const server = createServer(async (request, response) => {
   if (request.url?.startsWith('/v1/auth/authenticate')) {
     signIns++
+    if (request.headers.authorization === 'Bearer wrong') {
+      response.writeHead(401).end(JSON.stringify({ error: { message: 'Authentication failed' } }))
+      return
+    }
     response.end(JSON.stringify({ access_token: 'token', expires_in: 3600 }))
     return
   }
@@ -57,6 +61,13 @@ test("a refused photo throws the server's code and message", async () => {
     name: 'EyePopError',
     code: 'ability_unavailable',
     message: 'no such ability',
+  })
+})
+
+test('a wrong key throws the reason the server gives', async () => {
+  await assert.rejects(eyepop.run('eyepop.person:latest', photo, { apiKey: 'wrong' }), {
+    code: 'sign_in_failed',
+    message: 'Authentication failed',
   })
 })
 

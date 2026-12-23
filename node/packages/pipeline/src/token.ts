@@ -32,7 +32,11 @@ async function exchange(credential: string, account?: string): Promise<Token> {
 
   const response = await post(url, credential)
   const answer = await response.json().catch(() => ({}))
-  if (!response.ok) throw new EyePopError('sign_in_failed', answer.error ?? `signing in failed (${response.status})`)
+  if (!response.ok) {
+    // `error` is an object for a bad credential, and plain text for an account problem.
+    const reason = answer.error?.message ?? answer.error ?? `signing in failed (${response.status})`
+    throw new EyePopError('sign_in_failed', reason)
+  }
 
   return { value: answer.access_token, renewAt: Date.now() + answer.expires_in * 1000 - RENEW_EARLY_MS }
 }
