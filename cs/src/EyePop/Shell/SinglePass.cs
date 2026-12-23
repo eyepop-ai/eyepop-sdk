@@ -33,6 +33,7 @@ internal sealed class SinglePass : IRunFeed
 
     public async IAsyncEnumerable<RunMessage> Read([EnumeratorCancellation] CancellationToken ct)
     {
+        _pipeline.ReaderToken = ct;
         var failed = false;
         var ended = false;
         IAsyncEnumerator<RunMessage>? messages = null;
@@ -51,12 +52,14 @@ internal sealed class SinglePass : IRunFeed
                 catch (Exception e)
                 {
                     failed = true;
-                    if (e is OperationCanceledException && ct.IsCancellationRequested)
+                    var cancelled = e is OperationCanceledException && ct.IsCancellationRequested;
+                    if (cancelled)
                     {
                         // Else closing would wait for an OpenedEvent handler that hangs.
                         _abandoned.Cancel();
                     }
-                    else
+                    // A handler can throw a cancellation of its own just as the reader is cancelled, and the reader gets that one.
+                    if (!cancelled || e == _pipeline.HandlerFailure?.SourceException)
                     {
                         TakeFailure();
                     }

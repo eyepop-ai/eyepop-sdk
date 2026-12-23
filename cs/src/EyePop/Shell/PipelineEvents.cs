@@ -16,6 +16,9 @@ internal sealed class PipelineEvents(Handlers handlers)
     private ExceptionDispatchInfo? _failure;
     private volatile Task<ExceptionDispatchInfo?>? _opening;
 
+    /// <summary>The token of the reader of a single pass. A handler that was cancelled with it has not failed.</summary>
+    public CancellationToken ReaderToken { get; set; }
+
     /// <summary>True in the code a running handler calls or awaits. Waiting there for the handlers to finish would never end.</summary>
     public bool InHandler => _call.Value is { Running: true };
 
@@ -23,7 +26,7 @@ internal sealed class PipelineEvents(Handlers handlers)
     /// The first exception a handler threw, if any did. It includes one from a handler that <see cref="Open"/> left behind, once that
     /// handler has ended.
     /// </summary>
-    public ExceptionDispatchInfo? Failure => _failure ?? (_opening is { IsCompletedSuccessfully: true } ended ? ended.Result : null);
+    public ExceptionDispatchInfo? Failure => _failure ?? (_opening is { IsCompletedSuccessfully: true } ended ? FailureIn(ended.Result) : null);
 
     /// <summary>
     /// Tells the <see cref="OpenedEvent"/> handlers, then lets the other Events through. The first handler that throws stops the
@@ -74,9 +77,15 @@ internal sealed class PipelineEvents(Handlers handlers)
         foreach (var handler in handlers.For(notice))
         {
             var thrown = await Run(handler, notice).ConfigureAwait(false);
-            _failure ??= thrown;
+            _failure ??= FailureIn(thrown);
         }
     }
+
+    // The reader's own cancellation, which a handler passed on, is no failure of the handler.
+    private ExceptionDispatchInfo? FailureIn(ExceptionDispatchInfo? thrown) =>
+        thrown?.SourceException is OperationCanceledException e && ReaderToken.IsCancellationRequested && e.CancellationToken == ReaderToken
+            ? null
+            : thrown;
 
     // Returns what the handler threw, so that an exception nobody waits for never becomes an unobserved one.
     private async Task<ExceptionDispatchInfo?> Run(Handler handler, object notice)
