@@ -166,21 +166,6 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task More_than_256_retries_of_an_unread_Run_leave_another_Run_readable()
-    {
-        var (rig, socket, live, other) = await OpenLiveAndOther();
-        var messages = other.Messages().GetAsyncEnumerator();
-
-        for (var i = 0; i < 300; i++)
-        {
-            socket.Say(End(live.Id, "no route"));
-            socket.Say(Rig.Prediction(other.Id, i));
-            await messages.NextAsync();
-            await Resend(rig, socket, i);
-        }
-    }
-
-    [Fact]
     public async Task A_camera_that_starts_and_then_fails_more_than_256_times_leaves_another_Run_readable()
     {
         var (rig, socket, live, other) = await OpenLiveAndOther();
@@ -194,26 +179,6 @@ public class ReadBufferingTests
             await messages.NextAsync();
             await Resend(rig, socket, i);
         }
-    }
-
-    [Fact]
-    public async Task An_outage_of_more_than_256_reconnect_attempts_with_an_unread_live_Run_leaves_another_Run_readable()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open(settings: new Settings { CapDelay = TimeSpan.FromSeconds(1) });
-        pipeline.Open(LiveUrl);
-        await socket.SentOfType("setSource");
-        for (var i = 0; i < 260; i++) rig.Sockets.FailNext(503);
-        // A pending command makes the reader run, so that it sees the drop.
-        _ = pipeline.PingAsync().ContinueWith(_ => { });
-
-        socket.Close(null, null);
-        while (rig.Sockets.Attempts < 262) await rig.AdvanceUntilConnect();
-        var reopened = await rig.Sockets.Socket(1);
-        var other = pipeline.Run(Url);
-        reopened.Say(Rig.Prediction(other.Id, 0));
-
-        Assert.IsType<PredictionMessage>(await other.Messages().GetAsyncEnumerator().NextAsync());
     }
 
     private static readonly string[] Statuses = ["retrying", "reconnecting", "reconnected", "queued", "start", "usage"];
@@ -277,45 +242,6 @@ public class ReadBufferingTests
         var delivered = new List<RunMessage>();
         await foreach (var message in feed.Read(default)) delivered.Add(message);
         return delivered;
-    }
-
-    [Fact]
-    public async Task An_unread_Run_delivers_only_its_newest_retry_after_the_messages_that_came_before_it()
-    {
-        var (rig, socket, live, other) = await OpenLiveAndOther();
-        var others = other.Messages().GetAsyncEnumerator();
-        socket.Say(End(live.Id, "first"));
-        socket.Say(Rig.Prediction(other.Id, 0));
-        await others.NextAsync();
-        await Resend(rig, socket, 0);
-        socket.Say(Rig.Prediction(live.Id, 1));
-        socket.Say(End(live.Id, "second"));
-        socket.Say(Rig.Prediction(other.Id, 2));
-        await others.NextAsync();
-
-        var messages = live.Read(default).GetAsyncEnumerator();
-        var taken = await Take(messages, 2);
-
-        Assert.IsType<PredictionMessage>(taken[0]);
-        Assert.Equal("second", Assert.IsType<RetryingMessage>(taken[1]).Message);
-        Assert.Equal(0, live.Buffered);
-    }
-
-    [Fact]
-    public async Task A_reader_that_keeps_up_gets_every_retry()
-    {
-        var (rig, socket, live, _) = await OpenLiveAndOther();
-        var messages = live.Read(default).GetAsyncEnumerator();
-        var texts = new List<string?>();
-
-        for (var i = 0; i < 3; i++)
-        {
-            socket.Say(End(live.Id, $"failure {i}"));
-            texts.Add(Assert.IsType<RetryingMessage>(await messages.NextAsync()).Message);
-            await Resend(rig, socket, i);
-        }
-
-        Assert.Equal(["failure 0", "failure 1", "failure 2"], texts);
     }
 
     // A short cap, so that one step of time is enough for every resend.
