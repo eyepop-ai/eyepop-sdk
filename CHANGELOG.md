@@ -8,14 +8,17 @@ Version 5 is being written from the start, TypeScript first.
 
 ### Added
 
-- TypeScript: `eyepop.run(pop, photo)` looks at one photo and gives back every prediction. A config is an optional last argument.
+- TypeScript: `eyepop.run(pop, photo)` looks at one photo, in a browser or in Node, and gives back every prediction and the compute units used.
+- TypeScript: an optional last argument takes an API key or a JWT, the account, the URLs and `timeoutMs`.
+- TypeScript: every failure at EyePop or on the network is an `EyePopError` with a `code`, a `message` and a `cause`.
+- TypeScript: an example web page that finds the people in front of your webcam.
 
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
-- **Breaking, Node and Python:** types are plain, with the names and values of the JSON. In Python each type is a `TypedDict`. The Node package exports only the types that `eyepop.run` uses.
-- **Breaking, Node:** the package is one ES module for browsers and Node 24 or later.
-- **Breaking, Node:** `EYEPOP_URL` is the address of the pipeline API. In the earlier SDK it was the compute API.
+- **Breaking, TypeScript and Python:** types are plain, with the names and values of the JSON. In Python each type is a `TypedDict`. The TypeScript package exports only the types that `eyepop.run` uses.
+- **Breaking, TypeScript:** the package is one ES module for browsers and Node 24 or later.
+- **Breaking, TypeScript:** `EYEPOP_URL` is the address of the pipeline API. In the earlier SDK it was the compute API.
 
 ### Removed
 
