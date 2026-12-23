@@ -164,10 +164,16 @@ public class ProtocolDecodingTests
         Assert.Equal(3, ((UnknownMessage)unknown).Raw.Count);
     }
 
-    [Fact]
-    public void A_lone_surrogate_key_decodes_to_unknown_keeping_every_field()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_lone_surrogate_held_in_memory_decodes_to_unknown_keeping_every_field(bool inKey)
     {
-        var message = MessageWire.Decode(new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1, ["\ud800"] = 1 });
+        var input = new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1 };
+        if (inKey) input["\ud800"] = 1;
+        else input["note"] = "\ud800";
+
+        var message = MessageWire.Decode(input);
 
         Assert.Equal(4, Assert.IsType<UnknownMessage>(message).Raw.Count);
     }
@@ -208,14 +214,6 @@ public class ProtocolDecodingTests
     public void Without_the_element_accessor_a_parsed_object_it_cannot_read_has_no_tree(string text)
     {
         Assert.Null(Wire.Tree(JsonNode.Parse(text), out _, hasUnreadField: false));
-    }
-
-    [Fact]
-    public void A_lone_surrogate_value_held_in_memory_decodes_to_unknown_keeping_every_field()
-    {
-        var message = MessageWire.Decode(new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1, ["note"] = "\ud800" });
-
-        Assert.Equal(4, Assert.IsType<UnknownMessage>(message).Raw.Count);
     }
 
     [Fact]

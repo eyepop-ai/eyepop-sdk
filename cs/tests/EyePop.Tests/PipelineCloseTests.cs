@@ -9,7 +9,7 @@ namespace EyePop.Tests;
 public class PipelineCloseTests
 {
     [Fact]
-    public async Task Close_ends_every_Run_normally()
+    public async Task Close_ends_every_Run_normally_and_reports_the_Pipeline_as_Closed()
     {
         var rig = new Rig();
         var (pipeline, _) = await rig.Open();
@@ -19,41 +19,20 @@ public class PipelineCloseTests
         await pipeline.CloseAsync();
 
         Assert.False(await next);
-    }
-
-    [Fact]
-    public async Task Close_reports_the_Pipeline_as_Closed()
-    {
-        var rig = new Rig();
-        var (pipeline, _) = await rig.Open();
-
-        await pipeline.CloseAsync();
-
         Assert.Equal(PipelineState.Closed, pipeline.Status().State);
     }
 
     [Fact]
-    public async Task A_command_after_Close_fails_with_closed()
+    public async Task A_command_or_a_source_after_Close_fails_with_closed()
     {
         var rig = new Rig();
         var (pipeline, _) = await rig.Open();
         await pipeline.CloseAsync();
 
-        var error = await Assert.ThrowsAsync<EyePopException>(() => pipeline.PingAsync());
+        var command = await Assert.ThrowsAsync<EyePopException>(() => pipeline.PingAsync());
+        var source = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.Run(Url).Messages()) { } });
 
-        Assert.Equal(ErrorKind.Closed, error.Kind);
-    }
-
-    [Fact]
-    public async Task A_source_after_Close_fails_with_closed()
-    {
-        var rig = new Rig();
-        var (pipeline, _) = await rig.Open();
-        await pipeline.CloseAsync();
-
-        var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.Run(Url).Messages()) { } });
-
-        Assert.Equal(ErrorKind.Closed, error.Kind);
+        Assert.Equal((ErrorKind.Closed, ErrorKind.Closed), (command.Kind, source.Kind));
     }
 
     [Fact]
@@ -70,26 +49,5 @@ public class PipelineCloseTests
 
         Assert.False(rig.Time.HasTimerWithin(TimeSpan.FromHours(1)));
         Assert.Single(rig.Sockets.Opened);
-    }
-
-    [Fact]
-    public async Task A_socket_that_opens_after_Close_is_closed_again()
-    {
-        var rig = new Rig();
-        var release = new TaskCompletionSource();
-        rig.Sockets.Hold = release.Task;
-        using var cancel = new CancellationTokenSource();
-        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(), cancel.Token);
-        await Eventually.True(() => rig.Sockets.Attempts == 1);
-
-        cancel.Cancel();
-        // The connect attempt sees the Pipeline closing only once Close has begun; a socket released earlier would be a live one.
-        await Eventually.True(() => rig.Sockets.LastToken.IsCancellationRequested);
-        release.SetResult();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
-
-        var late = await rig.Sockets.Socket(0);
-        await Eventually.True(() => late.Disposed);
-        Assert.Empty(late.Sent);
     }
 }

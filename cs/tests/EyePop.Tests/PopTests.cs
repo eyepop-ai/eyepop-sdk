@@ -19,25 +19,24 @@ public class PopTests
 
     private static JsonObject Json(string text) => JsonNode.Parse(text)!.AsObject();
 
-    [Fact]
-    public void An_ability_named_by_its_alias_is_sent_as_ability() =>
-        Assert.Equal("""{"ability":"eyepop.person:latest","type":"inference"}""", Wire(new Ability("eyepop.person:latest")));
+    public static TheoryData<Ability, string> Abilities() => new()
+    {
+        { new Ability("eyepop.person:latest"), """{"ability":"eyepop.person:latest","type":"inference"}""" },
+        { new Ability("0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d"), """{"abilityUuid":"0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d","type":"inference"}""" },
+        {
+            new Ability("a:latest", new Dictionary<string, object?> { ["confidence"] = 0.5 }, 7),
+            """{"ability":"a:latest","params":{"confidence":0.5},"id":7,"type":"inference"}"""
+        },
+        {
+            new Ability("0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d") with { Id = 2 },
+            """{"abilityUuid":"0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d","id":2,"type":"inference"}"""
+        },
+    };
 
-    [Fact]
-    public void An_ability_named_by_its_uuid_is_sent_as_abilityUuid() =>
-        Assert.Equal("""{"abilityUuid":"0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d","type":"inference"}""", Wire(new Ability("0b9a4a7c-5d1e-4c3a-9f2b-6e8d1a2c3b4d")));
-
-    [Fact]
-    public void An_ability_sends_its_params_and_its_id() =>
-        Assert.Equal(
-            """{"ability":"a:latest","params":{"confidence":0.5},"id":7,"type":"inference"}""",
-            Wire(new Ability("a:latest", new Dictionary<string, object?> { ["confidence"] = 0.5 }, 7)));
-
-    [Fact]
-    public void A_variant_of_an_ability_named_by_uuid_keeps_the_uuid() =>
-        Assert.Equal(
-            """{"abilityUuid":"0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d","id":2,"type":"inference"}""",
-            Wire(new Ability("0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d") with { Id = 2 }));
+    [Theory]
+    [MemberData(nameof(Abilities))]
+    public void An_ability_is_sent_under_the_key_of_its_name_with_what_it_was_given(Ability ability, string expected) =>
+        Assert.Equal(expected, Wire(ability));
 
     [Theory]
     [InlineData(null)]
@@ -137,37 +136,33 @@ public class PopTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("{}")]
     [InlineData("""{"type":1}""")]
     [InlineData("""{"type":""}""")]
     [InlineData("""{"type":"a","type":"b"}""")]
-    public void A_raw_component_without_one_kind_is_refused(string json) =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new RawComponent(Json(json))));
+    public void A_raw_component_without_one_kind_is_refused(string? json) =>
+        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new RawComponent(json is null ? null! : Json(json))));
 
-    [Fact]
-    public void A_null_raw_component_is_refused() => Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new RawComponent(null!)));
-
-    [Fact]
-    public void A_pop_sends_its_components_in_order_and_no_option_it_was_not_given() =>
-        Assert.Equal(
-            """{"components":[{"ability":"a:latest","type":"inference"},{"type":"tracking"}]}""",
-            Wire(new Pop(new Ability("a:latest"), new RawComponent(Json("""{"type":"tracking"}""")))));
-
-    [Fact]
-    public void A_pop_sends_its_options()
+    public static TheoryData<Pop, string> Pops() => new()
     {
-        var pop = new Pop { PostTransform = "$", Defaults = new SourceDefaults(Fps: "1/1"), DepthMap = new PopDepthMap("eyepop.depth:latest", ToWorld: true) };
+        {
+            new Pop(new Ability("a:latest"), new RawComponent(Json("""{"type":"tracking"}"""))),
+            """{"components":[{"ability":"a:latest","type":"inference"},{"type":"tracking"}]}"""
+        },
+        {
+            new Pop { PostTransform = "$", Defaults = new SourceDefaults(Fps: "1/1"), DepthMap = new PopDepthMap("eyepop.depth:latest", ToWorld: true) },
+            """{"components":[],"postTransform":"$","defaults":{"fps":"1/1"},"depthMap":{"ability":"eyepop.depth:latest","toWorld":true}}"""
+        },
+        {
+            new Pop { DepthMap = new PopDepthMap("0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d") },
+            """{"components":[],"depthMap":{"abilityUuid":"0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d"}}"""
+        },
+    };
 
-        Assert.Equal("""{"components":[],"postTransform":"$","defaults":{"fps":"1/1"},"depthMap":{"ability":"eyepop.depth:latest","toWorld":true}}""", Wire(pop));
-    }
-
-    [Fact]
-    public void A_depth_map_whose_ability_is_named_by_uuid_is_sent_as_abilityUuid()
-    {
-        var pop = new Pop { DepthMap = new PopDepthMap("0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d") };
-
-        Assert.Equal("""{"components":[],"depthMap":{"abilityUuid":"0b9a4a7c5d1e4c3a9f2b6e8d1a2c3b4d"}}""", Wire(pop));
-    }
+    [Theory]
+    [MemberData(nameof(Pops))]
+    public void A_pop_sends_its_components_in_order_and_only_the_options_it_was_given(Pop pop, string expected) => Assert.Equal(expected, Wire(pop));
 
     [Fact]
     public void A_pop_with_a_null_component_is_refused()

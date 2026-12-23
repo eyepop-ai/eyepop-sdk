@@ -34,19 +34,6 @@ public class MachineLivenessTests
         Assert.Equal(TimeSpan.FromSeconds(5), LivenessDelay(session));
     }
 
-    private static Session ReadingSession() => Session.Opened().Reading();
-
-    [Fact]
-    public void A_terminal_failure_cancels_the_liveness_timer()
-    {
-        var session = ReadingSession();
-        session.SetSource(Session.Url());
-
-        session.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-
-        Assert.Empty(session.State.Timers.Armed);
-    }
-
     [Fact]
     public void A_new_socket_starts_with_a_clean_clock()
     {

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using EyePop.Core;
 using EyePop.Protocol;
 using Xunit;
@@ -18,7 +19,7 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void A_new_setPop_goes_out_after_the_first_pop_was_refused()
+    public void A_new_setPop_after_the_first_pop_was_refused_goes_out_and_unblocks_the_commands_after_it()
     {
         var session = FirstPopRefused();
 
@@ -27,13 +28,6 @@ public class MachineEdgeTests
         var retry = Assert.Single(session.Sent());
         Assert.Equal("setPop", retry["type"]!.GetValue<string>());
         Assert.Empty(session.Of<Output.CommandFailed>());
-    }
-
-    [Fact]
-    public void Commands_go_out_again_as_soon_as_a_new_setPop_is_issued_after_a_refusal()
-    {
-        var session = FirstPopRefused();
-        session.Feed(new Input.SetPop(AnotherPop));
 
         session.Feed(new Input.Ping());
 
@@ -66,7 +60,7 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_fails_the_setPop_not_a_ping_pending_with_it()
+    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_fails_only_the_setPop_and_reconnects_unblocked()
     {
         var session = Session.Opened();
         session.Feed(new Input.Ping());
@@ -79,16 +73,6 @@ public class MachineEdgeTests
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(setPop, failed.CommandId);
         Assert.Contains(session.State.Pending, p => p.Id == ping);
-    }
-
-    [Fact]
-    public void The_server_stopping_the_pipeline_while_a_setPop_is_pending_reconnects_without_blocking_later_commands()
-    {
-        var session = Session.Opened();
-        session.Feed(new Input.SetPop(AnotherPop));
-
-        session.Fail(new Failure.SocketClosed(1011, "pipeline_stopped"));
-
         Assert.Contains(session.Out, o => o is Output.CloseSocket);
         Assert.NotNull(session.ConnectDelay);
         Assert.Null(session.State.PopError);
@@ -126,50 +110,36 @@ public class MachineEdgeTests
     public sealed class MessageAbout
     {
         private readonly string _name;
-        private readonly Func<string, IMessage> _make;
+        private readonly IMessage _message;
 
-        internal MessageAbout(string name, Func<string, IMessage> make) => (_name, _make) = (name, make);
+        internal MessageAbout(string name, IMessage message) => (_name, _message) = (name, message);
 
-        internal IMessage For(string id) => _make(id);
+        internal IMessage Message => _message;
 
         public override string ToString() => _name;
     }
 
-    public static TheoryData<MessageAbout> AnswersToACommand => new()
+    public static TheoryData<MessageAbout> MessagesThatConcernNothing => new()
     {
-        new MessageAbout("result", id => new Result(id)),
-        new MessageAbout("pong", id => new Pong(id)),
+        new MessageAbout("result for another id", new Result("no-such-id")),
+        new MessageAbout("pong for another id", new Pong("no-such-id")),
+        new MessageAbout("credit for another id", new Credit("no-such-id", 1000)),
+        new MessageAbout("send for another id", new Send("no-such-id", 1000)),
+        new MessageAbout("dropped for another id", new DroppedMessage("no-such-id", 1)),
+        new MessageAbout("done", new Done()),
+        new MessageAbout("unknown", new UnknownMessage(new JsonObject { ["type"] = "from-the-future" })),
     };
 
     [Theory]
-    [MemberData(nameof(AnswersToACommand))]
-    public void An_answer_for_another_id_leaves_the_pending_command_alone(MessageAbout answer)
+    [MemberData(nameof(MessagesThatConcernNothing))]
+    public void A_message_that_concerns_nothing_changes_nothing(MessageAbout about)
     {
         var session = Session.Opened();
         session.Feed(new Input.Ping());
-        var before = session.State;
-
-        session.Heard(answer.For("no-such-id"));
-
-        Assert.Empty(session.Out);
-        Assert.Same(before, session.State);
-    }
-
-    public static TheoryData<MessageAbout> GrantsOfUploadBytes => new()
-    {
-        new MessageAbout("credit", id => new Credit(id, 1000)),
-        new MessageAbout("send", id => new Send(id, 1000)),
-    };
-
-    [Theory]
-    [MemberData(nameof(GrantsOfUploadBytes))]
-    public void Upload_bytes_granted_for_another_id_do_not_wake_the_open_upload(MessageAbout grant)
-    {
-        var session = Session.Opened();
         session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var before = session.State;
 
-        session.Heard(grant.For("no-such-id"));
+        session.Heard(about.Message);
 
         Assert.Empty(session.Out);
         Assert.Same(before, session.State);

@@ -113,24 +113,7 @@ public class ReadBufferingTests
     }
 
     [Fact]
-    public async Task A_Run_nobody_reads_stalls_the_reader_at_256_buffered_messages()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.Run(Url);
-        var stalled = pipeline.Run(Url);
-        _ = pulled.Messages().GetAsyncEnumerator().MoveNextAsync();
-        var before = socket.Received;
-        for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
-
-        await Eventually.True(() => socket.Received - before == 256);
-        await Eventually.Settle();
-
-        Assert.Equal(256, socket.Received - before);
-    }
-
-    [Fact]
-    public async Task A_stalled_Run_delivers_every_buffered_message_in_order_once_read()
+    public async Task A_Run_nobody_reads_stalls_the_reader_at_256_messages_until_it_is_read_and_then_delivers_every_one_in_order()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -140,26 +123,12 @@ public class ReadBufferingTests
         var before = socket.Received;
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
         await Eventually.True(() => socket.Received - before == 256);
+        await Eventually.Settle();
+        Assert.Equal(256, socket.Received - before);
 
         var timestamps = await TimestampsOf(stalled, 300);
 
         Assert.Equal(Enumerable.Range(0, 300).Select(i => (long?)i), timestamps);
-    }
-
-    [Fact]
-    public async Task Reading_a_stalled_Run_lets_the_reader_take_every_remaining_message()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.Run(Url);
-        var stalled = pipeline.Run(Url);
-        var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
-        var before = socket.Received;
-        for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
-        await Eventually.True(() => socket.Received - before == 256);
-
-        await TimestampsOf(stalled, 300);
-
         Assert.Equal(300, socket.Received - before);
         socket.Say(Rig.Prediction(pulled.Id, 1));
         Assert.True(await pulling);

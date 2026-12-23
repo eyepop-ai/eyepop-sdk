@@ -7,14 +7,18 @@ namespace EyePop.Tests;
 
 public class SupervisionVerdictTests
 {
-    [Fact]
-    public void A_retry_verdict_closes_no_run_and_a_forced_exchange_reaches_the_connect()
+    [Theory]
+    [InlineData("credential_expired", 0)]
+    [InlineData("upgrade 401", 0)]
+    [InlineData("upgrade 401 after another failure", 2)]
+    public void A_refused_token_retries_every_run_with_a_new_one(string refusal, int delaySeconds)
     {
         var session = WithLiveRun(out _);
+        if (refusal == "upgrade 401 after another failure") session.Fail(new Failure.Upgrade(503), random: 1.0);
 
-        session.Fail(new Failure.SocketClosed(1008, "credential_expired"), random: 1.0);
+        session.Fail(refusal == "credential_expired" ? new Failure.SocketClosed(1008, "credential_expired") : new Failure.Upgrade(401), random: 1.0);
 
-        AssertRetries(session, TimeSpan.Zero, forceExchange: true);
+        AssertRetries(session, TimeSpan.FromSeconds(delaySeconds), forceExchange: true);
     }
 
     public sealed class Refusal503
@@ -35,46 +39,16 @@ public class SupervisionVerdictTests
         new Refusal503("exchange", after => new Failure.Exchange(503, after)),
     };
 
-    [Fact]
-    public void An_upgrade_401_exchanges_again_and_retries_at_once()
-    {
-        var session = WithLiveRun(out _);
-
-        session.Fail(new Failure.Upgrade(401));
-
-        AssertRetries(session, TimeSpan.Zero, forceExchange: true);
-    }
-
-    [Fact]
-    public void A_second_upgrade_refusal_after_the_retry_is_terminal()
+    [Theory]
+    [InlineData(false, 403)]
+    [InlineData(true, 401)]
+    public void A_second_upgrade_refusal_after_the_retry_is_terminal(bool backedOff, int second)
     {
         var session = WithLiveRun(out var id);
-        session.Fail(new Failure.Upgrade(401));
-
-        session.Fail(new Failure.Upgrade(403));
-
-        AssertTerminal(session, id, ErrorKind.UpgradeRefused);
-    }
-
-    [Fact]
-    public void An_upgrade_401_after_another_failure_of_the_series_exchanges_again_with_backoff()
-    {
-        var session = WithLiveRun(out _);
-        session.Fail(new Failure.Upgrade(503), random: 1.0);
-
+        if (backedOff) session.Fail(new Failure.Upgrade(503), random: 1.0);
         session.Fail(new Failure.Upgrade(401), random: 1.0);
 
-        AssertRetries(session, TimeSpan.FromSeconds(2), forceExchange: true);
-    }
-
-    [Fact]
-    public void A_second_401_after_a_backed_off_retry_is_terminal()
-    {
-        var session = WithLiveRun(out var id);
-        session.Fail(new Failure.Upgrade(503), random: 1.0);
-        session.Fail(new Failure.Upgrade(401), random: 1.0);
-
-        session.Fail(new Failure.Upgrade(401));
+        session.Fail(new Failure.Upgrade(second));
 
         AssertTerminal(session, id, ErrorKind.UpgradeRefused);
     }

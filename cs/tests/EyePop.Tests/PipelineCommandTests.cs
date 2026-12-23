@@ -22,8 +22,8 @@ public class PipelineCommandTests
         socket.Say(new { type = "result", id = Rig.Id(graphFrame), graph = "digraph {}" });
         socket.Say(new { type = "pong", id = Rig.Id(pingFrame) });
 
-        await ping;
-        Assert.Equal("digraph {}", (await graph)["graph"]!.GetValue<string>());
+        await ping.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("digraph {}", (await graph.WaitAsync(TimeSpan.FromSeconds(5)))["graph"]!.GetValue<string>());
         Assert.Equal("dot", graphFrame["format"]!.GetValue<string>());
     }
 }

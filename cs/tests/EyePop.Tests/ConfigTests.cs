@@ -34,18 +34,12 @@ public class ConfigTests
     [Fact]
     public void The_api_key_is_not_printed()
     {
-        var config = ResolvedConfig.Create(Pipeline, new EyePop.Auth.Exchange(Auth, "secret-key"));
+        var exchange = new EyePop.Auth.Exchange(Auth, "secret-key");
+        var config = ResolvedConfig.Create(Pipeline, exchange);
 
         Assert.DoesNotContain("secret-key", config.ToString());
-    }
-
-    [Fact]
-    public void The_exchange_does_not_print_the_api_key()
-    {
-        var exchange = new EyePop.Auth.Exchange(Auth, "secret-key");
-
         Assert.DoesNotContain("secret-key", exchange.ToString());
-        Assert.DoesNotContain("secret-key", ResolvedConfig.Create(Pipeline, exchange).Auth.ToString());
+        Assert.DoesNotContain("secret-key", config.Auth.ToString());
     }
 
     private static Dictionary<string, string> Env(params (string, string)[] pairs) =>
@@ -60,12 +54,13 @@ public class ConfigTests
     }
 
     [Fact]
-    public void Printing_a_Config_does_not_show_the_api_key()
+    public void Printing_a_Config_shows_its_values_but_not_the_api_key()
     {
-        var printed = new Config(PipelineUrl: "https://pipeline.example.com", ApiKey: "secret-key").ToString();
+        var printed = new Config(PipelineUrl: "https://pipeline.example.com", ApiKey: "secret-key", GiveUpAfter: TimeSpan.FromSeconds(5)).ToString();
 
         Assert.DoesNotContain("secret-key", printed);
         Assert.Contains("https://pipeline.example.com", printed);
+        Assert.Contains("GiveUpAfter = 00:00:05", printed);
     }
 
     [Fact]
@@ -75,8 +70,4 @@ public class ConfigTests
 
         Assert.Equal((TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(30)), (settings.GiveUpDuration, settings.WaitBound));
     }
-
-    [Fact]
-    public void Printing_a_Config_shows_the_give_up_limit() =>
-        Assert.Contains("GiveUpAfter = 00:00:05", new Config(GiveUpAfter: TimeSpan.FromSeconds(5)).ToString());
 }

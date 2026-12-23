@@ -11,28 +11,23 @@ public class UploadTests
     private static int Kind(Output.Send send) => ((BinaryFrame)send.Frame).Bytes.Span[0];
 
     [Fact]
-    public void Bytes_of_8_MiB_or_less_go_as_one_combined_frame()
+    public void Bytes_go_as_one_combined_frame_up_to_8_MiB_and_in_chunks_above_it()
     {
-        var session = Session.Opened();
+        var whole = Session.Opened();
 
-        session.SetSource(Session.UploadOf(Session.Bytes(EightMiB)));
+        whole.SetSource(Session.UploadOf(Session.Bytes(EightMiB)));
 
-        var send = Assert.Single(session.Of<Output.Send>());
-        Assert.Equal(0x02, Kind(send));
-        Assert.Empty(session.Of<Output.ReadUpload>());
-    }
+        Assert.Equal(0x02, Kind(Assert.Single(whole.Of<Output.Send>())));
+        Assert.Empty(whole.Of<Output.ReadUpload>());
 
-    [Fact]
-    public void Bytes_of_one_more_than_8_MiB_are_chunked_so_the_header_goes_as_text_and_nothing_is_read_before_credit()
-    {
-        var session = Session.Opened();
+        var chunked = Session.Opened();
 
-        var id = session.SetSource(Session.UploadOf(Session.Bytes(EightMiB + 1)));
+        var id = chunked.SetSource(Session.UploadOf(Session.Bytes(EightMiB + 1)));
 
-        var header = Assert.Single(session.Sent());
+        var header = Assert.Single(chunked.Sent());
         Assert.Equal(id, header["id"]!.GetValue<string>());
         Assert.Equal("image/jpeg", header["upload"]!["contentType"]!.GetValue<string>());
-        Assert.Empty(session.Of<Output.ReadUpload>());
+        Assert.Empty(chunked.Of<Output.ReadUpload>());
     }
 
     [Fact]
@@ -92,7 +87,7 @@ public class UploadTests
     }
 
     [Fact]
-    public void No_read_is_asked_while_the_credit_is_spent()
+    public void No_read_is_asked_while_the_credit_is_spent_and_a_credit_message_resumes_reading()
     {
         var (session, id) = Chunked();
         session.Heard(new Send(id, 10));
@@ -101,14 +96,6 @@ public class UploadTests
         session.Feed(Session.Reply(read, new byte[10], false));
 
         Assert.Empty(session.Of<Output.ReadUpload>());
-    }
-
-    [Fact]
-    public void A_credit_message_resumes_reading_after_the_credit_was_spent()
-    {
-        var (session, id) = Chunked();
-        session.Heard(new Send(id, 10));
-        session.Feed(Session.Reply(Assert.Single(session.Of<Output.ReadUpload>()), new byte[10], false));
 
         session.Heard(new Credit(id, 20));
 
@@ -246,11 +233,13 @@ public class UploadTests
         return (session, session.SetSource(new Source(group)));
     }
 
-    [Fact]
-    public void An_upload_of_known_length_sends_uploaded_when_the_bytes_sent_reach_the_length_even_if_the_credit_is_spent()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(1000)]
+    public void An_upload_of_known_length_reads_no_more_than_is_left_and_sends_uploaded_when_it_is_all_sent(int credit)
     {
         var (session, id) = GroupOfTen();
-        session.Heard(new Send(id, 10, 0));
+        session.Heard(new Send(id, credit, 0));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
         Assert.Equal(10, read.Count);
 
@@ -258,16 +247,6 @@ public class UploadTests
 
         Assert.Equal("uploaded", session.Sent().Single()["type"]!.GetValue<string>());
         Assert.Empty(session.Of<Output.ReadUpload>());
-    }
-
-    [Fact]
-    public void A_read_is_never_asked_for_more_than_the_bytes_left_of_a_known_length()
-    {
-        var (session, id) = GroupOfTen();
-
-        session.Heard(new Send(id, 1000, 0));
-
-        Assert.Equal(10, Assert.Single(session.Of<Output.ReadUpload>()).Count);
     }
 
     public sealed class Departure

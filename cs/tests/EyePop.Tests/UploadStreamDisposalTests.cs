@@ -9,28 +9,11 @@ namespace EyePop.Tests;
 
 public class UploadStreamDisposalTests
 {
-    [Fact]
-    public async Task The_stream_of_a_source_is_closed_when_its_Run_ends()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var stream = new TrackedStream(10_000);
-        var run = pipeline.Run(Chunked(() => stream));
-        var messages = run.Messages().GetAsyncEnumerator();
-        _ = messages.MoveNextAsync();
-        await socket.SentOfType("setSource");
-        socket.Say(new { type = "send", id = run.Id, credit = 100 });
-        await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
-
-        run.Cancel();
-        await socket.SentOfType("stopSource");
-        socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
-
-        await Eventually.True(() => stream.Closed);
-    }
-
-    [Fact]
-    public async Task The_stream_of_a_source_is_closed_when_its_socket_is_replaced()
+    [Theory]
+    [InlineData("its Run ends")]
+    [InlineData("its socket is replaced")]
+    [InlineData("the Pipeline closes")]
+    public async Task The_stream_of_a_source_is_closed(string when)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -41,27 +24,25 @@ public class UploadStreamDisposalTests
         socket.Say(new { type = "send", id = run.Id, credit = 100 });
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
 
-        socket.Close(1001, "going away");
-        await next;
-
-        await Eventually.True(() => stream.Closed);
-    }
-
-    [Fact]
-    public async Task The_stream_of_a_source_is_closed_when_the_Pipeline_closes()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var stream = new TrackedStream(10_000);
-        var run = pipeline.Run(Chunked(() => stream));
-        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
-        await socket.SentOfType("setSource");
-        socket.Say(new { type = "send", id = run.Id, credit = 100 });
-        await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
-
-        await pipeline.CloseAsync();
-
-        Assert.True(stream.Closed);
+        switch (when)
+        {
+            case "its Run ends":
+                run.Cancel();
+                await socket.SentOfType("stopSource");
+                socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
+                await Eventually.True(() => stream.Closed);
+                break;
+            case "its socket is replaced":
+                socket.Close(1001, "going away");
+                await next;
+                await Eventually.True(() => stream.Closed);
+                break;
+            case "the Pipeline closes":
+                await pipeline.CloseAsync();
+                // Close has waited for it, so no time may be needed.
+                Assert.True(stream.Closed);
+                break;
+        }
     }
 
     // A caller's stream whose Dispose blocks must not stall the Pipeline: a command from another thread steps the core under the lock, so it has to return meanwhile.
@@ -91,17 +72,32 @@ public class UploadStreamDisposalTests
         return (run, socket);
     }
 
-    [Fact]
-    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_Run_ends()
+    [Theory]
+    [InlineData("its Run ends")]
+    [InlineData("its socket is replaced")]
+    [InlineData("its upload ends")]
+    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline(string when)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var stream = new BlockingDisposeStream();
-        var (run, _) = await UploadInFlight(pipeline, socket, stream);
+        var run = pipeline.Run(Chunked(() => stream));
+        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
+        await socket.SentOfType("setSource");
+        // Credit above what the stream holds makes the read reach the end of the stream, which ends the upload.
+        socket.Say(new { type = "send", id = run.Id, credit = when == "its upload ends" ? 20_000 : 100 });
+        if (when != "its upload ends") await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
 
-        run.Cancel();
-        await socket.SentOfType("stopSource");
-        socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
+        if (when == "its Run ends")
+        {
+            run.Cancel();
+            await socket.SentOfType("stopSource");
+            socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
+        }
+        else if (when == "its socket is replaced")
+        {
+            socket.Close(1001, "going away");
+        }
 
         await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
     }
@@ -145,34 +141,6 @@ public class UploadStreamDisposalTests
 
         Assert.Equal(PipelineState.Closed, pipeline.Status().State);
         Assert.Null(pipeline.Status().LastError);
-    }
-
-    [Fact]
-    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_socket_is_replaced()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var stream = new BlockingDisposeStream();
-        await UploadInFlight(pipeline, socket, stream);
-
-        socket.Close(1001, "going away");
-
-        await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
-    }
-
-    [Fact]
-    public async Task A_stream_whose_Dispose_blocks_does_not_stall_the_Pipeline_when_its_upload_ends()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var stream = new BlockingDisposeStream();
-        var run = pipeline.Run(Chunked(() => stream));
-        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
-        await socket.SentOfType("setSource");
-        // More credit than the stream holds: the read reaches the end of the stream, which ends the upload.
-        socket.Say(new { type = "send", id = run.Id, credit = 20_000 });
-
-        await AssertPipelineAnswersWhileDisposeBlocks(pipeline, stream);
     }
 
     [Fact]

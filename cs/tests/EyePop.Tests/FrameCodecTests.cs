@@ -100,21 +100,14 @@ public class FrameCodecTests
         Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
 
     [Fact]
-    public void A_message_nested_a_few_hundred_levels_deep_is_not_malformed()
+    public void Nesting_a_few_hundred_levels_deep_is_read_and_beyond_what_the_parser_allows_is_malformed_not_a_crash()
     {
-        var nested = new string('[', 500) + new string(']', 500);
+        static string Nested(int levels) => new string('[', levels) + new string(']', levels);
 
-        var decoded = FrameCodec.Decode(new TextFrame($$"""{"type":"from-the-future","extra":{{nested}}}"""));
+        var decoded = FrameCodec.Decode(new TextFrame($$"""{"type":"from-the-future","extra":{{Nested(500)}}}"""));
 
         Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
-    }
-
-    [Fact]
-    public void Nesting_beyond_what_the_parser_allows_is_malformed_not_a_crash()
-    {
-        var deep = new string('[', 100_000) + new string(']', 100_000);
-
-        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(deep)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(Nested(100_000))));
     }
 
     [Fact]

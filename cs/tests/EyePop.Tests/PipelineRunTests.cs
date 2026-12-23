@@ -59,8 +59,10 @@ public class PipelineRunTests
         Assert.Equal(new long?[] { 7 }, seen);
     }
 
-    [Fact]
-    public async Task Iterating_a_Run_fails_after_the_last_prediction_when_the_source_ends_with_reason_error()
+    [Theory]
+    [InlineData("predictions")]
+    [InlineData("drain")]
+    public async Task A_source_that_ends_with_reason_error_fails_the_read_after_what_came_before_it(string view)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -69,13 +71,12 @@ public class PipelineRunTests
         socket.Say(new { type = "end", id = run.Id, reason = "error", message = "decode failed" });
 
         var seen = new List<long?>();
-        var failure = await Assert.ThrowsAsync<EyePopException>(async () =>
-        {
-            await foreach (var p in run) seen.Add(p.Timestamp);
-        });
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => (view == "drain"
+            ? run.DrainAsync()
+            : Task.Run(async () => { await foreach (var p in run) seen.Add(p.Timestamp); })).WaitAsync(TimeSpan.FromSeconds(5)));
 
-        Assert.Equal(new long?[] { 7 }, seen);
-        Assert.Equal(ErrorKind.CommandRejected, failure.Kind);
+        Assert.Equal((ErrorKind.CommandRejected, "end_error"), (failure.Kind, failure.ErrorCode));
+        Assert.Equal(view == "drain" ? [] : [7L], seen);
     }
 
     [Fact]
@@ -88,10 +89,11 @@ public class PipelineRunTests
 
         Assert.Throws<InvalidOperationException>(() => run.Messages());
         Assert.Throws<InvalidOperationException>(() => run.GetAsyncEnumerator());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync());
     }
 
     [Fact]
-    public async Task A_refused_source_fails_its_Run_with_command_rejected()
+    public async Task A_refused_source_fails_its_Run_with_command_rejected_and_leaves_the_socket_open()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -102,23 +104,11 @@ public class PipelineRunTests
 
         Assert.Equal(ErrorKind.CommandRejected, error.Kind);
         Assert.Equal("invalid_request", error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task A_refused_source_leaves_the_socket_open()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        socket.Say(new { type = "error", id = run.Id, error = "invalid_request", message = "bad" });
-
-        await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in run.Messages()) { } });
-
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 
     [Fact]
-    public async Task A_source_the_server_refuses_with_queue_full_waits_with_a_queued_message()
+    public async Task A_source_the_server_refuses_with_queue_full_waits_with_a_queued_message_on_an_open_socket()
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
@@ -128,69 +118,49 @@ public class PipelineRunTests
         await using var messages = run.Messages().GetAsyncEnumerator();
 
         Assert.Equal(new QueuedMessage(1, 1), await messages.NextAsync());
-    }
-
-    [Fact]
-    public async Task Status_counts_a_source_waiting_in_the_queue()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        socket.Say(new { type = "error", id = run.Id, error = "queue_full", message = "full" });
-        await using var messages = run.Messages().GetAsyncEnumerator();
-        await messages.NextAsync();
-
         Assert.Equal(1, pipeline.Status().Waiting);
-    }
-
-    [Fact]
-    public async Task A_source_waiting_in_the_queue_leaves_the_socket_open()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        socket.Say(new { type = "error", id = run.Id, error = "queue_full", message = "full" });
-        await using var messages = run.Messages().GetAsyncEnumerator();
-        await messages.NextAsync();
-
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
 
-    [Fact]
-    public async Task Cancel_sends_stopSource_for_the_Run()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancel_sends_stopSource_for_the_Run_which_ends_with_reason_stopped(bool readerWaiting)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var run = pipeline.Run(Url);
+        var messages = run.Messages().GetAsyncEnumerator();
+        var next = readerWaiting ? messages.MoveNextAsync().AsTask() : null;
 
         run.Cancel();
 
-        var stop = await socket.SentOfType("stopSource");
-        Assert.Equal(run.Id, Rig.Id(stop));
-    }
-
-    [Fact]
-    public async Task A_reader_that_stops_early_cancels_the_Run()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        socket.Say(Rig.Prediction(run.Id, 1));
-
-        await foreach (var _ in run.Messages()) break;
-
         Assert.Equal(run.Id, Rig.Id(await socket.SentOfType("stopSource")));
+        socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
+        Assert.True(await (next ?? messages.MoveNextAsync().AsTask()).WaitAsync(TimeSpan.FromSeconds(5)));
+        var end = Assert.IsType<EndMessage>(messages.Current);
+        Assert.Equal(EndMessageReason.Stopped, end.Reason);
+        Assert.False(await messages.MoveNextAsync());
     }
 
-    [Fact]
-    public async Task Breaking_out_of_the_predictions_cancels_the_Run()
+    [Theory]
+    [InlineData("messages")]
+    [InlineData("predictions")]
+    public async Task A_reader_that_stops_early_cancels_the_Run(string view)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var run = pipeline.Run(Url);
         socket.Say(Rig.Prediction(run.Id, 1));
 
-        await foreach (var _ in run) break;
+        if (view == "messages")
+        {
+            await foreach (var _ in run.Messages()) break;
+        }
+        else
+        {
+            await foreach (var _ in run) break;
+        }
 
         Assert.Equal(run.Id, Rig.Id(await socket.SentOfType("stopSource")));
     }
@@ -212,39 +182,31 @@ public class PipelineRunTests
         Assert.DoesNotContain(socket.SentJson, frame => Type(frame) == "stopSource");
     }
 
-    [Fact]
-    public async Task A_cancelled_token_cancels_the_Run()
+    [Theory]
+    [InlineData("predictions")]
+    [InlineData("drain")]
+    public async Task A_cancelled_token_cancels_the_Run(string view)
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var run = pipeline.Run(Url);
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        using var cancel = new CancellationTokenSource();
+        Task reading;
+        if (view == "drain")
         {
-            await foreach (var _ in run.WithCancellation(cts.Token)) { }
-        });
+            // Cancelled while the drain waits.
+            reading = run.DrainAsync(cancel.Token);
+            await cancel.CancelAsync();
+        }
+        else
+        {
+            // Cancelled before the loop starts.
+            await cancel.CancelAsync();
+            reading = Task.Run(async () => { await foreach (var _ in run.WithCancellation(cancel.Token)) { } });
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(TimeSpan.FromSeconds(5)));
 
         Assert.Equal(run.Id, Rig.Id(await socket.SentOfType("stopSource")));
-    }
-
-    [Fact]
-    public async Task A_cancelled_Run_ends_with_reason_stopped()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        var messages = run.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        run.Cancel();
-        await socket.SentOfType("stopSource");
-
-        socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
-
-        Assert.True(await next);
-        var end = Assert.IsType<EndMessage>(messages.Current);
-        Assert.Equal(EndMessageReason.Stopped, end.Reason);
-        Assert.False(await messages.MoveNextAsync());
     }
 }

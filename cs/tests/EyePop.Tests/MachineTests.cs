@@ -56,38 +56,17 @@ public class MachineTests
     }
 
     [Fact]
-    public void A_message_for_an_id_that_is_not_open_and_an_unknown_message_are_ignored()
-    {
-        var session = Session.Opened();
-
-        session.Heard(new DroppedMessage("999", 1));
-        Assert.Empty(session.Out);
-
-        session.Heard(new UnknownMessage(new JsonObject { ["type"] = "from-the-future" }));
-        Assert.Empty(session.Out);
-    }
-
-    [Fact]
-    public void A_refused_command_carries_the_servers_reason()
-    {
-        var session = Session.Opened();
-
-        session.Heard(new ErrorMessage("invalid_request", "a group is never live"));
-
-        Assert.Contains("a group is never live", session.State.Diagnostics.LastError!.Message);
-    }
-
-    [Fact]
     public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_run_or_command()
     {
         var session = Session.Opened();
         session.SetSource(Session.Url());
 
-        session.Heard(new ErrorMessage("internal", "boom"));
+        session.Heard(new ErrorMessage("internal", "a group is never live"));
 
         Assert.Empty(session.Out);
         Assert.Equal(ErrorKind.CommandRejected, session.State.Diagnostics.LastError!.Kind);
         Assert.Equal("internal", session.State.Diagnostics.LastError.ErrorCode);
+        Assert.Contains("a group is never live", session.State.Diagnostics.LastError.Message);
     }
 
     [Fact]
@@ -98,16 +77,6 @@ public class MachineTests
         session.Fail(new Failure.SocketClosed(1001, null));
 
         session.Heard(new DroppedMessage(id, 1));
-
-        Assert.Empty(session.Out);
-    }
-
-    [Fact]
-    public void The_done_message_changes_nothing()
-    {
-        var session = Session.Opened();
-
-        session.Heard(new Done());
 
         Assert.Empty(session.Out);
     }

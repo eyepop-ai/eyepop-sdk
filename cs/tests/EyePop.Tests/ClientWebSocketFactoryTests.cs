@@ -88,21 +88,20 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
     }
 
     [Fact]
-    public async Task A_message_over_the_cap_closes_the_socket_with_1009_and_is_reported_as_Closed()
+    public async Task A_message_over_the_cap_closes_the_socket_with_1009_message_too_big_and_is_reported_as_Closed()
     {
         var served = ServeUpgradedAsync(async (_, socket) =>
         {
             await socket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
-            var buffer = new byte[16];
-            var answer = await socket.ReceiveAsync(buffer, default);
-            return answer.CloseStatus;
+            var answer = await socket.ReceiveAsync(new byte[16], default);
+            return (answer.CloseStatus, answer.CloseStatusDescription);
         });
 
         await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(ServerUrl, null, default));
         var closed = await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(new Outcome<Frame>.Failed(new Failure.SocketClosed(1009, "message_too_big")), closed);
-        Assert.Equal((WebSocketCloseStatus)1009, await served.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(((WebSocketCloseStatus?)1009, (string?)"message_too_big"), await served.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
@@ -151,22 +150,6 @@ public sealed class ClientWebSocketFactoryTests : LoopbackServer
         await socket.DisposeAsync();
 
         await Assert.ThrowsAsync<IOException>(() => socket.SendAsync(new TextFrame("late"), default));
-    }
-
-    [Fact]
-    public async Task A_message_over_the_cap_is_refused_with_the_reason_message_too_big()
-    {
-        var served = ServeUpgradedAsync(async (_, socket) =>
-        {
-            await socket.SendAsync(new byte[100], WebSocketMessageType.Binary, true, default);
-            var answer = await socket.ReceiveAsync(new byte[16], default);
-            return answer.CloseStatusDescription;
-        });
-
-        await using var socket = Reported.Ok(await new ClientWebSocketFactory(TimeProvider.System, maxMessageBytes: 99).ConnectAsync(ServerUrl, null, default));
-        await socket.ReceiveAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Equal("message_too_big", await served.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
