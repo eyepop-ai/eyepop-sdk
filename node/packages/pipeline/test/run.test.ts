@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createContext } from '../src/context.ts'
+import { createPipelineApiClient } from '../src/pipeline-api-client.ts'
 import { createRun } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
@@ -8,14 +10,15 @@ const env = { EYEPOP_API_KEY: 'key' }
 const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
 
 function fakeServer({
-  exchange = Response.json({ access_token: 'token' }),
+  exchange = Response.json({ access_token: 'token', expires_in: 3600 }),
   upload = Response.json({ predictions: [emptyFrame] }),
 }) {
   const requests: Request[] = []
-  const fetch: typeof globalThis.fetch = async (input, init) => {
+  const fetch: typeof globalThis.fetch = async function (this: unknown, input, init) {
+    if (this !== undefined) throw new TypeError('Illegal invocation')
     const request = new Request(input, init)
     requests.push(request)
-    return request.url.includes('/authenticate') ? exchange : upload
+    return request.url.includes('/authenticate') ? exchange.clone() : upload.clone()
   }
   return { fetch, requests }
 }
@@ -110,4 +113,31 @@ test('a rate limited exchange throws a code, not a sentence', async () => {
   const { fetch } = fakeServer({ exchange: Response.json(refusal, { status: 429 }) })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'http_429', message: refusal.message })
+})
+
+test('a network failure throws an EyePopError that keeps its cause', async () => {
+  const cause = new TypeError('fetch failed')
+  const fetch = () => Promise.reject(cause)
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), {
+    name: 'EyePopError',
+    code: 'connection_failed',
+    cause,
+  })
+})
+
+async function exchangesForTwoPhotos(expires_in: number) {
+  const { fetch, requests } = fakeServer({ exchange: Response.json({ access_token: 'token', expires_in }) })
+  const client = createPipelineApiClient(createContext({}, { fetch, env }))
+  await client.uploadPhoto({ components: [] }, photo)
+  await client.uploadPhoto({ components: [] }, photo)
+  return requests.filter(({ url }) => url.includes('/authenticate')).length
+}
+
+test('a client keeps its token while it is valid', async () => {
+  assert.equal(await exchangesForTwoPhotos(3600), 1)
+})
+
+test('a client renews its token before it expires', async () => {
+  assert.equal(await exchangesForTwoPhotos(30), 2)
 })

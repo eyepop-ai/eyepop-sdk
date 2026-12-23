@@ -1,18 +1,11 @@
-import { type Config, type EnvironmentVariables, resolveConfig } from './config.ts'
-import { exchangeCredential } from './exchange.ts'
+import { type Config, createContext, type Dependencies } from './context.ts'
+import { createPipelineApiClient, type Photo, type Prediction } from './pipeline-api-client.ts'
 import type { Pop } from './protocol.ts'
-import { type Photo, type Prediction, uploadPhoto } from './upload-photo.ts'
 
-export interface Dependencies {
-  fetch: typeof globalThis.fetch
-  env: EnvironmentVariables
-}
-
-export function createRun({ fetch, env }: Dependencies) {
+export function createRun(dependencies: Dependencies) {
   return async function run(pop: string | Pop, photo: Photo, config: Config = {}): Promise<Prediction> {
-    const resolved = resolveConfig(config, env)
-    const token = await exchangeCredential(fetch, resolved)
-    return uploadPhoto(fetch, { pipelineUrl: resolved.pipelineUrl, token, pop: popFrom(pop), photo })
+    const client = createPipelineApiClient(createContext(config, dependencies))
+    return client.uploadPhoto(popFrom(pop), photo)
   }
 }
 

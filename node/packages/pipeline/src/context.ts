@@ -1,19 +1,22 @@
+import { authUrls, productionPipelineUrl } from './constants.ts'
+
 export interface Config {
   apiKey?: string
   accountUuid?: string
   jwt?: string
 }
 
-export type EnvironmentVariables = Record<string, string | undefined>
-
-const authUrls = {
-  production: 'https://compute.eyepop.ai',
-  staging: 'https://compute.staging.eyepop.xyz',
+export interface Dependencies {
+  fetch: typeof fetch
+  env: Record<string, string | undefined>
 }
 
-export function resolveConfig(config: Config, env: EnvironmentVariables) {
-  const pipelineUrl = env.EYEPOP_URL ?? 'https://pipeline.eyepop.ai'
+export type Context = ReturnType<typeof createContext>
+
+export function createContext(config: Config, { fetch, env }: Dependencies) {
+  const pipelineUrl = env.EYEPOP_URL ?? productionPipelineUrl
   return {
+    fetch,
     credential: config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY,
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
@@ -24,5 +27,3 @@ export function resolveConfig(config: Config, env: EnvironmentVariables) {
 function environmentOf(pipelineUrl: string): keyof typeof authUrls {
   return new URL(pipelineUrl).hostname.endsWith('.eyepop.xyz') ? 'staging' : 'production'
 }
-
-export type ResolvedConfig = ReturnType<typeof resolveConfig>

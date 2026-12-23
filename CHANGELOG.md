@@ -13,7 +13,7 @@ Version 5 is being written from the start, TypeScript first.
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
-- **Breaking, Node and Python:** the package holds plain types with the names and values of the JSON. In Python each type is a `TypedDict`.
+- **Breaking, Node and Python:** types are plain, with the names and values of the JSON. In Python each type is a `TypedDict`. The Node package exports only the types that `eyepop.run` uses.
 - **Breaking, Node:** the package is one ES module for browsers and Node 24 or later.
 - **Breaking, Node:** `EYEPOP_URL` is the address of the pipeline API. In the earlier SDK it was the compute API.
 

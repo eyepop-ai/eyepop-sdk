@@ -15,4 +15,4 @@ Set `EYEPOP_API_KEY` first. In a browser, pass the EyePop user's JWT instead. `f
 await eyepop.run('eyepop.person:latest', file, { jwt })
 ```
 
-When EyePop refuses a request, `run` throws an `EyePopError` with a `code`, such as `ability_unavailable`. When the network fails, `run` throws the error from `fetch`.
+When EyePop refuses a request, `run` throws an `EyePopError` with a `code`, such as `ability_unavailable`. When the network fails, the code is `connection_failed` and `cause` holds the error from `fetch`.

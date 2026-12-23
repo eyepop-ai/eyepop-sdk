@@ -23,7 +23,7 @@ tasks:
     desc: Biome lint and format check
     deps: [install]
     cmds:
-      - npx biome ci .
+      - npx biome ci --error-on-warnings .
 
   typecheck:
     desc: tsc --noEmit in every workspace
