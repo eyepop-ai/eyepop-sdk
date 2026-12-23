@@ -3,10 +3,6 @@
   "title": "protocol",
   "oneOf": [
     { "$ref": "schema/command.json" },
-    { "$ref": "schema/message.json" },
-    { "$ref": "schema/runMessage.json" },
-    { "$ref": "schema/openedEvent.json" },
-    { "$ref": "schema/closedEvent.json" },
-    { "$ref": "schema/failedEvent.json" }
+    { "$ref": "schema/message.json" }
   ]
 }
