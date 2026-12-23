@@ -52,14 +52,13 @@ internal sealed class SinglePass : IRunFeed
                 catch (Exception e)
                 {
                     failed = true;
-                    var cancelled = e is OperationCanceledException && ct.IsCancellationRequested;
-                    if (cancelled)
+                    if (e is OperationCanceledException && ct.IsCancellationRequested)
                     {
                         // Else closing would wait for an OpenedEvent handler that hangs.
                         _abandoned.Cancel();
                     }
-                    // A handler can throw a cancellation of its own just as the reader is cancelled, and the reader gets that one.
-                    if (!cancelled || e == _pipeline.HandlerFailure?.SourceException)
+                    // A handler can throw a cancellation of its own just as the reader is cancelled. That one is a failure, and the reader gets it.
+                    if (e is not OperationCanceledException cancellation || !ct.IsCancellationRequested || cancellation.CancellationToken != ct)
                     {
                         TakeFailure();
                     }

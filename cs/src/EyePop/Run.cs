@@ -66,6 +66,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
     /// <see cref="Pipeline.RunOnce(Pop, Source, Config, IEnumerable{Handler})"/> it waits until the Pipeline has closed, and throws what an Event handler has thrown
     /// unless the reader already got a failure. It does not wait for an <see cref="OpenedEvent"/> handler that a cancelled reader left running.
     /// An <see cref="OperationCanceledException"/> a handler threw with the cancelled reader's token is that cancellation, not a failure, and is not thrown.
+    /// A token linked to it is a different token, so that cancellation is still thrown.
     /// </summary>
     public ValueTask DisposeAsync() => _feed.DisposeAsync();
 

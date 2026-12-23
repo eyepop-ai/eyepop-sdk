@@ -420,6 +420,23 @@ public class RunOnceTests
     }
 
     [Fact]
+    public async Task A_message_handlers_own_cancellation_is_the_one_failure_when_a_closed_handler_throws_too()
+    {
+        var rig = new Rig();
+        var thrown = new OperationCanceledException("the handler gave up");
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(UrlSource,
+            Handler.On<PredictionMessage>(_ => { cancel.Cancel(); throw thrown; }),
+            Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
+        var draining = run.DrainAsync(cancel.Token);
+        var socket = await Connected(rig);
+        socket.Say(Prediction(run.Id, 1));
+
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => draining.WaitAsync(Soon)));
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+    }
+
+    [Fact]
     public async Task A_loop_that_cancels_and_stops_leaves_the_handlers_exception_to_Dispose()
     {
         var rig = new Rig();
