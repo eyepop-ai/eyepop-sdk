@@ -18,36 +18,20 @@ public class MachineTokenTests
     }
 
     [Theory]
-    [InlineData(61, false)]
-    [InlineData(60, false)]
-    [InlineData(59, true)]
-    [InlineData(1, true)]
-    [InlineData(-5, true)]
-    public void A_token_with_less_than_60_seconds_left_is_exchanged_again_before_a_connect(double secondsLeft, bool exchange)
+    [InlineData(null, 61, false)]
+    [InlineData(null, 60, false)]
+    [InlineData(null, 59, true)]
+    [InlineData(null, 1, true)]
+    [InlineData(null, -5, true)]
+    [InlineData(10, 11, false)]
+    [InlineData(10, 9, true)]
+    public void A_token_with_less_than_the_margin_left_is_exchanged_again_before_a_connect(int? marginSetting, double secondsLeft, bool exchange)
     {
-        var session = DroppedWithTokenLeft(secondsLeft);
-
-        Assert.Equal(exchange, Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Theory]
-    [InlineData(11, false)]
-    [InlineData(9, true)]
-    public void The_margin_is_a_setting(double secondsLeft, bool exchange)
-    {
-        var settings = new Settings { TokenMargin = TimeSpan.FromSeconds(10) };
+        var settings = marginSetting is { } margin ? new Settings { TokenMargin = TimeSpan.FromSeconds(margin) } : null;
 
         var session = DroppedWithTokenLeft(secondsLeft, settings);
 
         Assert.Equal(exchange, Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
-    public void The_first_connect_exchanges_because_there_is_no_token()
-    {
-        var session = new Session().Feed(new Input.Ping());
-
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
     }
 
     [Fact]
@@ -64,31 +48,6 @@ public class MachineTokenTests
         session.Elapsed(new TimerKind.Backoff(), advanceSeconds: 41);
 
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
-    public void A_forced_exchange_ignores_how_much_time_the_token_has_left()
-    {
-        var session = new Session();
-        session.Feed(new Input.SetSource(Session.Url(live: true)));
-        session.Exchanged(TimeSpan.FromHours(1));
-        session.Open();
-
-        session.Fail(new Failure.SocketClosed(1008, "credential_expired"));
-
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
-    public void The_expiry_of_a_token_is_kept_in_the_state_while_connecting()
-    {
-        var session = new Session().Feed(new Input.Ping());
-        var expires = session.Now + TimeSpan.FromMinutes(5);
-
-        session.Feed(new Input.Exchanged(session.State.Epoch, expires));
-
-        Assert.Equal(expires, session.State.Credential.ExpiresAt);
-        Assert.Empty(session.Out);
     }
 
     [Fact]

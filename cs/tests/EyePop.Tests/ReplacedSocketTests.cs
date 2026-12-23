@@ -9,8 +9,11 @@ namespace EyePop.Tests;
 
 public class ReplacedSocketTests
 {
-    [Fact]
-    public async Task A_message_a_replaced_socket_still_delivers_is_dropped()
+    [Theory]
+    [InlineData("delivers a message")]
+    [InlineData("reports a failure")]
+    [InlineData("throws a bug")]
+    public async Task What_a_replaced_socket_does_late_leaves_the_new_one_alone(string late)
     {
         var rig = new Rig();
         rig.Sockets.NextIgnoresToken = true;
@@ -27,62 +30,25 @@ public class ReplacedSocketTests
         var second = await rig.Sockets.Socket(1);
         await Rig.Answer(second, "setPop");
         Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
-
-        first.Say(Rig.Prediction(run.Id, 99));
-        second.Say(Rig.Prediction(run.Id, 1));
-
-        var prediction = Assert.IsType<PredictionMessage>(await messages.NextAsync());
-        Assert.Equal(1, prediction.Prediction.Timestamp);
-    }
-
-    [Fact]
-    public async Task A_failure_a_replaced_socket_reports_late_does_not_end_the_new_one()
-    {
-        var rig = new Rig();
-        rig.Sockets.NextIgnoresToken = true;
-        var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(LiveUrl);
-        var messages = run.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        await first.SentOfType("setSource");
-        first.FailSends = true;
-        pipeline.PingAsync().ContinueWith(_ => { }).Ignore();
-        Assert.True(await next);
-        await rig.AdvanceUntilConnect();
-        var second = await rig.Sockets.Socket(1);
-        await Rig.Answer(second, "setPop");
-        Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
-
-        first.Close(1008, "unexpected_bytes");
-        second.Say(Rig.Prediction(run.Id, 1));
-
-        Assert.IsType<PredictionMessage>(await messages.NextAsync());
-        Assert.Equal(PipelineState.Open, pipeline.Status().State);
-    }
-
-    [Fact]
-    public async Task A_bug_a_replaced_socket_throws_late_does_not_replace_the_new_socket()
-    {
-        var rig = new Rig();
-        rig.Sockets.NextIgnoresToken = true;
-        var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(LiveUrl);
-        var messages = run.Messages().GetAsyncEnumerator();
-        var next = messages.MoveNextAsync().AsTask();
-        await first.SentOfType("setSource");
-        first.FailSends = true;
-        pipeline.PingAsync().ContinueWith(_ => { }).Ignore();
-        Assert.True(await next);
-        await rig.AdvanceUntilConnect();
-        var second = await rig.Sockets.Socket(1);
-        await Rig.Answer(second, "setPop");
-        Assert.IsType<ReconnectedMessage>(await messages.NextAsync());
         var pulled = messages.MoveNextAsync().AsTask();
 
-        first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");
-        var receives = first.ReceiveCalls;
-        first.Say(Rig.Prediction(run.Id, 99));
-        await Eventually.True(() => first.ReceiveCalls > receives);
+        switch (late)
+        {
+            case "delivers a message":
+                first.Say(Rig.Prediction(run.Id, 99));
+                break;
+            case "reports a failure":
+                first.Close(1008, "unexpected_bytes");
+                break;
+            case "throws a bug":
+                first.ThrowOnReceive = new InvalidOperationException("a bug in the old transport");
+                var receives = first.ReceiveCalls;
+                first.Say(Rig.Prediction(run.Id, 99));
+                await Eventually.True(() => first.ReceiveCalls > receives);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(late));
+        }
         second.Say(Rig.Prediction(run.Id, 1));
 
         Assert.True(await pulled.WaitAsync(TimeSpan.FromSeconds(5)));

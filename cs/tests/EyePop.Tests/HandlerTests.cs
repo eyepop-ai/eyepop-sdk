@@ -26,15 +26,10 @@ public class HandlerTests
     }
 
     [Fact]
-    public void A_type_that_is_neither_a_Message_nor_an_Event_is_refused_at_once()
+    public void A_base_type_or_one_that_is_neither_a_Message_nor_an_Event_is_refused_at_once()
     {
         Assert.Contains("Prediction ", Assert.Throws<ArgumentException>(() => Handler.On<Prediction>(_ => default)).Message);
         Assert.Throws<ArgumentException>(() => Handler.On<string>(_ => default));
-    }
-
-    [Fact]
-    public void A_base_type_is_refused_at_once()
-    {
         Assert.Throws<ArgumentException>(() => Handler.On<RunMessage>(_ => default));
         Assert.Throws<ArgumentException>(() => Handler.On<object>(_ => default));
     }

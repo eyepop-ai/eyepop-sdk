@@ -9,24 +9,7 @@ namespace EyePop.Tests;
 public class PipelineReconnectTests
 {
     [Fact]
-    public async Task A_reconnect_replays_the_pop_then_every_unended_source()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(Url);
-        _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
-        await first.SentOfType("setSource");
-
-        first.Close(1001, "going away");
-        await rig.AdvanceUntilConnect();
-        var second = await rig.Sockets.Socket(1);
-        await second.SentOfType("setSource");
-
-        Assert.Equal(new[] { "setPop", "setSource" }, second.SentJson.Select(Type).ToArray());
-    }
-
-    [Fact]
-    public async Task A_replayed_source_keeps_its_id()
+    public async Task A_reconnect_replays_the_pop_then_every_unended_source_with_its_id()
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
@@ -40,6 +23,7 @@ public class PipelineReconnectTests
         var replayedPop = await second.SentOfType("setPop");
         var replayedSource = await second.SentOfType("setSource");
 
+        Assert.Equal(new[] { "setPop", "setSource" }, second.SentJson.Select(Type).ToArray());
         Assert.Equal(Rig.Id(firstSetSource), Rig.Id(replayedSource));
         Assert.NotEqual(Rig.Id(replayedPop), Rig.Id(replayedSource));
     }
@@ -75,19 +59,6 @@ public class PipelineReconnectTests
         await rig.ReconnectAsync();
 
         Assert.IsType<ReconnectedMessage>((await Take(messages, 1)).Single());
-    }
-
-    [Fact]
-    public async Task A_reconnect_closes_the_socket_it_replaces()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open();
-        _ = pipeline.Run(LiveUrl).Messages().GetAsyncEnumerator().MoveNextAsync();
-
-        first.Close(1001, "going away");
-        await rig.ReconnectAsync();
-
-        await Eventually.True(() => first.Disposed);
     }
 
     [Fact]

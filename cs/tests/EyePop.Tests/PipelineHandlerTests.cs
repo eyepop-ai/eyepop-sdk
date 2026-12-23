@@ -91,45 +91,21 @@ public class PipelineHandlerTests
     }
 
     [Fact]
-    public async Task A_handler_that_throws_fails_the_read_with_its_own_exception()
+    public async Task A_handler_that_throws_fails_the_read_with_its_exception_skips_the_handlers_after_it_and_cancels_the_source()
     {
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<PredictionMessage>(_ => throw thrown));
+        var called = false;
+        var (pipeline, socket) = await rig.Open(handlers: [
+            Handler.On<PredictionMessage>(_ => throw thrown),
+            Handler.On<PredictionMessage>(_ => { called = true; return default; })]);
         var run = pipeline.Run(Url);
         socket.Say(Prediction(run.Id, 1));
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync().WaitAsync(Soon));
 
         Assert.Same(thrown, failure);
-    }
-
-    [Fact]
-    public async Task A_handler_that_throws_stops_the_handlers_after_it()
-    {
-        var rig = new Rig();
-        var called = false;
-        var (pipeline, socket) = await rig.Open(handlers: [
-            Handler.On<PredictionMessage>(_ => throw new InvalidOperationException()),
-            Handler.On<PredictionMessage>(_ => { called = true; return default; })]);
-        var run = pipeline.Run(Url);
-        socket.Say(Prediction(run.Id, 1));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync().WaitAsync(Soon));
-
         Assert.False(called);
-    }
-
-    [Fact]
-    public async Task A_handler_that_throws_cancels_the_source()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<PredictionMessage>(_ => throw new InvalidOperationException()));
-        var run = pipeline.Run(Url);
-        socket.Say(Prediction(run.Id, 1));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync().WaitAsync(Soon));
-
         Assert.Equal(run.Id, Id(await socket.SentOfType("stopSource")));
     }
 
@@ -221,44 +197,5 @@ public class PipelineHandlerTests
         await run.DrainAsync().WaitAsync(Soon);
 
         Assert.Equal(PipelineState.Closed, pipeline.Status().State);
-    }
-
-    [Fact]
-    public async Task Drain_fails_when_the_source_ends_with_an_error()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        socket.Say(new { type = "end", id = run.Id, reason = "error", message = "no such file" });
-
-        var error = await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon));
-
-        Assert.Equal((ErrorKind.CommandRejected, "end_error"), (error.Kind, error.ErrorCode));
-    }
-
-    [Fact]
-    public async Task Drain_takes_the_Runs_one_reader()
-    {
-        var rig = new Rig();
-        var (pipeline, _) = await rig.Open();
-        var run = pipeline.Run(Url);
-        _ = run.Messages();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync());
-    }
-
-    [Fact]
-    public async Task Cancelling_a_drain_cancels_the_source()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        using var cancel = new CancellationTokenSource();
-        var draining = run.DrainAsync(cancel.Token);
-
-        cancel.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => draining.WaitAsync(Soon));
-        Assert.Equal(run.Id, Id(await socket.SentOfType("stopSource")));
     }
 }

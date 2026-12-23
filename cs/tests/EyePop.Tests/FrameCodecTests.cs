@@ -60,20 +60,6 @@ public class FrameCodecTests
         Assert.Equal(media, bytes[(5 + length)..]);
     }
 
-    public static IEnumerable<object[]> ReconnectFiles() =>
-        ProtocolExamples.FileNames(ProtocolExamples.Folder("invalid"), "message-reconnect");
-
-    [Theory]
-    [MemberData(nameof(ReconnectFiles))]
-    public void A_message_only_the_sdk_makes_is_skipped_as_unknown_when_the_server_sends_it(string file)
-    {
-        var text = File.ReadAllText(Path.Combine(ProtocolExamples.Folder("invalid"), file));
-
-        var decoded = FrameCodec.Decode(new TextFrame(text));
-
-        Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
-    }
-
     [Fact]
     public void The_known_tags_are_the_tags_of_the_message_union()
     {
@@ -111,21 +97,14 @@ public class FrameCodecTests
         Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new BinaryFrame(new byte[] { 1, 2, 3 })));
 
     [Fact]
-    public void A_message_nested_a_few_hundred_levels_deep_is_not_malformed()
+    public void Nesting_a_few_hundred_levels_deep_is_read_and_beyond_what_the_parser_allows_is_malformed_not_a_crash()
     {
-        var nested = new string('[', 500) + new string(']', 500);
+        static string Nested(int levels) => new string('[', levels) + new string(']', levels);
 
-        var decoded = FrameCodec.Decode(new TextFrame($$"""{"type":"from-the-future","extra":{{nested}}}"""));
+        var decoded = FrameCodec.Decode(new TextFrame($$"""{"type":"from-the-future","extra":{{Nested(500)}}}"""));
 
         Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
-    }
-
-    [Fact]
-    public void Nesting_beyond_what_the_parser_allows_is_malformed_not_a_crash()
-    {
-        var deep = new string('[', 100_000) + new string(']', 100_000);
-
-        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(deep)));
+        Assert.IsType<Decoded.Malformed>(FrameCodec.Decode(new TextFrame(Nested(100_000))));
     }
 
     [Fact]

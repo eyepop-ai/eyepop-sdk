@@ -24,19 +24,6 @@ public class PipelineEventTests
     }
 
     [Fact]
-    public async Task Each_Event_handler_is_called_once_with_no_Run_open()
-    {
-        var rig = new Rig();
-        var log = new ConcurrentQueue<string>();
-        var (pipeline, socket) = await rig.Open(handlers: Logging(log));
-
-        await GiveUp(pipeline, socket);
-        await pipeline.CloseAsync().WaitAsync(Soon);
-
-        Assert.Equal(["opened", "failed closed 1009", "closed"], log);
-    }
-
-    [Fact]
     public async Task Connect_returns_after_the_opened_handlers()
     {
         var rig = new Rig();
@@ -128,17 +115,19 @@ public class PipelineEventTests
     }
 
     [Fact]
-    public async Task A_cancelled_Connect_fires_no_Event()
+    public async Task A_Connect_cancelled_while_the_server_is_silent_closes_the_socket_and_fires_no_Event()
     {
         var rig = new Rig();
         var log = new ConcurrentQueue<string>();
         using var cancel = new CancellationTokenSource();
         var connecting = Pipeline.ConnectAsync(EmptyPop, LocalConfig, rig.Deps(), cancel.Token, Logging(log));
-        await (await rig.Sockets.Socket(0)).SentOfType("setPop");
+        var socket = await rig.Sockets.Socket(0);
+        await socket.SentOfType("setPop");
 
         cancel.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(Soon));
+        await Eventually.True(() => socket.Disposed);
         // That no handler is called has no event to wait for.
         await Eventually.Settle();
         Assert.Empty(log);

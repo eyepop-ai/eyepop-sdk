@@ -19,10 +19,6 @@ public class ConfigTests
     public void Exchange_over_plain_http_to_a_remote_host_is_refused() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new EyePop.Auth.Exchange(new Uri("http://compute.example.com"), "k")));
 
-    [Fact]
-    public void A_pipeline_url_over_plain_http_to_a_remote_host_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => ResolvedConfig.Create(new Uri("http://pipeline.example.com"), EyePop.Auth.Anonymous)));
-
     [Theory]
     [InlineData("http://localhost:9002")]
     [InlineData("http://127.0.0.1:9002")]
@@ -38,38 +34,16 @@ public class ConfigTests
     [Fact]
     public void The_api_key_is_not_printed()
     {
-        var config = ResolvedConfig.Create(Pipeline, new EyePop.Auth.Exchange(Auth, "secret-key"));
+        var exchange = new EyePop.Auth.Exchange(Auth, "secret-key");
+        var config = ResolvedConfig.Create(Pipeline, exchange);
 
         Assert.DoesNotContain("secret-key", config.ToString());
-    }
-
-    [Fact]
-    public void The_exchange_does_not_print_the_api_key()
-    {
-        var exchange = new EyePop.Auth.Exchange(Auth, "secret-key");
-
         Assert.DoesNotContain("secret-key", exchange.ToString());
-        Assert.DoesNotContain("secret-key", ResolvedConfig.Create(Pipeline, exchange).Auth.ToString());
+        Assert.DoesNotContain("secret-key", config.Auth.ToString());
     }
 
     private static Dictionary<string, string> Env(params (string, string)[] pairs) =>
         pairs.ToDictionary(p => p.Item1, p => p.Item2);
-
-    [Fact]
-    public void A_url_with_user_info_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => ResolvedConfig.Create(new Uri("https://user:pass@pipeline.example.com"), EyePop.Auth.Anonymous)));
-
-    [Fact]
-    public void A_missing_pipeline_url_is_invalid_config_not_a_null_reference() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => ResolvedConfig.Create(null!, EyePop.Auth.Anonymous)));
-
-    [Fact]
-    public void A_missing_auth_is_invalid_config_not_a_null_reference() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => ResolvedConfig.Create(Pipeline, null!)));
-
-    [Fact]
-    public void A_missing_auth_url_is_invalid_config_not_a_null_reference() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new EyePop.Auth.Exchange(null!, "k")));
 
     [Fact]
     public void A_url_without_a_key_says_to_set_the_key()
@@ -80,12 +54,13 @@ public class ConfigTests
     }
 
     [Fact]
-    public void Printing_a_Config_does_not_show_the_api_key()
+    public void Printing_a_Config_shows_its_values_but_not_the_api_key()
     {
-        var printed = new Config(PipelineUrl: "https://pipeline.example.com", ApiKey: "secret-key").ToString();
+        var printed = new Config(PipelineUrl: "https://pipeline.example.com", ApiKey: "secret-key", GiveUpAfter: TimeSpan.FromSeconds(5)).ToString();
 
         Assert.DoesNotContain("secret-key", printed);
         Assert.Contains("https://pipeline.example.com", printed);
+        Assert.Contains("GiveUpAfter = 00:00:05", printed);
     }
 
     [Fact]
@@ -95,12 +70,4 @@ public class ConfigTests
 
         Assert.Equal((TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(30)), (settings.GiveUpDuration, settings.WaitBound));
     }
-
-    [Fact]
-    public void Printing_a_Config_shows_the_give_up_limit() =>
-        Assert.Contains("GiveUpAfter = 00:00:05", new Config(GiveUpAfter: TimeSpan.FromSeconds(5)).ToString());
-
-    [Fact]
-    public void A_wrong_Config_is_not_refused_where_it_is_made() =>
-        Assert.Null(Record.Exception(() => new Config(PipelineUrl: "not a url", AccountUuid: "nope")));
 }

@@ -48,10 +48,14 @@ public class CloseRaceTests
         await Eventually.True(() => rig.Sockets.Attempts == 1);
 
         cancel.Cancel();
+        // The connect attempt sees the Pipeline closing only once Close has begun; a socket released earlier would be a live one.
+        await Eventually.True(() => rig.Sockets.LastToken.IsCancellationRequested);
         release.SetResult();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
 
-        Assert.True(rig.Sockets.Opened.Single().Disposed);
+        var late = rig.Sockets.Opened.Single();
+        Assert.True(late.Disposed);
+        Assert.Empty(late.Sent);
     }
 
     [Fact]

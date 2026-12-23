@@ -19,21 +19,13 @@ public class PipelineLivenessTests
     }
 
     [Fact]
-    public async Task A_socket_silent_for_30_seconds_is_probed_with_a_liveness_ping()
+    public async Task A_socket_silent_for_30_seconds_is_probed_and_if_it_stays_silent_closed_and_reconnected()
     {
         var (rig, socket) = await SilentLiveSocket();
 
         await rig.Elapse(TimeSpan.FromSeconds(31));
 
         Assert.Equal("liveness", Rig.Id(await socket.SentOfType("ping")));
-    }
-
-    [Fact]
-    public async Task A_socket_that_stays_silent_after_the_probe_is_closed_and_reconnected()
-    {
-        var (rig, socket) = await SilentLiveSocket();
-        await rig.Elapse(TimeSpan.FromSeconds(31));
-        await socket.SentOfType("ping");
 
         await rig.Elapse(TimeSpan.FromSeconds(31));
 

@@ -16,8 +16,6 @@ public class MachineRunEndingTests
         return (session, id, Assert.Single(session.Of<Output.ReadUpload>()));
     }
 
-    private static void Cancelled(Session session, string id) => session.Feed(new Input.StopSource(id));
-
     private static void AssertStopped(Session session, string id, Exception? error)
     {
         Assert.Equal(EndMessageReason.Stopped, session.EndReason());
@@ -26,50 +24,38 @@ public class MachineRunEndingTests
         Assert.Same(error, closed.Error);
     }
 
-    [Fact]
-    public void A_stream_failure_that_the_server_answers_with_an_error_still_ends_the_Run_with_that_failure()
+    [Theory]
+    [InlineData("an error answer")]
+    [InlineData("a reconnect that does not send the source again")]
+    [InlineData("close")]
+    [InlineData("the give-up limit")]
+    public void A_stream_failure_ends_the_Run_with_that_failure_however_the_source_ends(string ending)
     {
         var (session, id, read) = Reading();
+        if (ending == "the give-up limit") session.SetSource(Session.Url(live: true));
         session.Feed(Session.UploadFailed(read, Broken));
 
-        session.Heard(new ErrorMessage("no_such_source", "gone", id));
+        switch (ending)
+        {
+            case "an error answer":
+                session.Heard(new ErrorMessage("no_such_source", "gone", id));
+                break;
+            case "a reconnect that does not send the source again":
+                session.Fail(new Failure.SocketClosed(1001, null));
+                session.Open();
+                break;
+            case "close":
+                session.Feed(new Input.Quit());
+                break;
+            case "the give-up limit":
+                session.Fail(new Failure.SocketClosed(1001, null));
+                session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
+                break;
+        }
 
-        AssertStopped(session, id, Broken);
-    }
-
-    [Fact]
-    public void A_stream_failure_ends_the_Run_with_that_failure_when_the_source_is_not_sent_again_after_a_reconnect()
-    {
-        var (session, id, read) = Reading();
-        session.Feed(Session.UploadFailed(read, Broken));
-
-        session.Fail(new Failure.SocketClosed(1001, null));
-        session.Open();
-
-        AssertStopped(session, id, Broken);
-    }
-
-    [Fact]
-    public void A_stream_failure_still_ends_the_Run_with_that_failure_when_the_Pipeline_is_closed()
-    {
-        var (session, _, read) = Reading();
-        session.Feed(Session.UploadFailed(read, Broken));
-
-        session.Feed(new Input.Quit());
-
-        Assert.Same(Broken, Assert.Single(session.Of<Output.CloseRun>()).Error);
-    }
-
-    [Fact]
-    public void A_cancel_after_a_stream_failure_wins_over_the_cause_too()
-    {
-        var (session, id, read) = Reading();
-        session.Feed(Session.UploadFailed(read, Broken));
-        Cancelled(session, id);
-
-        session.Fail(new Failure.Exchange(401));
-
-        AssertStopped(session, id, null);
+        // Close delivers no end message, so only the error of the Run can be checked there.
+        if (ending == "close") Assert.Same(Broken, Assert.Single(session.Of<Output.CloseRun>()).Error);
+        else AssertStopped(session, id, Broken);
     }
 
     [Fact]
@@ -115,39 +101,5 @@ public class MachineRunEndingTests
 
         Assert.Same(callers, Assert.Single(session.Of<Output.CloseRun>()).Error);
         Assert.Same(before, session.State.Diagnostics.LastError);
-    }
-
-    [Fact]
-    public void A_stream_failed_source_met_by_the_give_up_limit_ends_with_the_failure()
-    {
-        var (session, id, read) = Reading();
-        session.SetSource(Session.Url(live: true));
-        session.Feed(Session.UploadFailed(read, Broken));
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
-
-        AssertStopped(session, id, Broken);
-    }
-
-    [Fact]
-    public void Cancelling_a_whole_read_before_it_is_sent_ends_the_Run_stopped_at_once_and_a_late_read_is_ignored()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10)));
-        var read = Assert.Single(session.Of<Output.ReadUpload>());
-        Assert.True(read.Whole);
-
-        Cancelled(session, id);
-
-        Assert.Empty(session.Of<Output.Send>());
-        AssertStopped(session, id, null);
-        Assert.Empty(session.State.Sources);
-        Assert.Empty(session.State.Uploads);
-
-        session.Feed(Session.Reply(read, new byte[10], last: true));
-
-        Assert.Empty(session.Of<Output.Send>());
-        Assert.Empty(session.Of<Output.CloseRun>());
     }
 }

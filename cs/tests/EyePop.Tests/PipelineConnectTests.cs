@@ -10,15 +10,6 @@ namespace EyePop.Tests;
 public class PipelineConnectTests
 {
     [Fact]
-    public async Task Status_carries_the_Pipeline_id()
-    {
-        var rig = new Rig();
-        var (pipeline, _) = await rig.Open();
-
-        Assert.Equal(pipeline.Id, pipeline.Status().Id);
-    }
-
-    [Fact]
     public async Task Connect_sets_the_pop_and_returns_when_the_server_answers()
     {
         var rig = new Rig();
@@ -31,6 +22,7 @@ public class PipelineConnectTests
         await using var pipeline = await connecting;
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
         Assert.False(string.IsNullOrEmpty(pipeline.Id));
+        Assert.Equal(pipeline.Id, pipeline.Status().Id);
     }
 
     [Fact]
@@ -48,7 +40,7 @@ public class PipelineConnectTests
     }
 
     [Fact]
-    public async Task Connect_fails_with_command_rejected_when_the_server_refuses_the_pop()
+    public async Task Connect_fails_with_command_rejected_and_closes_the_socket_when_the_server_refuses_the_pop()
     {
         var rig = new Rig();
         var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps());
@@ -60,19 +52,6 @@ public class PipelineConnectTests
         var error = await Assert.ThrowsAsync<EyePopException>(() => connecting);
         Assert.Equal(ErrorKind.CommandRejected, error.Kind);
         Assert.Equal("bad_pop", error.ErrorCode);
-    }
-
-    [Fact]
-    public async Task Connect_closes_the_socket_when_the_server_refuses_the_pop()
-    {
-        var rig = new Rig();
-        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps());
-        var socket = await rig.Sockets.Socket(0);
-        var setPop = await socket.SentOfType("setPop");
-
-        socket.Say(new { type = "error", id = Rig.Id(setPop), error = "bad_pop", message = "no" });
-
-        await Assert.ThrowsAsync<EyePopException>(() => connecting);
         await Eventually.True(() => socket.Disposed);
     }
 
@@ -109,20 +88,5 @@ public class PipelineConnectTests
         Assert.Equal(ErrorKind.ExchangeFailed, error.Kind);
         Assert.Equal(401, error.Status);
         Assert.Empty(rig.Sockets.Opened);
-    }
-
-    [Fact]
-    public async Task Connect_stops_and_cleans_up_when_cancelled_while_the_server_is_silent()
-    {
-        var rig = new Rig();
-        using var cancel = new CancellationTokenSource();
-        var connecting = Pipeline.ConnectAsync(Rig.EmptyPop, Rig.LocalConfig, rig.Deps(), cancel.Token);
-        var socket = await rig.Sockets.Socket(0);
-        await socket.SentOfType("setPop");
-
-        cancel.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
-        await Eventually.True(() => socket.Disposed);
     }
 }

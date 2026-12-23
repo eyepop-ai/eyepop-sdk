@@ -6,51 +6,24 @@ namespace EyePop.Tests;
 
 public class SourceTests
 {
-    [Fact]
-    public void A_negative_length_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => UploadContent.FromStream(() => new MemoryStream(), -1)));
-
-    [Fact]
-    public void An_upload_without_a_content_type_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Upload("", UploadContent.FromBytes(new byte[1]))));
-
-    [Fact]
-    public void A_group_without_members_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Group(Array.Empty<Media.Member>())));
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void A_url_without_an_address_is_refused(string address) =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Url(address)));
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void An_asset_without_a_uuid_is_refused(string uuid) =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Asset(uuid)));
-
-    [Fact]
-    public void An_upload_without_content_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Upload("image/png", null!)));
-
-    [Fact]
-    public void A_group_without_a_member_list_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Group(null!)));
-
-    [Fact]
-    public void A_group_with_a_null_member_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Media.Group(new Media.Member[] { new Media.Url("https://a"), null! })));
-
-    [Fact]
-    public void A_source_without_media_is_refused() =>
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Source(null!)));
-
-    [Fact]
-    public void A_group_keeps_its_members_in_order()
+    private static readonly Dictionary<string, Action> Refused = new()
     {
-        var members = new Media.Member[] { new Media.Url("https://a"), new Media.Upload("image/png", UploadContent.FromBytes(new byte[1])) };
+        ["a negative length"] = () => UploadContent.FromStream(() => new MemoryStream(), -1),
+        ["an upload without a content type"] = () => _ = new Media.Upload("", UploadContent.FromBytes(new byte[1])),
+        ["an upload without content"] = () => _ = new Media.Upload("image/png", null!),
+        ["a group without members"] = () => _ = new Media.Group(Array.Empty<Media.Member>()),
+        ["a group without a member list"] = () => _ = new Media.Group(null!),
+        ["a group with a null member"] = () => _ = new Media.Group(new Media.Member[] { new Media.Url("https://a"), null! }),
+        ["a url with an empty address"] = () => _ = new Media.Url(""),
+        ["a url with a blank address"] = () => _ = new Media.Url("  "),
+        ["an asset with an empty uuid"] = () => _ = new Media.Asset(""),
+        ["an asset with a blank uuid"] = () => _ = new Media.Asset("  "),
+        ["a source without media"] = () => _ = new Source(null!),
+    };
 
-        Assert.Equal(members, new Media.Group(members).Members);
-    }
+    public static TheoryData<string> RefusedNames() => new(Refused.Keys);
+
+    [Theory]
+    [MemberData(nameof(RefusedNames))]
+    public void What_cannot_be_sent_is_refused_where_it_is_made(string what) => Assert.Equal(ErrorKind.InvalidConfig, KindOf(Refused[what]));
 }

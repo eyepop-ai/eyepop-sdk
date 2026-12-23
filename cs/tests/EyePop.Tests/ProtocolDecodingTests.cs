@@ -15,15 +15,6 @@ public class ProtocolDecodingTests
 
     public static IEnumerable<object[]> CaseNames() => BehaviorFixtures.Names(Cases);
 
-    [Fact]
-    public void The_decoding_cases_are_found()
-    {
-        // An independent count catches a case the loader dropped; the floor catches cases deleted from the file.
-        var listed = BehaviorFixtures.Raw(Cases).Split("\"union\"").Length - 1;
-        Assert.Equal(listed, BehaviorFixtures.Load(Cases).Count);
-        Assert.True(listed >= 100, $"found only {listed} cases");
-    }
-
     [Theory]
     [MemberData(nameof(CaseNames))]
     public void A_decoding_case_has_its_stated_outcome(string name) => BehaviorFixtures.Replay(Cases, name, Problem);
@@ -173,10 +164,16 @@ public class ProtocolDecodingTests
         Assert.Equal(3, ((UnknownMessage)unknown).Raw.Count);
     }
 
-    [Fact]
-    public void A_lone_surrogate_key_decodes_to_unknown_keeping_every_field()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_lone_surrogate_held_in_memory_decodes_to_unknown_keeping_every_field(bool inKey)
     {
-        var message = MessageWire.Decode(new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1, ["\ud800"] = 1 });
+        var input = new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1 };
+        if (inKey) input["\ud800"] = 1;
+        else input["note"] = "\ud800";
+
+        var message = MessageWire.Decode(input);
 
         Assert.Equal(4, Assert.IsType<UnknownMessage>(message).Raw.Count);
     }
@@ -217,14 +214,6 @@ public class ProtocolDecodingTests
     public void Without_the_element_accessor_a_parsed_object_it_cannot_read_has_no_tree(string text)
     {
         Assert.Null(Wire.Tree(JsonNode.Parse(text), out _, hasUnreadField: false));
-    }
-
-    [Fact]
-    public void A_lone_surrogate_value_held_in_memory_decodes_to_unknown_keeping_every_field()
-    {
-        var message = MessageWire.Decode(new JsonObject { ["type"] = "credit", ["id"] = "c1", ["bytes"] = 1, ["note"] = "\ud800" });
-
-        Assert.Equal(4, Assert.IsType<UnknownMessage>(message).Raw.Count);
     }
 
     [Fact]

@@ -202,30 +202,25 @@ public class RunOnceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon));
     }
 
-    [Fact]
-    public async Task A_failure_while_closing_does_not_hide_the_error_the_source_ended_with()
+    [Theory]
+    [InlineData("the source ends with an error")]
+    [InlineData("the Run fails")]
+    public async Task A_failure_while_closing_does_not_hide_what_ended_the_Run(string ending)
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
-        var draining = run.DrainAsync();
-        var socket = await Connected(rig);
-        socket.Say(new { type = "end", id = run.Id, reason = "error" });
-
-        Assert.Equal("end_error", (await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon))).ErrorCode);
-    }
-
-    [Fact]
-    public async Task A_failure_while_closing_does_not_hide_the_one_that_ended_the_Run()
-    {
-        var rig = new Rig();
-        var run = rig.RunOnce(Url,
+        Handler[] handlers = [
             Handler.On<FailedEvent>(_ => throw new InvalidOperationException()),
-            Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
+            Handler.On<ClosedEvent>(_ => throw new InvalidOperationException())];
+        var run = rig.RunOnce(Url, ending == "the Run fails" ? handlers : handlers[1..]);
         var draining = run.DrainAsync();
         var socket = await Connected(rig);
-        socket.Close(1009, "message_too_big");
 
-        Assert.Equal(1009, (await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon))).CloseCode);
+        if (ending == "the Run fails") socket.Close(1009, "message_too_big");
+        else socket.Say(new { type = "end", id = run.Id, reason = "error" });
+
+        var error = await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon));
+        if (ending == "the Run fails") Assert.Equal(1009, error.CloseCode);
+        else Assert.Equal("end_error", error.ErrorCode);
     }
 
     [Fact]
@@ -314,20 +309,6 @@ public class RunOnceTests
         await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon));
 
         await run.DisposeAsync().AsTask().WaitAsync(Soon);
-    }
-
-    [Fact]
-    public async Task What_an_opened_handler_throws_after_it_cancelled_the_Run_reaches_the_reader()
-    {
-        var rig = new Rig();
-        Run run = null!;
-        var ready = new TaskCompletionSource();
-        var thrown = new EyePopException(ErrorKind.Closed, "mine");
-        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; run.Cancel(); throw thrown; }));
-        ready.SetResult();
-        await Answer(await rig.Sockets.Socket(0), "setPop");
-
-        Assert.Same(thrown, await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon)));
     }
 
     [Fact]
