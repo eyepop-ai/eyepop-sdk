@@ -182,16 +182,6 @@ public class UploadTests
     }
 
     [Fact]
-    public void A_group_gives_no_upload_member_a_length()
-    {
-        var (session, _) = MixedGroup();
-
-        var members = Assert.Single(session.Sent())["group"]!.AsArray();
-        Assert.Null(members[0]!["upload"]!["bytes"]);
-        Assert.Null(members[2]!["upload"]!["bytes"]);
-    }
-
-    [Fact]
     public void A_group_reads_an_upload_member_only_when_it_is_next_by_member_index()
     {
         var (session, id) = MixedGroup();

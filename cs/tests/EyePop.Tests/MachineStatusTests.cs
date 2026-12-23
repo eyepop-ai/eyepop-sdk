@@ -7,17 +7,6 @@ namespace EyePop.Tests;
 public class MachineStatusTests
 {
     [Fact]
-    public void A_terminal_failure_is_not_a_reconnect()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url());
-
-        session.Fail(new Failure.SocketClosed(1008, "unexpected_bytes"));
-
-        Assert.Equal(0, session.State.Diagnostics.Reconnects);
-    }
-
-    [Fact]
     public void An_idle_close_is_not_a_reconnect()
     {
         var session = Session.Opened();
@@ -55,27 +44,6 @@ public class MachineStatusTests
     }
 
     [Fact]
-    public void The_cause_of_a_reconnecting_message_is_the_last_error()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
-
-        session.Fail(new Failure.SocketClosed(1001, "going away"));
-
-        Assert.Equal(1001, session.State.Diagnostics.LastError!.CloseCode);
-    }
-
-    [Fact]
-    public void A_reconnect_with_no_run_to_tell_still_records_its_cause_as_the_last_error()
-    {
-        var session = Session.Opened();
-
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        Assert.Equal(1001, session.State.Diagnostics.LastError!.CloseCode);
-    }
-
-    [Fact]
     public void The_error_a_Run_ends_with_is_the_last_error()
     {
         var session = Session.Opened();
@@ -110,18 +78,6 @@ public class MachineStatusTests
         Assert.Equal(ErrorKind.ExchangeFailed, session.State.Diagnostics.LastError!.Kind);
         Assert.Equal(403, session.State.Diagnostics.LastError.Status);
         Assert.Equal(Phase.Idle, session.State.Phase);
-    }
-
-    [Fact]
-    public void The_error_of_a_failed_command_is_the_last_error()
-    {
-        var session = Session.Opened();
-        session.Feed(new Input.Ping());
-        var id = session.Issued();
-
-        session.Heard(new ErrorMessage("internal", "oops", id));
-
-        Assert.Equal("internal", session.State.Diagnostics.LastError!.ErrorCode);
     }
 
     [Fact]

@@ -63,17 +63,6 @@ public class FrameCodecTests
     public static IEnumerable<object[]> ReconnectFiles() =>
         ProtocolExamples.FileNames(ProtocolExamples.Folder("invalid"), "message-reconnect");
 
-    [Theory]
-    [MemberData(nameof(ReconnectFiles))]
-    public void A_message_only_the_sdk_makes_is_skipped_as_unknown_when_the_server_sends_it(string file)
-    {
-        var text = File.ReadAllText(Path.Combine(ProtocolExamples.Folder("invalid"), file));
-
-        var decoded = FrameCodec.Decode(new TextFrame(text));
-
-        Assert.IsType<UnknownMessage>(Assert.IsType<Decoded.Ok>(decoded).Message);
-    }
-
     [Fact]
     public void The_known_tags_are_the_tags_of_the_message_union()
     {

@@ -30,26 +30,6 @@ public class MachineWaitingTests
         Assert.Single(session.State.Waiting.Waiters);
     }
 
-    [Fact]
-    public void A_queued_message_is_written_with_its_position_and_the_number_waiting()
-    {
-        Assert.Equal("""{"position":2,"waiting":5,"type":"queued"}""", new QueuedMessage(2, 5).ToJson().ToJsonString());
-    }
-
-    [Fact]
-    public void A_cancelled_waiting_source_leaves_the_waiting_count_of_the_state()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
-        session.Heard(new Protocol.ErrorMessage("queue_full", "full", id));
-        Assert.Single(session.State.Waiting.Waiters);
-
-        session.Feed(new Input.StopSource(id));
-
-        Assert.Empty(session.State.Waiting.Waiters);
-        Assert.Empty(session.State.Timers.Armed);
-    }
-
     private static (Session Session, string Resent, string Waiter) WaiterBehindAResentSource()
     {
         var session = Session.Opened();

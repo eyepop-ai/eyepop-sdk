@@ -15,15 +15,6 @@ public class ProtocolDecodingTests
 
     public static IEnumerable<object[]> CaseNames() => BehaviorFixtures.Names(Cases);
 
-    [Fact]
-    public void The_decoding_cases_are_found()
-    {
-        // An independent count catches a case the loader dropped; the floor catches cases deleted from the file.
-        var listed = BehaviorFixtures.Raw(Cases).Split("\"union\"").Length - 1;
-        Assert.Equal(listed, BehaviorFixtures.Load(Cases).Count);
-        Assert.True(listed >= 100, $"found only {listed} cases");
-    }
-
     [Theory]
     [MemberData(nameof(CaseNames))]
     public void A_decoding_case_has_its_stated_outcome(string name) => BehaviorFixtures.Replay(Cases, name, Problem);

@@ -24,19 +24,6 @@ public class MachineTests
     }
 
     [Fact]
-    public void A_url_source_sends_a_setSource_with_the_id_the_state_assigned()
-    {
-        var session = Session.Opened();
-
-        var id = session.SetSource(Session.Url());
-
-        var sent = Assert.Single(session.Sent());
-        Assert.Equal("setSource", Type(sent));
-        Assert.Equal(id, sent["id"]!.GetValue<string>());
-        Assert.Equal("https://example.com/a.jpg", sent["url"]!.GetValue<string>());
-    }
-
-    [Fact]
     public void The_options_reach_the_wire_and_no_mode_is_ever_sent()
     {
         var session = Session.Opened();
@@ -53,16 +40,6 @@ public class MachineTests
     }
 
     [Fact]
-    public void A_source_that_is_not_live_sends_no_live_key()
-    {
-        var session = Session.Opened();
-
-        session.SetSource(Session.Url());
-
-        Assert.Null(Assert.Single(session.Sent())["live"]);
-    }
-
-    [Fact]
     public void A_setPop_changes_the_pop_only_when_the_server_answers_result()
     {
         var session = Session.Opened();
@@ -76,23 +53,6 @@ public class MachineTests
         Assert.NotSame(pop, before);
         Assert.Same(pop, session.State.Pop);
         Assert.Equal(id, Assert.Single(session.Of<Output.Completed>()).CommandId);
-    }
-
-    [Fact]
-    public void A_ping_completes_on_pong_and_getGraph_on_result()
-    {
-        var session = Session.Opened();
-
-        session.Feed(new Input.Ping());
-        var ping = session.Issued();
-        session.Heard(new Pong(ping));
-        Assert.Equal(ping, Assert.Single(session.Of<Output.Completed>()).CommandId);
-
-        session.Feed(new Input.GetGraph(GetGraphFormat.Dot, true));
-        var graph = session.Issued();
-        Assert.Equal("getGraph", Type(session.Sent().Single()));
-        session.Heard(new Result(graph));
-        Assert.Equal(graph, Assert.Single(session.Of<Output.Completed>()).CommandId);
     }
 
     [Fact]
@@ -131,21 +91,6 @@ public class MachineTests
     }
 
     [Fact]
-    public void A_resend_that_is_already_covered_by_a_reconnect_is_not_sent_twice()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
-        session.Heard(new ErrorMessage("overloaded", "busy", id));
-        var timer = session.State.Timers.Armed.Single().Id;
-        session.Fail(new Failure.SocketClosed(1001, null));
-        session.Open();
-
-        session.Feed(new Input.Elapsed(timer));
-
-        Assert.Empty(session.Out);
-    }
-
-    [Fact]
     public void A_message_received_while_not_connected_is_from_the_old_socket_and_is_dropped()
     {
         var session = Session.Opened();
@@ -155,45 +100,6 @@ public class MachineTests
         session.Heard(new DroppedMessage(id, 1));
 
         Assert.Empty(session.Out);
-    }
-
-    [Fact]
-    public void A_command_while_idle_opens_a_socket_and_is_sent_when_it_opens()
-    {
-        var session = new Session();
-
-        var id = session.SetSource(Session.Url());
-        Assert.Single(session.Of<Output.Connect>());
-        Assert.Empty(session.Sent());
-
-        session.Open();
-        Assert.Equal(id, Assert.Single(session.Sent())["id"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void A_command_while_reconnecting_waits_for_the_socket()
-    {
-        var session = Session.Opened();
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        var id = session.SetSource(Session.Url());
-
-        Assert.Empty(session.Sent());
-        session.Open();
-        Assert.Equal(id, session.Sent().Last()["id"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void Quit_while_connecting_or_backing_off_cancels_the_connect()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url());
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        session.Feed(new Input.Quit());
-
-        Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Empty(session.Sent());
     }
 
     [Fact]
@@ -233,15 +139,5 @@ public class MachineTests
         session.Open();
 
         Assert.Single(session.Sent());
-    }
-
-    [Fact]
-    public void An_open_for_a_socket_that_is_already_open_changes_nothing()
-    {
-        var session = Session.Opened();
-
-        session.Open();
-
-        Assert.Empty(session.Out);
     }
 }

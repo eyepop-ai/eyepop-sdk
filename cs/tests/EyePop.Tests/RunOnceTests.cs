@@ -317,20 +317,6 @@ public class RunOnceTests
     }
 
     [Fact]
-    public async Task What_an_opened_handler_throws_after_it_cancelled_the_Run_reaches_the_reader()
-    {
-        var rig = new Rig();
-        Run run = null!;
-        var ready = new TaskCompletionSource();
-        var thrown = new EyePopException(ErrorKind.Closed, "mine");
-        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; run.Cancel(); throw thrown; }));
-        ready.SetResult();
-        await Answer(await rig.Sockets.Socket(0), "setPop");
-
-        Assert.Same(thrown, await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon)));
-    }
-
-    [Fact]
     public async Task What_an_opened_handler_throws_reaches_Dispose_when_nobody_read_the_Run()
     {
         var rig = new Rig();

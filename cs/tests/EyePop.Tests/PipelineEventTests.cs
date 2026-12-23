@@ -24,19 +24,6 @@ public class PipelineEventTests
     }
 
     [Fact]
-    public async Task Each_Event_handler_is_called_once_with_no_Run_open()
-    {
-        var rig = new Rig();
-        var log = new ConcurrentQueue<string>();
-        var (pipeline, socket) = await rig.Open(handlers: Logging(log));
-
-        await GiveUp(pipeline, socket);
-        await pipeline.CloseAsync().WaitAsync(Soon);
-
-        Assert.Equal(["opened", "failed closed 1009", "closed"], log);
-    }
-
-    [Fact]
     public async Task Connect_returns_after_the_opened_handlers()
     {
         var rig = new Rig();

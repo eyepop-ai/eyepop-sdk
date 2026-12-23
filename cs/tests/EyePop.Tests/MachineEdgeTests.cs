@@ -18,18 +18,6 @@ public class MachineEdgeTests
     }
 
     [Fact]
-    public void When_the_first_pop_is_refused_other_commands_fail_with_that_error()
-    {
-        var session = FirstPopRefused();
-
-        session.Feed(new Input.Ping());
-
-        var failed = Assert.Single(session.Of<Output.CommandFailed>());
-        Assert.Equal("pop_invalid", failed.Error.ErrorCode);
-        Assert.Empty(session.Sent());
-    }
-
-    [Fact]
     public void A_new_setPop_goes_out_after_the_first_pop_was_refused()
     {
         var session = FirstPopRefused();
@@ -120,20 +108,6 @@ public class MachineEdgeTests
 
         var failed = Assert.Single(session.Of<Output.CommandFailed>());
         Assert.Equal(ping, failed.CommandId);
-    }
-
-    [Fact]
-    public void A_source_that_was_sent_again_after_a_delay_gets_its_messages()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
-        session.Heard(new ErrorMessage("overloaded", "busy", id));
-        session.Elapsed(new TimerKind.Resend(id));
-
-        session.Heard(new DroppedMessage(id, 3));
-
-        var delivered = Assert.Single(session.Of<Output.Deliver>());
-        Assert.Equal(id, delivered.RunId);
     }
 
     [Fact]

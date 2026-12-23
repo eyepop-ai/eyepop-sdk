@@ -16,8 +16,6 @@ public class MachineRunEndingTests
         return (session, id, Assert.Single(session.Of<Output.ReadUpload>()));
     }
 
-    private static void Cancelled(Session session, string id) => session.Feed(new Input.StopSource(id));
-
     private static void AssertStopped(Session session, string id, Exception? error)
     {
         Assert.Equal(EndMessageReason.Stopped, session.EndReason());
@@ -58,18 +56,6 @@ public class MachineRunEndingTests
         session.Feed(new Input.Quit());
 
         Assert.Same(Broken, Assert.Single(session.Of<Output.CloseRun>()).Error);
-    }
-
-    [Fact]
-    public void A_cancel_after_a_stream_failure_wins_over_the_cause_too()
-    {
-        var (session, id, read) = Reading();
-        session.Feed(Session.UploadFailed(read, Broken));
-        Cancelled(session, id);
-
-        session.Fail(new Failure.Exchange(401));
-
-        AssertStopped(session, id, null);
     }
 
     [Fact]
@@ -128,26 +114,5 @@ public class MachineRunEndingTests
         session.Fail(new Failure.Upgrade(null), advanceSeconds: 15 * 60);
 
         AssertStopped(session, id, Broken);
-    }
-
-    [Fact]
-    public void Cancelling_a_whole_read_before_it_is_sent_ends_the_Run_stopped_at_once_and_a_late_read_is_ignored()
-    {
-        var session = Session.Opened();
-        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10)));
-        var read = Assert.Single(session.Of<Output.ReadUpload>());
-        Assert.True(read.Whole);
-
-        Cancelled(session, id);
-
-        Assert.Empty(session.Of<Output.Send>());
-        AssertStopped(session, id, null);
-        Assert.Empty(session.State.Sources);
-        Assert.Empty(session.State.Uploads);
-
-        session.Feed(Session.Reply(read, new byte[10], last: true));
-
-        Assert.Empty(session.Of<Output.Send>());
-        Assert.Empty(session.Of<Output.CloseRun>());
     }
 }

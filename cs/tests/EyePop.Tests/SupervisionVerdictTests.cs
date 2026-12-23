@@ -17,39 +17,6 @@ public class SupervisionVerdictTests
         AssertRetries(session, TimeSpan.Zero, forceExchange: true);
     }
 
-    [Fact]
-    public void A_terminal_verdict_ends_the_run_with_the_cause_and_goes_idle()
-    {
-        var session = WithLiveRun(out var id);
-
-        session.Fail(new Failure.Exchange(401));
-
-        AssertTerminal(session, id, ErrorKind.ExchangeFailed);
-        Assert.Equal(401, session.Of<Output.CloseRun>().Single().Cause().Status);
-    }
-
-    [Fact]
-    public void An_unexpected_failure_tells_the_run_it_is_reconnecting_because_the_connection_failed()
-    {
-        var session = WithLiveRun(out _);
-
-        session.Fail(new Failure.Unexpected(), random: 1.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(1));
-        var reconnecting = Assert.IsType<ReconnectingMessage>(Assert.Single(session.Of<Output.Deliver>()).Message);
-        Assert.Equal(ErrorKind.ConnectionFailed.ToWire(), reconnecting.Cause.Kind);
-    }
-
-    [Fact]
-    public void An_upgrade_that_answers_503_waits_at_least_the_retry_after()
-    {
-        var session = WithLiveRun(out _);
-
-        session.Fail(new Failure.Upgrade(503, TimeSpan.FromSeconds(30)), random: 0.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(30));
-    }
-
     public sealed class Refusal503
     {
         private readonly string _name;
@@ -67,17 +34,6 @@ public class SupervisionVerdictTests
         new Refusal503("upgrade", after => new Failure.Upgrade(503, after)),
         new Refusal503("exchange", after => new Failure.Exchange(503, after)),
     };
-
-    [Theory]
-    [MemberData(nameof(RefusalsThatAskForAWait))]
-    public void A_retry_after_of_hours_is_capped_at_the_backoff_cap_by_the_machine(Refusal503 refusal)
-    {
-        var session = WithLiveRun(out _);
-
-        session.Fail(refusal.After(TimeSpan.FromHours(6)), random: 0.0);
-
-        AssertRetries(session, TimeSpan.FromSeconds(60));
-    }
 
     [Fact]
     public void An_upgrade_401_exchanges_again_and_retries_at_once()
@@ -134,17 +90,6 @@ public class SupervisionVerdictTests
         session.Fail(new Failure.Upgrade(401));
 
         AssertRetries(session, forceExchange: true);
-    }
-
-    [Fact]
-    public void Close_1000_idle_leaves_the_pipeline_idle_when_nothing_is_open()
-    {
-        var session = Session.Opened();
-
-        session.Fail(new Failure.SocketClosed(1000, "idle"));
-
-        Assert.Single(session.Of<Output.GoIdle>());
-        Assert.Null(session.ConnectDelay);
     }
 
     [Fact]

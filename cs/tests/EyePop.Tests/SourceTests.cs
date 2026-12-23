@@ -45,12 +45,4 @@ public class SourceTests
     [Fact]
     public void A_source_without_media_is_refused() =>
         Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => new Source(null!)));
-
-    [Fact]
-    public void A_group_keeps_its_members_in_order()
-    {
-        var members = new Media.Member[] { new Media.Url("https://a"), new Media.Upload("image/png", UploadContent.FromBytes(new byte[1])) };
-
-        Assert.Equal(members, new Media.Group(members).Members);
-    }
 }

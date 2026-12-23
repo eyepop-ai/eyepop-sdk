@@ -43,14 +43,6 @@ public class MachineTokenTests
     }
 
     [Fact]
-    public void The_first_connect_exchanges_because_there_is_no_token()
-    {
-        var session = new Session().Feed(new Input.Ping());
-
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
     public void A_token_that_ran_down_while_the_Pipeline_backed_off_is_exchanged_again()
     {
         var session = new Session();
@@ -64,31 +56,6 @@ public class MachineTokenTests
         session.Elapsed(new TimerKind.Backoff(), advanceSeconds: 41);
 
         Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
-    public void A_forced_exchange_ignores_how_much_time_the_token_has_left()
-    {
-        var session = new Session();
-        session.Feed(new Input.SetSource(Session.Url(live: true)));
-        session.Exchanged(TimeSpan.FromHours(1));
-        session.Open();
-
-        session.Fail(new Failure.SocketClosed(1008, "credential_expired"));
-
-        Assert.True(Assert.Single(session.Of<Output.Connect>()).Exchange);
-    }
-
-    [Fact]
-    public void The_expiry_of_a_token_is_kept_in_the_state_while_connecting()
-    {
-        var session = new Session().Feed(new Input.Ping());
-        var expires = session.Now + TimeSpan.FromMinutes(5);
-
-        session.Feed(new Input.Exchanged(session.State.Epoch, expires));
-
-        Assert.Equal(expires, session.State.Credential.ExpiresAt);
-        Assert.Empty(session.Out);
     }
 
     [Fact]

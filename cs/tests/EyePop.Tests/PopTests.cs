@@ -121,13 +121,9 @@ public class PopTests
     [InlineData("""{"type":"tracking","maxAge":3}""")]
     [InlineData("""{"type":"inference","ability":"a","categoryName":"c","forward":{"targets":[{"type":"inference","ability":"b"}]}}""")]
     [InlineData("""{"id":1,"type":"contour","x":1.50}""")]
+    // A legacy ability whose id is not a UUID is reached only this way.
+    [InlineData("""{"type":"inference","abilityUuid":"yolov7.eyepop.ai"}""")]
     public void A_raw_component_is_sent_unchanged(string json) => Assert.Equal(json, Wire(new RawComponent(Json(json))));
-
-    [Fact]
-    public void A_legacy_ability_whose_id_is_not_a_uuid_is_reached_with_a_raw_component() =>
-        Assert.Equal(
-            """{"components":[{"type":"inference","abilityUuid":"yolov7.eyepop.ai"}]}""",
-            Wire(new Pop(new RawComponent(Json("""{"type":"inference","abilityUuid":"yolov7.eyepop.ai"}""")))));
 
     [Fact]
     public void A_raw_component_changed_after_the_pop_was_taken_does_not_change_the_pop()

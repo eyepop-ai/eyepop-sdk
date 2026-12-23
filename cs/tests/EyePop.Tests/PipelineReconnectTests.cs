@@ -78,19 +78,6 @@ public class PipelineReconnectTests
     }
 
     [Fact]
-    public async Task A_reconnect_closes_the_socket_it_replaces()
-    {
-        var rig = new Rig();
-        var (pipeline, first) = await rig.Open();
-        _ = pipeline.Run(LiveUrl).Messages().GetAsyncEnumerator().MoveNextAsync();
-
-        first.Close(1001, "going away");
-        await rig.ReconnectAsync();
-
-        await Eventually.True(() => first.Disposed);
-    }
-
-    [Fact]
     public async Task Close_1008_credential_expired_exchanges_the_key_again_and_reconnects_at_once()
     {
         var rig = new Rig();

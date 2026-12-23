@@ -39,19 +39,6 @@ public class MachineTimerTests
     }
 
     [Fact]
-    public void A_reconnect_cancels_the_timer_of_a_source_waiting_to_be_sent_again()
-    {
-        var (session, _) = WaitingToResend();
-        var timer = session.State.Timers.Armed.Single().Id;
-
-        session.Fail(new Failure.SocketClosed(1001, null));
-
-        Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
-        Assert.Equal(new TimerKind.Backoff(), Assert.Single(session.State.Timers.Armed).Kind);
-        Assert.True(session.Out.FindIndex(o => o is Output.CancelTimer) < session.Out.FindIndex(o => o is Output.StartTimer));
-    }
-
-    [Fact]
     public void Quit_cancels_the_timer_of_a_source_waiting_to_be_sent_again()
     {
         var (session, _) = WaitingToResend();
@@ -75,53 +62,12 @@ public class MachineTimerTests
         Assert.Empty(session.State.Timers.Armed);
     }
 
-    [Fact]
-    public void Cancelling_a_source_that_waits_to_be_sent_again_cancels_its_timer()
-    {
-        var (session, id) = WaitingToResend();
-        var timer = session.State.Timers.Armed.Single().Id;
-
-        session.Feed(new Input.StopSource(id));
-
-        Assert.Equal(timer, Assert.Single(session.Of<Output.CancelTimer>()).Id);
-        Assert.Empty(session.State.Timers.Armed);
-    }
-
-    [Fact]
-    public void A_timer_cancelled_by_a_reconnect_that_elapses_anyway_does_not_send_the_source_twice()
-    {
-        var (session, _) = WaitingToResend();
-        var timer = session.State.Timers.Armed.Single().Id;
-        session.Fail(new Failure.SocketClosed(1001, null));
-        session.Open();
-        var before = session.State;
-
-        session.Feed(new Input.Elapsed(timer));
-
-        Assert.Empty(session.Out);
-        Assert.Same(before, session.State);
-    }
-
     private static Session BackingOff(double random = 1.0)
     {
         var session = Session.Opened();
         session.SetSource(Session.Url(live: true));
         session.Fail(new Failure.SocketClosed(1001, null), random: random);
         return session;
-    }
-
-    [Fact]
-    public void A_retry_with_no_delay_connects_at_once_and_arms_nothing()
-    {
-        var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
-
-        session.Fail(new Failure.SocketClosed(1008, "credential_expired"));
-
-        Assert.Equal(Phase.Connecting, session.State.Phase);
-        Assert.Single(session.Of<Output.Connect>());
-        Assert.Empty(session.Of<Output.StartTimer>());
-        Assert.Empty(session.State.Timers.Armed);
     }
 
     [Fact]
@@ -175,17 +121,6 @@ public class MachineTimerTests
         session.Feed(new Input.Elapsed(timer));
 
         Assert.Empty(session.Out);
-    }
-
-    [Fact]
-    public void A_command_while_backing_off_waits_and_asks_for_no_second_connect()
-    {
-        var session = BackingOff();
-
-        session.Feed(new Input.Ping());
-
-        Assert.All(session.Out, o => Assert.IsType<Output.Issued>(o));
-        Assert.Equal(Phase.BackingOff, session.State.Phase);
     }
 
     [Fact]

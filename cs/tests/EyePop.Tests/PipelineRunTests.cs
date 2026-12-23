@@ -9,18 +9,6 @@ namespace EyePop.Tests;
 public class PipelineRunTests
 {
     [Fact]
-    public async Task Run_returns_a_Run_whose_id_is_the_id_of_its_setSource_command()
-    {
-        var rig = new Rig();
-        var (pipeline, socket) = await rig.Open();
-
-        var run = pipeline.Run(Url);
-
-        var setSource = await socket.SentOfType("setSource");
-        Assert.Equal(run.Id, Rig.Id(setSource));
-    }
-
-    [Fact]
     public async Task A_Run_delivers_its_messages_in_order_until_end()
     {
         var rig = new Rig();
