@@ -21,7 +21,7 @@ test('finds the nine people in a photo behind a link, over a socket', async () =
   const link = 'https://raw.githubusercontent.com/eyepop-ai/eyepop-sdk/main/node/packages/pipeline/live/people.jpg'
   const results: Result[] = []
 
-  await new Promise<void>((resolve, reject) => {
+  await new Promise((resolve, reject) => {
     eyepop
       .run('eyepop.person:latest', link, { apiKey, pipelineUrl })
       .on('result', (result) => results.push(result))

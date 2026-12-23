@@ -6,14 +6,14 @@ import type { Connection, Socket } from './socket.ts'
 
 export interface Run {
   on(event: 'result', callback: (result: Result) => void): Run
-  on(event: 'end', callback: () => void): Run
+  on(event: 'end', callback: (total: { computeUnits: number }) => void): Run
   on(event: 'error', callback: (error: EyePopError) => void): Run
   stop(): void
 }
 
 interface Callbacks {
   result: ((result: Result) => void)[]
-  end: (() => void)[]
+  end: ((total: { computeUnits: number }) => void)[]
   error: ((error: EyePopError) => void)[]
 }
 
@@ -29,16 +29,20 @@ export function runMedia(media: Media, connection: Connection, timeoutMs: number
   let unitsBefore = 0
   let unitsNow = 0
 
+  function computeUnits(): number {
+    return (unitsBefore + unitsNow) / 1000
+  }
+
   function receive(message: Message): boolean {
     if (stopped) return message.type === 'end'
     if (message.type === 'start') {
       started = true
       failedAttempts = 0
     }
-    if (message.type === 'usage') unitsNow = message.milliComputeUnits
+    if (message.type === 'usage' || message.type === 'end') unitsNow = message.milliComputeUnits ?? unitsNow
     if (message.type === 'prediction') {
       const predictions = [withObjects(message.prediction)]
-      const result = { source: media, predictions, computeUnits: (unitsBefore + unitsNow) / 1000 }
+      const result = { source: media, predictions, computeUnits: computeUnits() }
       for (const callback of callbacks.result) callback(result)
     }
     return message.type === 'end'
@@ -73,7 +77,7 @@ export function runMedia(media: Media, connection: Connection, timeoutMs: number
   }
 
   function end() {
-    for (const callback of callbacks.end) callback()
+    for (const callback of callbacks.end) callback({ computeUnits: computeUnits() })
   }
 
   Promise.race([play(), stopping.promise])

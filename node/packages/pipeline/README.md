@@ -42,14 +42,14 @@ Pass an address, and listen:
 const run = eyepop
   .run('eyepop.person:latest', 'rtsp://front-door')
   .on('result', ({ predictions }) => console.log(predictions))
-  .on('end', () => console.log('done'))
+  .on('end', ({ computeUnits }) => console.log('done', computeUnits))
   .on('error', (error) => console.error(error.message))
 
 run.stop()
 ```
 
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
-- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`.
+- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `end` has the `computeUnits` of the whole run, or those known so far when you stop it.
 - An `error` that nobody listens for is thrown.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It gives an `error` after `timeoutMs` without a connection. A video that had started gives an `error` at once, because it would play from the beginning again.
 

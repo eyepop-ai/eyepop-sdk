@@ -155,6 +155,18 @@ test('gives a result for each prediction, with the compute units so far, then on
   assert.ok(socket().closed)
 })
 
+test('end gives the compute units used in all', async () => {
+  const { socket, run } = await playing()
+  const totals: number[] = []
+  run.on('end', ({ computeUnits }) => totals.push(computeUnits))
+
+  socket().says({ type: 'usage', id, milliComputeUnits: 1250 })
+  socket().says({ type: 'end', id, reason: 'eos', milliComputeUnits: 2500 })
+  await settle()
+
+  assert.deepEqual(totals, [2.5])
+})
+
 test('stop gives one end, and no result after it', async () => {
   const { socket, run, results, finishes } = await playing()
 
