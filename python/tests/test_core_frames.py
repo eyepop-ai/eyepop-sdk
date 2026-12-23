@@ -49,6 +49,11 @@ def test_a_command_that_json_cannot_hold_is_refused():
         encode(wire.SetPop("1", pop))
 
 
+@pytest.mark.parametrize("text", MESSAGES)
+def test_a_valid_message_decodes_to_a_known_one(text: str):
+    assert not isinstance(decode(TextFrame(text)), Malformed | wire.UnknownMessage)
+
+
 @pytest.mark.parametrize(
     "kind", ["from-the-future", "reconnecting", "reconnected", "queued", "retrying"]
 )

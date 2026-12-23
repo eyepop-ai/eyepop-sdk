@@ -18,6 +18,10 @@ def split_raw(frame: bytes) -> tuple[int, bytes | None, bytes]:
     return kind, rest[4 : 4 + length], rest[4 + length :]
 
 
+def test_the_fixture_covers_both_kinds():
+    assert {case["kind"] for case in CASES} == set(KINDS)
+
+
 @pytest.mark.parametrize("case", [c for c in CASES if c["kind"] == "combined"], ids=lambda c: c["name"])
 def test_a_combined_header_is_a_valid_command(case):
     assert repo_validator("command.json").is_valid(case["header"])

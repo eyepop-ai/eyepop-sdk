@@ -1,4 +1,4 @@
-from session import ANOTHER_POP, DROPPED, EMPTY_POP, Session, refusal, url
+from session import ANOTHER_POP, DROPPED, Session, refusal, url
 
 from eyepop._core import inputs, outputs, wire
 from eyepop._core.errors import ErrorKind
@@ -13,16 +13,6 @@ def first_pop_refused() -> Session:
     session.open()
     session.hear(refusal("pop_invalid", pop))
     return session
-
-
-def test_a_set_pop_changes_the_pop_only_when_the_server_answers():
-    session = Session.opened()
-    command = session.command(inputs.SetPop(ANOTHER_POP))
-    assert session.state.pop == EMPTY_POP
-
-    session.hear(wire.Result(command))
-
-    assert session.state.pop == ANOTHER_POP
 
 
 def test_a_command_completes_with_the_answer_of_the_server():

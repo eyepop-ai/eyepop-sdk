@@ -3320,6 +3320,11 @@
         "in": {"kind":"failed","failure":{"kind":"closed","code":1001}},
         "out": [{"kind":"closeSocket","ordered":true},{"kind":"startTimer","timer":"backoff","delayMs":500}],
         "state": {"phase":"backingOff"}
+      },
+      {
+        "atMs": 30300,
+        "in": {"kind":"elapsed","timer":"resend:2","stale":true},
+        "out": []
       }
     ]
   },
@@ -3536,6 +3541,28 @@
         "atMs": 1500,
         "in": {"kind":"elapsed","timer":"resend:2","stale":true},
         "out": []
+      }
+    ]
+  },
+  {
+    "name": "a live source that fails after its cancel ends stopped and its Run gets no retrying message",
+    "after": "a pipeline connects, opens its socket and sends the pending setPop",
+    "steps": [
+      {
+        "atMs": 100,
+        "in": {"kind":"setSource","live":true},
+        "out": [{"kind":"issued","id":"2"},{"kind":"send","command":{"id":"2","live":true,"type":"setSource"}}]
+      },
+      {
+        "atMs": 200,
+        "in": {"kind":"stopSource","id":"2"},
+        "out": [{"kind":"send","command":{"id":"2","type":"stopSource"}}]
+      },
+      {
+        "atMs": 300,
+        "in": {"kind":"message","message":{"type":"end","id":"2","reason":"error","message":"could not connect to the stream"}},
+        "out": [{"kind":"deliver","run":"2","message":{"type":"end","id":"2","reason":"stopped"},"ordered":true},{"kind":"closeRun","run":"2","error":null,"fromCaller":false,"ordered":true}],
+        "state": {"timers":[],"sources":[]}
       }
     ]
   },

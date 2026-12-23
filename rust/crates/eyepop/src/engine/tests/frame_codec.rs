@@ -46,6 +46,17 @@ fn every_example_command_is_a_text_frame_with_the_same_json() {
 }
 
 #[test]
+fn every_example_message_decodes_to_the_same_json() {
+    for file in examples("valid", "message-") {
+        assert_eq!(
+            decode(&frame(&protocol_file(&file))).unwrap().to_json(),
+            json(&file),
+            "{file}"
+        );
+    }
+}
+
+#[test]
 fn a_message_of_a_type_the_sdk_does_not_know_is_unknown() {
     assert!(is_unknown(r#"{"type":"from-the-future","id":"s1"}"#));
 }
