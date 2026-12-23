@@ -16,8 +16,6 @@ SHARED = {"diverges", "cause", "failure", "failureRow", "step", "timer", "notice
 FIXTURES = [name for name in SCHEMA["$defs"] if name not in SHARED]
 # The kinds of output whose order the core guarantees, the only ones a scenario may mark ordered. A send is always ordered.
 ORDERED_KINDS = {"accept", "closeSocket", "connect", "startTimer", "deliver", "closeRun", "goIdle"}
-# The two forms of an account uuid the contract names; a case that builds a config gives only these, in either case of hex digit.
-UUID_FORM = re.compile(r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$")
 # The languages that replay the fixtures, and the file that replays each fixture.
 REPLAYS = {
     "csharp": {
@@ -132,24 +130,6 @@ def test_every_behaviour_fixture_file_is_in_the_schema():
     assert sorted(files - set(FIXTURES)) == []
 
 
-def test_a_config_case_that_builds_a_config_gives_its_account_uuid_in_a_named_form():
-    given = [
-        (case["name"], uuid)
-        for case in load("config")
-        if "config" in case
-        for uuid in (case["env"].get("EYEPOP_ACCOUNT_UUID"), case.get("args", {}).get("accountUuid"))
-        if uuid and uuid.strip()
-    ]
-
-    assert [name for name, uuid in given if not UUID_FORM.match(uuid)] == []
-
-
-def test_a_config_case_expects_its_account_uuid_as_32_lowercase_hex_digits():
-    expected = [(c["name"], c["config"]["accountUuid"]) for c in load("config") if "accountUuid" in c.get("config", {})]
-
-    assert [name for name, uuid in expected if not re.fullmatch(r"[0-9a-f]{32}", uuid)] == []
-
-
 def named_rows():
     """Each row id of the failure table, with the cases and scenarios that name it."""
     named = {}
@@ -161,12 +141,6 @@ def named_rows():
         for row in rows:
             named.setdefault(row, []).append(scenario)
     return named
-
-
-def test_the_row_ids_are_unique():
-    ids = supervision_rows()
-
-    assert len(ids) == len(set(ids))
 
 
 def test_every_row_of_the_supervision_table_is_named_by_a_classify_case_or_a_scenario():

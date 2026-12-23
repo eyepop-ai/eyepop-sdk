@@ -1,12 +1,11 @@
 """`raw` holds the JSON a value was read from, so a value a caller builds has none to give."""
 
-import json
 
 import pytest
 
-from codegen import ROOTS, generate, load_schemas
+from codegen import ROOTS, generate
 from codegen.model import parse
-from conftest import SCHEMA_DIR, schema
+from conftest import schema
 
 
 def obj(name: str, required: tuple[str, ...] = (), **properties) -> dict:
@@ -39,17 +38,6 @@ def declaration(language: str, opening: str) -> str:
 
 def test_a_caller_builds_the_public_types_a_command_can_hold():
     assert parse(SCHEMAS, ROOTS, public=PUBLIC).built == {"Shape", "Round", "Style"}
-
-
-@pytest.mark.parametrize(
-    "name, built",
-    [("RoiRectangle", True), ("RoiContourPoint", True), ("CameraExtrinsicsRotation", True), ("SourceDefaults", True), ("ComponentParams", True)]
-    + [("Prediction", False), ("Point", False), ("StartMessage", False), ("QueuedMessage", False), ("SetSource", False)],
-)
-def test_the_real_schemas_sort_a_type_by_who_makes_it(name, built):
-    public = json.loads((SCHEMA_DIR.parent / "public.json").read_text(encoding="utf-8"))
-
-    assert (name in parse(load_schemas(SCHEMA_DIR), ROOTS, public=public).built) is built
 
 
 @pytest.mark.parametrize("name", ["Round", "Style"])

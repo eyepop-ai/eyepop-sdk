@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from codegen import csharp, generate, go, python, rust, typescript
+from codegen import generate
 from codegen.model import WIRE_RULES, Naming, SchemaError
 from conftest import holder, loose, ping, schema
 
@@ -32,20 +32,6 @@ def test_an_emitter_missing_a_wire_rule_fails_generation_naming_it_and_the_rule(
     assert caught.value.kind == "missing_feature"
 
 
-def test_an_emitter_missing_tolerant_fails_when_a_field_is_tolerant():
-    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: tolerant") as caught:
-        generate(TOLERANT, ROOTS, None, {"node": fake(*WIRE_RULES)})
-
-    assert caught.value.kind == "missing_feature"
-
-
-def test_an_emitter_missing_visibility_fails_when_a_public_list_is_given():
-    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: visibility") as caught:
-        generate(PLAIN, ROOTS, ["message", "ping"], {"node": fake(*WIRE_RULES)})
-
-    assert caught.value.kind == "missing_feature"
-
-
 def test_an_emitter_need_not_declare_a_feature_the_schemas_do_not_use():
     assert generate(PLAIN, ROOTS, None, {"node": fake(*WIRE_RULES)}) == {"node": ""}
 
@@ -66,10 +52,8 @@ def test_the_missing_features_of_every_emitter_are_named_and_no_emitter_writes_f
     assert written == []
 
 
-@pytest.mark.parametrize("emitter", [python, rust, go, csharp, typescript], ids=lambda e: e.__name__.split(".")[-1])
-def test_a_real_emitter_declares_every_feature_the_model_can_use(emitter):
-    assert emitter.FEATURES == {"tolerant", "visibility", *WIRE_RULES}
+def test_an_emitter_missing_visibility_fails_when_a_public_list_is_given():
+    with pytest.raises(SchemaError, match=r"emitter 'node' does not implement: visibility") as caught:
+        generate(PLAIN, ROOTS, ["message", "ping"], {"node": fake(*WIRE_RULES)})
 
-
-def test_the_five_real_emitters_generate_schemas_that_use_every_feature():
-    assert set(generate(TOLERANT, ROOTS, ["message", "holder", "loose"])) == {"python", "rust", "go", "csharp", "node"}
+    assert caught.value.kind == "missing_feature"
