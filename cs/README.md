@@ -54,6 +54,8 @@ The repository has a runnable example app with more scenarios, such as key point
 
 ## Add it to an ASP.NET Core app
 
+In your web app's folder, or in a new one made with `dotnet new web`:
+
 ```sh
 dotnet add package EyePop.Sdk --prerelease
 ```
@@ -97,8 +99,8 @@ await app.RunAsync();
   - `ExchangeFailed` if the key is refused.
   - `UpgradeRefused` if the server refuses the socket.
   - `CommandRejected` if the server refuses the pop.
-  - `Closed` if the server closes the socket in a way the SDK does not retry, such as close code 1009.
-- If its token is cancelled, it throws `OperationCanceledException`.
+  - `Closed` if the server closes the socket in a way the SDK does not retry, such as close code 1009, or because the pipeline stopped while it applied the pop.
+- If you cancel its `cancellationToken`, it throws `OperationCanceledException`.
 - It retries failures a retry can fix, such as an unreachable network, for up to 15 minutes by default (`GiveUpAfter` in `Config`). Then it throws the last failure, normally `ConnectionFailed`.
 - `await using` closes the pipeline when `RunAsync` returns.
 
@@ -155,7 +157,7 @@ Many requests can share the `Pipeline`. Each `pipeline.Run(source)` starts its o
 
 A `Pipeline` processes its sources one after another, in the order you run them. Requests that share one `Pipeline` queue behind each other, and a slow image delays the ones after it. For more throughput, connect more `Pipeline` instances and spread requests across them.
 
-A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A finite source that waits for `GiveUpAfter` (15 minutes by default) with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
+A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead of failing: the Run gets a `QueuedMessage` and starts when there is room. Up to 256 new sources can wait, and `Status().Waiting` counts them. When the waiting list is full, the new Run fails with `CommandRejected` and the error code `queue_full`. A source that is not live and waits for `GiveUpAfter` (15 minutes by default) with no progress fails the same way (time spent reconnecting counts), while a live source waits without a time bound; `Cancel()` removes a waiting source.
 
 ## Other sources
 
@@ -165,7 +167,7 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Options:** `new Source(media, Fps: "1/1")`. A `Source` also takes `Params`, `Roi`, `Camera` and `Live`, and `source with { Fps = "1/5" }` makes a variant. A `Pipeline` holds one live source at a time: a second is refused with `live_source_open`.
 - **Parameters for one source:** give the ability an id, as in `new Ability("eyepop.vlm.image:latest", Id: 1)`, and key the values by it: `new Source(media, Params: new Dictionary<long, Params> { [1] = new() { ["prompt"] = "How many people?" } })`.
 - **Live streams:** `new Source(new Url("rtsp://..."))`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` URL is live by itself. Set `Live: true` for a live source that the URL does not show, such as a live stream over https or a live upload. Do not set `Live` on a `Group`: the server refuses it with `invalid_request`.
-  - A live source is sent again each time its stream ends or fails, until you cancel it. That includes a stream that can never start, such as one with a wrong address or password. Before each resend the Run gets a `RetryingMessage` with the reason, the server's text when there is any, and the delay. Read it with `run.Messages()` or a handler. A reader that falls behind gets only the newest. The Run does not throw for it, `Status().LastError` does not show it, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
+  - A live source is sent again each time its stream ends or fails, until you cancel it or close the `Pipeline`. That includes a stream that can never start, such as one with a wrong address or password. Before each resend the Run gets a `RetryingMessage` with the reason, the server's text when there is any, and the delay. Read it with `run.Messages()` or a handler. A reader that falls behind gets only the newest. The Run does not throw for it, `Status().LastError` does not show it, and a loop, `RunOnce` or `DrainAsync` never finishes. Set a timeout with a `CancellationToken` (`run.WithCancellation(token)` or `run.DrainAsync(token)`), or call `run.Cancel()`.
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every kind of message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
@@ -199,24 +201,24 @@ await using var pipeline = await Pipeline.ConnectAsync(pop, handlers:
 
 ## Errors
 
-An `EyePopException` carries a `Kind`. The SDK throws it only when retrying would fail the same way.
+An `EyePopException` carries a `Kind`. The SDK throws it only when a retry would fail the same way, or when it has stopped retrying. If your upload stream throws, the `Run` throws that exception instead.
 
 | Kind | Meaning |
 |------|---------|
 | `InvalidConfig` | The configuration is wrong, such as a missing `EYEPOP_API_KEY`, or a value is refused, such as an ability name without a tag. |
 | `ExchangeFailed` | The API key was refused or could not be exchanged for a token. |
-| `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or `ConnectAsync` fails with it only when reconnecting gives up, after 15 minutes by default. |
+| `ConnectionFailed` | The pipeline could not be reached, or the socket dropped. A `Run` or a call fails with it only when reconnecting gives up, after `GiveUpAfter` (15 minutes by default). |
 | `UpgradeRefused` | The pipeline refused the socket. `Status` holds the HTTP status. |
 | `CommandRejected` | The server refused the pop or the source, such as a URL it could not fetch, or a source that is not live ended with reason `Error`. `ErrorCode` holds the code, such as `queue_full`, `live_source_open` or `end_error`. |
-| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry. `CloseCode` and `ErrorCode` hold the close code and reason. |
+| `Closed` | The `Pipeline` was closed, or the server closed the socket in a way the SDK does not retry, or kept closing it until the SDK gave up. `CloseCode` and `ErrorCode` hold the server's close code and reason. |
 
 ## Rules for real programs
 
-- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others. Status messages alone never fill a `Run`, because it holds only the newest unread one of each type. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` all count.
+- Read every Run you open. The SDK reads the socket only while a Run is being read, so an unread Run blocks the others once it holds 256 messages. Status messages alone never fill a `Run`, because it holds only the newest unread one of each type. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` all count.
 - A Run has one reader. Iterate it, call `Messages()` or call `DrainAsync()`, and only once.
 - Await `SetPopAsync`, `GetGraphAsync` and `PingAsync` outside a Run's loop and its message handlers. A Run with 256 unread messages stops the SDK from reading the socket, so the answer cannot arrive until the loop reads on.
 
-The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` after it. A `Run` whose reader falls behind gets only the newest of each. If reconnecting fails for `GiveUpAfter` (15 minutes by default), the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed` or `UpgradeRefused` if one of those was being retried.
+The `Pipeline` reconnects automatically when the socket fails. It notifies each open Run with a `ReconnectingMessage` before each attempt and a `ReconnectedMessage` once it is connected again. A `Run` whose reader falls behind gets only the newest of each. If reconnecting fails for `GiveUpAfter` (15 minutes by default), the Runs of sources that are not live end, and the `Pipeline` gives up unless a live source is open. Those Runs end with the last failure, normally `ConnectionFailed`, but possibly `ExchangeFailed`, `UpgradeRefused` or `Closed` if one of those was being retried. You can keep using the `Pipeline`: the next Run or command connects again.
 
 Iterating a `Run` skips every message that is not a prediction. Use `Run.Messages()` or a handler to see them. For a source that is not live, `Messages()` delivers an `EndMessage` with reason `Error` as a message instead of throwing. A live source that ends this way is sent again, and `Messages()` delivers a `RetryingMessage` instead.
 
@@ -228,7 +230,7 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
 
 - `Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid, GiveUpAfter)`: all optional. The URLs, key and account you leave unset come from the environment when you connect. `GiveUpAfter` is how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full and makes no progress: 15 minutes by default, and `TimeSpan.MaxValue` never gives up. For retries it is checked when an attempt fails, so giving up can come a minute or more later. Failures less than 30 healthy seconds apart count as one series, so a drop soon after a long outage can end it without another try. To stop connecting at an exact time, use a `CancellationToken`.
 - `Pop(params PopComponent[])`: what the pipeline runs, with the options `PostTransform`, `Defaults` and `DepthMap`. A component is one of:
-  - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
+  - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, `JsonElement`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
   - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities. Use it too for a legacy ability whose id is not a UUID: `{"type":"inference","abilityUuid":"<id>"}`.
 - `PopDepthMap(Ability, ToWorld)`: the depth ability for `Pop.DepthMap`, named the same way as an `Ability`.
 - `Source(Media, Params, Roi, Camera, Fps, Live)`: what to process and how. `Live` is needed only when the URL does not show that the source is live. Do not set it on a `Group`. Only `Media` is required, and it is one of:
@@ -245,7 +247,13 @@ The SDK copies a pop and a source when you pass them, except the bytes of an upl
 - `Prediction`: one processed frame. It has `Objects`, `Classes`, `Texts`, `KeyPoints`, `Meshes`, `Depth` and `Tokens`, plus `SourceWidth`, `SourceHeight`, `Timestamp` and `SourceId`.
 - `PredictedObject`: `ClassLabel`, `Confidence`, and the box as `X`, `Y`, `Width`, `Height`. It can hold nested `Objects`, `Classes`, `Texts`, `KeyPoints` and `Meshes`, so a pop that crops a person and finds joints returns the joints inside that person.
 - `PredictedClass(ClassLabel, Confidence)`, `PredictedText(Text, Confidence)` and `PredictedKeyPoints(Points, Confidence)`: the other result kinds.
-- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `RetryingMessage`, `ReconnectingMessage` and `ReconnectedMessage`. A `Run` holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage` and `StartMessage`. A newer one replaces it, so a reader or handler that falls behind gets only the newest. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` are never replaced. `UsageMessage` carries the compute used since the source was last sent, so its total starts again from zero when the SDK sends a source again, after a `RetryingMessage` or a reconnect. `EndMessage` carries `Reason`: `Eos`, `Error`, `Preempted` or `Stopped`. `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`. `RetryingMessage` means that this source is about to be sent again: a live source ended or failed, or the server was too busy to take a source. It carries `Reason` (`Eos`, `Error` or `Overloaded`), `Attempt`, `Delay` in milliseconds, and the server's `ErrorCode` and `Message` when it sent them. `Attempt` follows the backoff of the whole `Pipeline`, so reconnects and other sources count too, and it starts again at 1 after 30 healthy seconds. The next prediction shows that the source works again.
+- `RunMessage`: what `Run.Messages()` yields. The kinds are `PredictionMessage`, `StartMessage`, `EndMessage`, `UsageMessage`, `DroppedMessage`, `QueuedMessage`, `RetryingMessage`, `ReconnectingMessage` and `ReconnectedMessage`.
+  - A `Run` holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage` and `StartMessage`. A newer one replaces it, so a reader or handler that falls behind gets only the newest. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` are never replaced.
+  - `EndMessage` carries `Reason`: `Eos` (the source reached its end), `Error`, `Preempted` or `Stopped` (you cancelled it).
+  - `DroppedMessage` carries `Count`, the predictions of a live source that were dropped because you read too slowly.
+  - `UsageMessage` carries the compute used since the source was last sent, so its total starts again from zero when the SDK sends a source again, after a `RetryingMessage` or a reconnect.
+  - `ReconnectingMessage` carries `Attempt`, `Delay` in milliseconds and `Cause`, whose `Kind` is text such as `connection_failed`.
+  - `RetryingMessage` means that this source is about to be sent again: a live source ended or failed, or the server was too busy to take a source. It carries `Reason` (`Eos`, `Error` or `Overloaded`), `Attempt`, `Delay` in milliseconds, and the server's `ErrorCode` and `Message` when it sent them. `Attempt` follows the backoff of the whole `Pipeline`, so reconnects and other sources count too, and it starts again at 1 after 30 healthy seconds. The next prediction shows that the source works again.
 
 ## Using a `Pipeline` and a `Run`
 

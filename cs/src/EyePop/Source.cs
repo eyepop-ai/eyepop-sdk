@@ -81,7 +81,7 @@ public sealed record Upload : Member
         Content = new UploadContent.BytesContent(bytes);
     }
 
-    /// <summary>An upload read from a stream the SDK opens when it sends, and again if a reconnect sends the upload again.</summary>
+    /// <summary>An upload read from a stream the SDK opens when it sends, and again each time the source is sent again.</summary>
     /// <param name="contentType">The media type of the content.</param>
     /// <param name="open">Opens a new stream at the start of the content. The SDK closes each stream it opens.</param>
     /// <param name="length">The number of bytes in the stream, if known.</param>
@@ -133,7 +133,7 @@ public sealed class Params : Dictionary<string, object?>;
 /// <param name="Params">Parameter values for this source only, by the <see cref="Ability.Id"/> of the ability they are for.</param>
 /// <param name="Roi">A region that crops every frame before inference. Coordinates are source pixels.</param>
 /// <param name="Camera">Calibration of the camera that made the source.</param>
-/// <param name="Fps">How often a video or live stream is processed, as a fraction string: <c>1/1</c> is one frame per second. Null processes every frame.</param>
+/// <param name="Fps">How often a video or live stream is processed, as a fraction string: <c>1/1</c> is one frame per second. Null takes it from <see cref="Pop.Defaults"/>, and without one there every frame is processed.</param>
 /// <param name="Live">True for a live source that its URL does not show to be one, such as a live stream over https or a live upload. An <c>rtsp</c>, <c>rtsps</c>, <c>rtmp</c> or <c>rtmps</c> URL is always live. Do not set it on a <see cref="Group"/>: the server refuses it with <c>invalid_request</c>. A Pipeline holds one live source at a time: a second one is refused with <c>live_source_open</c>.</param>
 /// <exception cref="EyePopException">Kind <see cref="ErrorKind.InvalidConfig"/>: <paramref name="Media"/> is null.</exception>
 public sealed record Source(
