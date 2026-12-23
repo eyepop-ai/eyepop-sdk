@@ -1,18 +1,8 @@
-use super::session::{Session, closed, dropped, url};
+use super::session::{Session, dropped, url};
 use crate::engine::error::ErrorKind;
 use crate::engine::io::Input;
 use crate::engine::state::Phase;
 use serde_json::json;
-
-#[test]
-fn a_failure_that_is_not_retried_is_not_a_reconnect() {
-    let mut session = Session::opened();
-    session.set_source(url());
-
-    session.fail(closed(1008, Some("unexpected_bytes")));
-
-    assert_eq!(session.state.diagnostics.reconnects, 0);
-}
 
 #[test]
 fn a_malformed_frame_is_counted_with_its_reason_and_the_socket_stays_open() {

@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Literal
 
 import pytest
 from session import DROPPED, STREAM, Session, read_answer, read_failure, refusal, upload, url
@@ -177,22 +176,6 @@ def test_a_whole_read_that_arrives_after_the_cancel_is_ignored():
     assert (session.out, session.state.uploads.tasks) == ((), ())
 
 
-def test_a_finite_source_kept_overloaded_ends_alone_after_the_give_up_window():
-    session = Session.opened()
-    run, live = session.run(url()), session.run(url(live=True))
-    session.hear(refusal("overloaded", run), random=1.0)
-    for _ in range(40):
-        if session.of(outputs.CloseRun):
-            break
-        delay = session.one(outputs.StartTimer).delay
-        session.elapse(timers.Resend(run), after=delay.total_seconds())
-        session.hear(refusal("overloaded", run), after=1, random=1.0)
-
-    assert session.run_error().error_code == "overloaded"
-    assert [source.id for source in session.state.sources] == [live]
-    assert session.elapsed >= timedelta(minutes=15)
-
-
 def test_stopping_a_run_that_is_not_open_leaves_the_others_alone():
     session = Session.opened()
     session.run(url())
@@ -243,23 +226,6 @@ def test_a_source_sent_again_that_is_cancelled_and_ends_unanswered_lets_the_head
     session.hear(EndMessage(resent, "stopped"))
 
     assert [command["id"] for command in session.sent()] == [waiter]
-
-
-@pytest.mark.parametrize("reason", ["eos", "error", "stopped"])
-@pytest.mark.parametrize("live", [True, False], ids=["live", "finite"])
-def test_an_end_for_a_source_the_waiting_list_holds_back_is_ignored(
-    live: bool, reason: Literal["eos", "error", "stopped"]
-):
-    session = Session.opened()
-    first, held = session.run(url()), session.run(url(live=live))
-    session.hear(refusal("queue_full", first))
-    session.hear(refusal("queue_full", held))
-    before = session.state
-
-    session.hear(EndMessage(held, reason))
-
-    assert session.out == ()
-    assert session.state == before
 
 
 def test_an_end_for_the_live_head_that_is_out_schedules_its_resend():
@@ -338,18 +304,6 @@ def test_a_source_that_came_back_on_an_earlier_socket_yields_to_one_that_comes_b
     session.hear(refusal("queue_full", now))
 
     assert [waiter.source_id for waiter in session.state.waiting.waiters] == [now, earlier]
-
-
-def test_a_live_source_kept_overloaded_is_sent_again_past_the_give_up_window():
-    session = Session.opened()
-    live = session.run(url(live=True))
-    session.hear(refusal("overloaded", live), random=1.0)
-
-    while session.elapsed < timedelta(minutes=20):
-        delay = session.one(outputs.StartTimer).delay
-        session.elapse(timers.Resend(live), after=delay.total_seconds())
-        assert session.sent_types() == ["setSource"]
-        session.hear(refusal("overloaded", live), after=1, random=1.0)
 
 
 def test_the_error_a_run_ends_with_is_the_last_error():

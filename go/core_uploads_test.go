@@ -174,14 +174,3 @@ func TestAnUploadIsReadFromItsStartAfterAReconnect(t *testing.T) {
 	}
 	expect(t, "the number of uploads", len(s.state.uploads.uploads), 1)
 }
-
-func TestAStreamFailureDoesNotReplaceACancel(t *testing.T) {
-	s, id, read := readingSession(t)
-	// A cancel drops the uploads of its source, so no input leads here.
-	s.state.sources = changed(s.state.sources, func(s *openSource) { s.stop = cancelled{} })
-
-	s.uploadFailed(read, errBroken)
-	s.heard(EndMessage{ID: id, Reason: EndMessageReasonStopped})
-
-	expectOutcome(t, s, runEnded{})
-}

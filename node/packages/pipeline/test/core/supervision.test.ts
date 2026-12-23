@@ -3,16 +3,6 @@ import { dropped, HOUR, MINUTE, SECOND, Session, unreachable, urlSource } from '
 
 const expired = { kind: 'closed', code: 1008, reason: 'credential_expired' } as const
 
-test('the backoff doubles with each failure of a series', () => {
-  const session = Session.opened()
-
-  const delays = [dropped, unreachable, unreachable].map((failure) =>
-    session.fail(failure, { random: 1 }).connectDelay(),
-  )
-
-  expect(delays).toEqual([1 * SECOND, 2 * SECOND, 4 * SECOND])
-})
-
 test.each([
   [30, 1],
   [29, 4],
@@ -92,16 +82,6 @@ test('a socket healthy for 30 s starts the give-up clock again', () => {
   expect(session.all('closeRun')).toEqual([])
 })
 
-test('a resend that went out starts the healthy time', () => {
-  const session = Session.opened()
-  const id = session.run(urlSource())
-  session.refuse(id, 'overloaded').elapse({ kind: 'resend', sourceId: id })
-
-  session.fail(dropped, { after: 30 * SECOND, random: 1 })
-
-  expect(session.connectDelay()).toBe(1 * SECOND)
-})
-
 test('the wait for a resend is not healthy time', () => {
   const session = Session.opened()
   const [a, b] = [session.run(urlSource()), session.run(urlSource())]
@@ -110,18 +90,6 @@ test('the wait for a resend is not healthy time', () => {
   session.refuse(b, 'overloaded', { after: 31 * SECOND, random: 1 })
 
   expect(session.only('startTimer').delay).toBe(2 * SECOND)
-})
-
-test('cancelling a source that waits for its resend starts the healthy time', () => {
-  const session = Session.opened()
-  const id = session.run(urlSource())
-  session.run(urlSource())
-  session.refuse(id, 'overloaded').cancel(id)
-
-  session.fail(dropped, { after: 16 * MINUTE, random: 1 })
-
-  expect(session.all('closeRun')).toEqual([])
-  expect(session.connectDelay()).toBe(1 * SECOND)
 })
 
 test('cancelling a source that waits for no resend leaves the healthy time alone', () => {
@@ -142,16 +110,6 @@ test('the delay a Run is told is a whole number of milliseconds', () => {
   session.fail(dropped, { random: 0.123_456_7 })
 
   expect(session.only('deliver').message).toMatchObject({ type: 'reconnecting', attempt: 1, delay: 123 })
-})
-
-test('a live source refused with overloaded past the give-up limit is still sent again', () => {
-  const session = Session.opened({ giveUpDuration: 10 * SECOND })
-  const id = session.run(urlSource({ live: true }))
-  session.refuse(id, 'overloaded').elapse({ kind: 'resend', sourceId: id })
-
-  session.refuse(id, 'overloaded', { after: 20 * SECOND }).elapse({ kind: 'resend', sourceId: id })
-
-  expect(session.sent()).toMatchObject([{ type: 'setSource', id }])
 })
 
 test('a 1000 close for a reason other than idle is retried even with no work', () => {

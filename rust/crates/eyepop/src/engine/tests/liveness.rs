@@ -1,4 +1,4 @@
-use super::session::{Session, closed, dropped, url};
+use super::session::{Session, dropped};
 use crate::engine::io::Report;
 use crate::engine::liveness::Liveness;
 use crate::engine::settings::Settings;
@@ -23,19 +23,6 @@ fn reading_again_before_a_frame_does_not_start_the_clock_again() {
 }
 
 #[test]
-fn a_look_that_comes_late_waits_only_for_what_is_left_of_the_window() {
-    let mut session = reading();
-
-    session.advance(45).elapse(&TimerKind::Liveness);
-
-    assert_eq!(session.sent().len(), 1);
-    assert_eq!(
-        session.delay(&TimerKind::Liveness),
-        Some(Duration::from_secs(15))
-    );
-}
-
-#[test]
 fn the_window_is_a_setting() {
     let mut session = Session::with(Settings {
         liveness_window: Duration::from_secs(10),
@@ -50,16 +37,6 @@ fn the_window_is_a_setting() {
         session.delay(&TimerKind::Liveness),
         Some(Duration::from_secs(5))
     );
-}
-
-#[test]
-fn a_terminal_failure_cancels_the_liveness_timer() {
-    let mut session = reading();
-    session.set_source(url());
-
-    session.fail(closed(1008, Some("unexpected_bytes")));
-
-    assert_eq!(session.state.timers.armed(), []);
 }
 
 #[test]

@@ -1,3 +1,6 @@
+from typing import Any
+
+import pytest
 from behavior import Case, cases, replay
 from scenarios import out_matches, problem
 
@@ -25,32 +28,45 @@ def test_a_step_repeats_itself_and_leaves_the_state_it_was_given_unchanged(case:
     problem(case, checked)
 
 
-def test_a_less_specific_item_leaves_an_output_to_the_one_that_needs_it():
-    want = [{"kind": "issued"}, {"kind": "issued", "id": "1"}]
-
-    assert out_matches(want, [{"kind": "issued", "id": "1"}, {"kind": "issued", "id": "2"}])
+ISSUED, SEND = {"kind": "issued"}, {"kind": "send"}
+NO_CAUSE = {"kind": "goIdle", "cause": None}
 
 
-def test_an_output_the_scenario_does_not_write_fails_the_step():
-    assert not out_matches([{"kind": "issued"}], [{"kind": "issued"}, {"kind": "closeSocket"}])
-
-
-def test_an_ordered_item_and_a_send_out_of_order_fail_the_step():
-    want = [{"kind": "accept", "ordered": True}, {"kind": "send"}]
-
-    assert not out_matches(want, [{"kind": "send"}, {"kind": "accept"}])
-
-
-def test_an_item_without_order_matches_anywhere():
-    assert out_matches(
-        [{"kind": "issued"}, {"kind": "send"}], [{"kind": "send"}, {"kind": "issued"}]
-    )
-
-
-def test_a_null_matches_an_absent_key_but_no_value():
-    assert out_matches([{"kind": "goIdle", "cause": None}], [{"kind": "goIdle"}])
-    assert not out_matches([{"kind": "goIdle", "cause": None}], [{"kind": "goIdle", "cause": {}}])
-
-
-def test_a_flag_does_not_match_a_number():
-    assert not out_matches([{"kind": "connect", "epoch": 1}], [{"kind": "connect", "epoch": True}])
+@pytest.mark.parametrize(
+    "want, got, matched",
+    [
+        pytest.param(
+            [ISSUED, {**ISSUED, "id": "1"}],
+            [{**ISSUED, "id": "1"}, {**ISSUED, "id": "2"}],
+            True,
+            id="a less specific item leaves an output to the one that needs it",
+        ),
+        pytest.param(
+            [ISSUED], [ISSUED, {"kind": "closeSocket"}], False, id="an output no item names"
+        ),
+        pytest.param(
+            [{"kind": "accept", "ordered": True}, SEND],
+            [SEND, {"kind": "accept"}],
+            False,
+            id="an ordered item and a send out of order",
+        ),
+        pytest.param([ISSUED, SEND], [SEND, ISSUED], True, id="an item without order anywhere"),
+        pytest.param([NO_CAUSE], [{"kind": "goIdle"}], True, id="null for an absent key"),
+        pytest.param(
+            [NO_CAUSE],
+            [{"kind": "goIdle", "cause": {"kind": "closed"}}],
+            False,
+            id="null for a value",
+        ),
+        pytest.param(
+            [{"kind": "connect", "epoch": 1}],
+            [{"kind": "connect", "epoch": True}],
+            False,
+            id="a number for a flag",
+        ),
+    ],
+)
+def test_the_matcher_accepts_and_refuses_what_its_rules_say(
+    want: list[dict[str, Any]], got: list[dict[str, Any]], matched: bool
+):
+    assert out_matches(want, got) is matched

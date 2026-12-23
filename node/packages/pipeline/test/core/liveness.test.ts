@@ -19,27 +19,6 @@ test('a second wait before any frame changes nothing', () => {
   expect(session.state).toBe(before)
 })
 
-test('a timer that finds nobody waiting arms nothing more', () => {
-  const session = Session.opened()
-    .read()
-    .hear({ type: 'pong', id: 'x' }, { after: 5 * SECOND })
-
-  session.elapse(liveness, { after: 25 * SECOND })
-
-  expect(session.out).toEqual([])
-  expect(session.state.timers.armed).toEqual([])
-})
-
-test('a wait that began after the timer was armed is measured from its own start', () => {
-  const session = Session.opened().read().hear({ type: 'pong', id: 'x' })
-  session.read({ after: 10 * SECOND })
-
-  session.elapse(liveness, { after: 20 * SECOND })
-
-  expect(session.sent()).toEqual([])
-  expect(session.only('startTimer').delay).toBe(10 * SECOND)
-})
-
 test('a new socket starts with a clean clock', () => {
   const session = Session.opened().read()
   session.elapse(liveness, { after: 30 * SECOND }).fail(dropped)

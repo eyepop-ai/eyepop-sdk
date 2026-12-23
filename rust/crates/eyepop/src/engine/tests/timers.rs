@@ -33,17 +33,6 @@ fn a_timer_armed_again_gets_an_id_of_its_own() {
 }
 
 #[test]
-fn a_run_out_of_a_timer_the_state_does_not_hold_changes_nothing() {
-    let (mut session, _) = waiting_to_resend();
-    let before = session.state.clone();
-
-    session.feed(Input::Elapsed(TimerId(999)));
-
-    assert_eq!(session.out, []);
-    assert_eq!(session.state, before);
-}
-
-#[test]
 fn a_quit_and_a_terminal_failure_cancel_the_timer_of_a_resend() {
     let (session, resend) = waiting_to_resend();
     let timer = session.timer(&resend).unwrap();

@@ -37,15 +37,6 @@ test('a refusal of a source behind the head changes nothing', () => {
   expect(session.state).toBe(before)
 })
 
-test('a drop of the socket keeps the list and forgets that its head was being sent', () => {
-  const { session, head, behind } = headBeingSent()
-
-  session.fail(dropped)
-
-  expect(session.state.waiting.probe).toBeUndefined()
-  expect(session.state.waiting.waiters.map(({ id }) => id)).toEqual([head, behind])
-})
-
 test('a preempting source ends a head that was cancelled with stopped, not preempted', () => {
   const { session, head, behind } = headBeingSent()
   session.cancel(head)

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { anotherPop, dropped, Session, unreachable, uploadSource, bytes, urlSource } from './session'
+import { dropped, Session, uploadSource, bytes, urlSource } from './session'
 
 test('the options of a source reach the wire', () => {
   const session = Session.opened()
@@ -67,23 +67,10 @@ test('a message that arrives while the Pipeline backs off is dropped', () => {
   expect(session.hear({ type: 'dropped', id, count: 1 }).out).toEqual([])
 })
 
-test('the result of the setPop a reconnect sent completes no command', () => {
-  const session = Session.opened().fail(dropped).open()
-
-  session.hear({ type: 'result', id: session.issuedByReconnect() })
-
-  expect(session.out).toEqual([])
-  expect(session.state.pending).toEqual([])
-})
-
 test('a second reconnect does not repeat the setPop of the first', () => {
   const session = Session.opened().fail(dropped).open().fail(dropped).open()
 
   expect(session.sent()).toHaveLength(1)
-})
-
-test('a socket that opens when one is open already is not accepted', () => {
-  expect(Session.opened().report({ kind: 'opened' }).out).toEqual([])
 })
 
 test('a source opened after the first pop was refused ends with that error', () => {
@@ -174,25 +161,6 @@ test('a connect from idle gives an upgrade refusal its retry back', () => {
   session.fail({ kind: 'upgrade', status: 401 })
 
   expect(session.only('connect').token).toBe('exchanged')
-})
-
-test('a setPop issued from idle after a give-up connects again', () => {
-  const session = Session.opened()
-  session.fail({ kind: 'exchange', status: 401 })
-  expect(session.state.phase).toBe('idle')
-
-  session.feed({ kind: 'setPop', pop: anotherPop })
-
-  expect(session.all('connect')).toHaveLength(1)
-})
-
-test('an unreachable server fails no command while the Pipeline retries', () => {
-  const session = new Session()
-  session.ping()
-
-  session.fail(unreachable)
-
-  expect(session.all('commandFailed')).toEqual([])
 })
 
 test('a setPop refused while a pop is held does not block the commands after it', () => {

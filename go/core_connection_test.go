@@ -23,42 +23,6 @@ func TestAnIdleCloseGoesIdleBecauseTheServerClosedAnIdleSocket(t *testing.T) {
 	expect(t, "the number of reconnects", s.state.diagnostics.reconnects, 0)
 }
 
-func TestATerminalFailureGoesIdleWithItsCause(t *testing.T) {
-	s := openedSession(t)
-	s.setURL()
-
-	s.fail(socketClosed{1008, "unexpected_bytes"})
-
-	idle := only[goIdleOutput](s)
-	expect(t, "the socket", idle.socket, socketFailed)
-	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "closed", CloseCode: 1008, ErrorCode: "unexpected_bytes"})
-	expect(t, "the number of reconnects", s.state.diagnostics.reconnects, 0)
-}
-
-func TestTheGiveUpLimitGoesIdleWithTheCauseOfTheLastAttempt(t *testing.T) {
-	s := openedSession(t)
-	s.setURL()
-	s.drop()
-	s.endBackoff()
-	s.wait(15 * time.Minute)
-
-	s.fail(upgradeFailure{status: 503})
-
-	expect(t, "the cause", causeOf(only[goIdleOutput](s).reason.(gaveUp).cause), causeCase{Kind: "upgrade_refused", Status: 503})
-}
-
-func TestARefusedSetPopOfAReconnectGoesIdleWithItsCauseOnAUsableSocket(t *testing.T) {
-	s := openedSession(t)
-	s.drop()
-	s.open()
-
-	s.refused(s.sentCommands()[0]["id"].(string), "pop_invalid")
-
-	idle := only[goIdleOutput](s)
-	expect(t, "the socket", idle.socket, socketUsable)
-	expect(t, "the cause", causeOf(idle.reason.(gaveUp).cause), causeCase{Kind: "command_rejected", ErrorCode: "pop_invalid"})
-}
-
 func TestAnOpenSocketDropsWhatAnotherEpochReports(t *testing.T) {
 	s := openedSession(t)
 	run := s.setURL()

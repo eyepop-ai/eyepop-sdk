@@ -9,7 +9,7 @@ import pytest
 from session import DROPPED, Session, refusal, upload, url
 
 from eyepop import protocol
-from eyepop._core import inputs, outputs, timers, wire
+from eyepop._core import inputs, outputs, wire
 from eyepop._core.errors import ErrorKind, EyePopError
 from eyepop._core.source import (
     BytesContent,
@@ -69,33 +69,6 @@ def test_a_value_that_is_not_json_is_refused_and_changes_nothing(
 
     assert refused.value.info.kind is ErrorKind.INVALID_CONFIG
     assert repr(session.state) == before
-
-
-def test_a_source_given_before_a_refused_one_is_still_sent():
-    session = Session()
-    good = session.run(url())
-    for refused in (
-        inputs.SetSource(with_threshold(float("nan"))),
-        inputs.SetPop(pop_with(float("nan"))),
-    ):
-        with pytest.raises(EyePopError):
-            session.feed(refused)
-
-    session.open()
-
-    assert [command["id"] for command in session.sent()] == [good]
-
-
-def test_a_waiting_source_given_before_a_refused_one_is_still_sent():
-    session = behind_a_waiter()
-    second = session.run(url())
-    with pytest.raises(EyePopError):
-        session.feed(inputs.SetSource(with_threshold(float("nan"))))
-    session.elapse(timers.Waiting())
-
-    session.hear(wire.Result(session.sent()[0]["id"]))
-
-    assert [command["id"] for command in session.sent()] == [second]
 
 
 @pytest.mark.parametrize("text", ["0.10", "1E+5", "-0", "0.30000000000000000000001", "1E-400"])

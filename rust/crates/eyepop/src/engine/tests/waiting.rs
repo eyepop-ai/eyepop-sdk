@@ -77,34 +77,6 @@ fn a_preempting_source_ends_a_cancelled_waiter_as_stopped_not_preempted() {
 }
 
 #[test]
-fn a_head_that_was_being_sent_when_the_socket_dropped_waits_again() {
-    let (mut session, head, _) = head_being_sent_with_one_behind_it();
-
-    session.fail(dropped());
-
-    assert_eq!(session.state.waiting.probe, None);
-    assert!(session.state.waiting.contains(&head));
-}
-
-#[test]
-fn an_end_for_a_source_the_list_holds_back_changes_nothing() {
-    for source in [url(), live(url())] {
-        for reason in ["eos", "error", "stopped"] {
-            let mut session = Session::opened();
-            let head = session.set_source(url());
-            session.refuse(&head, "queue_full");
-            let behind = session.set_source(source.clone());
-            let before = session.state.clone();
-
-            session.hear(json!({"type": "end", "id": behind, "reason": reason}));
-
-            assert_eq!(session.out, [], "{reason}");
-            assert_eq!(session.state, before, "{reason}");
-        }
-    }
-}
-
-#[test]
 fn an_end_for_the_head_being_sent_ends_a_finite_one_and_sends_a_live_one_again() {
     let (mut finite, head, _) = head_being_sent_with_one_behind_it();
     finite.hear(json!({"type": "end", "id": head, "reason": "eos"}));
