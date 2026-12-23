@@ -1,5 +1,6 @@
 using EyePop.Core;
 using EyePop.Protocol;
+using EyePop.Shell;
 using Xunit;
 using static EyePop.Tests.Rig;
 using static EyePop.Tests.Frames;
@@ -60,6 +61,7 @@ public class ReadBufferingTests
         var next = messages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(run.Id, 0));
         Assert.True(await next);
+        await Eventually.True(() => socket.ReceiveCalls == socket.Received + 1);
         await messages.DisposeAsync();
         var before = socket.Received;
         // The receive that was already pending takes one more message; after that the reader waits.
@@ -161,5 +163,105 @@ public class ReadBufferingTests
         Assert.Equal(300, socket.Received - before);
         socket.Say(Rig.Prediction(pulled.Id, 1));
         Assert.True(await pulling);
+    }
+
+    [Fact]
+    public async Task A_camera_that_starts_and_then_fails_more_than_256_times_leaves_another_Run_readable()
+    {
+        var (rig, socket, live, other) = await OpenLiveAndOther();
+        var messages = other.Messages().GetAsyncEnumerator();
+
+        for (var i = 0; i < 260; i++)
+        {
+            socket.Say(new { type = "start", id = live.Id });
+            socket.Say(End(live.Id, "the stream dropped"));
+            socket.Say(Rig.Prediction(other.Id, i));
+            await messages.NextAsync();
+            await Resend(rig, socket, i);
+        }
+    }
+
+    private static readonly string[] Statuses = ["retrying", "reconnecting", "reconnected", "queued", "start"];
+
+    public static TheoryData<string> StatusTypes() => new(Statuses);
+
+    [Theory]
+    [MemberData(nameof(StatusTypes))]
+    public async Task A_newer_status_message_replaces_the_unread_one_of_its_type(string type)
+    {
+        var (older, between, newer) = (Message(type), Message("prediction"), Message(type));
+
+        var delivered = await Delivered(older, between, newer);
+
+        Assert.Equal([between, newer], delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    [Theory]
+    [InlineData("prediction")]
+    [InlineData("dropped")]
+    [InlineData("usage")]
+    [InlineData("end")]
+    public async Task An_unread_message_that_is_not_a_status_message_is_never_replaced(string type)
+    {
+        var (first, second) = (Message(type), Message(type));
+
+        var delivered = await Delivered(first, second);
+
+        Assert.Equal([first, second], delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    [Fact]
+    public async Task Status_messages_of_different_types_do_not_replace_each_other()
+    {
+        var sent = Statuses.Select(Message).ToArray();
+
+        var delivered = await Delivered(sent);
+
+        Assert.Equal(sent, delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    private static RunMessage Message(string type) => type switch
+    {
+        "retrying" => new RetryingMessage(RetryingMessageReason.Error, 1, 0),
+        "reconnecting" => new ReconnectingMessage(new Cause("connection_failed"), 1, 0),
+        "reconnected" => new ReconnectedMessage(),
+        "queued" => new QueuedMessage(1, 1),
+        "start" => new StartMessage("1"),
+        "usage" => new UsageMessage("1", 1),
+        "prediction" => new PredictionMessage("1", new Prediction()),
+        "dropped" => new DroppedMessage("1", 1),
+        "end" => new EndMessage("1", EndMessageReason.Eos),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
+
+    // What a reader that starts only now gets.
+    private static async Task<List<RunMessage>> Delivered(params RunMessage[] unread)
+    {
+        var feed = new RunFeed("1", new ReadDemand(() => default), new Handlers([]), () => { });
+        foreach (var message in unread) feed.Enqueue(message);
+        feed.Complete(null);
+        var delivered = new List<RunMessage>();
+        await foreach (var message in feed.Read(default)) delivered.Add(message);
+        return delivered;
+    }
+
+    // A short cap, so that one step of time is enough for every resend.
+    private static async Task<(Rig, FakeSocket, RunFeed Live, Run Other)> OpenLiveAndOther()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open(settings: new Settings { CapDelay = TimeSpan.FromSeconds(1) });
+        var live = pipeline.Open(LiveUrl);
+        var other = pipeline.Run(Url);
+        await socket.SentOfType("setSource", 1);
+        return (rig, socket, live, other);
+    }
+
+    private static object End(string id, string message) => new { type = "end", id, reason = "error", message };
+
+    // The first two setSource frames open the sources; each later one is a resend.
+    private static async Task Resend(Rig rig, FakeSocket socket, int earlier)
+    {
+        await rig.Elapse(TimeSpan.FromSeconds(1));
+        await socket.SentOfType("setSource", earlier + 2);
     }
 }

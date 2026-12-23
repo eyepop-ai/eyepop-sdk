@@ -7,7 +7,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Added
 
 - All languages: `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` are public generated types, and `RunMessage` includes them.
-- All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it each time its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type and the rule in their core, but no Run yet.
+- All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it when its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type and the rule in their core, but no Run yet.
 - All languages: the Event types `OpenedEvent`, `ClosedEvent` and `FailedEvent`. The C# SDK makes them, on a change of the Pipeline's state. In the other languages they are only types for now. They never travel on the wire.
 - All languages: one `Cause` type, `{kind, status, closeCode, errorCode}`, which `ReconnectingMessage` and `FailedEvent` share.
 - C#: handlers. `Handler.On<T>(...)` observes one Message or Event type; pass handlers to `Pipeline.ConnectAsync`.
@@ -31,6 +31,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** a Run delivers the generated `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` instead of `Queued`, `Reconnecting` and `Reconnected`. `ReconnectingMessage.Delay` is in milliseconds, not a `TimeSpan`, and its `Cause` is a `Cause` (`Kind`, `Status`, `CloseCode`, `ErrorCode`), not an `EyePopException`. Their counts are `long`.
 - **Breaking, C#:** `Start`, `End`, `Usage` and `Dropped` are now `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`.
 - **Breaking, C#:** `EndReason` is now `EndMessageReason`.
+- C#: a Run holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage` and `StartMessage`. A reader or handler that falls behind gets only the newest of each, not every one. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` are never replaced. Status messages alone no longer fill an unread Run and stop the other Runs.
 - **Breaking, Go, Node, Python and Rust:** the generated types for `start`, `end`, `usage` and `dropped` are renamed the same way, to `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`, with `EndMessageReason` for the reason of an `EndMessage`.
 
 ### Removed

@@ -56,8 +56,12 @@ public class UnexpectedTransportFailureTests
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         rig.Exchange.BreakNext();
+        // Two reconnecting messages follow, and an unread one is replaced: the reader takes the first before the second is made.
+        var release = new TaskCompletionSource();
+        rig.Exchange.Hold = release.Task;
         first.Close(1008, "credential_expired");
-        Assert.True(await next);
+        Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(5)));
+        release.SetResult();
 
         var retry = Assert.IsType<ReconnectingMessage>(await messages.NextAsync());
         await rig.AdvanceUntilConnect();

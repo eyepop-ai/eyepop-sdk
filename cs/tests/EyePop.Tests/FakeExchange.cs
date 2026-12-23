@@ -10,6 +10,7 @@ internal sealed class FakeExchange(FakeTime time) : IExchange
     private readonly object _sync = new();
     private readonly Queue<Failure.Exchange> _failures = new();
     private bool _breakNext;
+    private Task? _hold;
     private int _calls;
 
     public int Calls => Volatile.Read(ref _calls);
@@ -21,7 +22,23 @@ internal sealed class FakeExchange(FakeTime time) : IExchange
 
     public void BreakNext() { lock (_sync) _breakNext = true; }
 
+    /// <summary>Exchanges that start from now on answer only once this task ends.</summary>
+    public Task? Hold { set { lock (_sync) _hold = value; } }
+
     public Task<Outcome<Token>> ExchangeAsync(CancellationToken ct)
+    {
+        Task? hold;
+        lock (_sync) hold = _hold;
+        return hold is null ? Exchange() : After(hold);
+    }
+
+    private async Task<Outcome<Token>> After(Task hold)
+    {
+        await hold;
+        return await Exchange();
+    }
+
+    private Task<Outcome<Token>> Exchange()
     {
         var call = Interlocked.Increment(ref _calls);
         Failure.Exchange? failure;
