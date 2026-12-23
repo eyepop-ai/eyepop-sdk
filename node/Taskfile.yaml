@@ -32,10 +32,16 @@ tasks:
       - npm run typecheck --workspaces
 
   test:
-    desc: Run the tests
+    desc: Run the tests, then the live ones against the real EyePop when ../.env.test has a key
     deps: [install]
     cmds:
       - npm test --workspaces
+      - |
+        if [ -f ../.env.test ]; then
+          npm run test:live --workspaces
+        else
+          echo 'Skipped the live tests: there is no .env.test'
+        fi
 
   check:
     desc: The CI gate. lint, typecheck, build, test
