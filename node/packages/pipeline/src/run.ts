@@ -1,5 +1,5 @@
 import { createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, type Photo, type PipelineApi, type Prediction } from './clients/pipeline-api.ts'
+import { createPipelineApi, type Photo, type PhotoResult, type PipelineApi } from './clients/pipeline-api.ts'
 import { type Config, type Context, createContext, type Dependencies, isSameContext } from './context.ts'
 import type { Pop } from './protocol.ts'
 
@@ -13,7 +13,7 @@ export function createRun(dependencies: Dependencies) {
     return latest.pipelineApi
   }
 
-  return async function run(pop: string | Pop, photo: Photo, config: Config = {}): Promise<Prediction> {
+  return async function run(pop: string | Pop, photo: Photo, config: Config = {}): Promise<PhotoResult> {
     return pipelineApiFor(createContext(config, dependencies)).uploadPhoto(popFrom(pop), photo)
   }
 }

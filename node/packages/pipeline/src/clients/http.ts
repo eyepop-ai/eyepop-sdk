@@ -8,9 +8,12 @@ export async function post(fetch: typeof globalThis.fetch, url: URL, bearer: str
   }
 }
 
-export async function answerOf<Answer>(response: Response): Promise<Answer> {
+export async function answerOf<Answer>(response: Response): Promise<Partial<Answer>> {
+  const text = await response.text().catch((cause) => {
+    throw new EyePopError('connection_failed', cause)
+  })
   try {
-    return (await response.json()) as Answer
+    return JSON.parse(text) ?? {}
   } catch (cause) {
     throw new EyePopError('unexpected_answer', cause)
   }
@@ -22,7 +25,7 @@ export interface Refusal {
 }
 
 export async function refusalOf(response: Response): Promise<Refusal> {
-  const text = await response.text()
+  const text = await response.text().catch(() => '')
   try {
     const { error, message } = JSON.parse(text)
     return typeof error === 'string' ? { code: error, message } : { code: error.code, message: error.message }

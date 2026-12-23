@@ -6,8 +6,12 @@ Find things in photos, from a browser or Node 24 or later. Not released yet.
 import { readFile } from 'node:fs/promises'
 import { eyepop } from '@eyepop.ai/pipeline'
 
-const { objects } = await eyepop.run('eyepop.person:latest', await readFile('photo.jpg'))
+const { predictions } = await eyepop.run('eyepop.person:latest', await readFile('photo.jpg'))
+
+for (const { objects } of predictions) console.log(objects)
 ```
+
+A Pop can give several predictions for one photo, and `predictions` holds them all.
 
 Set `EYEPOP_API_KEY` first. In a browser, pass the EyePop user's JWT instead. `file` is a `File` from a file input:
 

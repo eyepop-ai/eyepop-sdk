@@ -7,30 +7,31 @@ import { answerOf, post, refusalOf } from './http.ts'
 
 export type Photo = Blob | Uint8Array
 export type Prediction = ServerPrediction & { objects: PredictedObject[] }
+export interface PhotoResult {
+  predictions: Prediction[]
+  milliComputeUnits?: number
+}
 export type PipelineApi = ReturnType<typeof createPipelineApi>
 
 export function createPipelineApi({ fetch, pipelineUrl }: Context, computeApi: ComputeApi) {
   const url = new URL(paths.pipeline, pipelineUrl)
 
   async function send(form: FormData): Promise<Response> {
-    const response = await post(fetch, url, await computeApi.token(), form)
-    if (response.status !== 401) return response
-
-    computeApi.forgetToken()
-    return post(fetch, url, await computeApi.token(), form)
+    const token = await computeApi.token()
+    const response = await post(fetch, url, token, form)
+    return response.status === 401 ? post(fetch, url, await computeApi.token(token), form) : response
   }
 
-  async function uploadPhoto(pop: Pop, photo: Photo): Promise<Prediction> {
+  async function uploadPhoto(pop: Pop, photo: Photo): Promise<PhotoResult> {
     const response = await send(photoForm(pop, photo))
     if (!response.ok) {
       const { code, message } = await refusalOf(response)
       throw new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message)
     }
 
-    const { predictions } = await answerOf<UploadAnswer>(response)
-    const prediction = predictions[0]
-    if (!prediction) throw new EyePopError('unexpected_answer')
-    return { ...prediction, objects: prediction.objects ?? [] }
+    const { predictions, ...rest } = await answerOf<UploadAnswer>(response)
+    if (!predictions) throw new EyePopError('unexpected_answer')
+    return { ...rest, predictions: predictions.map(withObjects) }
   }
 
   return { uploadPhoto }
@@ -39,6 +40,10 @@ export function createPipelineApi({ fetch, pipelineUrl }: Context, computeApi: C
 const plainTextCodes: Record<number, string> = {
   401: 'unauthorized',
   403: 'forbidden',
+}
+
+function withObjects(prediction: ServerPrediction): Prediction {
+  return { ...prediction, objects: prediction.objects ?? [] }
 }
 
 function photoForm(pop: Pop, photo: Photo): FormData {
@@ -50,4 +55,5 @@ function photoForm(pop: Pop, photo: Photo): FormData {
 
 interface UploadAnswer {
   predictions: ServerPrediction[]
+  milliComputeUnits?: number
 }

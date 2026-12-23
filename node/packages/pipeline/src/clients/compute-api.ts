@@ -14,27 +14,30 @@ export function createComputeApi(context: Context) {
   let latest: Promise<Token> | undefined
 
   function exchange(): Promise<Token> {
-    latest = exchangeCredential(context)
-    latest.catch(forgetToken)
-    return latest
+    const started = exchangeCredential(context)
+    latest = started
+    started.catch(() => {
+      if (latest === started) latest = undefined
+    })
+    return started
   }
 
-  function forgetToken() {
-    latest = undefined
+  async function token(refused?: string): Promise<string> {
+    const held = latest ?? exchange()
+    const { value, renewAt } = await held
+    if (value !== refused && Date.now() < renewAt) return value
+
+    const startedByAnotherPhoto = latest !== held ? latest : undefined
+    return (await (startedByAnotherPhoto ?? exchange())).value
   }
 
-  async function token(): Promise<string> {
-    const { value, renewAt } = await (latest ?? exchange())
-    return Date.now() < renewAt ? value : (await exchange()).value
-  }
-
-  return { token, forgetToken }
+  return { token }
 }
 
 async function exchangeCredential({ fetch, authUrl, credential, accountUuid }: Context): Promise<Token> {
   if (!credential) throw new EyePopError('missing_api_key')
-  // fetch prints the whole key when it refuses a header with a line break.
-  if (/\s/.test(credential)) throw new EyePopError('unauthorized')
+  // fetch prints the whole key when it refuses it as a header.
+  if (/[^\x21-\x7e]/.test(credential)) throw new EyePopError('unauthorized')
 
   const url = new URL(paths.exchange, authUrl)
   if (accountUuid) url.searchParams.set('account_uuid', accountUuid)
@@ -46,6 +49,7 @@ async function exchangeCredential({ fetch, authUrl, credential, accountUuid }: C
   }
 
   const { access_token, expires_in } = await answerOf<ExchangeAnswer>(response)
+  if (!access_token || !expires_in) throw new EyePopError('unexpected_answer')
   return { value: access_token, renewAt: Date.now() + expires_in * 1000 - renewTokenEarlyMs }
 }
 

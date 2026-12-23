@@ -8,18 +8,29 @@ const photo = new Uint8Array([1, 2, 3])
 const env = { EYEPOP_API_KEY: 'key' }
 const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
 
+type Answer = Response | ((request: Request) => Response)
+
 function fakeServer({
   exchange = Response.json({ access_token: 'token', expires_in: 3600 }),
   upload = Response.json({ predictions: [emptyFrame] }),
+}: {
+  exchange?: Answer
+  upload?: Answer
 }) {
   const requests: Request[] = []
   const fetch: typeof globalThis.fetch = async function (this: unknown, input, init) {
     if (this !== undefined) throw new TypeError('Illegal invocation')
     const request = new Request(input, init)
     requests.push(request)
-    return request.url.includes('/authenticate') ? exchange.clone() : upload.clone()
+    const answer = request.url.includes('/authenticate') ? exchange : upload
+    return typeof answer === 'function' ? answer(request) : answer.clone()
   }
   return { fetch, requests }
+}
+
+function numberedTokens(expires_in: number) {
+  let count = 0
+  return () => Response.json({ access_token: `token-${++count}`, expires_in })
 }
 
 test('uploads the photo with its Pop', async () => {
@@ -32,6 +43,21 @@ test('uploads the photo with its Pop', async () => {
   assert.equal(`${upload.method} ${upload.url}`, 'POST https://pipeline.eyepop.ai/api/v1/pipeline')
   const form = await upload.formData()
   const pop = { components: [{ type: 'inference', ability }] }
+  assert.deepEqual(await new Response(form.get('request')).json(), { pop })
+  const image = form.get('image') as File
+  assert.equal(image.type, 'image/*')
+  assert.deepEqual(await image.bytes(), photo)
+})
+
+test('takes a Blob and a full Pop as they are', async () => {
+  const { fetch, requests } = fakeServer({})
+  const pop = { components: [{ type: 'inference' as const, ability, params: { threshold: 0.5 } }] }
+
+  await createRun({ fetch, env })(pop, new Blob([photo]))
+
+  const [, upload] = requests
+  assert.ok(upload)
+  const form = await upload.formData()
   assert.deepEqual(await new Response(form.get('request')).json(), { pop })
   assert.deepEqual(await new Response(form.get('image')).bytes(), photo)
 })
@@ -88,9 +114,18 @@ test('EYEPOP_AUTH_URL overrides where the API key is exchanged', async () => {
 test('objects is an empty list when the server leaves it out', async () => {
   const { fetch } = fakeServer({})
 
-  const { objects } = await createRun({ fetch, env })(ability, photo)
+  const { predictions } = await createRun({ fetch, env })(ability, photo)
 
-  assert.deepEqual(objects, [])
+  assert.deepEqual(predictions, [{ ...emptyFrame, objects: [] }])
+})
+
+test('gives back every prediction and the compute units', async () => {
+  const person = { ...emptyFrame, objects: [{ classLabel: 'person' }] }
+  const selected = { ...emptyFrame, selected: true, objects: [{ classLabel: 'face' }] }
+  const answer = { predictions: [person, selected], milliComputeUnits: 12 }
+  const { fetch } = fakeServer({ upload: Response.json(answer) })
+
+  assert.deepEqual(await createRun({ fetch, env })(ability, photo), answer)
 })
 
 test("a refused Pop throws the server's code and message", async () => {
@@ -125,10 +160,18 @@ test('a plain text refusal from the pipeline API still has a code', async () => 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
 })
 
-test('an answer without a prediction throws unexpected_answer', async () => {
-  const { fetch } = fakeServer({ upload: Response.json({ predictions: [] }) })
+test('an answer without predictions throws unexpected_answer', async () => {
+  for (const answer of [{}, null]) {
+    const { fetch } = fakeServer({ upload: Response.json(answer) })
+    await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
+  }
+})
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
+test('a connection lost during the answer throws connection_failed', async () => {
+  const lost = () => new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) }))
+  const { fetch } = fakeServer({ upload: lost })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed' })
 })
 
 test('a network failure throws connection_failed and keeps its cause', async () => {
@@ -158,23 +201,24 @@ test('photos sent together share one exchange', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
-test('another API key never gets the token of the first', async () => {
+test('another API key or account never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })
 
   await run(ability, photo, { apiKey: 'one' })
   await run(ability, photo, { apiKey: 'two' })
+  await run(ability, photo, { apiKey: 'two', accountUuid: 'account' })
 
-  assert.equal(exchangesIn(requests), 2)
+  assert.equal(exchangesIn(requests), 3)
 })
 
-test('a token is renewed before it expires', async () => {
-  const { fetch, requests } = fakeServer({ exchange: Response.json({ access_token: 'token', expires_in: 30 }) })
+test('photos sent together share the renewal of a token about to expire', async () => {
+  const { fetch, requests } = fakeServer({ exchange: numberedTokens(30) })
   const run = createRun({ fetch, env })
-
   await run(ability, photo)
   requests.length = 0
-  await run(ability, photo)
+
+  await Promise.all([run(ability, photo), run(ability, photo), run(ability, photo)])
 
   assert.equal(exchangesIn(requests), 1)
 })
@@ -189,10 +233,25 @@ test('a failed exchange is tried again on the next run', async () => {
   assert.equal(exchangesIn(requests), 2)
 })
 
-test('a token that the pipeline API refuses is renewed once', async () => {
+test('photos sent together share the renewal of a refused token', async () => {
+  const { fetch, requests } = fakeServer({
+    exchange: numberedTokens(3600),
+    upload: ({ headers }) =>
+      headers.get('Authorization') === 'Bearer token-1'
+        ? new Response('expired', { status: 401 })
+        : Response.json({ predictions: [emptyFrame] }),
+  })
+  const run = createRun({ fetch, env })
+
+  await Promise.all([run(ability, photo), run(ability, photo), run(ability, photo)])
+
+  assert.equal(exchangesIn(requests), 2)
+})
+
+test('a photo refused with a new token is not sent a third time', async () => {
   const { fetch, requests } = fakeServer({ upload: new Response('expired', { status: 401 }) })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized' })
 
-  assert.deepEqual([requests.length, exchangesIn(requests)], [4, 2])
+  assert.equal(requests.length - exchangesIn(requests), 2)
 })

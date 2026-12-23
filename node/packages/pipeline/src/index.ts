@@ -7,7 +7,7 @@ export const eyepop = {
   version: (): string => __VERSION__,
 }
 
-export type { Photo, Prediction } from './clients/pipeline-api.ts'
+export type { Photo, PhotoResult, Prediction } from './clients/pipeline-api.ts'
 export type { Config } from './context.ts'
 export { EyePopError } from './error.ts'
 export type { Pop, PredictedObject } from './protocol.ts'

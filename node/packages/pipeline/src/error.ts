@@ -7,7 +7,7 @@ const messages: Record<string, string> = {
   connection_failed: 'Could not reach EyePop. Check the network connection.',
   unexpected_answer: 'EyePop sent an answer that the SDK does not understand.',
   too_large: 'The photo is too large.',
-  source_failed: 'EyePop could not read the photo.',
+  source_failed: 'EyePop could not process the photo.',
   source_timeout: 'The photo took too long. Try again.',
   not_a_single_image: 'The file is not a single photo.',
   overloaded: 'EyePop is busy. Try again in a moment.',
@@ -22,7 +22,7 @@ export class EyePopError extends Error {
 
   constructor(code: string, cause?: unknown) {
     const serverMessage = typeof cause === 'string' ? cause : undefined
-    super(messages[code] ?? serverMessage ?? `EyePop answered with ${code}.`, { cause })
+    super(messages[code] ?? (serverMessage || `EyePop answered with ${code}.`), { cause })
     this.code = code
   }
 }
