@@ -21,7 +21,8 @@ public abstract class Handler
     /// Registers <paramref name="handler"/> for one type. Handlers of a type run in the order they were passed, each awaited before
     /// the next.
     /// <para>The function may return a <see cref="Task"/> or a <see cref="ValueTask"/>, which the SDK awaits, or nothing. A lambda that
-    /// returns a <c>ValueTask&lt;TResult&gt;</c> is not awaited: write it as <c>async</c>. Neither is an <c>async void</c> method.</para>
+    /// returns anything else that can be awaited, such as a <c>ValueTask&lt;TResult&gt;</c> or the result of <c>ConfigureAwait</c>, is not
+    /// awaited: write it as <c>async</c>. Neither is an <c>async void</c> method.</para>
     /// <para>A Message handler is called for each Message a Run's reader pulls, before the reader gets it, so a Message that reaches
     /// three Runs calls it three times. A Run holds at most one unread message of each of the types
     /// retrying, reconnecting, reconnected, queued and start, so a handler whose reader falls behind gets only the newest

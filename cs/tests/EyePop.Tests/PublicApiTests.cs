@@ -76,12 +76,22 @@ public sealed class PublicApiTests : LoopbackServer
     public async Task ConnectAsync_takes_from_the_environment_what_its_Config_leaves_unset_when_it_connects()
     {
         var config = new Config();
+        var opened = false;
         ServeFromTheEnvironment();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        await using var pipeline = await Pipeline.ConnectAsync(People, config, cancellationToken: timeout.Token);
+        await using var pipeline = await Pipeline.ConnectAsync(People, config, [Handler.On<OpenedEvent>(_ => { opened = true; })], timeout.Token);
 
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
+        Assert.True(opened);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_stops_when_its_token_is_cancelled()
+    {
+        ServeFromTheEnvironment();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Pipeline.ConnectAsync(People, cancellationToken: new CancellationToken(canceled: true)));
     }
 
     [Fact]

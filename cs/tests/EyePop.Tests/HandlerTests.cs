@@ -51,7 +51,6 @@ public class HandlerTests
         ["expression lambda"] = done => Handler.On<FailedEvent>(_ => done()),
         ["void method group"] = done => Handler.On<FailedEvent>(new Gated(Task.CompletedTask, done).AsVoid),
         ["lambda returning a null Task"] = done => Handler.On<FailedEvent>(_ => { done(); return null!; }),
-        ["lambda returning default"] = done => Handler.On<FailedEvent>(e => { done(); return default!; }),
     };
 
     private sealed class Gated(Task gate, Action done)

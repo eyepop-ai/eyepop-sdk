@@ -169,7 +169,7 @@ A `Pipeline` holds at most 256 open sources. Past that, a new Run waits instead 
 - **Cancel:** `run.Cancel()` stops a source. Disposing a `Run`, or stopping its loop early, does the same.
 - **Every message:** `run.Messages()` yields every kind of message of the source, not only the predictions. Keep the Run in a variable to use it: `await using var run = pipeline.Run(source);`.
 
-The SDK closes each upload stream once it has read it to the end, if the stream throws, when the `Run` ends or is cancelled, and when a reconnect replaces the socket (the SDK then opens the stream again). It has closed every stream by the time `CloseAsync` returns. Do not change the bytes you pass to `new Upload` until the `Run` ends, because the SDK does not copy it.
+The SDK closes each upload stream once it has read it to the end, if the stream throws, when the `Run` ends or is cancelled, and when a reconnect replaces the socket (the SDK then opens the stream again). It has closed every stream by the time `CloseAsync` returns. Do not change the bytes you pass to `new Upload` until the `Run` ends, because the SDK does not copy them.
 
 ## Handlers
 
@@ -186,7 +186,7 @@ await using var pipeline = await Pipeline.ConnectAsync(pop, handlers:
 ]);
 ```
 
-- The function can be plain or `async`, a lambda or a method. The SDK awaits a `Task` or `ValueTask` it returns. It does not await a lambda that returns a `ValueTask<T>`, so write that one as `async`.
+- The function can be plain or `async`, a lambda or a method. The SDK awaits a `Task` or `ValueTask` it returns. It does not await a lambda that returns anything else you can await, such as a `ValueTask<T>` or the result of `ConfigureAwait`, so write that one as `async`.
 - `T` is one message type, such as `PredictionMessage`, or one event type: `OpenedEvent`, `FailedEvent` or `ClosedEvent`. Any other type throws `ArgumentException`.
 - A message handler is called for each message a Run's reader pulls, before the reader gets it. With three Runs being read, one reconnect attempt calls it three times. A reader that falls behind gets only the newest status message of each type, and so does its handler. If it throws, the loop throws its exception and the source is cancelled.
 - An event handler is called when the `Pipeline` changes state, whether or not a Run is being read: `OpenedEvent` once connected, `FailedEvent` each time the `Pipeline` gives up, and `ClosedEvent` once it has closed. A `ConnectAsync` that fails throws and fires no event.
@@ -231,12 +231,12 @@ All types live in the `EyePop` and `EyePop.Protocol` namespaces. Every field in 
   - `Ability(Name, Params, Id)`: an ability by its alias with a tag, such as `eyepop.person:latest`, or by its UUID. Any other name throws `InvalidConfig`. `Params` is a dictionary of strings, numbers, booleans, nulls, `JsonNode`s, and lists and dictionaries of these. Any other value throws `InvalidConfig`. Pass bytes as a base64 string.
   - `RawComponent(JsonObject)`: the JSON of any other component, sent unchanged. The [examples](https://github.com/eyepop-ai/eyepop-sdk/blob/main/docs/examples/README.md) use it to chain abilities. Use it too for a legacy ability whose id is not a UUID: `{"type":"inference","abilityUuid":"<id>"}`.
 - `PopDepthMap(Ability, ToWorld)`: the depth ability for `Pop.DepthMap`, named the same way as an `Ability`.
-- `Source(Media, Params, Roi, Camera, Fps, Live)`: what to process and how. Only `Media` is required, and it is one of:
+- `Source(Media, Params, Roi, Camera, Fps, Live)`: what to process and how. `Live` is needed only when the URL does not show that the source is live. Do not set it on a `Group`. Only `Media` is required, and it is one of:
   - `Upload(contentType, bytes)` or `Upload(contentType, open, length)`: bytes you send, held in memory or read from a stream that `open` returns.
   - `Url(address)`: a URL the EyePop server can reach.
   - `Asset(uuid)`: an asset EyePop already holds.
   - `Group(...)`: several `Url`s and `Upload`s the ability sees together.
-- `Params`: parameter values for this source only, by `Ability.Id`. Each `Params` is a dictionary that takes the values `Ability.Params` takes. `Live` is needed only when the URL does not show that the source is live. Do not set it on a `Group`.
+- `Params`: parameter values for this source only, by `Ability.Id`. Each `Params` is a dictionary that takes the values `Ability.Params` takes.
 
 The SDK copies a pop and a source when you pass them, except the bytes of an upload. A value JSON cannot hold, such as `NaN`, throws `InvalidConfig` in that call, or in the loop with `RunOnce`.
 
