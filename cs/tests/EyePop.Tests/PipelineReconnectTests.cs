@@ -13,7 +13,7 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         _ = run.Messages().GetAsyncEnumerator().MoveNextAsync();
         var firstSetSource = await first.SentOfType("setSource");
 
@@ -33,7 +33,7 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
@@ -50,7 +50,7 @@ public class PipelineReconnectTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         first.Close(1001, "going away");

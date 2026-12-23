@@ -17,24 +17,36 @@ public class PublicSurfaceTests
         Assert.Equal(
             new[]
             {
-                "Ability", "Config", "ErrorKind", "EyePopException", "EyePopServiceCollectionExtensions", "GraphFormat", "Handler", "Media", "Media+Asset", "Media+Group",
-                "Media+Member", "Media+Upload", "Media+Url", "Pipeline", "PipelineState", "PipelineStatus", "Pop", "PopComponent", "PopDepthMap", "RawComponent", "Run", "Sdk",
-                "Source", "SourceOptions", "UploadContent",
+                "Ability", "Asset", "Config", "ErrorKind", "EyePopException", "EyePopServiceCollectionExtensions", "GraphFormat", "Group", "Handler", "Media",
+                "Member", "Params", "Pipeline", "PipelineState", "PipelineStatus", "Pop", "PopComponent", "PopDepthMap", "RawComponent", "Run", "Sdk",
+                "Source", "Upload", "Url",
             },
             exported);
     }
 
     [Fact]
-    public void ConnectAsync_takes_the_handlers_alone_or_a_Config_the_handlers_and_a_token() =>
-        Assert.Equal(["Pop, Handler[]", "Pop, Config, Handler[], CancellationToken"], Overloads(nameof(Pipeline.ConnectAsync)));
+    public void ConnectAsync_is_one_method_whose_arguments_after_the_pop_are_optional() =>
+        Assert.Equal(["Pop pop, Config config?, IEnumerable`1 handlers?, CancellationToken cancellationToken?"], Signatures(nameof(Pipeline.ConnectAsync)));
 
     [Fact]
-    public void RunOnce_takes_the_handlers_alone_or_a_Config_and_the_handlers() =>
-        Assert.Equal(["Pop, Source, Handler[]", "Pop, Source, Config, Handler[]"], Overloads(nameof(Pipeline.RunOnce)));
+    public void RunOnce_is_one_method_whose_arguments_after_the_source_are_optional() =>
+        Assert.Equal(["Pop pop, Source source, Config config?, IEnumerable`1 handlers?"], Signatures(nameof(Pipeline.RunOnce)));
 
-    private static IEnumerable<string> Overloads(string name) =>
+    [Fact]
+    public void Every_public_CancellationToken_is_named_cancellationToken()
+    {
+        var names = Exported()
+            .SelectMany(type => type.GetMethods())
+            .SelectMany(method => method.GetParameters())
+            .Where(parameter => parameter.ParameterType == typeof(CancellationToken))
+            .Select(parameter => parameter.Name)
+            .Distinct();
+
+        Assert.Equal(["cancellationToken"], names);
+    }
+
+    private static IEnumerable<string> Signatures(string name) =>
         typeof(Pipeline).GetMethods()
             .Where(method => method.Name == name)
-            .OrderBy(method => method.GetParameters().Length)
-            .Select(method => string.Join(", ", method.GetParameters().Select(parameter => parameter.ParameterType.Name)));
+            .Select(method => string.Join(", ", method.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}{(p.IsOptional ? "?" : "")}")));
 }

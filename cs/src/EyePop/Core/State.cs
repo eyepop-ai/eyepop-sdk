@@ -38,9 +38,9 @@ internal sealed record OpenSource(string Id, Source Source, SendState Send = Sen
     /// <summary>A stream URL is live by itself, as on the server, and false is never sent. A group is never live.</summary>
     public bool IsLive => Source.Media switch
     {
-        Media.Group => false,
-        Media.Url url => Source.Options.Live || StreamSchemes.Any(scheme => url.Address.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)),
-        _ => Source.Options.Live,
+        Group => false,
+        Url url => Source.Live || StreamSchemes.Any(scheme => url.Address.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)),
+        _ => Source.Live,
     };
 
     private static readonly string[] StreamSchemes = ["rtsp://", "rtsps://", "rtmp://", "rtmps://"];

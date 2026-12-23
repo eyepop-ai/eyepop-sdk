@@ -1,4 +1,3 @@
-using EyePop.Protocol;
 using Xunit;
 using static EyePop.Tests.Refusal;
 
@@ -8,17 +7,23 @@ public class SourceTests
 {
     private static readonly Dictionary<string, Action> Refused = new()
     {
-        ["a negative length"] = () => UploadContent.FromStream(() => new MemoryStream(), -1),
-        ["an upload without a content type"] = () => _ = new Media.Upload("", UploadContent.FromBytes(new byte[1])),
-        ["an upload without content"] = () => _ = new Media.Upload("image/png", null!),
-        ["a group without members"] = () => _ = new Media.Group(Array.Empty<Media.Member>()),
-        ["a group without a member list"] = () => _ = new Media.Group(null!),
-        ["a group with a null member"] = () => _ = new Media.Group(new Media.Member[] { new Media.Url("https://a"), null! }),
-        ["a url with an empty address"] = () => _ = new Media.Url(""),
-        ["a url with a blank address"] = () => _ = new Media.Url("  "),
-        ["an asset with an empty uuid"] = () => _ = new Media.Asset(""),
-        ["an asset with a blank uuid"] = () => _ = new Media.Asset("  "),
+        ["a negative length"] = () => _ = new Upload("image/png", () => new MemoryStream(), -1),
+        ["an upload without a content type"] = () => _ = new Upload("", new byte[1]),
+        ["a stream upload without a content type"] = () => _ = new Upload(" ", () => new MemoryStream()),
+        ["an upload without content"] = () => _ = new Upload("image/png", (Func<Stream>)null!),
+        ["a group without members"] = () => _ = new Group(),
+        ["a group without a member list"] = () => _ = new Group(null!),
+        ["a group with a null member"] = () => _ = new Group(new Url("https://a"), null!),
+        ["a url with an empty address"] = () => _ = new Url(""),
+        ["a url with a blank address"] = () => _ = new Url("  "),
+        ["an asset with an empty uuid"] = () => _ = new Asset(""),
+        ["an asset with a blank uuid"] = () => _ = new Asset("  "),
         ["a source without media"] = () => _ = new Source(null!),
+        ["a copy of a url with a blank address"] = () => _ = new Url("https://a") with { Address = " " },
+        ["a copy of an asset with a blank uuid"] = () => _ = new Asset("a") with { Uuid = " " },
+        ["a copy of a group without members"] = () => _ = new Group(new Url("https://a")) with { Members = [] },
+        ["a copy of an upload without a content type"] = () => _ = new Upload("image/png", new byte[1]) with { ContentType = " " },
+        ["a copy of a source without media"] = () => _ = new Source(new Url("https://a")) with { Media = null! },
     };
 
     public static TheoryData<string> RefusedNames() => new(Refused.Keys);

@@ -9,7 +9,7 @@ public class MachineTimerTests
     private static (Session Session, string Id) WaitingToResend()
     {
         var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
+        var id = session.SetSource(Session.UrlSource());
         session.Heard(new ErrorMessage("overloaded", "busy", id));
         return (session, id);
     }
@@ -52,7 +52,7 @@ public class MachineTimerTests
         else
         {
             session = Session.Opened().Reading();
-            session.SetSource(Session.Url());
+            session.SetSource(Session.UrlSource());
         }
         var timer = session.State.Timers.Armed.Single().Id;
 
@@ -66,7 +66,7 @@ public class MachineTimerTests
     private static Session BackingOff(double random = 1.0)
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
+        session.SetSource(Session.UrlSource(live: true));
         session.Fail(new Failure.SocketClosed(1001, null), random: random);
         return session;
     }

@@ -5,7 +5,7 @@ namespace EyePop.Tests;
 
 internal static class PipelineTestReading
 {
-    public static Source Chunked(Func<Stream> open) => new(new Media.Upload("video/mp4", UploadContent.FromStream(open)));
+    public static Source Chunked(Func<Stream> open) => new(new Upload("video/mp4", open));
 
     public static async Task<List<RunMessage>> Take(IAsyncEnumerator<RunMessage> messages, int count)
     {

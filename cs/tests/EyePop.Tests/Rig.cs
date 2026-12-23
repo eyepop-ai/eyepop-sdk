@@ -88,8 +88,8 @@ internal sealed class Rig
         socket.Say(new { type = "result", id = command["id"]!.GetValue<string>() });
     }
 
-    public static readonly Source Url = new(new Media.Url("https://example.com/a.jpg"));
-    public static readonly Source LiveUrl = new(new Media.Url("rtsp://example.com/cam"), new SourceOptions(Live: true));
+    public static readonly Source UrlSource = new(new Url("https://example.com/a.jpg"));
+    public static readonly Source LiveUrl = new(new Url("rtsp://example.com/cam"), Live: true);
 
     public static string Id(JsonNode command) => command["id"]!.GetValue<string>();
 

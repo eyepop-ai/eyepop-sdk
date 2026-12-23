@@ -15,7 +15,7 @@ internal static partial class Machine
         var s = started.State;
         switch (open.Source.Media)
         {
-            case Media.Upload upload when upload.Content.Length is <= CombinedLimit and { } length:
+            case Upload upload when upload.Content.Length is <= CombinedLimit and { } length:
                 if (upload.Content is UploadContent.BytesContent bytes)
                 {
                     return started.Emit(new Output.Send(FrameCodec.Combined(header, bytes.Bytes)));
@@ -23,13 +23,13 @@ internal static partial class Machine
                 var token = s.NextId;
                 var reading = started.Emit(new Output.ReadUpload(s.Epoch, open.Id, token, null, upload.Content, length, true));
                 return reading.With(AddUpload(s, open.Id, null, upload.Content, requested: true, header: header));
-            case Media.Upload upload:
+            case Upload upload:
                 return started.Emit(new Output.Send(FrameCodec.Encode(header))).With(AddUpload(s, open.Id, null, upload.Content));
-            case Media.Group group:
+            case Group group:
                 var uploads = s;
-                for (var index = 0; index < group.Members.Count; index++)
+                for (var index = 0; index < group.Members.Length; index++)
                 {
-                    if (group.Members[index] is Media.Upload member)
+                    if (group.Members[index] is Upload member)
                     {
                         uploads = AddUpload(uploads, open.Id, index, member.Content);
                     }

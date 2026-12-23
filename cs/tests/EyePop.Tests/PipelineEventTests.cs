@@ -11,9 +11,9 @@ public class PipelineEventTests
 
     /// <summary>One handler per Event type, each logging the Event's name.</summary>
     private static Handler[] Logging(ConcurrentQueue<string> log) => [
-        Handler.On<OpenedEvent>(_ => { log.Enqueue("opened"); return default; }),
-        Handler.On<FailedEvent>(e => { log.Enqueue($"failed {e.Cause.Kind} {e.Cause.CloseCode}"); return default; }),
-        Handler.On<ClosedEvent>(_ => { log.Enqueue("closed"); return default; })];
+        Handler.On<OpenedEvent>(_ => { log.Enqueue("opened"); }),
+        Handler.On<FailedEvent>(e => { log.Enqueue($"failed {e.Cause.Kind} {e.Cause.CloseCode}"); }),
+        Handler.On<ClosedEvent>(_ => { log.Enqueue("closed"); })];
 
     /// <summary>Makes the Pipeline give up with no Run open. The ping only makes it read the socket.</summary>
     private static async Task GiveUp(Pipeline pipeline, FakeSocket socket)
@@ -84,7 +84,7 @@ public class PipelineEventTests
         using var release = new ManualResetEventSlim();
         using var cancel = new CancellationTokenSource();
         var connecting = Pipeline.ConnectAsync(EmptyPop, LocalConfig, rig.Deps(), cancel.Token,
-            Handler.On<OpenedEvent>(_ => { entered.SetResult(); release.Wait(TimeSpan.FromSeconds(30)); return default; }));
+            Handler.On<OpenedEvent>(_ => { entered.SetResult(); release.Wait(TimeSpan.FromSeconds(30)); }));
         await Answer(await rig.Sockets.Socket(0), "setPop");
         await entered.Task.WaitAsync(Soon);
 
@@ -159,7 +159,7 @@ public class PipelineEventTests
         var rig = new Rig();
         var log = new ConcurrentQueue<string>();
         var (pipeline, socket) = await rig.Open(handlers: Logging(log));
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -191,7 +191,7 @@ public class PipelineEventTests
     {
         var rig = new Rig();
         var disposed = false;
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<ClosedEvent>(_ => { disposed = rig.Sockets.Opened.Single().Disposed; return default; }));
+        var (pipeline, socket) = await rig.Open(handlers: Handler.On<ClosedEvent>(_ => { disposed = rig.Sockets.Opened.Single().Disposed; }));
 
         await pipeline.CloseAsync().WaitAsync(Soon);
 
@@ -249,7 +249,7 @@ public class PipelineEventTests
         var (failedReturned, closedEntered, release) = (new TaskCompletionSource(), new TaskCompletionSource(), new TaskCompletionSource());
         Task left = null!;
         (pipeline, var socket) = await rig.Open(handlers: [
-            Handler.On<FailedEvent>(_ => { left = Task.Run(async () => { await failedReturned.Task; await pipeline.CloseAsync(); }); return default; }),
+            Handler.On<FailedEvent>(_ => { left = Task.Run(async () => { await failedReturned.Task; await pipeline.CloseAsync(); }); }),
             Handler.On<ClosedEvent>(async _ => { closedEntered.SetResult(); await release.Task; })]);
         await GiveUp(pipeline, socket);
         await Eventually.True(() => left is not null);

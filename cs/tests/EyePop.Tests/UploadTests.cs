@@ -34,7 +34,7 @@ public class UploadTests
     public void A_stream_of_known_length_within_8_MiB_is_read_whole_then_sent_combined()
     {
         var session = Session.Opened();
-        var content = UploadContent.FromStream(() => new MemoryStream(), 10);
+        var content = Session.Streamed(10);
 
         session.SetSource(Session.UploadOf(content));
         var read = Assert.Single(session.Of<Output.ReadUpload>());
@@ -51,7 +51,7 @@ public class UploadTests
     {
         var session = Session.Opened();
 
-        session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
+        session.SetSource(Session.UploadOf(Session.Streamed()));
 
         Assert.Equal("setSource", session.Sent().Single()["type"]!.GetValue<string>());
         Assert.Empty(session.Of<Output.ReadUpload>());
@@ -60,7 +60,7 @@ public class UploadTests
     private static (Session, string) Chunked()
     {
         var session = Session.Opened();
-        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
+        var id = session.SetSource(Session.UploadOf(Session.Streamed()));
         return (session, id);
     }
 
@@ -130,8 +130,8 @@ public class UploadTests
     public void Only_one_upload_reads_at_a_time_and_the_next_starts_when_the_first_is_uploaded()
     {
         var session = Session.Opened();
-        var first = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
-        var second = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
+        var first = session.SetSource(Session.UploadOf(Session.Streamed()));
+        var second = session.SetSource(Session.UploadOf(Session.Streamed()));
 
         session.Heard(new Send(second, 100));
         Assert.Empty(session.Of<Output.ReadUpload>());
@@ -148,11 +148,11 @@ public class UploadTests
     private static (Session, string) MixedGroup()
     {
         var session = Session.Opened();
-        var group = new Media.Group(new Media.Member[]
+        var group = new Group(new Member[]
         {
-            new Media.Upload("image/png", UploadContent.FromBytes(new byte[2048])),
-            new Media.Url("https://example.com/a.jpg"),
-            new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream())),
+            new Upload("image/png", new byte[2048]),
+            new Url("https://example.com/a.jpg"),
+            new Upload("image/jpeg", () => new MemoryStream()),
         });
         return (session, session.SetSource(new Source(group)));
     }
@@ -229,7 +229,7 @@ public class UploadTests
     private static (Session, string) GroupOfTen()
     {
         var session = Session.Opened();
-        var group = new Media.Group(new Media.Member[] { new Media.Upload("image/png", UploadContent.FromBytes(new byte[10])) });
+        var group = new Group(new Upload("image/png", new byte[10]));
         return (session, session.SetSource(new Source(group)));
     }
 
@@ -274,8 +274,8 @@ public class UploadTests
     public void When_the_current_upload_goes_away_the_next_credited_upload_starts_reading(Departure departure)
     {
         var session = Session.Opened();
-        var a = session.SetSource(new Source(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream())), new SourceOptions(Live: true)));
-        var b = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
+        var a = session.SetSource(new Source(Session.Streamed(), Live: true));
+        var b = session.SetSource(Session.UploadOf(Session.Streamed()));
         session.Heard(new Send(b, 100));
         Assert.Empty(session.Of<Output.ReadUpload>());
 

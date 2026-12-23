@@ -37,23 +37,23 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
     /// reason error, or with the exception the caller's own upload stream threw.
     /// </summary>
     /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
-    public IAsyncEnumerator<Prediction> GetAsyncEnumerator(CancellationToken ct = default)
+    public IAsyncEnumerator<Prediction> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
         TakeReader();
-        return ReadPredictions(ct).GetAsyncEnumerator(ct);
+        return ReadPredictions(cancellationToken).GetAsyncEnumerator(cancellationToken);
     }
 
     /// <summary>
     /// Reads the Run to its end, for a program whose handlers do the work. It fails as iterating the Run does, and cancelling
-    /// <paramref name="ct"/> cancels the Run.
+    /// <paramref name="cancellationToken"/> cancels the Run.
     /// </summary>
-    /// <param name="ct">Stops reading.</param>
+    /// <param name="cancellationToken">Stops reading.</param>
     /// <exception cref="EyePopException">The Run ended with an error, or with end reason error.</exception>
     /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
-    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public async Task DrainAsync(CancellationToken ct = default)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public async Task DrainAsync(CancellationToken cancellationToken = default)
     {
-        await foreach (var _ in this.WithCancellation(ct).ConfigureAwait(false))
+        await foreach (var _ in this.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
         }
     }
@@ -63,7 +63,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 
     /// <summary>
     /// Cancels the Run, as <see cref="Cancel"/> does, and stops reading it. A Run nobody reads stops holding up the others. For a Run of
-    /// <see cref="Pipeline.RunOnce(Pop, Source, Handler[])"/> it waits until the Pipeline has closed, and throws what an Event handler has thrown
+    /// <see cref="Pipeline.RunOnce(Pop, Source, Config, IEnumerable{Handler})"/> it waits until the Pipeline has closed, and throws what an Event handler has thrown
     /// unless the reader already got a failure. It does not wait for an <see cref="OpenedEvent"/> handler that a cancelled reader left running.
     /// </summary>
     public ValueTask DisposeAsync() => _feed.DisposeAsync();

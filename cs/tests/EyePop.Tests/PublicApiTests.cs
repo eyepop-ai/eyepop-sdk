@@ -11,7 +11,7 @@ namespace EyePop.Tests;
 public sealed class PublicApiTests : LoopbackServer
 {
     private static readonly Pop People = new(new Ability("eyepop.person:latest"));
-    private static readonly Source Image = new(new Media.Url("https://example.com/a.jpg"));
+    private static readonly Source Image = new(new Url("https://example.com/a.jpg"));
 
     private readonly Dictionary<string, string?> _before = new();
 
@@ -79,7 +79,7 @@ public sealed class PublicApiTests : LoopbackServer
         ServeFromTheEnvironment();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        await using var pipeline = await Pipeline.ConnectAsync(People, config, [], timeout.Token);
+        await using var pipeline = await Pipeline.ConnectAsync(People, config, cancellationToken: timeout.Token);
 
         Assert.Equal(PipelineState.Open, pipeline.Status().State);
     }
@@ -101,7 +101,7 @@ public sealed class PublicApiTests : LoopbackServer
         var handled = 0;
         var timestamps = new List<long?>();
 
-        await foreach (var prediction in Pipeline.RunOnce(People, Image, Handler.On<PredictionMessage>(_ => { handled++; return default; })))
+        await foreach (var prediction in Pipeline.RunOnce(People, Image, handlers: [Handler.On<PredictionMessage>(_ => { handled++; })]))
         {
             timestamps.Add(prediction.Timestamp);
         }

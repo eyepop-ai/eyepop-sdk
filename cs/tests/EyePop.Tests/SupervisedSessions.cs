@@ -8,7 +8,7 @@ internal static class SupervisedSessions
     public static Session WithLiveRun(out string id)
     {
         var session = Session.Opened();
-        id = session.SetSource(Session.Url(live: true));
+        id = session.SetSource(Session.UrlSource(live: true));
         return session;
     }
 

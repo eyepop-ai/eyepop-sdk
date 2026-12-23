@@ -113,9 +113,11 @@ internal sealed class Session
         return Issued();
     }
 
-    public static Source Url(bool live = false) => new(new Media.Url("https://example.com/a.jpg"), new SourceOptions(Live: live));
+    public static Source UrlSource(bool live = false) => new(new Url("https://example.com/a.jpg"), Live: live);
 
-    public static Source UploadOf(UploadContent content) => new(new Media.Upload("image/jpeg", content));
+    public static Source UploadOf(Upload upload) => new(upload);
 
-    public static UploadContent Bytes(int length) => UploadContent.FromBytes(new byte[length]);
+    public static Upload Streamed(long? length = null) => new("image/jpeg", () => new MemoryStream(), length);
+
+    public static Upload Bytes(int length) => new("image/jpeg", new byte[length]);
 }

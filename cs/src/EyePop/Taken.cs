@@ -15,7 +15,10 @@ internal static class Taken
 
     /// <summary>Upload content is not copied: the caller keeps it unchanged until the Run ends.</summary>
     public static Source Source(Source source) =>
-        Checked("the source", () => new Source(source.Media, Copy(source.Options)), copy => Machine.ToCommand("0", copy));
+        Checked(
+            "the source",
+            () => source with { Media = Copy(source.Media), Params = Copy(source.Params), Roi = Copy(source.Roi), Camera = Copy(source.Camera) },
+            copy => Machine.ToCommand("0", copy));
 
     private static T Checked<T>(string what, Func<T> copy, Func<T, Command> command)
     {
@@ -34,12 +37,21 @@ internal static class Taken
 
     private static JsonObject? Copy(JsonObject? json) => (JsonObject?)json?.DeepClone();
 
-    private static SourceOptions Copy(SourceOptions options) => options with
+    // A group holds an array, which the caller can still write to.
+    private static Media Copy(Media media) => media is Group group ? group with { Members = group.Members } : media;
+
+    private static Dictionary<long, Params>? Copy(IReadOnlyDictionary<long, Params>? parameters) =>
+        parameters?.ToDictionary(entry => entry.Key, entry => Copy(entry.Value));
+
+    private static Params Copy(Params values)
     {
-        Params = options.Params?.Select(p => p with { Values = Copy(p.Values)!, Raw = Copy(p.Raw) }).ToList(),
-        Roi = Copy(options.Roi),
-        Camera = Copy(options.Camera),
-    };
+        var copy = new Params();
+        foreach (var (name, value) in ParamValues.ToJson(values))
+        {
+            copy[name] = value?.DeepClone();
+        }
+        return copy;
+    }
 
     private static SourceDefaults? Copy(SourceDefaults? defaults) => defaults is null
         ? null

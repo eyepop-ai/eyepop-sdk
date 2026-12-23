@@ -11,7 +11,7 @@ public class ExampleTests
     private static (Example Example, StringWriter Output) NewExample(Options options)
     {
         var output = new StringWriter();
-        return (new Example(new Source(new Media.Url("https://example.com/a.jpg")), options, default, output), output);
+        return (new Example(new Source(new Url("https://example.com/a.jpg")), options, default, output), output);
     }
 
     private static PredictionMessage Prediction() =>
@@ -48,7 +48,7 @@ public class ExampleTests
         Environment.CurrentDirectory = Path.GetTempPath();
         try
         {
-            var upload = Assert.IsType<Media.Upload>(Example.SourceFor(Plain).Media);
+            var upload = Assert.IsType<Upload>(Example.SourceFor(Plain).Media);
 
             Assert.Equal("image/jpeg", upload.ContentType);
         }

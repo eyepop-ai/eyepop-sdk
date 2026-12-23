@@ -33,7 +33,7 @@ public sealed record Ability : PopComponent
         }
     }
 
-    /// <summary>The component's id, which <see cref="ComponentParams.ComponentId"/> names to set parameters for one source.</summary>
+    /// <summary>The component's id, the key <see cref="Source.Params"/> uses to set parameters for one source.</summary>
     public long? Id { get; init; }
 
     /// <summary>Names an ability.</summary>

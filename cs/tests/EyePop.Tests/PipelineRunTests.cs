@@ -13,7 +13,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = run.Id });
         socket.Say(Rig.Prediction(run.Id, 1));
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -29,8 +29,8 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var first = pipeline.Run(Url);
-        var second = pipeline.Run(Url);
+        var first = pipeline.Run(UrlSource);
+        var second = pipeline.Run(UrlSource);
 
         socket.Say(Rig.Prediction(second.Id, 2));
         socket.Say(new { type = "end", id = second.Id, reason = "eos" });
@@ -47,7 +47,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = run.Id });
         socket.Say(Rig.Prediction(run.Id, 7));
         socket.Say(new { type = "usage", id = run.Id, milli_compute_units = 5 });
@@ -66,7 +66,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Rig.Prediction(run.Id, 7));
         socket.Say(new { type = "end", id = run.Id, reason = "error", message = "decode failed" });
 
@@ -84,7 +84,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, _) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         _ = run.Messages();
 
         Assert.Throws<InvalidOperationException>(() => run.Messages());
@@ -97,7 +97,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "error", id = run.Id, error = "invalid_request", message = "bad" });
 
         var error = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in run.Messages()) { } });
@@ -112,7 +112,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "error", id = run.Id, error = "queue_full", message = "full" });
 
         await using var messages = run.Messages().GetAsyncEnumerator();
@@ -129,7 +129,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = readerWaiting ? run.Messages().GetAsyncEnumerator() : null;
         var next = messages?.MoveNextAsync().AsTask();
 
@@ -151,7 +151,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Rig.Prediction(run.Id, 1));
 
         if (view == "messages")
@@ -171,7 +171,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Rig.Prediction(run.Id, 1));
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
 
@@ -190,7 +190,7 @@ public class PipelineRunTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         using var cancel = new CancellationTokenSource();
         Task reading;
         if (view == "drain")

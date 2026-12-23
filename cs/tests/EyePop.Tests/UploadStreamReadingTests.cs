@@ -15,14 +15,14 @@ public class UploadStreamReadingTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         bool? free = null;
-        var content = UploadContent.FromStream(() =>
+        var content = new Upload("image/jpeg", () =>
         {
             // Sending a command steps the core under the lock: from another thread it returns only if this thread does not hold it.
             free = Task.Run(() => { _ = pipeline.PingAsync(); }).Wait(TimeSpan.FromSeconds(2));
             return new MemoryStream(new byte[10]);
         }, 10);
 
-        pipeline.Run(new Source(new Media.Upload("image/jpeg", content)));
+        pipeline.Run(new Source(content));
         await Eventually.True(() => free is not null);
 
         Assert.True(free);
@@ -51,7 +51,7 @@ public class UploadStreamReadingTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         Source Upload(byte marker) =>
-            new(new Media.Upload("image/jpeg", UploadContent.FromStream(() => new MemoryStream(new[] { marker }), 1)));
+            new(new Upload("image/jpeg", () => new MemoryStream(new[] { marker }), 1));
 
         pipeline.Run(Upload(7));
         pipeline.Run(Upload(8));

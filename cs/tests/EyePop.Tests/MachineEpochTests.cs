@@ -40,7 +40,7 @@ public class MachineEpochTests
     public void An_open_socket_drops_what_another_epoch_reports()
     {
         var session = Session.Opened();
-        var run = session.SetSource(Session.Url());
+        var run = session.SetSource(Session.UrlSource());
         var upload = session.SetSource(Session.UploadOf(Session.Bytes(9 * 1024 * 1024)));
         var epoch = session.State.Epoch;
 

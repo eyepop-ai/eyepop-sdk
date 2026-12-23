@@ -56,7 +56,7 @@ public sealed class RealSocketTests : LoopbackServer
 
         var finished = Task.Run(async () =>
         {
-            await using var run = pipeline.Run(new Source(new Media.Url("rtsp://example/cam")));
+            await using var run = pipeline.Run(new Source(new Url("rtsp://example/cam")));
             try
             {
                 await foreach (var _ in run.Messages().WithCancellation(cancel.Token)) { }

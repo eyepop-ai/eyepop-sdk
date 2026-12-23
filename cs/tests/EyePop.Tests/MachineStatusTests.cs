@@ -21,7 +21,7 @@ public class MachineStatusTests
     public void A_malformed_frame_is_counted_with_its_reason_and_the_socket_stays_open()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url());
+        session.SetSource(Session.UrlSource());
 
         session.Feed(new Input.Malformed(session.State.Epoch, "not json"));
         session.Feed(new Input.Malformed(session.State.Epoch, "missing id"));
@@ -47,7 +47,7 @@ public class MachineStatusTests
     public void The_error_a_Run_ends_with_is_the_last_error()
     {
         var session = Session.Opened();
-        var refused = session.SetSource(Session.Url());
+        var refused = session.SetSource(Session.UrlSource());
 
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
 
@@ -58,8 +58,8 @@ public class MachineStatusTests
     public void A_normal_end_keeps_the_last_error()
     {
         var session = Session.Opened();
-        var refused = session.SetSource(Session.Url());
-        var finished = session.SetSource(Session.Url());
+        var refused = session.SetSource(Session.UrlSource());
+        var finished = session.SetSource(Session.UrlSource());
         session.Heard(new ErrorMessage("invalid_request", "no", refused));
 
         session.Heard(new EndMessage(finished, EndMessageReason.Eos));
@@ -71,7 +71,7 @@ public class MachineStatusTests
     public void A_terminal_failure_is_the_last_error_through_the_Runs_it_ends()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url());
+        session.SetSource(Session.UrlSource());
         session.Feed(new Input.Failed(session.State.Epoch, new Failure.SocketClosed(1008, "credential_expired")));
         session.Fail(new Failure.Exchange(403));
 

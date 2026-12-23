@@ -149,7 +149,7 @@ internal sealed class RandomWaitingRun
         var open = state.Sources.Select(s => s.Id).ToList();
         string Pick(IReadOnlyCollection<string> ids) => ids.ElementAt(rng.Next(ids.Count));
         Input Heard(IMessage message) => new Input.Received(state.Epoch, message);
-        var preempting = state.Sources.Where(s => s.Source.Options.Preempt).Select(s => s.Id).ToHashSet();
+        var preempting = state.Sources.Where(s => s.Source.Preempt).Select(s => s.Id).ToHashSet();
         var refusable = outstanding.Where(id => !preempting.Contains(id)).ToList();
 
         if (repeatsAnswers && answered.Count > 0 && rng.Next(4) == 0)
@@ -166,13 +166,13 @@ internal sealed class RandomWaitingRun
         {
             case 0 or 1 or 2:
                 var live = rng.Next(5) == 0;
-                return ($"setSource live={live}", new Input.SetSource(Session.Url(live)));
+                return ($"setSource live={live}", new Input.SetSource(Session.UrlSource(live)));
             case 3:
                 return ("setSource upload of bytes", new Input.SetSource(Session.UploadOf(Session.Bytes(rng.Next(1, 100)))));
             case 4:
-                return ("setSource upload read whole", new Input.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream(), 10))));
+                return ("setSource upload read whole", new Input.SetSource(Session.UploadOf(Session.Streamed(10))));
             case 5:
-                return ("setSource upload in chunks", new Input.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream()))));
+                return ("setSource upload in chunks", new Input.SetSource(Session.UploadOf(Session.Streamed())));
             case 6 or 7 or 8 when refusable.Count > 0:
                 var full = Pick(refusable);
                 return ($"queue_full {full}", Heard(new ErrorMessage("queue_full", "full", full)));
@@ -194,7 +194,7 @@ internal sealed class RandomWaitingRun
             case 15:
                 return ("socket closes", new Input.Failed(state.Epoch, new Failure.SocketClosed(1001, null)));
             case 16:
-                return ("setSource preempt", new Input.SetSource(new Source(new Media.Url("https://example.com/a.jpg"), new SourceOptions { Preempt = true })));
+                return ("setSource preempt", new Input.SetSource(new Source(new Url("https://example.com/a.jpg")) { Preempt = true }));
             case 17 when reads.Count > 0:
                 var read = reads[rng.Next(reads.Count)];
                 reads.Remove(read);
@@ -215,6 +215,6 @@ internal sealed class RandomWaitingRun
     {
         Phase.BackingOff => ("backoff runs out", new Input.Elapsed(state.Timers.Armed.First(t => t.Kind is TimerKind.Backoff).Id)),
         Phase.Connecting => ("opened", new Input.Opened(state.Epoch)),
-        _ => ("setSource", new Input.SetSource(Session.Url())),
+        _ => ("setSource", new Input.SetSource(Session.UrlSource())),
     };
 }

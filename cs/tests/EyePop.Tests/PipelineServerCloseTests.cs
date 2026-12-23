@@ -13,8 +13,8 @@ public class PipelineServerCloseTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var a = pipeline.Run(Url);
-        var b = pipeline.Run(Url);
+        var a = pipeline.Run(UrlSource);
+        var b = pipeline.Run(UrlSource);
         var aMessages = a.Messages().GetAsyncEnumerator();
         var next = aMessages.MoveNextAsync().AsTask();
 
@@ -33,7 +33,7 @@ public class PipelineServerCloseTests
     {
         var rig = new Rig();
         var (pipeline, first) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var started = messages.MoveNextAsync().AsTask();
         first.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -42,7 +42,7 @@ public class PipelineServerCloseTests
         await Eventually.True(() => pipeline.Status().State == PipelineState.Idle);
         await messages.DisposeAsync();
 
-        var second = pipeline.Run(Url);
+        var second = pipeline.Run(UrlSource);
 
         var socket = await rig.Sockets.Socket(1);
         Assert.Equal(new[] { "setPop", "setSource" }, (await Eventually.Sent(socket, 2)).Select(Type).ToArray());
@@ -55,7 +55,7 @@ public class PipelineServerCloseTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 

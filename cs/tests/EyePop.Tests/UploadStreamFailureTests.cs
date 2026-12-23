@@ -23,9 +23,9 @@ public class UploadStreamFailureTests
             "cancelled" => new TaskCanceledException("the caller's own timeout"),
             _ => new IOException("disk gone"),
         };
-        var content = UploadContent.FromStream(() => throw failure, 10);
+        var content = new Upload("image/jpeg", (Func<Stream>)(() => throw failure), 10);
 
-        var run = pipeline.Run(new Source(new Media.Upload("image/jpeg", content)));
+        var run = pipeline.Run(new Source(content));
 
         var error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var _ in run.Messages()) { } });
         Assert.Same(failure, error);
