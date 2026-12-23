@@ -11,7 +11,7 @@ Version 5 is being written from the start, TypeScript first.
 - TypeScript: `eyepop.run(pop, photo)` looks at one photo, in a browser or in Node, and gives back every prediction and the compute units used.
 - TypeScript: an optional last argument takes an API key or a JWT, the account, the URLs and `timeoutMs`.
 - TypeScript: every failure at EyePop or on the network is an `EyePopError` with a `code`, a `message` and a `cause`.
-- TypeScript: an example web page that finds the people in front of your webcam.
+- TypeScript: an example web page that finds the people in front of your webcam or in a photo you pick, and shows the JSON.
 
 ### Changed
 

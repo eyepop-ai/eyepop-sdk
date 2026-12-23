@@ -13,10 +13,21 @@ const { predictions } = await eyepop.run('eyepop.person:latest', await readFile(
 for (const { objects } of predictions) console.log(objects)
 ```
 
-The first argument is a Pop: what to look for. It is the name of an ability, or the full Pop as JSON:
+The first argument is a Pop: what to look for. It is the name of an ability, or a whole Pop as JSON. This one finds people, crops to each of them, and finds the points of their body:
 
 ```ts
-const pop = { components: [{ type: 'inference' as const, ability: 'eyepop.person:latest' }] }
+const pop = {
+  components: [
+    {
+      type: 'inference',
+      ability: 'eyepop.person:latest',
+      forward: {
+        operator: { type: 'crop' },
+        targets: [{ type: 'inference', ability: 'eyepop.person.2d-body-points:latest' }],
+      },
+    },
+  ],
+}
 ```
 
 The second is the photo: a `File`, a `Blob` or its bytes.
