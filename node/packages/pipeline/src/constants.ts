@@ -10,6 +10,8 @@ export const paths = {
   pipeline: '/api/v1/pipeline',
 }
 
+export const accountClaim = 'https://ident.eyepop.ai/account-uuid'
+
 export const renewTokenEarlyMs = 60_000
 
 // The server gives a pipeline 120 seconds to start and a photo 30 seconds to finish.

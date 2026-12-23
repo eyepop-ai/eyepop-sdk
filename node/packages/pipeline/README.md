@@ -13,7 +13,7 @@ for (const { objects } of predictions) console.log(objects)
 
 A Pop can give several predictions for one photo, and `predictions` holds them all.
 
-Set `EYEPOP_API_KEY` first. In a browser, pass the EyePop user's JWT instead. `file` is a `File` from a file input:
+Set `EYEPOP_API_KEY` first. In a browser, pass a JWT instead, never an API key. `file` is a `File` from a file input:
 
 ```ts
 await eyepop.run('eyepop.person:latest', file, { jwt })

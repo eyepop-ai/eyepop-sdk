@@ -72,12 +72,26 @@ test('exchanges the API key for the token that the upload carries', async () => 
   assert.deepEqual(credentials, ['Bearer key', 'Bearer token'])
 })
 
-test("a user's JWT wins over the API key in the environment", async () => {
+function jwtWith(claims: object) {
+  return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
+}
+
+async function credentialsSentFor(jwt: string) {
   const { fetch, requests } = fakeServer({})
+  await createRun({ fetch, env })(ability, photo, { jwt })
+  return requests.map(({ headers }) => headers.get('Authorization'))
+}
 
-  await createRun({ fetch, env })(ability, photo, { jwt: 'jwt' })
+test("a login's JWT is exchanged, and wins over the API key in the environment", async () => {
+  const jwt = jwtWith({ sub: 'user' })
 
-  assert.equal(requests[0]?.headers.get('Authorization'), 'Bearer jwt')
+  assert.deepEqual(await credentialsSentFor(jwt), [`Bearer ${jwt}`, 'Bearer token'])
+})
+
+test('a JWT that already names an account is sent as it is', async () => {
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account', name: '>>>???>>>???' })
+
+  assert.deepEqual(await credentialsSentFor(jwt), [`Bearer ${jwt}`])
 })
 
 test('the exchange names the account to use', async () => {
