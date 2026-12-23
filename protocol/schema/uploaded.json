@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "uploaded" },
-    "id": { "$ref": "id.json" },
+    "id": { "type": "string", "minLength": 1 },
     "member": { "type": "integer", "minimum": 0 }
   },
   "required": ["type", "id"],

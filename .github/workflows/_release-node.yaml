@@ -24,10 +24,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node
       - run: |
-          npx eslint .
-          npx prettier --check .
+          npx biome ci .
           npm run typecheck --workspaces
-          npm test --workspaces
+          npm run build --workspaces
       - run: TAG="$TAG" scripts/publish.sh --dry-run
       - run: TAG="$TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cameraExtrinsicsTranslation.json",
+  "title": "cameraExtrinsicsTranslation",
+  "description": "Where the camera sits, in metres.",
+  "type": "object",
+  "properties": {
+    "x": { "type": "number", "description": "X position in metres." },
+    "y": { "type": "number", "description": "Y position in metres." },
+    "z": { "type": "number", "description": "Z position in metres." }
+  },
+  "required": ["x", "y", "z"],
+  "additionalProperties": false
+}

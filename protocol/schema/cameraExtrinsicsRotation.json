@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cameraExtrinsicsRotation.json",
+  "title": "cameraExtrinsicsRotation",
+  "description": "The camera's rotation as a unit quaternion.",
+  "type": "object",
+  "properties": {
+    "w": { "type": "number", "description": "Scalar part of the quaternion." },
+    "x": { "type": "number", "description": "X part of the quaternion." },
+    "y": { "type": "number", "description": "Y part of the quaternion." },
+    "z": { "type": "number", "description": "Z part of the quaternion." }
+  },
+  "required": ["w", "x", "y", "z"],
+  "additionalProperties": false
+}

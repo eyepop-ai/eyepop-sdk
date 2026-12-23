@@ -23,7 +23,7 @@
     "meshes": { "type": "array", "items": { "$ref": "predictedMesh.json" }, "description": "Meshes found in the frame." },
     "depth": { "$ref": "depth.json", "description": "The frame-level depth map." },
     "tokens": { "type": "array", "items": { "$ref": "predictedTokens.json" }, "description": "Model token sequences found in the frame." },
-    "details": { "type": "array", "items": { "type": "object" }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." },
+    "details": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." },
     "track_events": { "type": "array", "items": { "$ref": "trackEvent.json" }, "description": "Tracks that started or ended at this frame." }
   }
 }

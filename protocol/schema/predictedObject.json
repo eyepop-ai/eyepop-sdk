@@ -23,6 +23,6 @@
     "texts": { "type": "array", "items": { "$ref": "predictedText.json" }, "description": "Text found in the object." },
     "keyPoints": { "type": "array", "items": { "$ref": "predictedKeyPoints.json" }, "description": "Groups of key points found on the object." },
     "meshes": { "type": "array", "items": { "$ref": "predictedMesh.json" }, "description": "Meshes found on the object." },
-    "details": { "type": "array", "items": { "type": "object" }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." }
+    "details": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." }
   }
 }

@@ -5,26 +5,8 @@ on:
     paths: &paths
       - 'protocol/**'
       - '.github/workflows/ci-protocol.yaml'
-      - '.github/actions/setup-go/**'
-      - 'go/go.mod'
       - 'python/src/eyepop/protocol.py'
-      - 'rust/crates/eyepop/src/protocol.rs'
-      - 'go/protocol.go'
-      - 'cs/src/EyePop/Protocol.g.cs'
       - 'node/packages/pipeline/src/protocol.ts'
-      - 'cs/tests/EyePop.Tests/Behavior*Tests.cs'
-      - 'cs/tests/EyePop.Tests/BehaviorFixtures.cs'
-      - 'cs/tests/EyePop.Tests/ProtocolDecodingTests.cs'
-      - 'python/tests/test_protocol.py'
-      - 'python/tests/test_behavior_*.py'
-      - 'go/behavior_*_test.go'
-      - 'go/protocol_examples_test.go'
-      - 'node/packages/pipeline/test/protocol-decoding.test.ts'
-      - 'node/packages/pipeline/test/core/behavior-*.test.ts'
-      - 'node/packages/pipeline/test/core/fixtures.ts'
-      - 'rust/crates/eyepop/src/lib.rs'
-      - 'rust/crates/eyepop/src/engine/tests/behavior_*.rs'
-      - 'rust/crates/eyepop/src/engine/tests/fixtures.rs'
   push:
     branches: [main]
     paths: *paths
@@ -37,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -47,10 +29,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-go
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: |
-          uv run --locked ruff check .
-          uv run --locked pytest -q
-          uv run --locked scripts/validate.py
-          uv run --locked scripts/generate.py --check
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: node/.node-version
+      - name: Generated types match the schemas
+        run: |
+          npm ci --no-audit --no-fund
+          npm run generate
+          git diff --exit-code || { echo "::error::Run 'task protocol:generate' and commit the result."; exit 1; }

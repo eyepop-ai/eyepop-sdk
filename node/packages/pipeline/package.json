@@ -1,25 +1,17 @@
 {
   "name": "@eyepop.ai/pipeline",
   "version": "0.0.0",
-  "description": "EyePop pipeline SDK (scaffold)",
+  "description": "TypeScript types for the EyePop pipeline WebSocket",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -34,9 +26,7 @@
     "directory": "node/packages/pipeline"
   },
   "scripts": {
-    "build": "tsup",
-    "pretest": "tsup",
-    "test": "vitest run",
+    "build": "tsdown",
     "typecheck": "tsc --noEmit"
   }
 }

@@ -1,4 +1,4 @@
-// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
+// Types for protocol/schema. No generator writes this file at the moment, so change it together with the schemas.
 #![allow(dead_code, clippy::all)]
 
 use serde_json::{Map, Value};
@@ -308,43 +308,50 @@ impl Ability {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct CameraIntrinsics {
-    pub fx: f64,
-    pub fy: f64,
-    pub cx: f64,
-    pub cy: f64,
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Camera {
+    pub intrinsics: Option<CameraIntrinsics>,
+    pub hfov_degrees: Option<f64>,
+    pub distortion: Option<CameraDistortion>,
+    pub extrinsics: Option<CameraExtrinsics>,
     pub raw: Map<String, Value>,
 }
 
-impl CameraIntrinsics {
-    pub fn new(fx: f64, fy: f64, cx: f64, cy: f64) -> CameraIntrinsics {
-        CameraIntrinsics {
-            fx,
-            fy,
-            cx,
-            cy,
-            raw: Map::new(),
-        }
-    }
-
-    pub fn from_json(value: &Value) -> std::result::Result<CameraIntrinsics, DecodeError> {
+impl Camera {
+    pub fn from_json(value: &Value) -> std::result::Result<Camera, DecodeError> {
         let obj = parse_object(value)?;
-        Ok(CameraIntrinsics {
-            fx: required(obj, "fx", parse_number)?,
-            fy: required(obj, "fy", parse_number)?,
-            cx: required(obj, "cx", parse_number)?,
-            cy: required(obj, "cy", parse_number)?,
+        exactly_one(obj, &["intrinsics", "hfovDegrees"])?;
+        Ok(Camera {
+            intrinsics: optional(obj, "intrinsics", CameraIntrinsics::from_json)?,
+            hfov_degrees: optional(obj, "hfovDegrees", limit(parse_number, |n| *n as f64, None, Some(0.0), Some(180.0)))?,
+            distortion: optional(obj, "distortion", CameraDistortion::from_json)?,
+            extrinsics: optional(obj, "extrinsics", CameraExtrinsics::from_json)?,
             raw: obj.clone(),
         })
     }
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        put_number(&mut out, "fx", self.fx);
-        put_number(&mut out, "fy", self.fy);
-        put_number(&mut out, "cx", self.cx);
-        put_number(&mut out, "cy", self.cy);
+        if let Some(x) = &self.intrinsics {
+            out.insert("intrinsics".to_string(), x.to_json());
+        } else {
+            out.remove("intrinsics");
+        }
+        if let Some(x) = &self.hfov_degrees {
+            put_number(&mut out, "hfovDegrees", *x);
+        } else {
+            out.remove("hfovDegrees");
+        }
+        if let Some(x) = &self.distortion {
+            out.insert("distortion".to_string(), x.to_json());
+        } else {
+            out.remove("distortion");
+        }
+        if let Some(x) = &self.extrinsics {
+            out.insert("extrinsics".to_string(), x.to_json());
+        } else {
+            out.remove("extrinsics");
+        }
         Value::Object(out)
     }
 }
@@ -399,6 +406,40 @@ impl CameraDistortion {
             put_number(&mut out, "k3", *x);
         } else {
             out.remove("k3");
+        }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CameraExtrinsics {
+    pub rotation: Option<CameraExtrinsicsRotation>,
+    pub translation: Option<CameraExtrinsicsTranslation>,
+    pub raw: Map<String, Value>,
+}
+
+impl CameraExtrinsics {
+    pub fn from_json(value: &Value) -> std::result::Result<CameraExtrinsics, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(CameraExtrinsics {
+            rotation: optional(obj, "rotation", CameraExtrinsicsRotation::from_json)?,
+            translation: optional(obj, "translation", CameraExtrinsicsTranslation::from_json)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        if let Some(x) = &self.rotation {
+            out.insert("rotation".to_string(), x.to_json());
+        } else {
+            out.remove("rotation");
+        }
+        if let Some(x) = &self.translation {
+            out.insert("translation".to_string(), x.to_json());
+        } else {
+            out.remove("translation");
         }
         Value::Object(out)
     }
@@ -485,84 +526,43 @@ impl CameraExtrinsicsTranslation {
 }
 
 
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct CameraExtrinsics {
-    pub rotation: Option<CameraExtrinsicsRotation>,
-    pub translation: Option<CameraExtrinsicsTranslation>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraIntrinsics {
+    pub fx: f64,
+    pub fy: f64,
+    pub cx: f64,
+    pub cy: f64,
     pub raw: Map<String, Value>,
 }
 
-impl CameraExtrinsics {
-    pub fn from_json(value: &Value) -> std::result::Result<CameraExtrinsics, DecodeError> {
+impl CameraIntrinsics {
+    pub fn new(fx: f64, fy: f64, cx: f64, cy: f64) -> CameraIntrinsics {
+        CameraIntrinsics {
+            fx,
+            fy,
+            cx,
+            cy,
+            raw: Map::new(),
+        }
+    }
+
+    pub fn from_json(value: &Value) -> std::result::Result<CameraIntrinsics, DecodeError> {
         let obj = parse_object(value)?;
-        Ok(CameraExtrinsics {
-            rotation: optional(obj, "rotation", CameraExtrinsicsRotation::from_json)?,
-            translation: optional(obj, "translation", CameraExtrinsicsTranslation::from_json)?,
+        Ok(CameraIntrinsics {
+            fx: required(obj, "fx", parse_number)?,
+            fy: required(obj, "fy", parse_number)?,
+            cx: required(obj, "cx", parse_number)?,
+            cy: required(obj, "cy", parse_number)?,
             raw: obj.clone(),
         })
     }
 
     pub fn to_json(&self) -> Value {
         let mut out = self.raw.clone();
-        if let Some(x) = &self.rotation {
-            out.insert("rotation".to_string(), x.to_json());
-        } else {
-            out.remove("rotation");
-        }
-        if let Some(x) = &self.translation {
-            out.insert("translation".to_string(), x.to_json());
-        } else {
-            out.remove("translation");
-        }
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Camera {
-    pub intrinsics: Option<CameraIntrinsics>,
-    pub hfov_degrees: Option<f64>,
-    pub distortion: Option<CameraDistortion>,
-    pub extrinsics: Option<CameraExtrinsics>,
-    pub raw: Map<String, Value>,
-}
-
-impl Camera {
-    pub fn from_json(value: &Value) -> std::result::Result<Camera, DecodeError> {
-        let obj = parse_object(value)?;
-        exactly_one(obj, &["intrinsics", "hfovDegrees"])?;
-        Ok(Camera {
-            intrinsics: optional(obj, "intrinsics", CameraIntrinsics::from_json)?,
-            hfov_degrees: optional(obj, "hfovDegrees", limit(parse_number, |n| *n as f64, None, Some(0.0), Some(180.0)))?,
-            distortion: optional(obj, "distortion", CameraDistortion::from_json)?,
-            extrinsics: optional(obj, "extrinsics", CameraExtrinsics::from_json)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        if let Some(x) = &self.intrinsics {
-            out.insert("intrinsics".to_string(), x.to_json());
-        } else {
-            out.remove("intrinsics");
-        }
-        if let Some(x) = &self.hfov_degrees {
-            put_number(&mut out, "hfovDegrees", *x);
-        } else {
-            out.remove("hfovDegrees");
-        }
-        if let Some(x) = &self.distortion {
-            out.insert("distortion".to_string(), x.to_json());
-        } else {
-            out.remove("distortion");
-        }
-        if let Some(x) = &self.extrinsics {
-            out.insert("extrinsics".to_string(), x.to_json());
-        } else {
-            out.remove("extrinsics");
-        }
+        put_number(&mut out, "fx", self.fx);
+        put_number(&mut out, "fy", self.fy);
+        put_number(&mut out, "cx", self.cx);
+        put_number(&mut out, "cy", self.cy);
         Value::Object(out)
     }
 }
@@ -978,6 +978,82 @@ impl GetGraph {
             out.remove("verbose");
         }
         out.insert("type".to_string(), Value::from("getGraph"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GroupMemberUpload {
+    pub upload: GroupMemberUploadUpload,
+    pub raw: Map<String, Value>,
+}
+
+impl GroupMemberUpload {
+    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUpload, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(GroupMemberUpload {
+            upload: required(obj, "upload", GroupMemberUploadUpload::from_json)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("upload".to_string(), (&self.upload).to_json());
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GroupMemberUploadUpload {
+    pub content_type: String,
+    pub bytes: Option<i64>,
+    pub raw: Map<String, Value>,
+}
+
+impl GroupMemberUploadUpload {
+    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUploadUpload, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(GroupMemberUploadUpload {
+            content_type: required(obj, "contentType", parse_string)?,
+            bytes: optional(obj, "bytes", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
+        if let Some(x) = &self.bytes {
+            out.insert("bytes".to_string(), Value::from(*x));
+        } else {
+            out.remove("bytes");
+        }
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GroupMemberUrl {
+    pub url: String,
+    pub raw: Map<String, Value>,
+}
+
+impl GroupMemberUrl {
+    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUrl, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(GroupMemberUrl {
+            url: required(obj, "url", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("url".to_string(), Value::String((&self.url).clone()));
         Value::Object(out)
     }
 }
@@ -2149,6 +2225,116 @@ impl RetryingMessage {
 
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct RoiContour {
+    pub points: Vec<RoiContourPoint>,
+    pub raw: Map<String, Value>,
+}
+
+impl RoiContour {
+    pub fn new(points: Vec<RoiContourPoint>) -> RoiContour {
+        RoiContour {
+            points,
+            raw: Map::new(),
+        }
+    }
+
+    pub fn from_json(value: &Value) -> std::result::Result<RoiContour, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("contour"))?;
+        Ok(RoiContour {
+            points: required(obj, "points", parse_array(RoiContourPoint::from_json))?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("points".to_string(), Value::Array((&self.points).iter().map(|x| x.to_json()).collect()));
+        out.insert("type".to_string(), Value::from("contour"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoiContourPoint {
+    pub x: f64,
+    pub y: f64,
+    pub raw: Map<String, Value>,
+}
+
+impl RoiContourPoint {
+    pub fn new(x: f64, y: f64) -> RoiContourPoint {
+        RoiContourPoint {
+            x,
+            y,
+            raw: Map::new(),
+        }
+    }
+
+    pub fn from_json(value: &Value) -> std::result::Result<RoiContourPoint, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(RoiContourPoint {
+            x: required(obj, "x", parse_number)?,
+            y: required(obj, "y", parse_number)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        put_number(&mut out, "x", self.x);
+        put_number(&mut out, "y", self.y);
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoiRectangle {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub raw: Map<String, Value>,
+}
+
+impl RoiRectangle {
+    pub fn new(x: f64, y: f64, width: f64, height: f64) -> RoiRectangle {
+        RoiRectangle {
+            x,
+            y,
+            width,
+            height,
+            raw: Map::new(),
+        }
+    }
+
+    pub fn from_json(value: &Value) -> std::result::Result<RoiRectangle, DecodeError> {
+        let obj = parse_object(value)?;
+        required(obj, "type", parse_const("rectangle"))?;
+        Ok(RoiRectangle {
+            x: required(obj, "x", parse_number)?,
+            y: required(obj, "y", parse_number)?,
+            width: required(obj, "width", parse_number)?,
+            height: required(obj, "height", parse_number)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        put_number(&mut out, "x", self.x);
+        put_number(&mut out, "y", self.y);
+        put_number(&mut out, "width", self.width);
+        put_number(&mut out, "height", self.height);
+        out.insert("type".to_string(), Value::from("rectangle"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Send {
     pub id: String,
     pub credit: i64,
@@ -2206,29 +2392,6 @@ impl SetPop {
         out.insert("id".to_string(), Value::String((&self.id).clone()));
         out.insert("pop".to_string(), (&self.pop).to_json());
         out.insert("type".to_string(), Value::from("setPop"));
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SetSourceUpload {
-    pub content_type: String,
-    pub raw: Map<String, Value>,
-}
-
-impl SetSourceUpload {
-    pub fn from_json(value: &Value) -> std::result::Result<SetSourceUpload, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(SetSourceUpload {
-            content_type: required(obj, "contentType", parse_string)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
         Value::Object(out)
     }
 }
@@ -2325,6 +2488,29 @@ impl SetSource {
             out.remove("mode");
         }
         out.insert("type".to_string(), Value::from("setSource"));
+        Value::Object(out)
+    }
+}
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SetSourceUpload {
+    pub content_type: String,
+    pub raw: Map<String, Value>,
+}
+
+impl SetSourceUpload {
+    pub fn from_json(value: &Value) -> std::result::Result<SetSourceUpload, DecodeError> {
+        let obj = parse_object(value)?;
+        Ok(SetSourceUpload {
+            content_type: required(obj, "contentType", parse_string)?,
+            raw: obj.clone(),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = self.raw.clone();
+        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
         Value::Object(out)
     }
 }
@@ -2566,192 +2752,6 @@ impl UsageMessage {
         out.insert("id".to_string(), Value::String((&self.id).clone()));
         out.insert("milliComputeUnits".to_string(), Value::from(*(&self.milli_compute_units)));
         out.insert("type".to_string(), Value::from("usage"));
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct GroupMemberUrl {
-    pub url: String,
-    pub raw: Map<String, Value>,
-}
-
-impl GroupMemberUrl {
-    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUrl, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(GroupMemberUrl {
-            url: required(obj, "url", parse_string)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("url".to_string(), Value::String((&self.url).clone()));
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct GroupMemberUploadUpload {
-    pub content_type: String,
-    pub bytes: Option<i64>,
-    pub raw: Map<String, Value>,
-}
-
-impl GroupMemberUploadUpload {
-    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUploadUpload, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(GroupMemberUploadUpload {
-            content_type: required(obj, "contentType", parse_string)?,
-            bytes: optional(obj, "bytes", limit(parse_integer, |n| *n as f64, Some(0.0), None, None))?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("contentType".to_string(), Value::String((&self.content_type).clone()));
-        if let Some(x) = &self.bytes {
-            out.insert("bytes".to_string(), Value::from(*x));
-        } else {
-            out.remove("bytes");
-        }
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct GroupMemberUpload {
-    pub upload: GroupMemberUploadUpload,
-    pub raw: Map<String, Value>,
-}
-
-impl GroupMemberUpload {
-    pub fn from_json(value: &Value) -> std::result::Result<GroupMemberUpload, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(GroupMemberUpload {
-            upload: required(obj, "upload", GroupMemberUploadUpload::from_json)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("upload".to_string(), (&self.upload).to_json());
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RoiRectangle {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub raw: Map<String, Value>,
-}
-
-impl RoiRectangle {
-    pub fn new(x: f64, y: f64, width: f64, height: f64) -> RoiRectangle {
-        RoiRectangle {
-            x,
-            y,
-            width,
-            height,
-            raw: Map::new(),
-        }
-    }
-
-    pub fn from_json(value: &Value) -> std::result::Result<RoiRectangle, DecodeError> {
-        let obj = parse_object(value)?;
-        required(obj, "type", parse_const("rectangle"))?;
-        Ok(RoiRectangle {
-            x: required(obj, "x", parse_number)?,
-            y: required(obj, "y", parse_number)?,
-            width: required(obj, "width", parse_number)?,
-            height: required(obj, "height", parse_number)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        put_number(&mut out, "x", self.x);
-        put_number(&mut out, "y", self.y);
-        put_number(&mut out, "width", self.width);
-        put_number(&mut out, "height", self.height);
-        out.insert("type".to_string(), Value::from("rectangle"));
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RoiContourPoint {
-    pub x: f64,
-    pub y: f64,
-    pub raw: Map<String, Value>,
-}
-
-impl RoiContourPoint {
-    pub fn new(x: f64, y: f64) -> RoiContourPoint {
-        RoiContourPoint {
-            x,
-            y,
-            raw: Map::new(),
-        }
-    }
-
-    pub fn from_json(value: &Value) -> std::result::Result<RoiContourPoint, DecodeError> {
-        let obj = parse_object(value)?;
-        Ok(RoiContourPoint {
-            x: required(obj, "x", parse_number)?,
-            y: required(obj, "y", parse_number)?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        put_number(&mut out, "x", self.x);
-        put_number(&mut out, "y", self.y);
-        Value::Object(out)
-    }
-}
-
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RoiContour {
-    pub points: Vec<RoiContourPoint>,
-    pub raw: Map<String, Value>,
-}
-
-impl RoiContour {
-    pub fn new(points: Vec<RoiContourPoint>) -> RoiContour {
-        RoiContour {
-            points,
-            raw: Map::new(),
-        }
-    }
-
-    pub fn from_json(value: &Value) -> std::result::Result<RoiContour, DecodeError> {
-        let obj = parse_object(value)?;
-        required(obj, "type", parse_const("contour"))?;
-        Ok(RoiContour {
-            points: required(obj, "points", parse_array(RoiContourPoint::from_json))?,
-            raw: obj.clone(),
-        })
-    }
-
-    pub fn to_json(&self) -> Value {
-        let mut out = self.raw.clone();
-        out.insert("points".to_string(), Value::Array((&self.points).iter().map(|x| x.to_json()).collect()));
-        out.insert("type".to_string(), Value::from("contour"));
         Value::Object(out)
     }
 }

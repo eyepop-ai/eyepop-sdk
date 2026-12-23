@@ -23,7 +23,7 @@ type decodingCase struct {
 }
 
 func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
-	raw, err := os.ReadFile("../protocol/examples/decoding.json")
+	raw, err := os.ReadFile("../test-data/decoding.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestEveryDecodingCaseHasItsStatedOutcome(t *testing.T) {
 	for _, c := range cases {
 		name, text := c.Name, c.Text
 		if c.File != "" {
-			bytes, err := os.ReadFile("../protocol/examples/" + c.File)
+			bytes, err := os.ReadFile("../test-data/" + c.File)
 			if err != nil {
 				t.Fatal(err)
 			}

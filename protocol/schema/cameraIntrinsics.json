@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cameraIntrinsics.json",
+  "title": "cameraIntrinsics",
+  "description": "The lens as a pinhole model. The values are fractions of the frame, not pixels.",
+  "type": "object",
+  "properties": {
+    "fx": { "type": "number", "description": "Focal length as a fraction of the frame width." },
+    "fy": { "type": "number", "description": "Focal length as a fraction of the frame height." },
+    "cx": { "type": "number", "description": "Principal point across the frame, as a fraction of the width from 0 to 1. A centred lens is 0.5." },
+    "cy": { "type": "number", "description": "Principal point down the frame, as a fraction of the height from 0 to 1. A centred lens is 0.5." }
+  },
+  "required": ["fx", "fy", "cx", "cy"],
+  "additionalProperties": false
+}

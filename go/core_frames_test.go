@@ -166,7 +166,7 @@ func TestDecodeReturnsAMessageOrAnErrorForMutatedAndTruncatedFrames(t *testing.T
 
 func exampleFiles(t *testing.T, pattern string) map[string]string {
 	t.Helper()
-	paths, err := filepath.Glob("../protocol/examples/" + pattern)
+	paths, err := filepath.Glob("../test-data/" + pattern)
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("%s matches %d files, %v", pattern, len(paths), err)
 	}

@@ -1,0 +1,13 @@
+{
+  "name": "eyepop-protocol",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "npm run generate:typescript && npm run generate:python",
+    "generate:typescript": "json2ts -i protocol.json -o ../node/packages/pipeline/src/protocol.ts --additionalProperties=false",
+    "generate:python": "uv run --locked datamodel-codegen --input protocol.json --input-file-type jsonschema --output ../python/src/eyepop/protocol.py --output-model-type typing.TypedDict --target-python-version 3.12 --no-use-closed-typed-dict --use-field-description --disable-timestamp --formatters builtin"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "^16.0.0"
+  }
+}

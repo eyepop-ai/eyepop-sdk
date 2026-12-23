@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/roiContourPoint.json",
+  "title": "roiContourPoint",
+  "description": "A point of a contour region.",
+  "type": "object",
+  "properties": {
+    "x": { "type": "number", "description": "Distance from the left edge, in source pixels." },
+    "y": { "type": "number", "description": "Distance from the top edge, in source pixels." }
+  },
+  "required": ["x", "y"],
+  "additionalProperties": false
+}

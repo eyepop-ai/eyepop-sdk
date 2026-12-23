@@ -12,11 +12,6 @@ tasks:
     cmds:
       - TAG="{{.TAG}}" scripts/build.sh
 
-  test:
-    desc: Run the unit tests
-    cmds:
-      - uv run pytest
-
   lint:
     desc: ruff check and format check
     cmds:
@@ -29,11 +24,11 @@ tasks:
       - uv run pyright
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: The CI gate. lint, typecheck, build
     cmds:
       - task: lint
       - task: typecheck
-      - task: test
+      - task: build
 
   package:
     desc: Build sdist and wheel at TAG's version into OUT

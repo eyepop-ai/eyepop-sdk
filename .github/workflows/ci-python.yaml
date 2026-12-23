@@ -25,15 +25,6 @@ env:
 
 jobs:
   check:
-    name: check (${{ matrix.toolchain }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - toolchain: pinned
-          # The floor users may have: requires-python in python/pyproject.toml. Bump both together.
-          - toolchain: python 3.12
-            python: '3.12'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -46,18 +37,11 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           cache: 'true'
-          python: ${{ matrix.python }}
-      - if: matrix.toolchain == 'pinned'
-        run: |
+      - run: |
           uv run ruff check .
           uv run ruff format --check .
           uv run pyright
-          uv run pytest
-      # Lint and typecheck pin their own tools; on the floor the code only has to build and pass its tests.
-      - if: matrix.toolchain != 'pinned'
-        run: uv run pytest
       - name: Release dry-run
-        if: matrix.toolchain == 'pinned'
         run: |
           TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
           TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

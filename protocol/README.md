@@ -1,7 +1,9 @@
 # Pipeline socket protocol
 
-JSON Schema (draft 2020-12) for the messages on the pipeline socket: `GET /api/v1/pipeline`, subprotocol `eyepop.v1`.
+JSON Schemas for the messages on the EyePop pipeline WebSocket, and the commands that turn them into types for the SDKs.
 
-- `schema/` holds the schemas that each SDK generates its types from. `public.json` names the types exposed publicly.
-- `examples/` holds validation and conformance cases for the schemas and SDKs.
-- `scripts/codegen/` generates the typed bindings for each language.
+1. Edit `schema/`.
+2. Run `task protocol:generate`.
+3. Commit the schemas and the generated types. CI fails if they do not match.
+
+TypeScript uses `json-schema-to-typescript` and Python uses `datamodel-code-generator`. The Go, Rust and C# types are not generated from here yet.

@@ -5,15 +5,10 @@
   "type": "object",
   "properties": {
     "type": { "const": "setSource" },
-    "id": { "$ref": "id.json" },
+    "id": { "type": "string", "minLength": 1 },
     "url": { "type": "string" },
     "assetUuid": { "type": "string" },
-    "upload": {
-      "type": "object",
-      "properties": { "contentType": { "type": "string" } },
-      "required": ["contentType"],
-      "additionalProperties": false
-    },
+    "upload": { "$ref": "setSourceUpload.json" },
     "group": { "type": "array", "items": { "$ref": "groupMember.json" } },
     "params": { "type": "array", "items": { "$ref": "componentParams.json" } },
     "fps": { "type": "string" },
@@ -23,6 +18,5 @@
     "mode": { "enum": ["queue", "preempt"] }
   },
   "required": ["type", "id"],
-  "oneOf": [{ "required": ["url"] }, { "required": ["assetUuid"] }, { "required": ["upload"] }, { "required": ["group"] }],
   "additionalProperties": false
 }

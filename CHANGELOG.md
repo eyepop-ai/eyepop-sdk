@@ -7,7 +7,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Added
 
 - All languages: `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` are public generated types, and `RunMessage` includes them.
-- All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it when its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type and the rule in their core, but no Run yet.
+- All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it when its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type, but no Run yet.
 - All languages: the Event types `OpenedEvent`, `ClosedEvent` and `FailedEvent`. The C# SDK makes them, on a change of the Pipeline's state. In the other languages they are only types for now. They never travel on the wire.
 - All languages: one `Cause` type, `{kind, status, closeCode, errorCode}`, which `ReconnectingMessage` and `FailedEvent` share.
 - C#: handlers. `Handler.On<T>(...)` observes one Message or Event type with a plain or `async` function; pass handlers to `Pipeline.ConnectAsync` or `Pipeline.RunOnce`.
@@ -37,14 +37,16 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** `Start`, `End`, `Usage` and `Dropped` are now `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`.
 - **Breaking, C#:** `EndReason` is now `EndMessageReason`.
 - C#: a Run holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage` and `StartMessage`. A reader or handler that falls behind gets only the newest of each, not every one. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` are never replaced. Status messages alone no longer fill an unread Run and stop the other Runs.
-- **Breaking, Go, Node, Python and Rust:** the generated types for `start`, `end`, `usage` and `dropped` are renamed the same way, to `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`, with `EndMessageReason` for the reason of an `EndMessage`.
+- **Breaking, Go, Node, Python and Rust:** the generated types for `start`, `end`, `usage` and `dropped` are renamed the same way, to `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`. Go and Rust also have `EndMessageReason` for the reason of an `EndMessage`.
 
 ### Removed
 
 - **Breaking, C#:** `Config.FromEnvironment`, both overloads, and `ConfigArgs`. Nothing replaces the overload that reads a dictionary: pass the values in a `Config`.
 - **Breaking, C#:** `Queued`, `Reconnecting` and `Reconnected`.
 - **Breaking, C#:** `InferenceComponent`, and `FromJson`, `ToJson` and `Raw` on `Pop`, `PopComponent` and `RawComponent`. Pass each component's JSON to `new RawComponent(json)`.
-- **Breaking, Go, Node, Python and Rust:** the generated `Pop`, `PopComponent`, `InferenceComponent`, `RawComponent` and `PopDepthMap` are internal. These languages have no public `Pop` until their own API lands.
+- **Breaking, Go, Node and Rust:** the generated `Pop`, `PopComponent`, `InferenceComponent`, `RawComponent` and `PopDepthMap` are internal. These languages have no public `Pop` until their own API lands.
+- **Breaking, Node and Python:** the generated types are plain types with the names and values of the JSON. They have no decoders and no `raw` member. In Python each type is a `TypedDict`.
+- **Breaking, Node:** the package is one ES module for browsers and Node 24 or later.
 
 ### Fixed
 

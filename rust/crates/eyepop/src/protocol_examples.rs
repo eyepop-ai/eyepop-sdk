@@ -2,7 +2,7 @@ use crate::protocol::{Command, Message};
 use serde_json::Value;
 use std::fs;
 
-const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../protocol/examples");
+const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../test-data");
 
 enum Raw {
     Number(String),

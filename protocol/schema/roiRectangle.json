@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/roiRectangle.json",
+  "title": "roiRectangle",
+  "description": "A rectangular region.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "rectangle" },
+    "x": { "type": "number", "description": "Left edge, in source pixels." },
+    "y": { "type": "number", "description": "Top edge, in source pixels." },
+    "width": { "type": "number", "description": "Width, in source pixels." },
+    "height": { "type": "number", "description": "Height, in source pixels." }
+  },
+  "required": ["type", "x", "y", "width", "height"],
+  "additionalProperties": false
+}

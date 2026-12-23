@@ -13,9 +13,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\..\protocol\examples\**\*.json" Link="protocol-examples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\test-data\**\*.json" Link="protocol-examples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\..\protocol\schema\*.json" Link="protocol\schema\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\..\protocol\public.json" Link="protocol\public.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\test-data\public.json" Link="protocol\public.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

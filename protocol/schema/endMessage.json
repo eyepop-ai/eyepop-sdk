@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "end" },
-    "id": { "$ref": "id.json", "description": "The id of the Run the message belongs to." },
+    "id": { "type": "string", "minLength": 1, "description": "The id of the Run the message belongs to." },
     "reason": {
       "enum": ["eos", "error", "preempted", "stopped"],
       "description": "Why the source ended.",

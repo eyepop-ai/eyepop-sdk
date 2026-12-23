@@ -5,6 +5,7 @@ on:
     paths: &paths
       - 'rust/**'
       - 'protocol/**'
+      - 'test-data/**'
       - 'scripts/**'
       - '.github/workflows/ci-rust.yaml'
       - '.github/actions/setup-rust/**'

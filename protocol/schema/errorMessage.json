@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "error" },
-    "id": { "$ref": "id.json" },
+    "id": { "type": "string", "minLength": 1 },
     "error": { "type": "string", "minLength": 1 },
     "message": { "type": "string" }
   },
