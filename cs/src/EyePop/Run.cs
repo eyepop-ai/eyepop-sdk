@@ -23,7 +23,8 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
     /// Every message for this source, and the Pipeline's queued, retrying, reconnecting and reconnected messages. A Run holds at most one
     /// unread message of each of these types: retrying, reconnecting, reconnected, queued and start. A reader that falls
     /// behind gets only the newest of each. An end with reason error is delivered as a message and not thrown. When the Run
-    /// fails, the enumeration throws an <see cref="EyePopException"/>, or the exception the caller's own upload stream threw.
+    /// fails, the enumeration throws an <see cref="EyePopException"/>, or the exception the caller's own upload stream or
+    /// handler threw.
     /// </summary>
     /// <exception cref="InvalidOperationException">The Run is already being read: it has one reader.</exception>
     public IAsyncEnumerable<RunMessage> Messages()

@@ -210,7 +210,7 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>Replaces the pop in place, under the sources already running or queued. Completes when the server answers. If it fails, the Pipeline keeps the last pop that applied.</summary>
     /// <param name="pop">The new pop.</param>
     /// <param name="cancellationToken">Stops waiting for the answer. A command already sent is not recalled.</param>
-    /// <exception cref="EyePopException">The pop holds a value JSON cannot hold (<see cref="ErrorKind.InvalidConfig"/>), the server refused it (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
+    /// <exception cref="EyePopException">The pop holds a value JSON cannot hold (<see cref="ErrorKind.InvalidConfig"/>), the server refused it (<see cref="ErrorKind.CommandRejected"/>), the Pipeline is closed or stopped while it applied the pop (<see cref="ErrorKind.Closed"/>), or reconnecting gave up or hit a failure a retry cannot fix.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the answer arrived.</exception>
     public async Task SetPopAsync(Pop pop, CancellationToken cancellationToken = default)
     {
