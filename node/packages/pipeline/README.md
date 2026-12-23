@@ -1,6 +1,6 @@
 # EyePop for TypeScript
 
-Find things in photos, from a browser or Node 24 or later. Not released yet.
+Find things in photos and livestreams, from a browser or Node 24 or later. Not released yet.
 
 Set `EYEPOP_API_KEY`, then:
 
@@ -32,13 +32,47 @@ const pop: Pop = {
 }
 ```
 
-The second is the photo: a `File`, a `Blob` or its bytes.
+The second is what to look at. A photo is a `File`, a `Blob` or its bytes, and you `await` it.
+
+## Livestreams
+
+Pass an address, and listen:
+
+```ts
+const run = eyepop
+  .run('eyepop.person:latest', 'rtsp://front-door')
+  .on('result', ({ predictions }) => console.log(predictions))
+  .on('end', () => console.log('done'))
+  .on('error', (error) => console.error(error.message))
+
+run.stop()
+```
+
+- EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
+- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`.
+- An `error` that nobody listens for is thrown.
+- When the connection to EyePop drops, a livestream reconnects and carries on. It gives an `error` after `timeoutMs` without a connection. A video that had started gives an `error` at once, because it would play from the beginning again.
+
+## Many runs on one connection
+
+`connect` gives you a pipeline to keep. It takes the same settings as `run`:
+
+```ts
+const pipeline = eyepop.connect('eyepop.person:latest')
+
+const { predictions } = await pipeline.run(photo)
+pipeline.run('rtsp://front-door').on('result', ({ predictions }) => console.log(predictions))
+
+pipeline.close()
+```
+
+It plays one livestream at a time: stop one before you run the next, or connect a pipeline for each. `close()` ends what is still running.
 
 ## What you get back
 
-- `source`: the photo you passed in.
-- `predictions`: every prediction. A Pop can give several for one photo. `objects` is always a list, and is empty when nothing is found.
-- `computeUnits`: the compute units used, 0 when none were.
+- `source`: the photo or address you passed in.
+- `predictions`: every prediction. A Pop can give several for one photo. A livestream gives a result for each one. `objects` is always a list, and is empty when nothing is found.
+- `computeUnits`: the compute units used, 0 when none were. On a livestream it is the total so far.
 
 ## In a browser
 
@@ -50,7 +84,7 @@ await eyepop.run('eyepop.person:latest', file, { jwt })
 
 ## Settings
 
-The optional last argument changes any of these for one run. What you leave out comes from the environment, then from the default.
+The optional last argument changes any of these for one run or pipeline. What you leave out comes from the environment, then from the default.
 
 | Setting                           | Environment variable  | Default                               |
 | --------------------------------- | --------------------- | ------------------------------------- |

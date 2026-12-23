@@ -2,12 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
-import { createRun } from '../src/run.ts'
+import type { Dependencies } from '../src/context.ts'
+import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
 const photo = new Uint8Array([1, 2, 3])
 const env = { EYEPOP_API_KEY: 'key' }
 const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
+
+function createRun(dependencies: Omit<Dependencies, 'WebSocket'>) {
+  return createRunWith({ WebSocket, ...dependencies })
+}
 
 type Answer = Response | ((request: Request) => Response | Promise<Response>)
 

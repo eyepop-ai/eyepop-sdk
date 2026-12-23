@@ -1,0 +1,310 @@
+import assert from 'node:assert/strict'
+import { mock, test } from 'node:test'
+import { setImmediate as settle } from 'node:timers/promises'
+import { createConnect } from '../src/connect.ts'
+import type { Config, Dependencies } from '../src/context.ts'
+import type { Result, Run } from '../src/index.ts'
+import type { Command, Message } from '../src/protocol.ts'
+import { createRun } from '../src/run.ts'
+
+const ability = 'eyepop.person:latest'
+const camera = 'rtsp://front-door'
+const person = { classLabel: 'person' }
+
+class FakeWebSocket extends EventTarget {
+  commands: Command[] = []
+  closed = false
+  readonly url: string
+  readonly protocols: string[]
+  readonly answersPings: boolean
+
+  constructor(url: URL, protocols: string[], { refusedPop, answersPings = true, unreachable }: Server) {
+    super()
+    this.url = String(url)
+    this.protocols = protocols
+    this.answersPings = answersPings
+    this.addEventListener('command', () => {
+      const command = this.commands.at(-1)
+      if (command?.type === 'setPop') this.says(refusedPop ?? { type: 'result', id: command.id })
+      if (command?.type === 'ping' && answersPings) this.says({ type: 'pong', id: command.id })
+    })
+    queueMicrotask(() => (unreachable?.() ? this.drops() : this.dispatchEvent(new Event('open'))))
+  }
+
+  send(text: string) {
+    this.commands.push(JSON.parse(text))
+    this.dispatchEvent(new Event('command'))
+  }
+
+  says(message: Message) {
+    this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
+  }
+
+  drops(reason = '') {
+    if (this.closed) return
+    this.closed = true
+    this.dispatchEvent(Object.assign(new Event('close'), { reason }))
+  }
+
+  close() {
+    this.drops()
+  }
+
+  sent(type: Command['type']) {
+    return this.commands.filter((command) => command.type === type)
+  }
+}
+
+interface Server {
+  refusedPop?: Message
+  answersPings?: boolean
+  unreachable?: () => boolean
+}
+
+function fakeServer(server: Server = {}) {
+  const sockets: FakeWebSocket[] = []
+  let exchanges = 0
+  const dependencies = {
+    env: { EYEPOP_API_KEY: 'key' },
+    fetch: async () => Response.json({ access_token: `token-${++exchanges}`, expires_in: 3600 }),
+    WebSocket: class extends FakeWebSocket {
+      constructor(url: URL, protocols: string[]) {
+        super(url, protocols, server)
+        sockets.push(this)
+      }
+    },
+  } as unknown as Dependencies
+
+  function socket(index = 0): FakeWebSocket {
+    const found = sockets[index]
+    assert.ok(found, `socket ${index} was never opened`)
+    return found
+  }
+  return { dependencies, sockets, socket }
+}
+
+const runs: Run[] = []
+
+function record(run: Run) {
+  runs.push(run)
+  const results: Result[] = []
+  const finishes: string[] = []
+  run
+    .on('result', (result) => results.push(result))
+    .on('end', () => finishes.push('end'))
+    .on('error', ({ code }) => finishes.push(code))
+  return { results, finishes }
+}
+
+const id = 'source-1'
+const start: Message = { type: 'start', id }
+const prediction: Message = { type: 'prediction', id, prediction: { objects: [person] } as never }
+
+async function playing(server: Server = {}, media = camera, config: Config = {}) {
+  const fake = fakeServer(server)
+  const run = createRun(fake.dependencies)(ability, media, config)
+  const recorded = record(run)
+  await settle()
+  fake.socket().says(start)
+  return { ...fake, ...recorded, run }
+}
+
+function useFakeTime() {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  return async (milliseconds: number) => {
+    await settle()
+    for (let passed = 0; passed < milliseconds; passed += 1000) {
+      mock.timers.tick(1000)
+      await settle()
+    }
+  }
+}
+
+test.afterEach(async () => {
+  for (const run of runs.splice(0)) run.stop()
+  await settle()
+  mock.timers.reset()
+})
+
+test('opens a socket with its token, then sets the Pop and the source', async () => {
+  const { socket } = await playing()
+
+  const { url, protocols, commands } = socket()
+  assert.equal(url, 'wss://pipeline.eyepop.ai/api/v1/pipeline')
+  assert.deepEqual(protocols, ['eyepop.v1', 'eyepop.bearer.token-1'])
+  assert.deepEqual(commands, [
+    { type: 'setPop', id: 'pop', pop: { components: [{ type: 'inference', ability }] } },
+    { type: 'setSource', id, url: camera },
+  ])
+})
+
+test('gives a result for each prediction, with the compute units so far, then one end', async () => {
+  const { socket, results, finishes } = await playing()
+
+  socket().says(prediction)
+  socket().says({ type: 'usage', id, milliComputeUnits: 1250 })
+  socket().says({ type: 'prediction', id, prediction: {} as never })
+  socket().says({ type: 'end', id, reason: 'eos' })
+  await settle()
+
+  assert.deepEqual(results, [
+    { source: camera, predictions: [{ objects: [person] }], computeUnits: 0 },
+    { source: camera, predictions: [{ objects: [] }], computeUnits: 1.25 },
+  ])
+  assert.deepEqual(finishes, ['end'])
+  assert.ok(socket().closed)
+})
+
+test('stop gives one end, and no result after it', async () => {
+  const { socket, run, results, finishes } = await playing()
+
+  run.stop()
+  socket().says(prediction)
+  run.stop()
+  await settle()
+
+  assert.deepEqual(socket().sent('stopSource'), [{ type: 'stopSource', id }])
+  assert.deepEqual([results, finishes], [[], ['end']])
+})
+
+test('a source that fails gives one error with what the server said', async () => {
+  const { socket, run, finishes } = await playing()
+  let cause: unknown
+  run.on('error', (error) => {
+    cause = error.cause
+  })
+
+  socket().says({ type: 'end', id, reason: 'error', message: 'no route to host' })
+  await settle()
+
+  assert.deepEqual([finishes, cause], [['source_failed'], 'no route to host'])
+})
+
+test('a refused Pop gives its error and never sets the source', async () => {
+  const refusedPop: Message = { type: 'error', id: 'pop', error: 'ability_unavailable', message: 'not yours' }
+  const { dependencies, socket } = fakeServer({ refusedPop })
+
+  const { finishes } = record(createRun(dependencies)(ability, camera))
+  await settle()
+
+  assert.deepEqual(finishes, ['ability_unavailable'])
+  assert.deepEqual(socket().sent('setSource'), [])
+  assert.ok(socket().closed)
+})
+
+test('a server that cannot be reached at the start gives an error at once', async () => {
+  const { dependencies } = fakeServer({ unreachable: () => true })
+
+  const { finishes } = record(createRun(dependencies)(ability, camera))
+  await settle()
+
+  assert.deepEqual(finishes, ['connection_failed'])
+})
+
+test('a livestream carries on after a dropped connection, and so do its compute units', async () => {
+  const wait = useFakeTime()
+  const { socket, results, finishes } = await playing()
+  socket().says({ type: 'usage', id, milliComputeUnits: 1000 })
+
+  socket().drops()
+  await wait(1000)
+  socket(1).says(start)
+  socket(1).says({ type: 'usage', id, milliComputeUnits: 500 })
+  socket(1).says(prediction)
+
+  assert.deepEqual(socket(1).commands, socket(0).commands)
+  assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
+})
+
+test('a livestream that a busy server turns away tries again', async () => {
+  const wait = useFakeTime()
+  const { socket, finishes } = await playing()
+
+  socket().says({ type: 'error', id, error: 'overloaded', message: 'reconnect to reach another replica' })
+  socket().drops('overloaded')
+  await wait(1000)
+
+  assert.equal(socket(1).sent('setSource').length, 1)
+  assert.deepEqual(finishes, [])
+})
+
+test('a file that had started gives an error when the connection drops', async () => {
+  const { socket, finishes } = await playing({}, 'https://example.com/clip.mp4')
+
+  socket().drops()
+  await settle()
+
+  assert.deepEqual(finishes, ['connection_failed'])
+})
+
+test('a livestream gives an error when it cannot reconnect within timeoutMs', async () => {
+  const wait = useFakeTime()
+  let down = false
+  const { socket, finishes } = await playing({ unreachable: () => down }, camera, { timeoutMs: 10_000 })
+
+  down = true
+  socket().drops()
+  await wait(5000)
+  assert.deepEqual(finishes, [])
+  await wait(20_000)
+
+  assert.deepEqual(finishes, ['connection_failed'])
+})
+
+test('a connection that stops answering counts as dropped', async () => {
+  const wait = useFakeTime()
+  const { sockets } = await playing({ answersPings: false })
+
+  await wait(42_000)
+
+  assert.equal(sockets.length, 2)
+})
+
+test('an expired token is renewed for the next connection', async () => {
+  const wait = useFakeTime()
+  const { socket } = await playing()
+
+  socket().drops('credential_expired')
+  await wait(1000)
+
+  assert.equal(socket(1).protocols[1], 'eyepop.bearer.token-2')
+})
+
+test('an expired JWT that cannot be renewed gives unauthorized', async () => {
+  const wait = useFakeTime()
+  const claims = Buffer.from(JSON.stringify({ 'https://ident.eyepop.ai/account-uuid': 'account' }))
+  const { socket, finishes } = await playing({}, camera, { jwt: `header.${claims.toString('base64url')}.signature` })
+
+  socket().drops('credential_expired')
+  await wait(1000)
+
+  assert.deepEqual(finishes, ['unauthorized'])
+})
+
+test('a pipeline plays its runs on one socket until close, which ends them', async () => {
+  const { dependencies, sockets, socket } = fakeServer()
+  const pipeline = createConnect(dependencies)(ability)
+
+  const first = pipeline.run(camera)
+  await settle()
+  first.stop()
+  const { finishes } = record(pipeline.run('rtsp://back-door'))
+  await settle()
+  assert.deepEqual([sockets.length, socket().closed], [1, false])
+  assert.equal(socket().sent('setPop').length, 1)
+
+  pipeline.close()
+  await settle()
+  assert.deepEqual([finishes, socket().closed], [['end'], true])
+  assert.throws(() => pipeline.run(camera), { code: 'pipeline_closed' })
+})
+
+test('a pipeline takes a photo too', async () => {
+  const { dependencies, sockets } = fakeServer()
+  const answers = [{ access_token: 'token', expires_in: 3600 }, { predictions: [{ objects: [person] }] }]
+  const fetch = async () => Response.json(answers.shift())
+
+  const { predictions } = await createConnect({ ...dependencies, fetch })(ability).run(new Uint8Array([1]))
+
+  assert.deepEqual([predictions, sockets.length], [[{ objects: [person] }], 0])
+})
