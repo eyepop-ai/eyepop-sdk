@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
@@ -8,5 +9,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "test", "tsup.config.ts"]
+  "include": ["src", "tsdown.config.ts"]
 }

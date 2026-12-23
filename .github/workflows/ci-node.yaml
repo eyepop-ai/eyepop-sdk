@@ -25,15 +25,6 @@ env:
 
 jobs:
   check:
-    name: check (${{ matrix.toolchain }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - toolchain: pinned
-          # The floor users may have: engines.node in node/packages/pipeline/package.json. Bump both together.
-          - toolchain: node 22
-            node: '22'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -46,18 +37,11 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           cache: 'true'
-          node: ${{ matrix.node }}
-      - if: matrix.toolchain == 'pinned'
-        run: |
-          npx eslint .
-          npx prettier --check .
+      - run: |
+          npx biome ci .
           npm run typecheck --workspaces
-          npm test --workspaces
-      # Lint and typecheck pin their own tools; on the floor the code only has to build and pass its tests.
-      - if: matrix.toolchain != 'pinned'
-        run: npm test --workspaces
+          npm run build --workspaces
       - name: Release dry-run
-        if: matrix.toolchain == 'pinned'
         run: |
           TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
           TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

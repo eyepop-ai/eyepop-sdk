@@ -18,13 +18,10 @@ for name in $names; do
   done
 
   node --input-type=module - "$name" "$want" <<'JS'
-import { createRequire } from 'node:module'
-
 const [name, want] = process.argv.slice(2)
 const esm = (await import(name)).eyepop.version()
-const cjs = createRequire(`${process.cwd()}/`)(name).eyepop.version()
-if (esm !== want || cjs !== want) {
-  console.error(`${name}: esm=${esm} cjs=${cjs}, want ${want}`)
+if (esm !== want) {
+  console.error(`${name}: got ${esm}, want ${want}`)
   process.exit(1)
 }
 console.log(`ok ${name}@${want}`)

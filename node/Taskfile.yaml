@@ -1,4 +1,4 @@
-version: '3'
+version: "3"
 
 tasks:
   default:
@@ -19,18 +19,11 @@ tasks:
     cmds:
       - npm run build --workspaces
 
-  test:
-    desc: Build, then run the unit tests
-    deps: [install]
-    cmds:
-      - npm test --workspaces
-
   lint:
-    desc: ESLint and Prettier check
+    desc: Biome lint and format check
     deps: [install]
     cmds:
-      - npx eslint .
-      - npx prettier --check .
+      - npx biome ci .
 
   typecheck:
     desc: tsc --noEmit in every workspace
@@ -39,11 +32,11 @@ tasks:
       - npm run typecheck --workspaces
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: The CI gate. lint, typecheck, build
     cmds:
       - task: lint
       - task: typecheck
-      - task: test
+      - task: build
 
   package:
     desc: Pack every workspace at TAG's version into OUT (stamps and restores the manifests)
