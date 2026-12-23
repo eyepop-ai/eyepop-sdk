@@ -1,19 +1,8 @@
 [project]
-name = "eyepop-protocol-tools"
+name = "eyepop-protocol"
 version = "0"
-description = "Generator for the pipeline socket protocol; not published"
 requires-python = ">=3.12"
-dependencies = []
-
-[dependency-groups]
-dev = ["ruff>=0.17"]
+dependencies = ["datamodel-code-generator"]
 
 [tool.uv]
 package = false
-
-[tool.ruff]
-# Target-language support code the emitters copy into the generated files, not code that runs here.
-extend-exclude = ["scripts/codegen/runtime"]
-
-[tool.ruff.lint]
-select = ["F", "B"]

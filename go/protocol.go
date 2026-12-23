@@ -1,4 +1,4 @@
-// Generated from protocol/schema by protocol/scripts/generate.py. Do not edit.
+// Types for protocol/schema. No generator writes this file at the moment, so change it together with the schemas.
 
 package eyepop
 

@@ -41,7 +41,7 @@ func replayFixture[C behaviorCase](t *testing.T, file string, problem func(C) st
 // loadFixture refuses a key that the case type does not name, so a replay cannot ignore a part of a case.
 func loadFixture[C any](t *testing.T, file string) []C {
 	t.Helper()
-	text, err := os.ReadFile("../protocol/examples/" + file)
+	text, err := os.ReadFile("../test-data/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ on:
     paths: &paths
       - 'go/**'
       - 'protocol/**'
+      - 'test-data/**'
       - 'scripts/**'
       - '.github/workflows/ci-go.yaml'
       - '.github/actions/setup-go/**'

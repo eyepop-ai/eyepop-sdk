@@ -8,6 +8,5 @@
     "ability": { "type": "string", "description": "The ability's name or alias, such as `eyepop.person:latest`." },
     "abilityUuid": { "type": "string", "description": "The ability's UUID." },
     "params": { "type": "object", "additionalProperties": true, "description": "Parameters for the ability, as a JSON object." }
-  },
-  "oneOf": [{ "required": ["ability"] }, { "required": ["abilityUuid"] }]
+  }
 }

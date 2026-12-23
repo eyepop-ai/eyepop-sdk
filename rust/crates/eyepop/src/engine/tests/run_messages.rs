@@ -56,7 +56,7 @@ fn each_run_message_writes_the_example_json() {
             retrying(overloaded, 2, after(1500)).to_json(),
         ),
     ] {
-        let example = json(&format!("examples/sdk/valid/{file}.json"));
+        let example = json(&format!("test-data/sdk/valid/{file}.json"));
         assert_eq!(message, example, "{file}");
     }
 }

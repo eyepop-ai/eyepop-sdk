@@ -8,19 +8,7 @@ tasks:
       - task --list-all
 
   generate:
-    desc: Regenerate the types in every Language SDK from the schemas
+    desc: Generate the SDK types from the schemas
     cmds:
-      - uv run --locked scripts/generate.py
       - npm ci --no-audit --no-fund
       - npm run generate
-
-  lint:
-    desc: Lint the Python tooling with ruff
-    cmds:
-      - uv run --locked ruff check .
-
-  check:
-    desc: Lint, then regenerate the types. CI also fails if that changes a file
-    cmds:
-      - task: lint
-      - task: generate

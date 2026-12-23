@@ -22,79 +22,9 @@ export type InferenceComponent = Ability & {
   id?: number;
 };
 /**
- * An ability to run, named by name or by UUID. Set exactly one.
- */
-export type Ability = {
-  /**
-   * The ability's name or alias, such as `eyepop.person:latest`.
-   */
-  ability?: string;
-  /**
-   * The ability's UUID.
-   */
-  abilityUuid?: string;
-  /**
-   * Parameters for the ability, as a JSON object.
-   */
-  params?: {
-    [k: string]: unknown;
-  };
-} & {
-  [k: string]: unknown;
-};
-/**
- * Calibration of the camera that made a source, used to turn depth into world coordinates. Exactly one of the intrinsics and the horizontal field of view describes the lens.
- */
-export type Camera = {
-  intrinsics?: CameraIntrinsics;
-  /**
-   * Horizontal field of view in degrees, above 0 and below 180. A shorthand for the intrinsics.
-   */
-  hfovDegrees?: number;
-  distortion?: CameraDistortion;
-  extrinsics?: CameraExtrinsics;
-} & {
-  [k: string]: unknown;
-};
-/**
  * A region that crops every frame before inference. Coordinates are source pixels, with the origin at the top left of the frame.
  */
 export type Roi = RoiRectangle | RoiContour;
-/**
- * The depth ability whose frame-level map feeds world coordinates.
- */
-export type PopDepthMap = {
-  /**
-   * The depth ability's name or alias.
-   */
-  ability?: string;
-  /**
-   * The depth ability's UUID.
-   */
-  abilityUuid?: string;
-  /**
-   * When true, each prediction also carries the depth map, with its world-coordinate point cloud.
-   */
-  toWorld?: boolean;
-} & {
-  [k: string]: unknown;
-};
-export type SetSource = {
-  type: "setSource";
-  id: string;
-  url?: string;
-  assetUuid?: string;
-  upload?: SetSourceUpload;
-  group?: GroupMember[];
-  params?: ComponentParams[];
-  fps?: string;
-  roi?: Roi;
-  camera?: Camera;
-  live?: boolean;
-  mode?: "queue" | "preempt";
-} & {
-  [k: string]: unknown;
-};
 export type GroupMember = GroupMemberUrl | GroupMemberUpload;
 export type Message =
   | Result
@@ -164,6 +94,25 @@ export interface Pop {
   depthMap?: PopDepthMap;
 }
 /**
+ * An ability to run, named by name or by UUID. Set exactly one.
+ */
+export interface Ability {
+  /**
+   * The ability's name or alias, such as `eyepop.person:latest`.
+   */
+  ability?: string;
+  /**
+   * The ability's UUID.
+   */
+  abilityUuid?: string;
+  /**
+   * Parameters for the ability, as a JSON object.
+   */
+  params?: {
+    [k: string]: unknown;
+  };
+}
+/**
  * A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON.
  */
 export interface RawComponent {
@@ -207,6 +156,18 @@ export interface SourceDefaults {
    * Grid cells down the frame.
    */
   motionGridY?: number;
+}
+/**
+ * Calibration of the camera that made a source, used to turn depth into world coordinates. Exactly one of the intrinsics and the horizontal field of view describes the lens.
+ */
+export interface Camera {
+  intrinsics?: CameraIntrinsics;
+  /**
+   * Horizontal field of view in degrees, above 0 and below 180. A shorthand for the intrinsics.
+   */
+  hfovDegrees?: number;
+  distortion?: CameraDistortion;
+  extrinsics?: CameraExtrinsics;
 }
 /**
  * The lens as a pinhole model. The values are fractions of the frame, not pixels.
@@ -344,9 +305,40 @@ export interface RoiContourPoint {
    */
   y: number;
 }
+/**
+ * The depth ability whose frame-level map feeds world coordinates.
+ */
+export interface PopDepthMap {
+  /**
+   * The depth ability's name or alias.
+   */
+  ability?: string;
+  /**
+   * The depth ability's UUID.
+   */
+  abilityUuid?: string;
+  /**
+   * When true, each prediction also carries the depth map, with its world-coordinate point cloud.
+   */
+  toWorld?: boolean;
+}
 export interface Ping {
   type: "ping";
   id: string;
+}
+export interface SetSource {
+  type: "setSource";
+  id: string;
+  url?: string;
+  assetUuid?: string;
+  upload?: SetSourceUpload;
+  group?: GroupMember[];
+  params?: ComponentParams[];
+  fps?: string;
+  roi?: Roi;
+  camera?: Camera;
+  live?: boolean;
+  mode?: "queue" | "preempt";
 }
 export interface SetSourceUpload {
   contentType: string;

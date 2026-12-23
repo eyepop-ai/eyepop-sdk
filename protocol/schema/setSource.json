@@ -18,6 +18,5 @@
     "mode": { "enum": ["queue", "preempt"] }
   },
   "required": ["type", "id"],
-  "oneOf": [{ "required": ["url"] }, { "required": ["assetUuid"] }, { "required": ["upload"] }, { "required": ["group"] }],
   "additionalProperties": false
 }

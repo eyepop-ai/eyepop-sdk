@@ -5,18 +5,17 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 fn examples(folder: &str, prefix: &str) -> Vec<String> {
-    let path = format!("examples/{folder}");
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../protocol")
-        .join(&path);
+        .join("../../../test-data")
+        .join(folder);
     let names = std::fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap());
     let files: Vec<String> = names
         .filter(|name| name.starts_with(prefix))
-        .map(|name| format!("{path}/{name}"))
+        .map(|name| format!("test-data/{folder}/{name}"))
         .collect();
-    assert!(!files.is_empty(), "no {prefix} file in {path}");
+    assert!(!files.is_empty(), "no {prefix} file in {folder}");
     files
 }
 
@@ -70,12 +69,12 @@ fn a_message_only_the_sdk_makes_is_unknown_when_the_server_sends_it() {
 
 #[test]
 fn every_type_of_the_message_schema_is_known_so_a_message_with_wrong_fields_is_malformed() {
-    let variants = json("schema/message.json")["oneOf"]
+    let variants = json("protocol/schema/message.json")["oneOf"]
         .as_array()
         .unwrap()
         .clone();
     for variant in variants {
-        let schema = json(&format!("schema/{}", text(&variant["$ref"])));
+        let schema = json(&format!("protocol/schema/{}", text(&variant["$ref"])));
         let tag = text(&schema["properties"]["type"]["const"]);
         assert!(!is_unknown(&format!(r#"{{"type":"{tag}"}}"#)), "{tag}");
     }

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 pub fn protocol_file(path: &str) -> String {
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../protocol")
+        .join("../../..")
         .join(path);
     std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
 }
@@ -15,7 +15,7 @@ pub fn json(path: &str) -> Value {
 }
 
 pub fn load(file: &str) -> Vec<Value> {
-    let cases = json(&format!("examples/{file}"))
+    let cases = json(&format!("test-data/{file}"))
         .as_array()
         .unwrap()
         .clone();

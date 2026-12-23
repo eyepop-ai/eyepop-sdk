@@ -10,6 +10,5 @@
     "distortion": { "$ref": "cameraDistortion.json", "description": "OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default, is a rectilinear lens." },
     "extrinsics": { "$ref": "cameraExtrinsics.json", "description": "Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame." }
   },
-  "oneOf": [{ "required": ["intrinsics"] }, { "required": ["hfovDegrees"] }],
   "additionalProperties": false
 }

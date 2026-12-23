@@ -9,6 +9,5 @@
     "abilityUuid": { "type": "string", "description": "The depth ability's UUID." },
     "toWorld": { "type": "boolean", "description": "When true, each prediction also carries the depth map, with its world-coordinate point cloud." }
   },
-  "oneOf": [{ "required": ["ability"] }, { "required": ["abilityUuid"] }],
   "additionalProperties": false
 }

@@ -24,9 +24,9 @@ tasks:
     deps: [go:test, rust:test, cs:test]
 
   check:
-    desc: Run every local check (protocol, all SDKs, examples, scripts, workflows)
+    desc: Run every local check (generated types, all SDKs, examples, scripts, workflows)
     cmds:
-      - task: protocol:check
+      - task: protocol:generate
       - task: cs:check
       - task: examples:cs:check
       - task: go:check
