@@ -59,13 +59,28 @@ test('the exchange names the account to use', async () => {
   assert.match(requests[0]?.url ?? '', /\?account_uuid=account$/)
 })
 
-test('EYEPOP_URL moves both requests to its environment', async () => {
+async function originsCalledWith(variables: Record<string, string>) {
   const { fetch, requests } = fakeServer({})
+  await createRun({ fetch, env: { ...env, ...variables } })(ability, photo)
+  return requests.map(({ url }) => new URL(url).origin)
+}
 
-  await createRun({ fetch, env: { ...env, EYEPOP_URL: 'https://pipeline.example.com' } })(ability, photo)
+test('a pipeline on eyepop.xyz exchanges the API key on staging', async () => {
+  const staging = 'https://pipeline.staging.eyepop.xyz'
 
-  const hosts = requests.map(({ url }) => new URL(url).host)
-  assert.deepEqual(hosts, ['compute.example.com', 'pipeline.example.com'])
+  assert.deepEqual(await originsCalledWith({ EYEPOP_URL: staging }), ['https://compute.staging.eyepop.xyz', staging])
+})
+
+test('a pipeline on localhost exchanges the API key on production', async () => {
+  const local = 'http://localhost:8080'
+
+  assert.deepEqual(await originsCalledWith({ EYEPOP_URL: local }), ['https://compute.eyepop.ai', local])
+})
+
+test('EYEPOP_AUTH_URL overrides where the API key is exchanged', async () => {
+  const auth = 'https://auth.example.com'
+
+  assert.deepEqual(await originsCalledWith({ EYEPOP_AUTH_URL: auth }), [auth, 'https://pipeline.eyepop.ai'])
 })
 
 test('objects is an empty list when the server leaves it out', async () => {
