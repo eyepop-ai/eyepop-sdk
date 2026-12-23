@@ -16,7 +16,8 @@
     const form = document.querySelector('form')
     const status = document.querySelector('p')
     const canvas = document.querySelector('canvas')
-    const pipelineUrl = import.meta.env.VITE_EYEPOP_URL
+    const { EYEPOP_API_KEY = '', EYEPOP_URL: pipelineUrl } = import.meta.env
+    form.apiKey.value = EYEPOP_API_KEY
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault()

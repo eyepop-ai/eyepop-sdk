@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "webcam": "vite examples/webcam --open"
+    "webcam": "vite examples/webcam --mode test --open"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
