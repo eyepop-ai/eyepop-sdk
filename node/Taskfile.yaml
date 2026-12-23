@@ -23,7 +23,7 @@ tasks:
     desc: Biome lint and format check
     deps: [install]
     cmds:
-      - npx biome ci .
+      - npx biome ci --error-on-warnings .
 
   typecheck:
     desc: tsc --noEmit in every workspace
@@ -31,12 +31,19 @@ tasks:
     cmds:
       - npm run typecheck --workspaces
 
+  test:
+    desc: Run the tests
+    deps: [install]
+    cmds:
+      - npm test --workspaces
+
   check:
-    desc: The CI gate. lint, typecheck, build
+    desc: The CI gate. lint, typecheck, build, test
     cmds:
       - task: lint
       - task: typecheck
       - task: build
+      - task: test
 
   package:
     desc: Pack every workspace at TAG's version into OUT (stamps and restores the manifests)

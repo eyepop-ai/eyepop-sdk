@@ -1,35 +1,13 @@
+import { createRun } from './run.ts'
+
 declare const __VERSION__: string
 
-export const eyepop = { version: (): string => __VERSION__ }
-export type {
-  Camera,
-  CameraDistortion,
-  CameraExtrinsics,
-  CameraExtrinsicsRotation,
-  CameraExtrinsicsTranslation,
-  CameraIntrinsics,
-  ComponentParams,
-  Contour,
-  Depth,
-  DroppedMessage,
-  EndMessage,
-  Mask,
-  Point,
-  PredictedClass,
-  PredictedKeyPoint,
-  PredictedKeyPoints,
-  PredictedMesh,
-  PredictedObject,
-  PredictedText,
-  PredictedTokens,
-  Prediction,
-  PredictionMessage,
-  Roi,
-  RoiContour,
-  RoiContourPoint,
-  RoiRectangle,
-  SourceDefaults,
-  StartMessage,
-  TrackEvent,
-  UsageMessage,
-} from './protocol'
+export const eyepop = {
+  run: createRun({ fetch, env: globalThis.process?.env ?? {} }),
+  version: (): string => __VERSION__,
+}
+
+export type { Photo, Prediction, Result } from './clients/pipeline-api.ts'
+export type { Config } from './context.ts'
+export { EyePopError } from './error.ts'
+export type { Pop, PredictedObject } from './protocol.ts'
