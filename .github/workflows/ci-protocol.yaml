@@ -2,14 +2,8 @@ name: CI protocol
 
 on:
   pull_request:
-    paths: &paths
-      - 'protocol/**'
-      - '.github/workflows/ci-protocol.yaml'
-      - 'python/src/eyepop/protocol.py'
-      - 'node/packages/pipeline/src/protocol.ts'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-protocol-${{ github.ref }}
@@ -20,6 +14,7 @@ permissions:
 
 jobs:
   check:
+    name: protocol
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

@@ -2,18 +2,8 @@ name: CI cs
 
 on:
   pull_request:
-    paths: &paths
-      - 'cs/**'
-      - 'docs/examples/cs/**'
-      - 'docs/examples/media/**'
-      - 'protocol/**'
-      - 'test-data/**'
-      - 'scripts/**'
-      - '.github/workflows/ci-cs.yaml'
-      - '.github/actions/setup-cs/**'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-cs-${{ github.ref }}
@@ -28,6 +18,7 @@ env:
 
 jobs:
   check:
+    name: cs
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

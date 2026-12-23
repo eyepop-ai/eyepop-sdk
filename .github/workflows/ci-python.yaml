@@ -2,15 +2,8 @@ name: CI python
 
 on:
   pull_request:
-    paths: &paths
-      - 'python/**'
-      - 'protocol/**'
-      - 'scripts/**'
-      - '.github/workflows/ci-python.yaml'
-      - '.github/actions/setup-python/**'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-python-${{ github.ref }}
@@ -25,6 +18,7 @@ env:
 
 jobs:
   check:
+    name: python
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

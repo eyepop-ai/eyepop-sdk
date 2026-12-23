@@ -2,16 +2,8 @@ name: CI go
 
 on:
   pull_request:
-    paths: &paths
-      - 'go/**'
-      - 'protocol/**'
-      - 'test-data/**'
-      - 'scripts/**'
-      - '.github/workflows/ci-go.yaml'
-      - '.github/actions/setup-go/**'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-go-${{ github.ref }}
@@ -26,7 +18,7 @@ env:
 
 jobs:
   check:
-    name: check (${{ matrix.toolchain }})
+    name: go (${{ matrix.toolchain }})
     strategy:
       fail-fast: false
       matrix:

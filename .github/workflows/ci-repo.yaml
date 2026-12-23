@@ -2,13 +2,8 @@ name: CI repo
 
 on:
   pull_request:
-    paths: &paths
-      - '**/scripts/**'
-      - '.github/**'
-      - 'Taskfile.yaml'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-repo-${{ github.ref }}
