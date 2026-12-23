@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using EyePop.Protocol;
 using Xunit;
 using static EyePop.Tests.Rig;
@@ -24,6 +25,15 @@ public class RunOnceTests
         Assert.Equal("quit", Type(socket.SentJson.Last()));
         Assert.True(socket.Disposed);
     }
+
+    // The Run shows nobody when its Pipeline has got this far, and the races below need to start after it.
+    private static T Field<T>(object owner, string name) =>
+        (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+
+    private static object PipelineOf(Run run) => Field<object>(Field<object>(run, "_feed"), "_pipeline");
+
+    /// <summary>Waits for a task to end, however it ends.</summary>
+    private static Task Ended(Task task) => Task.WhenAny(task).WaitAsync(Soon);
 
     private static async Task<List<RunMessage>> All(Run run)
     {
@@ -84,17 +94,19 @@ public class RunOnceTests
     }
 
     [Fact]
-    public async Task What_an_opened_handler_throws_reaches_the_reader()
+    public async Task What_an_opened_handler_throws_reaches_the_reader_and_not_Dispose_too()
     {
         var rig = new Rig();
-        var thrown = new InvalidOperationException("the handler broke");
+        // Its token equals that of a reader without one, which nobody can cancel.
+        var thrown = new OperationCanceledException("the handler gave up");
         var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
         var draining = run.DrainAsync();
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
 
-        Assert.Same(thrown, await Assert.ThrowsAsync<InvalidOperationException>(() => draining.WaitAsync(Soon)));
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => draining.WaitAsync(Soon)));
         AssertClosed(socket);
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
     }
 
     [Fact]
@@ -315,13 +327,14 @@ public class RunOnceTests
     public async Task What_an_opened_handler_throws_reaches_Dispose_when_nobody_read_the_Run()
     {
         var rig = new Rig();
-        var thrown = new InvalidOperationException("the handler broke");
+        // A cancellation nobody asked for, carrying no token, is a failure like any other.
+        var thrown = new OperationCanceledException("the handler gave up");
         var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
         await Eventually.True(() => socket.Disposed);
 
-        Assert.Same(thrown, await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
     }
 
     [Theory]
@@ -350,6 +363,104 @@ public class RunOnceTests
         Assert.True(socket.Disposed);
         release.SetResult();
         Assert.Empty(log);
+    }
+
+    [Fact]
+    public async Task An_opened_handler_cancelled_with_the_readers_token_is_not_thrown_by_Dispose()
+    {
+        var rig = new Rig();
+        var entered = new TaskCompletionSource();
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(UrlSource,
+            Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await Task.Delay(Timeout.Infinite, cancel.Token); }));
+        var draining = run.DrainAsync(cancel.Token);
+        await Answer(await rig.Sockets.Socket(0), "setPop");
+        await entered.Task.WaitAsync(Soon);
+
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => draining.WaitAsync(Soon));
+        await Ended(Field<Task>(Field<object>(PipelineOf(run), "_events"), "_opening"));
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task A_closed_handler_cancelled_with_the_readers_token_does_not_hide_what_the_next_one_throws()
+    {
+        var rig = new Rig();
+        // Not the reader's cancellation, though it is one too.
+        var thrown = new OperationCanceledException("the next handler gave up");
+        var entered = new TaskCompletionSource();
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(UrlSource,
+            Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await Task.Delay(Timeout.Infinite, cancel.Token); }),
+            Handler.On<ClosedEvent>(_ => throw thrown));
+        var draining = run.DrainAsync(cancel.Token);
+        var socket = await Connected(rig);
+        socket.Say(new { type = "end", id = run.Id, reason = "eos" });
+        await entered.Task.WaitAsync(Soon);
+
+        cancel.Cancel();
+
+        await draining.WaitAsync(Soon);
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
+    }
+
+    [Fact]
+    public async Task A_handlers_own_cancellation_that_a_cancelled_reader_got_is_not_thrown_by_Dispose_too()
+    {
+        var rig = new Rig();
+        var thrown = new OperationCanceledException("the handler gave up");
+        var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
+        await Answer(await rig.Sockets.Socket(0), "setPop");
+        await Ended(Field<Task>(Field<object>(run, "_feed"), "_started"));
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => run.DrainAsync(cancel.Token).WaitAsync(Soon)));
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task A_message_handlers_own_cancellation_is_the_one_failure_when_a_closed_handler_throws_too()
+    {
+        var rig = new Rig();
+        var thrown = new OperationCanceledException("the handler gave up");
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(UrlSource,
+            Handler.On<PredictionMessage>(_ => { cancel.Cancel(); throw thrown; }),
+            Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
+        var draining = run.DrainAsync(cancel.Token);
+        var socket = await Connected(rig);
+        socket.Say(Prediction(run.Id, 1));
+
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => draining.WaitAsync(Soon)));
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task A_loop_that_cancels_and_stops_leaves_the_handlers_exception_to_Dispose()
+    {
+        var rig = new Rig();
+        var thrown = new InvalidOperationException("the handler broke");
+        using var cancel = new CancellationTokenSource();
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw thrown));
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var _ in run.WithCancellation(cancel.Token))
+            {
+                run.Cancel();
+                // Only a Pipeline that has closed already lets a cancelled reader get as far as the handlers' exception.
+                await Ended(Field<Task>(PipelineOf(run), "_closed"));
+                cancel.Cancel();
+                break;
+            }
+        });
+        var socket = await Connected(rig);
+        socket.Say(Prediction(run.Id, 1));
+
+        await reading.WaitAsync(Soon);
+        Assert.Same(thrown, await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
     }
 
     [Fact]

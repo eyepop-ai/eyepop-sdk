@@ -278,6 +278,9 @@ public sealed class Pipeline : IAsyncDisposable
     /// <summary>True in the code a running Event handler of this Pipeline calls or awaits.</summary>
     internal bool InEventHandler => _events.InHandler;
 
+    /// <summary>The token of the reader of a single pass, set before it reads.</summary>
+    internal CancellationToken ReaderToken { set => _events.ReaderToken = value; }
+
     /// <summary>The first exception an Event handler of this Pipeline threw, if one has.</summary>
     internal ExceptionDispatchInfo? HandlerFailure => _events.Failure;
 
