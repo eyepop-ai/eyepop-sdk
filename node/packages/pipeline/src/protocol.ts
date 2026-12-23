@@ -8,19 +8,10 @@
 export type Protocol = Command | Message;
 export type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit;
 /**
- * One component of a pop: an inference component, or a component of a kind the SDK does not type.
+ * One step of a pop.
  */
-export type PopComponent = InferenceComponent | RawComponent;
-/**
- * A component that runs an ability.
- */
-export type InferenceComponent = Ability & {
-  type: "inference";
-  /**
-   * The component's id, which component parameters name to set values for one source.
-   */
-  id?: number;
-};
+export type PopComponent =
+  InferenceComponent | TrackingComponent | ForwardComponent | ContourFinderComponent | ComponentFinderComponent;
 /**
  * A region that crops every frame before inference. Coordinates are source pixels, with the origin at the top left of the frame.
  */
@@ -81,11 +72,16 @@ export interface Pop {
   depthMap?: PopDepthMap;
 }
 /**
- * An ability to run, named by name or by UUID. Set exactly one.
+ * A component that runs an ability. Set exactly one of `ability` and `abilityUuid`.
  */
-export interface Ability {
+export interface InferenceComponent {
+  type: "inference";
   /**
-   * The ability's name or alias, such as `eyepop.person:latest`.
+   * The component's id, unique within the pop. Component parameters name it to set values for one source.
+   */
+  id?: number;
+  /**
+   * The ability's name and version, such as `eyepop.person:latest`.
    */
   ability?: string;
   /**
@@ -93,21 +89,366 @@ export interface Ability {
    */
   abilityUuid?: string;
   /**
-   * Parameters for the ability, as a JSON object.
+   * Parameters for the ability, such as the `prompts` of an open-vocabulary one.
    */
   params?: {
     [k: string]: unknown;
   };
+  forward?: PopForward;
+  /**
+   * When true, this component's points also carry world coordinates. The pop needs a `depthMap`.
+   */
+  toWorld?: boolean;
+  /**
+   * When true, the predictions feed the next components but are left out of the result.
+   */
+  hidden?: boolean;
+  /**
+   * A name put on every prediction of this component, to tell components apart.
+   */
+  categoryName?: string;
+  /**
+   * Drops predictions below this confidence, from 0 to 1.
+   */
+  confidenceThreshold?: number;
+  /**
+   * Drops objects smaller than this fraction of the frame.
+   */
+  objectAreaThreshold?: number;
+  /**
+   * Keeps only this many predictions, the ones with the highest confidence.
+   */
+  topK?: number;
+  /**
+   * Keeps only this many classes for each prediction.
+   */
+  topKClasses?: number;
+  /**
+   * When true, one object can have several class labels.
+   */
+  multiClass?: boolean;
+  /**
+   * Keeps only predictions with these class labels.
+   */
+  classes?: string[];
+  /**
+   * What to run the ability for. Most pops leave it out, and the ability decides.
+   */
+  inferenceTypes?: (
+    | "image_classification"
+    | "object_detection"
+    | "key_points"
+    | "ocr"
+    | "mesh"
+    | "feature_vector"
+    | "semantic_segmentation"
+    | "segmentation"
+    | "raw"
+  )[];
+  /**
+   * How many frames a second of a video this component looks at, as a fraction such as `3/2`.
+   */
+  targetFps?: string;
+  /**
+   * For an ability that looks at a span of video: the length of each chunk.
+   */
+  videoChunkLengthSeconds?: number;
+  /**
+   * The share of a chunk that the next one repeats, below 0.5. Repeated frames are billed again. A negative share is left out between chunks.
+   */
+  videoChunkOverlap?: number;
 }
 /**
- * A component of a kind other than inference, which the SDK does not type. Its members stay in the JSON.
+ * What happens next with what a component found.
  */
-export interface RawComponent {
+export interface PopForward {
+  operator?: PopForwardOperator;
   /**
-   * The component's kind.
+   * The components to run next.
    */
-  type: string;
-  [k: string]: unknown;
+  targets: PopComponent[];
+}
+/**
+ * What to pass on to the next components.
+ */
+export interface PopForwardOperator {
+  /**
+   * `crop` passes each object, cut out of the frame. `full` passes the whole frame. `crop_with_full_fallback` passes the whole frame when there is no object. The two `select` kinds pass the best frame of each track, and only a tracking component can use them.
+   */
+  type?: "full" | "crop" | "crop_with_full_fallback" | "select_crop" | "select_full";
+  /**
+   * Passes on only objects with these class labels.
+   */
+  includeClasses?: string[];
+  crop?: PopCrop;
+  select?: PopSelect;
+}
+/**
+ * How to cut objects out of the frame.
+ */
+export interface PopCrop {
+  /**
+   * How many objects of a frame to pass on. The default is 16. Not for `select_crop`.
+   */
+  maxItems?: number;
+  /**
+   * How much to grow each box before the cut.
+   */
+  boxPadding?: number;
+  /**
+   * The angle, in degrees, to turn each object to.
+   */
+  orientationTargetAngle?: number;
+}
+/**
+ * How to pick the best frame of each track. `select_crop` and `select_full` need it.
+ */
+export interface PopSelect {
+  mode?: "most_relevant";
+  /**
+   * The ability that scores each object on every frame, by name. Set at most one of this and `relevancyModelUuid`.
+   */
+  relevancyModel?: string;
+  /**
+   * The same ability, by UUID.
+   */
+  relevancyModelUuid?: string;
+  /**
+   * Tracks shorter than this are never picked.
+   */
+  minTrackLengthSeconds?: number;
+  /**
+   * Picks a frame this often while the track lasts, instead of once at its end.
+   */
+  intervalSeconds?: number;
+}
+/**
+ * A component that gives each object a `trackId` that stays the same from frame to frame. It goes in the forward of the inference component that finds the objects.
+ */
+export interface TrackingComponent {
+  type: "tracking";
+  /**
+   * The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+   */
+  id?: number;
+  forward?: PopForward;
+  /**
+   * When true, this component's points also carry world coordinates. The pop needs a `depthMap`.
+   */
+  toWorld?: boolean;
+  /**
+   * The tracker to use. Each one refuses the settings of the other. Left out, the settings decide.
+   */
+  tracker?: "deepsort" | "botsort";
+  /**
+   * BoT-SORT only. All of its settings for one kind of scene. A setting you give yourself wins.
+   */
+  trackerMode?: "small_or_crowded" | "large_and_sparse";
+  /**
+   * The ability that recognises an object by its looks, by name. Set at most one of this and `reidModelUuid`.
+   */
+  reidModel?: string;
+  /**
+   * The same ability, by UUID.
+   */
+  reidModelUuid?: string;
+  /**
+   * How long a track is kept after its object was last seen.
+   */
+  maxAgeSeconds?: number;
+  /**
+   * When true, a track can change class.
+   */
+  agnostic?: boolean;
+  /**
+   * DeepSORT only. How long a track keeps moving after its object was last seen.
+   */
+  predictionHorizonSeconds?: number;
+  /**
+   * DeepSORT only. The smallest overlap that joins an object to a track.
+   */
+  iouThreshold?: number;
+  /**
+   * DeepSORT only. The smallest likeness that joins an object to a track.
+   */
+  simThreshold?: number;
+  /**
+   * DeepSORT only. How the objects move.
+   */
+  motionModel?: "random_walk" | "constant_velocity" | "constant_acceleration";
+  /**
+   * DeepSORT only. When true, an uncertain object moves its track less.
+   */
+  downweightLowConfidenceDetections?: boolean;
+  /**
+   * DeepSORT only. Process noise of the box's centre.
+   */
+  processNoisePosition?: number;
+  /**
+   * DeepSORT only. Process noise of the velocity.
+   */
+  processNoiseVelocity?: number;
+  /**
+   * DeepSORT only. Process noise of the acceleration.
+   */
+  processNoiseAcceleration?: number;
+  /**
+   * DeepSORT only. Process noise of the box's area.
+   */
+  processNoiseScale?: number;
+  /**
+   * DeepSORT only. Process noise of the box's aspect ratio.
+   */
+  processNoiseAspectRatio?: number;
+  /**
+   * DeepSORT only. Measurement noise of the box's centre, across.
+   */
+  measurementNoiseCx?: number;
+  /**
+   * DeepSORT only. Measurement noise of the box's centre, down.
+   */
+  measurementNoiseCy?: number;
+  /**
+   * DeepSORT only. Measurement noise of the box's area.
+   */
+  measurementNoiseArea?: number;
+  /**
+   * DeepSORT only. Measurement noise of the box's aspect ratio.
+   */
+  measurementNoiseAspectRatio?: number;
+  /**
+   * DeepSORT only. How much a new class confidence counts against the track's own, from 0 to 1.
+   */
+  classBeta?: number;
+  /**
+   * DeepSORT only. What a track's class confidence is multiplied by on a frame without its object, from 0 to 1.
+   */
+  classGamma?: number;
+  /**
+   * DeepSORT only. When true, a track holds on to its class.
+   */
+  classHysteresis?: boolean;
+  /**
+   * DeepSORT only. The confidence at which a track takes a class.
+   */
+  classHysteresisHighThreshold?: number;
+  /**
+   * DeepSORT only. The confidence below which a track lets go of its class.
+   */
+  classHysteresisLowThreshold?: number;
+  /**
+   * DeepSORT only. How many frames a track keeps its class at least.
+   */
+  classHysteresisMinHoldFrames?: number;
+  /**
+   * DeepSORT only. The classes a track can hold on to. The default is every class.
+   */
+  classHysteresisAllowedClasses?: string[];
+  /**
+   * BoT-SORT only. Objects above this confidence are matched first.
+   */
+  trackHighThreshold?: number;
+  /**
+   * BoT-SORT only. Objects at or below this confidence are ignored.
+   */
+  trackLowThreshold?: number;
+  /**
+   * BoT-SORT only. The confidence an object needs to start a track.
+   */
+  newTrackThreshold?: number;
+  /**
+   * BoT-SORT only. The loosest match for a confident object, as 1 minus the overlap.
+   */
+  matchThreshold?: number;
+  /**
+   * BoT-SORT only. The loosest match for an uncertain object, as 1 minus the overlap.
+   */
+  secondMatchThreshold?: number;
+  /**
+   * BoT-SORT only. The loosest match that confirms a track seen on one frame.
+   */
+  unconfirmedMatchThreshold?: number;
+  /**
+   * BoT-SORT only. When true, confidence counts in the first match.
+   */
+  fuseFirstAssociate?: boolean;
+  /**
+   * BoT-SORT only. When true, looks count in a match. Needs `reidModel` or `reidModelUuid`.
+   */
+  useEmbeddings?: boolean;
+  /**
+   * BoT-SORT only. Looks count only for a pair whose 1 minus the overlap is at most this.
+   */
+  proximityThreshold?: number;
+  /**
+   * BoT-SORT only. Looks count only for a pair that differs by at most this.
+   */
+  appearanceThreshold?: number;
+  /**
+   * BoT-SORT only. How much looks count when a track is confirmed. More than 0.
+   */
+  unconfirmedEmbeddingScale?: number;
+  /**
+   * BoT-SORT only. When true, an object has a `trackId` from the first frame, not the second.
+   */
+  outputUnconfirmed?: boolean;
+}
+/**
+ * A component that only passes frames and predictions on, to branch a pop.
+ */
+export interface ForwardComponent {
+  type: "forward";
+  /**
+   * The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+   */
+  id?: number;
+  forward?: PopForward;
+}
+/**
+ * A component that turns segmentation masks into contours.
+ */
+export interface ContourFinderComponent {
+  type: "contour_finder";
+  /**
+   * The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+   */
+  id?: number;
+  forward?: PopForward;
+  /**
+   * The shape to fit. The default is `polygon`.
+   */
+  contourType?: "all_pixels" | "polygon" | "convex_hull" | "hough_circles" | "circle" | "triangle" | "rectangle";
+  /**
+   * Drops contours smaller than this fraction of the source. Only `polygon` and `all_pixels` use it.
+   */
+  areaThreshold?: number;
+}
+/**
+ * A component that splits segmentation masks into the separate objects in them.
+ */
+export interface ComponentFinderComponent {
+  type: "component_finder";
+  /**
+   * The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+   */
+  id?: number;
+  forward?: PopForward;
+  /**
+   * The class label for each object found. The default is the label of the object it came from.
+   */
+  componentClassLabel?: string;
+  /**
+   * How much to shrink the mask before the split, from 0 to 1.
+   */
+  erode?: number;
+  /**
+   * How much to grow the mask before the split, from 0 to 1.
+   */
+  dilate?: number;
+  /**
+   * When true, the original mask stays in the result.
+   */
+  keepSource?: boolean;
 }
 /**
  * Source options every source of this pop takes, unless the source sets its own.

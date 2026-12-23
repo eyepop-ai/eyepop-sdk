@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popCrop.json",
+  "title": "popCrop",
+  "description": "How to cut objects out of the frame.",
+  "type": "object",
+  "properties": {
+    "maxItems": { "type": "integer", "description": "How many objects of a frame to pass on. The default is 16. Not for `select_crop`." },
+    "boxPadding": { "type": "number", "description": "How much to grow each box before the cut." },
+    "orientationTargetAngle": { "type": "number", "description": "The angle, in degrees, to turn each object to." }
+  },
+  "additionalProperties": false
+}

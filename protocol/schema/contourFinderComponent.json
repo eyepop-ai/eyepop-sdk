@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/contourFinderComponent.json",
+  "title": "contourFinderComponent",
+  "description": "A component that turns segmentation masks into contours.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "contour_finder" },
+    "id": { "type": "integer", "description": "The component's id, unique within the pop. The pipeline numbers the components that leave it out." },
+    "forward": { "$ref": "popForward.json" },
+    "contourType": { "type": "string", "enum": ["all_pixels", "polygon", "convex_hull", "hough_circles", "circle", "triangle", "rectangle"], "description": "The shape to fit. The default is `polygon`." },
+    "areaThreshold": { "type": "number", "description": "Drops contours smaller than this fraction of the source. Only `polygon` and `all_pixels` use it." }
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

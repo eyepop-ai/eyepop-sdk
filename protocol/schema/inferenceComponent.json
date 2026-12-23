@@ -2,12 +2,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/inferenceComponent.json",
   "title": "inferenceComponent",
-  "description": "A component that runs an ability.",
+  "description": "A component that runs an ability. Set exactly one of `ability` and `abilityUuid`.",
   "type": "object",
   "properties": {
     "type": { "const": "inference" },
-    "id": { "type": "integer", "description": "The component's id, which component parameters name to set values for one source." }
+    "id": { "type": "integer", "description": "The component's id, unique within the pop. Component parameters name it to set values for one source." },
+    "ability": { "type": "string", "description": "The ability's name and version, such as `eyepop.person:latest`." },
+    "abilityUuid": { "type": "string", "description": "The ability's UUID." },
+    "params": { "type": "object", "additionalProperties": true, "description": "Parameters for the ability, such as the `prompts` of an open-vocabulary one." },
+    "forward": { "$ref": "popForward.json" },
+    "toWorld": { "type": "boolean", "description": "When true, this component's points also carry world coordinates. The pop needs a `depthMap`." },
+    "hidden": { "type": "boolean", "description": "When true, the predictions feed the next components but are left out of the result." },
+    "categoryName": { "type": "string", "description": "A name put on every prediction of this component, to tell components apart." },
+    "confidenceThreshold": { "type": "number", "description": "Drops predictions below this confidence, from 0 to 1." },
+    "objectAreaThreshold": { "type": "number", "description": "Drops objects smaller than this fraction of the frame." },
+    "topK": { "type": "integer", "description": "Keeps only this many predictions, the ones with the highest confidence." },
+    "topKClasses": { "type": "integer", "description": "Keeps only this many classes for each prediction." },
+    "multiClass": { "type": "boolean", "description": "When true, one object can have several class labels." },
+    "classes": { "type": "array", "items": { "type": "string" }, "description": "Keeps only predictions with these class labels." },
+    "inferenceTypes": { "type": "array", "items": { "type": "string", "enum": ["image_classification", "object_detection", "key_points", "ocr", "mesh", "feature_vector", "semantic_segmentation", "segmentation", "raw"]}, "description": "What to run the ability for. Most pops leave it out, and the ability decides." },
+    "targetFps": { "type": "string", "description": "How many frames a second of a video this component looks at, as a fraction such as `3/2`." },
+    "videoChunkLengthSeconds": { "type": "number", "description": "For an ability that looks at a span of video: the length of each chunk." },
+    "videoChunkOverlap": { "type": "number", "description": "The share of a chunk that the next one repeats, below 0.5. Repeated frames are billed again. A negative share is left out between chunks." }
   },
   "required": ["type"],
-  "allOf": [{ "$ref": "ability.json" }]
+  "additionalProperties": false
 }
