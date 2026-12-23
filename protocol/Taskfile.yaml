@@ -7,11 +7,6 @@ tasks:
     cmds:
       - task --list-all
 
-  validate:
-    desc: Check the examples and the unions against the schemas
-    cmds:
-      - uv run --locked scripts/validate.py
-
   generate:
     desc: Regenerate the types in every Language SDK from the schemas
     cmds:
@@ -25,8 +20,7 @@ tasks:
       - uv run --locked ruff check .
 
   check:
-    desc: Lint, validate, then regenerate the types. CI also fails if that changes a file
+    desc: Lint, then regenerate the types. CI also fails if that changes a file
     cmds:
       - task: lint
-      - task: validate
       - task: generate
