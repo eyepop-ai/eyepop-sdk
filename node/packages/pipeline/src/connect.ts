@@ -1,14 +1,16 @@
 import { createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, isMedia, type Media, type Photo, type Result } from './clients/pipeline-api.ts'
+import { createPipelineApi, isMedia, type Media, type Photo } from './clients/pipeline-api.ts'
 import { type Config, createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
-import { type Run, runMedia } from './media-run.ts'
+import { runMedia } from './media-run.ts'
+import { type PhotoRun, runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.ts'
+import type { Run } from './run-events.ts'
 import { createConnection } from './socket.ts'
 
 export interface Pipeline {
-  run(photo: Photo): Promise<Result>
+  run(photo: Photo): PhotoRun
   run(media: Media): Run
   close(): void
 }
@@ -22,20 +24,34 @@ export function createConnect(dependencies: Dependencies) {
     const runs = new Set<Run>()
     let closed = false
 
-    function run(photo: Photo): Promise<Result>
-    function run(media: Media): Run
-    function run(source: Photo | Media): Promise<Result> | Run {
+    function refuseWhenClosed() {
       if (closed) throw new EyePopError('pipeline_closed')
-      if (!isMedia(source)) return pipelineApi.uploadPhoto(popFrom(pop), source)
+    }
 
-      const mediaRun = runMedia(source, connection, context.timeoutMs, () => runs.delete(mediaRun))
-      runs.add(mediaRun)
-      return mediaRun
+    async function upload(photo: Photo) {
+      refuseWhenClosed()
+      return pipelineApi.uploadPhoto(popFrom(pop), photo)
+    }
+
+    function openConnection() {
+      refuseWhenClosed()
+      return connection
+    }
+
+    function run(photo: Photo): PhotoRun
+    function run(media: Media): Run
+    function run(source: Photo | Media): Run {
+      const forget = () => runs.delete(started)
+      const started = isMedia(source)
+        ? runMedia(source, openConnection, forget)
+        : runPhoto(() => upload(source).finally(forget))
+      runs.add(started)
+      return started
     }
 
     function close() {
       closed = true
-      for (const mediaRun of runs) mediaRun.stop()
+      for (const started of runs) started.stop()
       connection.close()
     }
 

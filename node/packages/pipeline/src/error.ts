@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   source_timeout: 'The photo took too long. Try again.',
   not_a_single_image: 'The file is not a single photo.',
   live_source_open: 'This pipeline already plays a livestream. Stop it first, or connect another pipeline.',
+  stopped: 'The run was stopped.',
   pipeline_closed: 'This pipeline is closed. Connect a new one.',
   overloaded: 'EyePop is busy. Try again in a moment.',
   pipeline_start_failed: 'EyePop is busy. Try again in a moment.',

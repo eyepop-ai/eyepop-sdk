@@ -45,6 +45,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
   }
 
   return {
+    timeoutMs: context.timeoutMs,
     socket,
     newSourceId: () => `source-${++sources}`,
     close: () => {

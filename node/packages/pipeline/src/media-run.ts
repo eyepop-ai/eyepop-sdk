@@ -1,28 +1,14 @@
-import { type Media, type Result, withObjects } from './clients/pipeline-api.ts'
+import { type Media, withObjects } from './clients/pipeline-api.ts'
 import { firstReconnectDelayMs, longestReconnectDelayMs } from './constants.ts'
 import { EyePopError } from './error.ts'
 import type { Message } from './protocol.ts'
+import { type Run, withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
 
-export interface Run {
-  on(event: 'result', callback: (result: Result) => void): Run
-  on(event: 'end', callback: (total: { computeUnits: number }) => void): Run
-  on(event: 'error', callback: (error: EyePopError) => void): Run
-  stop(): void
-}
-
-interface Callbacks {
-  result: ((result: Result) => void)[]
-  end: ((total: { computeUnits: number }) => void)[]
-  error: ((error: EyePopError) => void)[]
-}
-
-export function runMedia(media: Media, connection: Connection, timeoutMs: number, whenFinished: () => void): Run {
-  const callbacks: Callbacks = { result: [], end: [], error: [] }
-  const id = connection.newSourceId()
+export function runMedia(media: Media, connect: () => Connection, whenFinished: () => void): Run {
   const stopping = Promise.withResolvers<void>()
   let stopped = false
-  let playingOn: Socket | undefined
+  let playing: { socket: Socket; id: string } | undefined
   let started = false
   let failedAttempts = 0
   let failingSince = 0
@@ -42,28 +28,29 @@ export function runMedia(media: Media, connection: Connection, timeoutMs: number
     if (message.type === 'usage' || message.type === 'end') unitsNow = message.milliComputeUnits ?? unitsNow
     if (message.type === 'prediction') {
       const predictions = [withObjects(message.prediction)]
-      const result = { source: media, predictions, computeUnits: computeUnits() }
-      for (const callback of callbacks.result) callback(result)
+      emit('result', { source: media, predictions, computeUnits: computeUnits() })
     }
     return message.type === 'end'
   }
 
   async function play(): Promise<void> {
+    const connection = connect()
+    const id = connection.newSourceId()
     let connected = false
     while (!stopped) {
       try {
         const socket = await connection.socket()
         if (stopped) return
         connected = true
-        playingOn = socket
+        playing = { socket, id }
         return await socket.ask({ type: 'setSource', id, url: media }, receive)
       } catch (error) {
-        playingOn = undefined
+        playing = undefined
         const canPlayOn = isLive(media) || !started
         if (!connected || !canPlayOn || !isPassing(error)) throw error
 
         if (failedAttempts === 0) failingSince = Date.now()
-        if (Date.now() - failingSince >= timeoutMs) throw error
+        if (Date.now() - failingSince >= connection.timeoutMs) throw error
         unitsBefore += unitsNow
         unitsNow = 0
         await sleep(reconnectDelay(failedAttempts++), stopping.promise)
@@ -71,35 +58,24 @@ export function runMedia(media: Media, connection: Connection, timeoutMs: number
     }
   }
 
-  function fail(error: EyePopError) {
-    if (callbacks.error.length === 0) throw error
-    for (const callback of callbacks.error) callback(error)
-  }
-
-  function end() {
-    for (const callback of callbacks.end) callback({ computeUnits: computeUnits() })
-  }
-
-  Promise.race([play(), stopping.promise])
-    .finally(() => {
+  const { on, emit } = withEvents(async (): Promise<void> => {
+    try {
+      await Promise.race([play(), stopping.promise])
+    } finally {
       stopped = true
       whenFinished()
-    })
-    .then(end, fail)
+    }
+    emit('end', { computeUnits: computeUnits() })
+  })
 
-  const run: Run = {
-    on(event: keyof Callbacks, callback: Callbacks[keyof Callbacks][number]) {
-      ;(callbacks[event] as (typeof callback)[]).push(callback)
-      return run
-    },
-    stop() {
-      if (stopped) return
-      stopped = true
-      playingOn?.send({ type: 'stopSource', id })
-      stopping.resolve()
-    },
+  function stop() {
+    if (stopped) return
+    stopped = true
+    playing?.socket.send({ type: 'stopSource', id: playing.id })
+    stopping.resolve()
   }
-  return run
+
+  return { on, stop }
 }
 
 function isLive(media: Media): boolean {

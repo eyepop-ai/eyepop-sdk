@@ -15,5 +15,6 @@ export type { Media, Photo, Prediction, Result } from './clients/pipeline-api.ts
 export type { Pipeline } from './connect.ts'
 export type { Config } from './context.ts'
 export { EyePopError } from './error.ts'
-export type { Run } from './media-run.ts'
+export type { PhotoRun } from './photo-run.ts'
 export type { Pop, PredictedObject } from './protocol.ts'
+export type { Run } from './run-events.ts'

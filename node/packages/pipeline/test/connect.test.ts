@@ -9,6 +9,7 @@ import { createRun } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'
+const photo = new Uint8Array([1])
 const person = { classLabel: 'person' }
 
 class FakeWebSocket extends EventTarget {
@@ -223,6 +224,7 @@ test('a livestream carries on after a dropped connection, and so do its compute 
   socket(1).says(start)
   socket(1).says({ type: 'usage', id, milliComputeUnits: 500 })
   socket(1).says(prediction)
+  await settle()
 
   assert.deepEqual(socket(1).commands, socket(0).commands)
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
@@ -308,7 +310,52 @@ test('a pipeline plays its runs on one socket until close, which ends them', asy
   pipeline.close()
   await settle()
   assert.deepEqual([finishes, socket().closed], [['end'], true])
-  assert.throws(() => pipeline.run(camera), { code: 'pipeline_closed' })
+
+  const late = record(pipeline.run(camera))
+  await assert.rejects(pipeline.run(photo), { code: 'pipeline_closed' })
+  assert.deepEqual(late.finishes, ['pipeline_closed'])
+})
+
+test('a missing API key reaches the error listener of a livestream', async () => {
+  const { dependencies } = fakeServer()
+
+  const { finishes } = record(createRun({ ...dependencies, env: {} })(ability, camera))
+  await settle()
+
+  assert.deepEqual(finishes, ['missing_api_key'])
+})
+
+function runPhoto(answer: () => Promise<Response>) {
+  const fetch = async (url: URL) =>
+    url.pathname.includes('/authenticate') ? Response.json({ access_token: 'token', expires_in: 3600 }) : answer()
+  return createRun({ ...fakeServer().dependencies, fetch: fetch as typeof globalThis.fetch })(ability, photo)
+}
+
+test('a photo gives its result to a listener and to await, then one end', async () => {
+  const run = runPhoto(async () => Response.json({ predictions: [{ objects: [person] }], milliComputeUnits: 500 }))
+  const { results, finishes } = record(run)
+
+  const result = await run
+  await settle()
+
+  assert.deepEqual([results, finishes], [[result], ['end']])
+})
+
+test('a photo that fails gives its error to a listener, without await', async () => {
+  const { finishes } = record(runPhoto(async () => new Response('no access', { status: 403 })))
+  await settle()
+
+  assert.deepEqual(finishes, ['forbidden'])
+})
+
+test('a stopped photo gives one end, and await throws stopped', { timeout: 1000 }, async () => {
+  const run = runPhoto(() => new Promise(() => {}))
+  const { finishes } = record(run)
+
+  run.stop()
+
+  await assert.rejects(run, { code: 'stopped' })
+  assert.deepEqual(finishes, ['end'])
 })
 
 test('a pipeline takes a photo too', async () => {
@@ -316,7 +363,7 @@ test('a pipeline takes a photo too', async () => {
   const answers = [{ access_token: 'token', expires_in: 3600 }, { predictions: [{ objects: [person] }] }]
   const fetch = async () => Response.json(answers.shift())
 
-  const { predictions } = await createConnect({ ...dependencies, fetch })(ability).run(new Uint8Array([1]))
+  const { predictions } = await createConnect({ ...dependencies, fetch })(ability).run(photo)
 
   assert.deepEqual([predictions, sockets.length], [[{ objects: [person] }], 0])
 })
