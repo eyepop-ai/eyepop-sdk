@@ -27,6 +27,7 @@ test('uploads the photo with its Pop', async () => {
 
   const [, upload] = requests
   assert.ok(upload)
+  assert.equal(`${upload.method} ${upload.url}`, 'POST https://pipeline.eyepop.ai/api/v1/pipeline')
   const form = await upload.formData()
   const pop = { components: [{ type: 'inference', ability }] }
   assert.deepEqual(await new Response(form.get('request')).json(), { pop })
@@ -40,6 +41,22 @@ test('exchanges the API key for the token that the upload carries', async () => 
 
   const credentials = requests.map(({ headers }) => headers.get('Authorization'))
   assert.deepEqual(credentials, ['Bearer key', 'Bearer token'])
+})
+
+test("a user's JWT wins over the API key in the environment", async () => {
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env })(ability, photo, { jwt: 'jwt' })
+
+  assert.equal(requests[0]?.headers.get('Authorization'), 'Bearer jwt')
+})
+
+test('the exchange names the account to use', async () => {
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env })(ability, photo, { accountUuid: 'account' })
+
+  assert.match(requests[0]?.url ?? '', /\?account_uuid=account$/)
 })
 
 test('EYEPOP_URL moves both requests to its environment', async () => {

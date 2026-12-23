@@ -1,6 +1,6 @@
 # EyePop for TypeScript
 
-Find things in photos, from Node 24 or later. Not released yet.
+Find things in photos, from a browser or Node 24 or later. Not released yet.
 
 ```ts
 import { readFile } from 'node:fs/promises'

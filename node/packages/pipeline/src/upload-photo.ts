@@ -1,7 +1,7 @@
 import { refusal } from './error.ts'
 import type { Pop, PredictedObject, Prediction as ServerPrediction } from './protocol.ts'
 
-export type Photo = Blob | Uint8Array<ArrayBuffer>
+export type Photo = Blob | Uint8Array
 export type Prediction = ServerPrediction & { objects: PredictedObject[] }
 
 export interface Upload {
@@ -31,6 +31,6 @@ export async function uploadPhoto(fetch: typeof globalThis.fetch, upload: Upload
 function photoForm(pop: Pop, photo: Photo): FormData {
   const form = new FormData()
   form.append('request', new Blob([JSON.stringify({ pop })], { type: 'application/json' }))
-  form.append('image', new Blob([photo], { type: 'image/*' }))
+  form.append('image', new Blob([photo as BlobPart], { type: 'image/*' }))
   return form
 }
