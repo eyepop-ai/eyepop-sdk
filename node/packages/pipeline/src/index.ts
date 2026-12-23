@@ -42,3 +42,4 @@ export type {
   TrackEvent,
   UsageMessage,
 } from './protocol'
+const   unformatted = 1
