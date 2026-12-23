@@ -28,6 +28,17 @@ public class ExampleTests
         Assert.Equal(1, example.Predictions);
     }
 
+    // A live stream that keeps failing sends nothing else before the timeout.
+    [Fact]
+    public void A_retry_prints_why_the_source_is_sent_again()
+    {
+        var (example, output) = NewExample(Plain);
+
+        example.Report(new RetryingMessage(RetryingMessageReason.Error, 2, 1000, Message: "401 Unauthorized"));
+
+        Assert.Equal("retrying (attempt 2): the stream failed: 401 Unauthorized" + Environment.NewLine, output.ToString());
+    }
+
     [Theory]
     [InlineData(EndMessageReason.Error, "boom", "boom")]
     [InlineData(EndMessageReason.Error, null, "the run ended with an error")]
