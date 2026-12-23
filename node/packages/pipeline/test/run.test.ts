@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createContext } from '../src/context.ts'
-import { createPipelineApiClient } from '../src/pipeline-api-client.ts'
+import { inspect } from 'node:util'
 import { createRun } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
@@ -94,50 +93,106 @@ test('objects is an empty list when the server leaves it out', async () => {
   assert.deepEqual(objects, [])
 })
 
-test("a refused photo throws the server's code and message", async () => {
-  const refusal = { error: 'ability_unavailable', message: 'no such ability' }
+test("a refused Pop throws the server's code and message", async () => {
+  const refusal = { error: 'ability_unavailable', message: 'ability a.b:c is unavailable to this caller' }
   const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 422 }) })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: refusal.error, message: refusal.message })
 })
 
-test("a refused API key throws the server's code and message", async () => {
-  const error = { code: 'AUTH_001', message: 'Authentication failed' }
-  const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), error)
-})
-
-test('a rate limited exchange throws a code, not a sentence', async () => {
-  const refusal = { error: 'rate limit exceeded', message: 'too many requests from this IP' }
-  const { fetch } = fakeServer({ exchange: Response.json(refusal, { status: 429 }) })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'http_429', message: refusal.message })
-})
-
-test('a network failure throws an EyePopError that keeps its cause', async () => {
-  const cause = new TypeError('fetch failed')
-  const fetch = () => Promise.reject(cause)
+test("internal wording becomes a plain message, with the server's words as the cause", async () => {
+  const refusal = { error: 'too_large', message: 'the request is over image-max-bytes' }
+  const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 413 }) })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), {
     name: 'EyePopError',
-    code: 'connection_failed',
-    cause,
+    code: 'too_large',
+    message: 'The photo is too large.',
+    cause: refusal.message,
   })
 })
 
-async function exchangesForTwoPhotos(expires_in: number) {
-  const { fetch, requests } = fakeServer({ exchange: Response.json({ access_token: 'token', expires_in }) })
-  const client = createPipelineApiClient(createContext({}, { fetch, env }))
-  await client.uploadPhoto({ components: [] }, photo)
-  await client.uploadPhoto({ components: [] }, photo)
+test('a refused API key throws unauthorized', async () => {
+  const error = { code: 'AUTH_001', message: 'Authentication failed' }
+  const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized', cause: error.message })
+})
+
+test('a plain text refusal from the pipeline API still has a code', async () => {
+  const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
+})
+
+test('an answer without a prediction throws unexpected_answer', async () => {
+  const { fetch } = fakeServer({ upload: Response.json({ predictions: [] }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
+})
+
+test('a network failure throws connection_failed and keeps its cause', async () => {
+  const cause = new TypeError('fetch failed')
+  const fetch = () => Promise.reject(cause)
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed', cause })
+})
+
+test('an error never shows an API key that has a line break in it', async () => {
+  const run = createRun({ fetch, env: { EYEPOP_API_KEY: 'secret\nkey' } })
+
+  await assert.rejects(run(ability, photo), (error) => !inspect(error).includes('secret'))
+})
+
+function exchangesIn(requests: Request[]) {
   return requests.filter(({ url }) => url.includes('/authenticate')).length
 }
 
-test('a client keeps its token while it is valid', async () => {
-  assert.equal(await exchangesForTwoPhotos(3600), 1)
+test('photos sent together share one exchange', async () => {
+  const { fetch, requests } = fakeServer({})
+  const run = createRun({ fetch, env })
+
+  await Promise.all([run(ability, photo), run(ability, photo)])
+  await run(ability, photo)
+
+  assert.equal(exchangesIn(requests), 1)
 })
 
-test('a client renews its token before it expires', async () => {
-  assert.equal(await exchangesForTwoPhotos(30), 2)
+test('another API key never gets the token of the first', async () => {
+  const { fetch, requests } = fakeServer({})
+  const run = createRun({ fetch, env })
+
+  await run(ability, photo, { apiKey: 'one' })
+  await run(ability, photo, { apiKey: 'two' })
+
+  assert.equal(exchangesIn(requests), 2)
+})
+
+test('a token is renewed before it expires', async () => {
+  const { fetch, requests } = fakeServer({ exchange: Response.json({ access_token: 'token', expires_in: 30 }) })
+  const run = createRun({ fetch, env })
+
+  await run(ability, photo)
+  requests.length = 0
+  await run(ability, photo)
+
+  assert.equal(exchangesIn(requests), 1)
+})
+
+test('a failed exchange is tried again on the next run', async () => {
+  const { fetch, requests } = fakeServer({ exchange: new Response('', { status: 503 }) })
+  const run = createRun({ fetch, env })
+
+  await assert.rejects(run(ability, photo), { code: 'overloaded' })
+  await assert.rejects(run(ability, photo), { code: 'overloaded' })
+
+  assert.equal(exchangesIn(requests), 2)
+})
+
+test('a token that the pipeline API refuses is renewed once', async () => {
+  const { fetch, requests } = fakeServer({ upload: new Response('expired', { status: 401 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized' })
+
+  assert.deepEqual([requests.length, exchangesIn(requests)], [4, 2])
 })
