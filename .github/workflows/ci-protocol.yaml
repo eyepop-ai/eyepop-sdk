@@ -1,13 +1,7 @@
 name: CI protocol
 
 on:
-  pull_request:
-  push:
-    branches: [main]
-
-concurrency:
-  group: ci-protocol-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
 
 permissions:
   contents: read

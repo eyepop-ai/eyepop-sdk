@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # list the files a pull request changes
+    outputs:
+      packages: ${{ steps.filter.outputs.changes }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            protocol:
+              - 'protocol/**'
+              - '.github/workflows/ci-protocol.yaml'
+              - 'python/src/eyepop/protocol.py'
+              - 'node/packages/pipeline/src/protocol.ts'
+            node:
+              - 'node/**'
+              - 'protocol/**'
+              - 'scripts/**'
+              - '.github/workflows/ci-node.yaml'
+              - '.github/actions/setup-node/**'
+            python:
+              - 'python/**'
+              - 'protocol/**'
+              - 'scripts/**'
+              - '.github/workflows/ci-python.yaml'
+              - '.github/actions/setup-python/**'
+            cs:
+              - 'cs/**'
+              - 'docs/examples/cs/**'
+              - 'docs/examples/media/**'
+              - 'protocol/**'
+              - 'test-data/**'
+              - 'scripts/**'
+              - '.github/workflows/ci-cs.yaml'
+              - '.github/actions/setup-cs/**'
+            go:
+              - 'go/**'
+              - 'protocol/**'
+              - 'test-data/**'
+              - 'scripts/**'
+              - '.github/workflows/ci-go.yaml'
+              - '.github/actions/setup-go/**'
+            rust:
+              - 'rust/**'
+              - 'protocol/**'
+              - 'test-data/**'
+              - 'scripts/**'
+              - '.github/workflows/ci-rust.yaml'
+              - '.github/actions/setup-rust/**'
+            repo:
+              - '**/scripts/**'
+              - '.github/**'
+              - 'Taskfile.yaml'
+
+  protocol:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'protocol')
+    uses: ./.github/workflows/ci-protocol.yaml
+
+  node:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'node')
+    uses: ./.github/workflows/ci-node.yaml
+
+  python:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'python')
+    uses: ./.github/workflows/ci-python.yaml
+
+  cs:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'cs')
+    uses: ./.github/workflows/ci-cs.yaml
+
+  go:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'go')
+    uses: ./.github/workflows/ci-go.yaml
+
+  rust:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'rust')
+    uses: ./.github/workflows/ci-rust.yaml
+
+  repo:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.packages), 'repo')
+    uses: ./.github/workflows/ci-repo.yaml
+
+  # The one check main requires. A package that did not change is skipped, which counts as passing.
+  ci:
+    if: always()
+    needs: [changes, protocol, node, python, cs, go, rust, repo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
