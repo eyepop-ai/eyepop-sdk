@@ -23,7 +23,7 @@ public class MachineWaitingTests
             .Exchanged(TimeSpan.FromHours(1))
             .Open(advanceSeconds: 1)
             .Heard(new Result("1"));
-        var id = session.SetSource(Session.Url());
+        var id = session.SetSource(Session.UrlSource());
 
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", id), advanceSeconds: 1);
 
@@ -33,8 +33,8 @@ public class MachineWaitingTests
     private static (Session Session, string Resent, string Waiter) WaiterBehindAResentSource()
     {
         var session = Session.Opened();
-        var resent = session.SetSource(Session.Url());
-        var waiter = session.SetSource(Session.Url());
+        var resent = session.SetSource(Session.UrlSource());
+        var waiter = session.SetSource(Session.UrlSource());
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", waiter));
         session.Fail(new Failure.SocketClosed(1001, null));
         session.Exchanged(TimeSpan.FromHours(1));
@@ -57,9 +57,9 @@ public class MachineWaitingTests
     private static (Session Session, string Head, string Behind) HeadBeingSentWithOneBehindIt()
     {
         var session = Session.Opened();
-        var head = session.SetSource(Session.Url());
+        var head = session.SetSource(Session.UrlSource());
         session.Heard(new Protocol.ErrorMessage("queue_full", "full", head));
-        var behind = session.SetSource(Session.Url());
+        var behind = session.SetSource(Session.UrlSource());
         session.Elapsed(new TimerKind.Waiting(), advanceSeconds: 10);
         Assert.Equal(head, session.State.Waiting.Probe);
         return (session, head, behind);
@@ -84,7 +84,7 @@ public class MachineWaitingTests
         var (session, head, behind) = HeadBeingSentWithOneBehindIt();
         session.Feed(new Input.StopSource(head));
 
-        session.Feed(new Input.SetSource(new Source(new Media.Url("https://example.com/b.jpg"), new SourceOptions { Preempt = true })));
+        session.Feed(new Input.SetSource(new Source(new Url("https://example.com/b.jpg")) { Preempt = true }));
 
         var ends = session.Of<Output.Deliver>().Where(d => d.RunId == head).Select(d => ((EndMessage)d.Message).Reason);
         Assert.Equal(new[] { EndMessageReason.Stopped }, ends);

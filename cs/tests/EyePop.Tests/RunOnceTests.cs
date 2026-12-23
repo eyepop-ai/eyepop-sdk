@@ -36,7 +36,7 @@ public class RunOnceTests
     public async Task A_pass_yields_the_predictions_of_its_source_and_then_closes_the_Pipeline()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
         var reading = Task.Run(async () => { var seen = new List<long?>(); await foreach (var p in run) seen.Add(p.Timestamp); return seen; });
         var socket = await Connected(rig);
         socket.Say(Prediction(run.Id, 1));
@@ -51,7 +51,7 @@ public class RunOnceTests
     public async Task The_Run_has_the_id_of_its_source_before_the_Pipeline_has_connected()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
         var id = run.Id;
 
         var socket = await Connected(rig);
@@ -64,7 +64,7 @@ public class RunOnceTests
     [Fact]
     public async Task A_wrong_configuration_reaches_the_reader_and_not_the_caller()
     {
-        var run = Pipeline.RunOnce(EmptyPop, Url, new Config(PipelineUrl: "not a url"), []);
+        var run = Pipeline.RunOnce(EmptyPop, UrlSource, new Config(PipelineUrl: "not a url"));
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon));
 
@@ -76,7 +76,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         rig.Sockets.FailNext(404);
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon));
 
@@ -88,7 +88,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
-        var run = rig.RunOnce(Url, Handler.On<OpenedEvent>(_ => throw thrown));
+        var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
         var draining = run.DrainAsync();
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
@@ -116,7 +116,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         using var cancel = new CancellationTokenSource();
-        var draining = rig.RunOnce(Url).DrainAsync(cancel.Token);
+        var draining = rig.RunOnce(UrlSource).DrainAsync(cancel.Token);
         var socket = await rig.Sockets.Socket(0);
 
         cancel.Cancel();
@@ -129,7 +129,7 @@ public class RunOnceTests
     public async Task Cancel_closes_the_Pipeline_when_nobody_reads_the_Run()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
         var socket = await Connected(rig);
 
         run.Cancel();
@@ -143,7 +143,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         var ends = new ConcurrentQueue<EndMessageReason>();
-        var run = rig.RunOnce(Url, Handler.On<EndMessage>(m => { ends.Enqueue(m.Reason); return default; }));
+        var run = rig.RunOnce(UrlSource, Handler.On<EndMessage>(m => { ends.Enqueue(m.Reason); }));
         await Connected(rig);
 
         run.Cancel();
@@ -156,7 +156,7 @@ public class RunOnceTests
     public async Task A_Run_cancelled_while_connecting_ends_stopped_without_an_error()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
         var socket = await rig.Sockets.Socket(0);
 
         run.Cancel();
@@ -170,7 +170,7 @@ public class RunOnceTests
     public async Task Disposing_a_Run_nobody_read_closes_the_Pipeline_before_it_returns()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url);
+        var run = rig.RunOnce(UrlSource);
         var socket = await Connected(rig);
 
         await run.DisposeAsync().AsTask().WaitAsync(Soon);
@@ -183,7 +183,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw thrown));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw thrown));
         var draining = run.DrainAsync();
         var socket = await Connected(rig);
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -196,7 +196,7 @@ public class RunOnceTests
     public async Task A_failure_while_closing_reaches_Dispose_when_nobody_read_the_Run()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
         await Connected(rig);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon));
@@ -211,7 +211,7 @@ public class RunOnceTests
         Handler[] handlers = [
             Handler.On<FailedEvent>(_ => throw new InvalidOperationException()),
             Handler.On<ClosedEvent>(_ => throw new InvalidOperationException())];
-        var run = rig.RunOnce(Url, ending == "the Run fails" ? handlers : handlers[1..]);
+        var run = rig.RunOnce(UrlSource, ending == "the Run fails" ? handlers : handlers[1..]);
         var draining = run.DrainAsync();
         var socket = await Connected(rig);
 
@@ -229,7 +229,7 @@ public class RunOnceTests
         var rig = new Rig();
         Run run = null!;
         var ready = new TaskCompletionSource();
-        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; await run.DisposeAsync(); }));
+        run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(async _ => { await ready.Task; await run.DisposeAsync(); }));
         ready.SetResult();
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
@@ -244,7 +244,7 @@ public class RunOnceTests
         Run run = null!;
         var ready = new TaskCompletionSource();
         var refused = new TaskCompletionSource<Exception?>();
-        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; refused.SetResult(await Record.ExceptionAsync(() => run.DrainAsync())); }));
+        run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(async _ => { await ready.Task; refused.SetResult(await Record.ExceptionAsync(() => run.DrainAsync())); }));
         ready.SetResult();
         await Answer(await rig.Sockets.Socket(0), "setPop");
 
@@ -274,7 +274,7 @@ public class RunOnceTests
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw thrown));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw thrown));
         var draining = run.DrainAsync(cancel.Token);
         await Connected(rig);
 
@@ -290,7 +290,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw thrown));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw thrown));
         var reading = Task.Run(async () => { await foreach (var _ in run) break; });
         var socket = await Connected(rig);
         socket.Say(Prediction(run.Id, 1));
@@ -303,7 +303,7 @@ public class RunOnceTests
     public async Task Dispose_is_quiet_when_the_reader_got_an_earlier_failure()
     {
         var rig = new Rig();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => throw new InvalidOperationException()));
         var draining = run.DrainAsync();
         (await Connected(rig)).Close(1009, "message_too_big");
         await Assert.ThrowsAsync<EyePopException>(() => draining.WaitAsync(Soon));
@@ -316,7 +316,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
-        var run = rig.RunOnce(Url, Handler.On<OpenedEvent>(_ => throw thrown));
+        var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
         await Eventually.True(() => socket.Disposed);
@@ -333,9 +333,9 @@ public class RunOnceTests
         var log = new ConcurrentQueue<string>();
         var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url,
+        var run = rig.RunOnce(UrlSource,
             Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await release.Task; }),
-            Handler.On<ClosedEvent>(_ => { log.Enqueue("closed"); return default; }));
+            Handler.On<ClosedEvent>(_ => { log.Enqueue("closed"); }));
         var reading = messages
             ? Task.Run(async () => { await foreach (var _ in run.Messages().WithCancellation(cancel.Token)) { } })
             : run.DrainAsync(cancel.Token);
@@ -358,7 +358,7 @@ public class RunOnceTests
         var rig = new Rig();
         var (entered, readerDone) = (new TaskCompletionSource(), new TaskCompletionSource());
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await readerDone.Task; }));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await readerDone.Task; }));
         var reading = Task.Run(async () => { try { await run.DrainAsync(cancel.Token); } finally { readerDone.SetResult(); } });
         var socket = await Connected(rig);
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -375,7 +375,7 @@ public class RunOnceTests
     {
         var rig = new Rig();
         Run run = null!;
-        run = rig.RunOnce(Url, Handler.On<ClosedEvent>(async _ => await run.DrainAsync()));
+        run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(async _ => await run.DrainAsync()));
         await Connected(rig);
 
         await run.DisposeAsync().AsTask().WaitAsync(Soon);
@@ -392,7 +392,7 @@ public class RunOnceTests
             failing = false;
             return new InvalidOperationException("no source today");
         }
-        var run = Pipeline.RunOnce(EmptyPop, Url, [Handler.On<OpenedEvent>(_ => { failing = true; return default; })], () => (LocalConfig, deps));
+        var run = Pipeline.RunOnce(EmptyPop, UrlSource, [Handler.On<OpenedEvent>(_ => { failing = true; })], () => (LocalConfig, deps));
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
 
@@ -408,7 +408,7 @@ public class RunOnceTests
         var rig = new Rig();
         var entered = new TaskCompletionSource();
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await release.Task; }));
+        var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(async _ => { entered.SetResult(); await release.Task; }));
         var draining = run.DrainAsync(cancel.Token);
         await Answer(await rig.Sockets.Socket(0), "setPop");
         await entered.Task.WaitAsync(Soon);
@@ -486,7 +486,7 @@ public class RunOnceTests
         var rig = new Rig();
         var thrown = new InvalidOperationException("the handler broke");
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(_ => handlerThrows ? throw thrown : default));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(_ => { if (handlerThrows) throw thrown; }));
         var reading = Task.Run(async () => { await foreach (var _ in run.WithCancellation(cancel.Token)) { cancel.Cancel(); break; } });
         var socket = await Connected(rig);
         socket.Say(Prediction(run.Id, 1));
@@ -506,7 +506,7 @@ public class RunOnceTests
         var thrown = new InvalidOperationException("the handler broke");
         var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
         using var cancel = new CancellationTokenSource();
-        var run = rig.RunOnce(Url, Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await release.Task; if (handlerThrows) throw thrown; }));
+        var run = rig.RunOnce(UrlSource, Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await release.Task; if (handlerThrows) throw thrown; }));
         var draining = run.DrainAsync(cancel.Token);
         var socket = await Connected(rig);
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -526,7 +526,7 @@ public class RunOnceTests
         Run run = null!;
         var ready = new TaskCompletionSource();
         var thrown = new EyePopException(ErrorKind.Closed, "mine");
-        run = rig.RunOnce(Url, Handler.On<OpenedEvent>(async _ => { await ready.Task; run.Cancel(); throw thrown; }));
+        run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(async _ => { await ready.Task; run.Cancel(); throw thrown; }));
         ready.SetResult();
         await Answer(await rig.Sockets.Socket(0), "setPop");
         var seen = new List<RunMessage>();

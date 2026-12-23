@@ -27,15 +27,16 @@ public class MachineTests
     public void The_options_reach_the_wire_and_no_mode_is_ever_sent()
     {
         var session = Session.Opened();
-        var options = new SourceOptions(Fps: "5", Live: true, Roi: new RoiRectangle(0, 0, 1, 1));
+        var parameters = new Dictionary<long, Params> { [7] = new() { ["prompt"] = "a dog" } };
 
-        session.SetSource(new Source(new Media.Asset("uuid-1"), options));
+        session.SetSource(new Source(new Asset("uuid-1"), parameters, new RoiRectangle(0, 0, 1, 1), Fps: "5", Live: true));
 
         var sent = Assert.Single(session.Sent());
         Assert.Equal("uuid-1", sent["assetUuid"]!.GetValue<string>());
         Assert.Equal("5", sent["fps"]!.GetValue<string>());
         Assert.True(sent["live"]!.GetValue<bool>());
         Assert.Equal("rectangle", sent["roi"]!["type"]!.GetValue<string>());
+        Assert.Equal("""[{"componentId":7,"values":{"prompt":"a dog"}}]""", sent["params"]!.ToJsonString());
         Assert.Null(sent["mode"]);
     }
 
@@ -59,7 +60,7 @@ public class MachineTests
     public void An_error_with_no_id_becomes_the_last_error_and_reaches_no_run_or_command()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url());
+        session.SetSource(Session.UrlSource());
 
         session.Heard(new ErrorMessage("internal", "a group is never live"));
 
@@ -73,7 +74,7 @@ public class MachineTests
     public void A_message_received_while_not_connected_is_from_the_old_socket_and_is_dropped()
     {
         var session = Session.Opened();
-        var id = session.SetSource(Session.Url());
+        var id = session.SetSource(Session.UrlSource());
         session.Fail(new Failure.SocketClosed(1001, null));
 
         session.Heard(new DroppedMessage(id, 1));

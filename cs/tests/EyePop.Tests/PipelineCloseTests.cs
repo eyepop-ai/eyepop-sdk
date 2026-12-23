@@ -30,7 +30,7 @@ public class PipelineCloseTests
         await pipeline.CloseAsync();
 
         var command = await Assert.ThrowsAsync<EyePopException>(() => pipeline.PingAsync());
-        var source = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.Run(Url).Messages()) { } });
+        var source = await Assert.ThrowsAsync<EyePopException>(async () => { await foreach (var _ in pipeline.Run(UrlSource).Messages()) { } });
 
         Assert.Equal((ErrorKind.Closed, ErrorKind.Closed), (command.Kind, source.Kind));
     }

@@ -106,7 +106,7 @@ internal static partial class Machine
         var open = new OpenSource(id, source);
         var ready = issued;
         // The server drops its queue when a preempting source arrives, so the waiting sources end, once; a resend does not.
-        if (source.Options.Preempt)
+        if (source.Preempt)
         {
             ready = Preempt(issued, moment);
         }
@@ -204,23 +204,23 @@ internal static partial class Machine
 
     internal static SetSource ToCommand(string id, Source source)
     {
-        var o = source.Options;
-        var command = new SetSource(id, Params: o.Params, Fps: o.Fps, Roi: o.Roi, Camera: o.Camera, Live: o.Live ? true : null, Mode: o.Preempt ? SetSourceMode.Preempt : null);
+        var parameters = source.Params?.Select(entry => new ComponentParams(entry.Key, ParamValues.ToJson(entry.Value))).ToList();
+        var command = new SetSource(id, Params: parameters, Fps: source.Fps, Roi: source.Roi, Camera: source.Camera, Live: source.Live ? true : null, Mode: source.Preempt ? SetSourceMode.Preempt : null);
         return source.Media switch
         {
-            Media.Url url => command with { Url = url.Address },
-            Media.Asset asset => command with { AssetUuid = asset.AssetUuid },
-            Media.Upload upload => command with { Upload = new SetSourceUpload(upload.ContentType) },
-            Media.Group group => command with { Group = group.Members.Select(ToGroupMember).ToList() },
+            Url url => command with { Url = url.Address },
+            Asset asset => command with { AssetUuid = asset.Uuid },
+            Upload upload => command with { Upload = new SetSourceUpload(upload.ContentType) },
+            Group group => command with { Group = group.Members.Select(ToGroupMember).ToList() },
             _ => throw new InvalidOperationException("Media is a closed hierarchy"),
         };
     }
 
-    private static GroupMember ToGroupMember(Media.Member member) => member switch
+    private static GroupMember ToGroupMember(Member member) => member switch
     {
-        Media.Url url => new GroupMemberUrl(url.Address),
+        Url url => new GroupMemberUrl(url.Address),
         // A group goes as a text setSource with chunked members, and the server takes bytes only on a combined group's member.
-        Media.Upload upload => new GroupMemberUpload(new GroupMemberUploadUpload(upload.ContentType)),
+        Upload upload => new GroupMemberUpload(new GroupMemberUploadUpload(upload.ContentType)),
         _ => throw new InvalidOperationException("Member is a closed hierarchy"),
     };
 
@@ -323,7 +323,7 @@ internal static partial class Machine
             {
                 return EndStopped(step, source);
             }
-            if (error.Error == "queue_full" && !source.Source.Options.Preempt)
+            if (error.Error == "queue_full" && !source.Source.Preempt)
             {
                 return Refuse(step, source, moment);
             }

@@ -14,9 +14,9 @@ public class PipelineUploadTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var content = UploadContent.FromStream(() => new MemoryStream(new byte[] { 1, 2, 3, 4 }), 4);
+        var content = new Upload("image/jpeg", () => new MemoryStream(new byte[] { 1, 2, 3, 4 }), 4);
 
-        pipeline.Run(new Source(new Media.Upload("image/jpeg", content)));
+        pipeline.Run(new Source(content));
 
         await Eventually.True(() => socket.Sent.OfType<BinaryFrame>().Any());
         var frame = socket.Sent.OfType<BinaryFrame>().Single();
@@ -28,8 +28,8 @@ public class PipelineUploadTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var content = UploadContent.FromStream(() => new MemoryStream(new byte[100_000]));
-        var run = pipeline.Run(new Source(new Media.Upload("video/mp4", content)));
+        var content = new Upload("video/mp4", () => new MemoryStream(new byte[100_000]));
+        var run = pipeline.Run(new Source(content));
         _ = run.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         await socket.SentOfType("setSource");
         return (run, socket);

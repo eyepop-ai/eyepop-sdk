@@ -15,8 +15,8 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var abandoned = pipeline.Open(Url);
-        var read = pipeline.Run(Url);
+        var abandoned = pipeline.Open(UrlSource);
+        var read = pipeline.Run(UrlSource);
         var messages = read.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
 
@@ -33,8 +33,8 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var left = pipeline.Open(Url);
-        var read = pipeline.Run(Url);
+        var left = pipeline.Open(UrlSource);
+        var read = pipeline.Run(UrlSource);
         var leftMessages = left.Read(default).GetAsyncEnumerator();
         var leftNext = leftMessages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(left.Id, 0));
@@ -55,8 +55,8 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
-        var other = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
+        var other = pipeline.Run(UrlSource);
         var messages = run.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(run.Id, 0));
@@ -79,8 +79,8 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var stalled = pipeline.Run(Url);
-        var read = pipeline.Run(Url);
+        var stalled = pipeline.Run(UrlSource);
+        var read = pipeline.Run(UrlSource);
         var messages = read.Messages().GetAsyncEnumerator();
         var next = messages.MoveNextAsync().AsTask();
         var before = socket.Received;
@@ -100,7 +100,7 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var before = socket.Received;
         for (var i = 0; i < 3; i++) socket.Say(Rig.Prediction(run.Id, i));
 
@@ -117,8 +117,8 @@ public class ReadBufferingTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var pulled = pipeline.Run(Url);
-        var stalled = pipeline.Run(Url);
+        var pulled = pipeline.Run(UrlSource);
+        var stalled = pipeline.Run(UrlSource);
         var pulling = pulled.Messages().GetAsyncEnumerator().MoveNextAsync().AsTask();
         var before = socket.Received;
         for (var i = 0; i < 300; i++) socket.Say(Rig.Prediction(stalled.Id, i));
@@ -220,7 +220,7 @@ public class ReadBufferingTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open(settings: new Settings { CapDelay = TimeSpan.FromSeconds(1) });
         var live = pipeline.Open(LiveUrl);
-        var other = pipeline.Run(Url);
+        var other = pipeline.Run(UrlSource);
         await socket.SentOfType("setSource", 1);
         return (rig, socket, live, other);
     }

@@ -20,7 +20,7 @@ public static class Scenarios
     {
         var pop = new Pop(new Ability("eyepop.person:latest"));
 
-        await using var pipeline = await Pipeline.ConnectAsync(pop, new Config(), [], example.Ct);
+        await using var pipeline = await Pipeline.ConnectAsync(pop, cancellationToken: example.Ct);
         await using var run = pipeline.Run(example.Source);
         await foreach (var message in run.Messages().WithCancellation(example.Ct))
         {
@@ -56,7 +56,7 @@ public static class Scenarios
             }
             """)!.AsObject()));
 
-        await using var pipeline = await Pipeline.ConnectAsync(pop, new Config(), [], example.Ct);
+        await using var pipeline = await Pipeline.ConnectAsync(pop, cancellationToken: example.Ct);
         await using var run = pipeline.Run(example.Source);
         await foreach (var message in run.Messages().WithCancellation(example.Ct))
         {
@@ -78,7 +78,7 @@ public static class Scenarios
             }
             """)!.AsObject()));
 
-        await using var pipeline = await Pipeline.ConnectAsync(pop, new Config(), [], example.Ct);
+        await using var pipeline = await Pipeline.ConnectAsync(pop, cancellationToken: example.Ct);
         await using var run = pipeline.Run(example.Source);
         await foreach (var message in run.Messages().WithCancellation(example.Ct))
         {
@@ -91,7 +91,7 @@ public static class Scenarios
     {
         var pop = PopFile.Parse(File.ReadAllText(path));
 
-        await using var pipeline = await Pipeline.ConnectAsync(pop, new Config(), [], example.Ct);
+        await using var pipeline = await Pipeline.ConnectAsync(pop, cancellationToken: example.Ct);
         await using var run = pipeline.Run(example.Source);
         await foreach (var message in run.Messages().WithCancellation(example.Ct))
         {

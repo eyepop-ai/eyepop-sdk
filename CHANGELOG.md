@@ -10,17 +10,22 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - All languages: `RetryingMessage`, a `RunMessage` with `Reason`, `Attempt`, `Delay`, `ErrorCode` and `Message`. In the C# SDK a Run gets it when its source is about to be sent again, because its live stream ended or failed or the server was overloaded. A camera with a wrong address or password no longer looks like a quiet one. The other languages have the type and the rule in their core, but no Run yet.
 - All languages: the Event types `OpenedEvent`, `ClosedEvent` and `FailedEvent`. The C# SDK makes them, on a change of the Pipeline's state. In the other languages they are only types for now. They never travel on the wire.
 - All languages: one `Cause` type, `{kind, status, closeCode, errorCode}`, which `ReconnectingMessage` and `FailedEvent` share.
-- C#: handlers. `Handler.On<T>(...)` observes one Message or Event type; pass handlers to `Pipeline.ConnectAsync`.
+- C#: handlers. `Handler.On<T>(...)` observes one Message or Event type with a plain or `async` function; pass handlers to `Pipeline.ConnectAsync`.
 - C#: `Pipeline.RunOnce(pop, source, ...)` connects, runs one source and closes.
 - C#: `Run.DrainAsync()` reads a Run to its end.
 - C#: `Ability` and `RawComponent` are the components of a `Pop`.
+- C#: `Params`, a dictionary of parameter values for one source, keyed by `Ability.Id` in `Source.Params`.
 - C#: `Config.GiveUpAfter` sets how long the SDK keeps trying to connect, to reconnect, and to send a source that is not live while the server is overloaded or its queue is full and makes no progress. The default stays 15 minutes.
 - C#: `services.AddEyePop(config)` registers the `Config` for dependency injection. The package now depends on `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
-- **Breaking, C#:** `Pipeline.ConnectAsync(config, pop, ct)` is now `ConnectAsync(pop, handlers...)`, which reads the configuration from the environment, or `ConnectAsync(pop, config, handlers, ct)`.
+- **Breaking, C#:** `Pipeline.ConnectAsync(config, pop, ct)` is now `ConnectAsync(pop, config, handlers, cancellationToken)`, where only the pop is required. Without a `Config`, the configuration comes from the environment.
+- **Breaking, C#:** `Source` is one value: `new Source(media, Params, Roi, Camera, Fps, Live)`. `SourceOptions` is gone, and `Params` is a dictionary by `Ability.Id` instead of a list of `ComponentParams`, with the values `Ability.Params` takes.
+- **Breaking, C#:** `Media.Url`, `Media.Asset`, `Media.Upload`, `Media.Group` and `Media.Member` are now `Url`, `Asset`, `Upload`, `Group` and `Member` in the `EyePop` namespace. `Asset.AssetUuid` is now `Uuid`, and `Group` takes its members as `params` and holds them in an array.
+- **Breaking, C#:** `new Upload(contentType, bytes)` and `new Upload(contentType, open, length)` replace `UploadContent`.
+- **Breaking, C#:** every `CancellationToken` parameter is named `cancellationToken`, not `ct`.
 - **Breaking, C#:** `Config` is now what `ConfigArgs` was: `new Config(PipelineUrl, AuthUrl, ApiKey, AccountUuid)`, all optional text, and `GiveUpAfter`. Text that is unset comes from the environment when you connect, and a missing or wrong value makes `ConnectAsync` throw `InvalidConfig`.
 - **Breaking, C#:** `Pop` moved to the `EyePop` namespace and is built with `new Pop(params PopComponent[])`. `PostTransform`, `Defaults` and `DepthMap` are set in an object initializer.
 - **Breaking, C#:** `Ability` replaces `InferenceComponent`: `new Ability(name)` takes an alias with a tag, such as `eyepop.person:latest`, or a UUID, and throws `InvalidConfig` for anything else. Reach a legacy ability whose id is not a UUID with a `RawComponent`. `Params` is a dictionary, not a `JsonObject`.
@@ -45,4 +50,4 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - C#: after a reconnect whose pop the server refused, when two `SetPopAsync` calls are in flight and the first is refused, the second one that works clears the error. Later commands and Runs no longer fail with it.
 - C#: cancelling a queued Run whose source was waiting to be sent again when the connection dropped no longer makes the next reconnect wait longer or give up sooner.
-- C#: a source whose URL starts with `rtsp://`, `rtsps://`, `rtmp://` or `rtmps://` is live without `Live: true`, as it is on the server. It no longer gives up after 15 minutes of failed reconnects or of waiting for room, and it is sent again when its stream ends or fails, so its Run no longer throws `end_error`: set a timeout or cancel it. Do not set `Live: true` on a `Media.Group`: the server refuses it with `invalid_request`.
+- C#: a source whose URL starts with `rtsp://`, `rtsps://`, `rtmp://` or `rtmps://` is live without `Live: true`, as it is on the server. It no longer gives up after 15 minutes of failed reconnects or of waiting for room, and it is sent again when its stream ends or fails, so its Run no longer throws `end_error`: set a timeout or cancel it. Do not set `Live: true` on a `Group`: the server refuses it with `invalid_request`.

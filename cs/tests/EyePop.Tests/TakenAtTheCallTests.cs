@@ -10,7 +10,7 @@ namespace EyePop.Tests;
 public class TakenAtTheCallTests
 {
     private static readonly TimeSpan Soon = TimeSpan.FromSeconds(5);
-    private static readonly Media Image = new Media.Url("https://example.com/a.jpg");
+    private static readonly Media Image = new Url("https://example.com/a.jpg");
 
     private static JsonObject NotJson() => new() { ["type"] = "x", ["a"] = double.NaN };
 
@@ -32,14 +32,14 @@ public class TakenAtTheCallTests
         ["defaults raw"] = () => new Pop { Defaults = new SourceDefaults(Raw: NotJson()) },
     };
 
-    private static readonly Dictionary<string, Func<SourceOptions>> Sources = new()
+    private static readonly Dictionary<string, Func<Source>> Sources = new()
     {
-        ["params"] = () => new(Params: [new ComponentParams(1, NotJson())]),
-        ["null params"] = () => new(Params: [null!]),
-        ["null param values"] = () => new(Params: [new ComponentParams(1, null!)]),
-        ["roi"] = () => new(Roi: new RoiRectangle(double.NaN, 0, 1, 1)),
-        ["roi contour"] = () => new(Roi: new RoiContour([new RoiContourPoint(0, double.NegativeInfinity)])),
-        ["camera"] = () => new(Camera: new Camera(HfovDegrees: double.NaN)),
+        ["params"] = () => new(Image, Params: new Dictionary<long, Params> { [1] = new() { ["a"] = double.NaN } }),
+        ["null params"] = () => new(Image, Params: new Dictionary<long, Params> { [1] = null! }),
+        ["params holding JSON"] = () => new(Image, Params: new Dictionary<long, Params> { [1] = new() { ["a"] = NotJson() } }),
+        ["roi"] = () => new(Image, Roi: new RoiRectangle(double.NaN, 0, 1, 1)),
+        ["roi contour"] = () => new(Image, Roi: new RoiContour([new RoiContourPoint(0, double.NegativeInfinity)])),
+        ["camera"] = () => new(Image, Camera: new Camera(HfovDegrees: double.NaN)),
     };
 
     [Theory]
@@ -71,7 +71,7 @@ public class TakenAtTheCallTests
     {
         var (pipeline, socket) = await new Rig().Open();
 
-        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => pipeline.Run(new Source(Image, Sources[name]()))));
+        Assert.Equal(ErrorKind.InvalidConfig, KindOf(() => pipeline.Run(Sources[name]())));
 
         Assert.False(socket.Disposed);
         await pipeline.CloseAsync();
@@ -82,15 +82,15 @@ public class TakenAtTheCallTests
     public async Task RunOnce_gives_its_reader_the_refusal_of_a_source_JSON_cannot_hold(string name)
     {
         var rig = new Rig();
-        var run = rig.RunOnce(new Source(Image, Sources[name]()));
+        var run = rig.RunOnce(Sources[name]());
 
         var error = await Assert.ThrowsAsync<EyePopException>(() => run.DrainAsync().WaitAsync(Soon));
 
         Assert.Equal((ErrorKind.InvalidConfig, 0), (error.Kind, rig.Sockets.Attempts));
     }
 
-    /// <summary>Options with a caller-owned list or JSON object in every place that takes one, and the change to each.</summary>
-    private static (Roi Roi, Camera Camera, ComponentParams[] Params, JsonObject Raw, Action Change) Mutable()
+    /// <summary>Source options with a caller-owned list or JSON object in every place that takes one, and the change to each.</summary>
+    private static (Roi Roi, Camera Camera, Dictionary<long, Params> Params, JsonObject Raw, Action Change) Mutable()
     {
         var changes = new List<Action>();
         JsonObject Raw()
@@ -101,8 +101,12 @@ public class TakenAtTheCallTests
         }
         var points = new List<RoiContourPoint> { new(1, 1, Raw()) };
         changes.Add(() => points.Add(new RoiContourPoint(9, 9)));
-        var parameters = new ComponentParams[] { new(1, Raw(), Raw()) };
-        changes.Add(() => parameters[0] = new ComponentParams(99, new JsonObject()));
+        var list = new List<object> { "kept" };
+        changes.Add(() => list.Add("late"));
+        var values = new Params { ["list"] = list, ["json"] = Raw() };
+        changes.Add(() => values["late"] = 1);
+        var parameters = new Dictionary<long, Params> { [1] = values };
+        changes.Add(() => parameters[99] = new Params { ["late"] = 1 });
         var camera = new Camera(
             new CameraIntrinsics(1, 1, 0.5, 0.5, Raw()), null, new CameraDistortion(Raw: Raw()),
             new CameraExtrinsics(new CameraExtrinsicsRotation(1, 0, 0, 0, Raw()), new CameraExtrinsicsTranslation(0, 0, 0, Raw()), Raw()), Raw());
@@ -127,7 +131,7 @@ public class TakenAtTheCallTests
         var (pipeline, socket) = await rig.Open();
         var given = Mutable();
         var rectangle = new JsonObject();
-        var run = pipeline.Run(new Source(Image, new SourceOptions(given.Params, roi == "contour" ? given.Roi : new RoiRectangle(0, 0, 1, 1, rectangle), given.Camera)));
+        var run = pipeline.Run(new Source(Image, given.Params, roi == "contour" ? given.Roi : new RoiRectangle(0, 0, 1, 1, rectangle), given.Camera));
         var draining = run.DrainAsync();
 
         var (first, resent) = await SentBeforeAndAfter(rig, socket, "setSource", 0, () => { given.Change(); rectangle["late"] = 1; });
@@ -143,12 +147,15 @@ public class TakenAtTheCallTests
     {
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
-        var members = new List<Media.Member> { new Media.Url("https://example.com/a.jpg") };
-        var run = pipeline.Run(new Source(new Media.Group(members)));
+        var members = new Member[] { new Url("https://example.com/a.jpg") };
+        var group = new Group(members);
+        members[0] = new Url("https://example.com/before-run.jpg");
+        var run = pipeline.Run(new Source(group));
         var draining = run.DrainAsync();
 
-        var (first, resent) = await SentBeforeAndAfter(rig, socket, "setSource", 0, () => members.Add(new Media.Url("https://example.com/b.jpg")));
+        var (first, resent) = await SentBeforeAndAfter(rig, socket, "setSource", 0, () => group.Members[0] = new Url("https://example.com/after-run.jpg"));
 
+        Assert.Contains("a.jpg", first);
         Assert.Equal(first, resent);
         await pipeline.CloseAsync();
         await draining;
@@ -163,7 +170,7 @@ public class TakenAtTheCallTests
         var setPop = pipeline.SetPopAsync(new Pop { Defaults = new SourceDefaults(given.Camera, Roi: given.Roi, Raw: given.Raw) });
         await Answer(socket, "setPop", 1);
         await setPop;
-        var draining = pipeline.Run(Url).DrainAsync();
+        var draining = pipeline.Run(UrlSource).DrainAsync();
 
         var first = (await socket.SentOfType("setPop", 1))["pop"]!.ToJsonString();
         given.Change();
@@ -182,7 +189,7 @@ public class TakenAtTheCallTests
         var rig = new Rig();
         var given = Mutable();
         var pop = new Pop { Defaults = new SourceDefaults(Raw: given.Raw) };
-        await using var run = Pipeline.RunOnce(pop, new Source(Image, new SourceOptions(given.Params, given.Roi, given.Camera)), [], () => (LocalConfig, rig.Deps()));
+        await using var run = Pipeline.RunOnce(pop, new Source(Image, given.Params, given.Roi, given.Camera), [], () => (LocalConfig, rig.Deps()));
 
         given.Change();
 
@@ -203,7 +210,7 @@ public class TakenAtTheCallTests
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
         await using var pipeline = await connecting;
-        var draining = pipeline.Run(Url).DrainAsync();
+        var draining = pipeline.Run(UrlSource).DrainAsync();
         socket.Close(1001, "going away");
         var again = await rig.ReconnectAsync();
         Assert.DoesNotContain("late", (await again.SentOfType("setPop")).ToJsonString());
@@ -216,7 +223,7 @@ public class TakenAtTheCallTests
     {
         var rig = new Rig();
         var bytes = new byte[] { 1, 2, 3 };
-        await using var run = rig.RunOnce(new Source(new Media.Upload("image/jpeg", UploadContent.FromBytes(bytes))));
+        await using var run = rig.RunOnce(new Source(new Upload("image/jpeg", bytes)));
 
         bytes[2] = 9;
 

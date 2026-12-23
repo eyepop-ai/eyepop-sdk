@@ -11,7 +11,7 @@ public class MachineRunEndingTests
     private static (Session, string, Output.ReadUpload) Reading()
     {
         var session = Session.Opened();
-        var id = session.SetSource(Session.UploadOf(UploadContent.FromStream(() => new MemoryStream())));
+        var id = session.SetSource(Session.UploadOf(Session.Streamed()));
         session.Heard(new Send(id, 100));
         return (session, id, Assert.Single(session.Of<Output.ReadUpload>()));
     }
@@ -32,7 +32,7 @@ public class MachineRunEndingTests
     public void A_stream_failure_ends_the_Run_with_that_failure_however_the_source_ends(string ending)
     {
         var (session, id, read) = Reading();
-        if (ending == "the give-up limit") session.SetSource(Session.Url(live: true));
+        if (ending == "the give-up limit") session.SetSource(Session.UrlSource(live: true));
         session.Feed(Session.UploadFailed(read, Broken));
 
         switch (ending)

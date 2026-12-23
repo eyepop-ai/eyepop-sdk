@@ -37,7 +37,7 @@ public sealed class Example(Source source, Options options, CancellationToken ct
     /// <summary>The media to process: --url, else --file, else the bundled sample.</summary>
     public static Source SourceFor(Options options)
     {
-        if (options.Url is { } url) return new Source(new Media.Url(url));
+        if (options.Url is { } url) return new Source(new Url(url));
 
         var path = options.File ?? Path.Combine(AppContext.BaseDirectory, "media", "sample.jpg");
         if (!File.Exists(path)) throw new ExampleFailure($"file not found: {path}");
@@ -50,6 +50,6 @@ public sealed class Example(Source source, Options options, CancellationToken ct
             ".jpg" or ".jpeg" => "image/jpeg",
             _ => "application/octet-stream",
         };
-        return new Source(new Media.Upload(contentType, UploadContent.FromBytes(File.ReadAllBytes(path))));
+        return new Source(new Upload(contentType, File.ReadAllBytes(path)));
     }
 }

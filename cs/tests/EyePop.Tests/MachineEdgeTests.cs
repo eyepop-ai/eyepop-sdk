@@ -51,7 +51,7 @@ public class MachineEdgeTests
     {
         var session = FirstPopRefused();
 
-        var id = session.SetSource(Session.Url());
+        var id = session.SetSource(Session.UrlSource());
 
         var closed = Assert.Single(session.Of<Output.CloseRun>());
         Assert.Equal(id, closed.RunId);
@@ -98,7 +98,7 @@ public class MachineEdgeTests
     public void Stopping_an_id_that_is_not_open_leaves_the_open_source_alone()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
+        session.SetSource(Session.UrlSource(live: true));
         var before = session.State;
 
         session.Feed(new Input.StopSource("no-such-id"));
@@ -234,7 +234,7 @@ public class MachineEdgeTests
     public void Cancelling_a_source_that_is_not_waiting_to_be_sent_again_does_not_start_the_healthy_clock()
     {
         var session = Session.Opened();
-        var id = session.SetSource(Session.Url(live: true));
+        var id = session.SetSource(Session.UrlSource(live: true));
         session.Fail(new Failure.SocketClosed(1001, null));
         var before = session.State.Series.HealthySince;
 

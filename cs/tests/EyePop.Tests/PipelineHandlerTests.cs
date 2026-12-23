@@ -14,8 +14,8 @@ public class PipelineHandlerTests
     {
         var rig = new Rig();
         var calls = new ConcurrentQueue<ReconnectingMessage>();
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<ReconnectingMessage>(m => { calls.Enqueue(m); return default; }));
-        var readers = Enumerable.Range(0, 3).Select(_ => pipeline.Run(Url).Messages().GetAsyncEnumerator()).ToList();
+        var (pipeline, socket) = await rig.Open(handlers: Handler.On<ReconnectingMessage>(m => { calls.Enqueue(m); }));
+        var readers = Enumerable.Range(0, 3).Select(_ => pipeline.Run(UrlSource).Messages().GetAsyncEnumerator()).ToList();
         var next = readers.Select(r => r.MoveNextAsync().AsTask()).ToList();
 
         socket.Close(1001, "going away");
@@ -32,7 +32,7 @@ public class PipelineHandlerTests
         var log = new ConcurrentQueue<string>();
         Handler Logging(string name) => Handler.On<PredictionMessage>(async _ => { log.Enqueue($"{name} begins"); await Task.Yield(); log.Enqueue($"{name} ends"); });
         var (pipeline, socket) = await rig.Open(handlers: [Logging("b"), Logging("a")]);
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Prediction(run.Id, 1));
 
         await run.Messages().GetAsyncEnumerator().NextAsync();
@@ -46,7 +46,7 @@ public class PipelineHandlerTests
     {
         var rig = new Rig();
         var calls = new ConcurrentQueue<RetryingMessage>();
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<RetryingMessage>(m => { calls.Enqueue(m); return default; }));
+        var (pipeline, socket) = await rig.Open(handlers: Handler.On<RetryingMessage>(m => { calls.Enqueue(m); }));
         var run = pipeline.Run(LiveUrl);
         await using var predictions = run.GetAsyncEnumerator();
         var next = predictions.MoveNextAsync().AsTask();
@@ -73,9 +73,9 @@ public class PipelineHandlerTests
         var rig = new Rig();
         var seen = new ConcurrentQueue<string>();
         var (pipeline, socket) = await rig.Open(handlers: [
-            Handler.On<PredictionMessage>(m => { seen.Enqueue($"prediction {m.Prediction.Timestamp}"); return default; }),
-            Handler.On<EndMessage>(m => { seen.Enqueue($"end {m.Reason}"); return default; })]);
-        var run = pipeline.Run(Url);
+            Handler.On<PredictionMessage>(m => { seen.Enqueue($"prediction {m.Prediction.Timestamp}"); }),
+            Handler.On<EndMessage>(m => { seen.Enqueue($"end {m.Reason}"); })]);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Prediction(run.Id, 1));
         socket.Say(Prediction(run.Id, 2));
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -98,8 +98,8 @@ public class PipelineHandlerTests
         var called = false;
         var (pipeline, socket) = await rig.Open(handlers: [
             Handler.On<PredictionMessage>(_ => throw thrown),
-            Handler.On<PredictionMessage>(_ => { called = true; return default; })]);
-        var run = pipeline.Run(Url);
+            Handler.On<PredictionMessage>(_ => { called = true; })]);
+        var run = pipeline.Run(UrlSource);
         socket.Say(Prediction(run.Id, 1));
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => run.DrainAsync().WaitAsync(Soon));
@@ -115,8 +115,8 @@ public class PipelineHandlerTests
         var rig = new Rig();
         var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
         var (pipeline, socket) = await rig.Open(handlers: Handler.On<StartMessage>(async _ => { entered.SetResult(); await release.Task; }));
-        var slow = pipeline.Run(Url);
-        var other = pipeline.Run(Url);
+        var slow = pipeline.Run(UrlSource);
+        var other = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = slow.Id });
         var draining = slow.DrainAsync();
         await entered.Task.WaitAsync(Soon);
@@ -136,7 +136,7 @@ public class PipelineHandlerTests
         var rig = new Rig();
         var (entered, release) = (new TaskCompletionSource(), new TaskCompletionSource());
         var (pipeline, socket) = await rig.Open(handlers: Handler.On<StartMessage>(async _ => { entered.SetResult(); await release.Task; }));
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         var before = socket.Received;
         socket.Say(new { type = "start", id = run.Id });
         var draining = run.DrainAsync();
@@ -160,7 +160,7 @@ public class PipelineHandlerTests
         var rig = new Rig();
         Pipeline pipeline = null!;
         (pipeline, var socket) = await rig.Open(handlers: Handler.On<StartMessage>(async _ => await pipeline.PingAsync()));
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = run.Id });
         var next = run.Messages().GetAsyncEnumerator().NextAsync();
 
@@ -174,8 +174,8 @@ public class PipelineHandlerTests
     {
         var rig = new Rig();
         Run run = null!;
-        var (pipeline, socket) = await rig.Open(handlers: Handler.On<StartMessage>(_ => { run.Cancel(); return default; }));
-        run = pipeline.Run(Url);
+        var (pipeline, socket) = await rig.Open(handlers: Handler.On<StartMessage>(_ => { run.Cancel(); }));
+        run = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = run.Id });
         var draining = run.DrainAsync();
 
@@ -191,7 +191,7 @@ public class PipelineHandlerTests
         var rig = new Rig();
         Pipeline pipeline = null!;
         (pipeline, var socket) = await rig.Open(handlers: Handler.On<StartMessage>(async _ => await pipeline.CloseAsync()));
-        var run = pipeline.Run(Url);
+        var run = pipeline.Run(UrlSource);
         socket.Say(new { type = "start", id = run.Id });
 
         await run.DrainAsync().WaitAsync(Soon);

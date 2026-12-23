@@ -10,7 +10,7 @@ public class MachineTokenTests
     private static Session DroppedWithTokenLeft(double secondsLeft, Settings? settings = null)
     {
         var session = new Session(State.Initial(settings ?? new Settings()));
-        session.Feed(new Input.SetSource(Session.Url(live: true)));
+        session.Feed(new Input.SetSource(Session.UrlSource(live: true)));
         session.Exchanged(TimeSpan.FromSeconds(secondsLeft));
         session.Open();
         session.Fail(new Failure.SocketClosed(1001, null), random: 0.0);
@@ -38,7 +38,7 @@ public class MachineTokenTests
     public void A_token_that_ran_down_while_the_Pipeline_backed_off_is_exchanged_again()
     {
         var session = new Session();
-        session.Feed(new Input.SetSource(Session.Url(live: true)));
+        session.Feed(new Input.SetSource(Session.UrlSource(live: true)));
         session.Exchanged(TimeSpan.FromSeconds(100));
         session.Open();
         session.Fail(new Failure.SocketClosed(1001, null), random: 1.0);
@@ -65,7 +65,7 @@ public class MachineTokenTests
     public void A_forced_exchange_stays_owed_when_the_exchange_itself_is_retried()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
+        session.SetSource(Session.UrlSource(live: true));
         session.Fail(new Failure.Upgrade(401));
 
         session.Fail(new Failure.Exchange(503), random: 1.0);
@@ -78,7 +78,7 @@ public class MachineTokenTests
     public void A_forced_exchange_is_paid_once_a_token_arrives()
     {
         var session = Session.Opened();
-        session.SetSource(Session.Url(live: true));
+        session.SetSource(Session.UrlSource(live: true));
         session.Fail(new Failure.Upgrade(401));
 
         session.Exchanged(TimeSpan.FromHours(1)).Open();
