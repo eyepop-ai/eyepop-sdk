@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popForward.json",
+  "title": "popForward",
+  "description": "What happens next with what a component found.",
+  "type": "object",
+  "properties": {
+    "operator": { "$ref": "popForwardOperator.json" },
+    "targets": { "type": "array", "items": { "$ref": "popComponent.json" }, "description": "The components to run next." }
+  },
+  "required": ["targets"],
+  "additionalProperties": false
+}

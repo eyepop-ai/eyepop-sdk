@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/componentFinderComponent.json",
+  "title": "componentFinderComponent",
+  "description": "A component that splits segmentation masks into the separate objects in them.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "component_finder" },
+    "id": { "type": "integer", "description": "The component's id, unique within the pop. The pipeline numbers the components that leave it out." },
+    "forward": { "$ref": "popForward.json" },
+    "componentClassLabel": { "type": "string", "description": "The class label for each object found. The default is the label of the object it came from." },
+    "erode": { "type": "number", "description": "How much to shrink the mask before the split, from 0 to 1." },
+    "dilate": { "type": "number", "description": "How much to grow the mask before the split, from 0 to 1." },
+    "keepSource": { "type": "boolean", "description": "When true, the original mask stays in the result." }
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

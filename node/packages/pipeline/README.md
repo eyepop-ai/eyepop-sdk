@@ -16,7 +16,9 @@ for (const { objects } of predictions) console.log(objects)
 The first argument is a Pop: what to look for. It is the name of an ability, or a whole Pop as JSON. This one finds people, crops to each of them, and finds the points of their body:
 
 ```ts
-const pop = {
+import type { Pop } from '@eyepop.ai/pipeline'
+
+const pop: Pop = {
   components: [
     {
       type: 'inference',

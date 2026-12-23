@@ -6,25 +6,38 @@ from __future__ import annotations
 from typing import Any, Literal, NotRequired, TypedDict
 
 
-class Ability(TypedDict):
-    ability: NotRequired[str]
+class PopCrop(TypedDict):
+    maxItems: NotRequired[int]
     """
-    The ability's name or alias, such as `eyepop.person:latest`.
+    How many objects of a frame to pass on. The default is 16. Not for `select_crop`.
     """
-    abilityUuid: NotRequired[str]
+    boxPadding: NotRequired[float]
     """
-    The ability's UUID.
+    How much to grow each box before the cut.
     """
-    params: NotRequired[dict[str, Any]]
+    orientationTargetAngle: NotRequired[float]
     """
-    Parameters for the ability, as a JSON object.
+    The angle, in degrees, to turn each object to.
     """
 
 
-class RawComponent(TypedDict):
-    type: str
+class PopSelect(TypedDict):
+    mode: NotRequired[Literal['most_relevant']]
+    relevancyModel: NotRequired[str]
     """
-    The component's kind.
+    The ability that scores each object on every frame, by name. Set at most one of this and `relevancyModelUuid`.
+    """
+    relevancyModelUuid: NotRequired[str]
+    """
+    The same ability, by UUID.
+    """
+    minTrackLengthSeconds: NotRequired[float]
+    """
+    Tracks shorter than this are never picked.
+    """
+    intervalSeconds: NotRequired[float]
+    """
+    Picks a frame this often while the track lasts, instead of once at its end.
     """
 
 
@@ -471,12 +484,19 @@ class ErrorMessage(TypedDict):
     message: str
 
 
-class InferenceComponent(Ability):
-    type: Literal['inference']
-    id: NotRequired[int]
+class PopForwardOperator(TypedDict):
+    type: NotRequired[
+        Literal['full', 'crop', 'crop_with_full_fallback', 'select_crop', 'select_full']
+    ]
     """
-    The component's id, which component parameters name to set values for one source.
+    `crop` passes each object, cut out of the frame. `full` passes the whole frame. `crop_with_full_fallback` passes the whole frame when there is no object. The two `select` kinds pass the best frame of each track, and only a tracking component can use them.
     """
+    includeClasses: NotRequired[list[str]]
+    """
+    Passes on only objects with these class labels.
+    """
+    crop: NotRequired[PopCrop]
+    select: NotRequired[PopSelect]
 
 
 class CameraExtrinsics(TypedDict):
@@ -515,12 +535,6 @@ class PredictedKeyPoints(TypedDict):
     """
     The key points, with coordinates in source pixels.
     """
-
-
-type PopComponent = InferenceComponent | RawComponent
-"""
-One component of a pop: an inference component, or a component of a kind the SDK does not type.
-"""
 
 
 class Camera(TypedDict):
@@ -761,6 +775,33 @@ class Prediction(TypedDict):
     """
 
 
+class PredictionMessage(TypedDict):
+    type: Literal['prediction']
+    id: str
+    """
+    The id of the source the message belongs to.
+    """
+    prediction: Prediction
+    """
+    The prediction.
+    """
+
+
+type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | Done | Pong | ErrorMessage
+
+
+type Protocol = Command | Message
+
+
+type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit
+
+
+class SetPop(TypedDict):
+    type: Literal['setPop']
+    id: str
+    pop: Pop
+
+
 class Pop(TypedDict):
     components: list[PopComponent]
     """
@@ -780,28 +821,332 @@ class Pop(TypedDict):
     """
 
 
-class PredictionMessage(TypedDict):
-    type: Literal['prediction']
-    id: str
+type PopComponent = InferenceComponent | TrackingComponent | ForwardComponent | ContourFinderComponent | ComponentFinderComponent
+"""
+One step of a pop.
+"""
+
+
+class InferenceComponent(TypedDict):
+    type: Literal['inference']
+    id: NotRequired[int]
     """
-    The id of the source the message belongs to.
+    The component's id, unique within the pop. Component parameters name it to set values for one source.
     """
-    prediction: Prediction
+    ability: NotRequired[str]
     """
-    The prediction.
+    The ability's name and version, such as `eyepop.person:latest`.
+    """
+    abilityUuid: NotRequired[str]
+    """
+    The ability's UUID.
+    """
+    params: NotRequired[dict[str, Any]]
+    """
+    Parameters for the ability, such as the `prompts` of an open-vocabulary one.
+    """
+    forward: NotRequired[PopForward]
+    toWorld: NotRequired[bool]
+    """
+    When true, this component's points also carry world coordinates. The pop needs a `depthMap`.
+    """
+    hidden: NotRequired[bool]
+    """
+    When true, the predictions feed the next components but are left out of the result.
+    """
+    categoryName: NotRequired[str]
+    """
+    A name put on every prediction of this component, to tell components apart.
+    """
+    confidenceThreshold: NotRequired[float]
+    """
+    Drops predictions below this confidence, from 0 to 1.
+    """
+    objectAreaThreshold: NotRequired[float]
+    """
+    Drops objects smaller than this fraction of the frame.
+    """
+    topK: NotRequired[int]
+    """
+    Keeps only this many predictions, the ones with the highest confidence.
+    """
+    topKClasses: NotRequired[int]
+    """
+    Keeps only this many classes for each prediction.
+    """
+    multiClass: NotRequired[bool]
+    """
+    When true, one object can have several class labels.
+    """
+    classes: NotRequired[list[str]]
+    """
+    Keeps only predictions with these class labels.
+    """
+    inferenceTypes: NotRequired[
+        list[
+            Literal[
+                'image_classification',
+                'object_detection',
+                'key_points',
+                'ocr',
+                'mesh',
+                'feature_vector',
+                'semantic_segmentation',
+                'segmentation',
+                'raw',
+            ]
+        ]
+    ]
+    """
+    What to run the ability for. Most pops leave it out, and the ability decides.
+    """
+    targetFps: NotRequired[str]
+    """
+    How many frames a second of a video this component looks at, as a fraction such as `3/2`.
+    """
+    videoChunkLengthSeconds: NotRequired[float]
+    """
+    For an ability that looks at a span of video: the length of each chunk.
+    """
+    videoChunkOverlap: NotRequired[float]
+    """
+    The share of a chunk that the next one repeats, below 0.5. Repeated frames are billed again. A negative share is left out between chunks.
     """
 
 
-class SetPop(TypedDict):
-    type: Literal['setPop']
-    id: str
-    pop: Pop
+class PopForward(TypedDict):
+    operator: NotRequired[PopForwardOperator]
+    targets: list[PopComponent]
+    """
+    The components to run next.
+    """
 
 
-type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | Done | Pong | ErrorMessage
+class TrackingComponent(TypedDict):
+    type: Literal['tracking']
+    id: NotRequired[int]
+    """
+    The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+    """
+    forward: NotRequired[PopForward]
+    toWorld: NotRequired[bool]
+    """
+    When true, this component's points also carry world coordinates. The pop needs a `depthMap`.
+    """
+    tracker: NotRequired[Literal['deepsort', 'botsort']]
+    """
+    The tracker to use. Each one refuses the settings of the other. Left out, the settings decide.
+    """
+    trackerMode: NotRequired[Literal['small_or_crowded', 'large_and_sparse']]
+    """
+    BoT-SORT only. All of its settings for one kind of scene. A setting you give yourself wins.
+    """
+    reidModel: NotRequired[str]
+    """
+    The ability that recognises an object by its looks, by name. Set at most one of this and `reidModelUuid`.
+    """
+    reidModelUuid: NotRequired[str]
+    """
+    The same ability, by UUID.
+    """
+    maxAgeSeconds: NotRequired[float]
+    """
+    How long a track is kept after its object was last seen.
+    """
+    agnostic: NotRequired[bool]
+    """
+    When true, a track can change class.
+    """
+    predictionHorizonSeconds: NotRequired[float]
+    """
+    DeepSORT only. How long a track keeps moving after its object was last seen.
+    """
+    iouThreshold: NotRequired[float]
+    """
+    DeepSORT only. The smallest overlap that joins an object to a track.
+    """
+    simThreshold: NotRequired[float]
+    """
+    DeepSORT only. The smallest likeness that joins an object to a track.
+    """
+    motionModel: NotRequired[Literal['random_walk', 'constant_velocity', 'constant_acceleration']]
+    """
+    DeepSORT only. How the objects move.
+    """
+    downweightLowConfidenceDetections: NotRequired[bool]
+    """
+    DeepSORT only. When true, an uncertain object moves its track less.
+    """
+    processNoisePosition: NotRequired[float]
+    """
+    DeepSORT only. Process noise of the box's centre.
+    """
+    processNoiseVelocity: NotRequired[float]
+    """
+    DeepSORT only. Process noise of the velocity.
+    """
+    processNoiseAcceleration: NotRequired[float]
+    """
+    DeepSORT only. Process noise of the acceleration.
+    """
+    processNoiseScale: NotRequired[float]
+    """
+    DeepSORT only. Process noise of the box's area.
+    """
+    processNoiseAspectRatio: NotRequired[float]
+    """
+    DeepSORT only. Process noise of the box's aspect ratio.
+    """
+    measurementNoiseCx: NotRequired[float]
+    """
+    DeepSORT only. Measurement noise of the box's centre, across.
+    """
+    measurementNoiseCy: NotRequired[float]
+    """
+    DeepSORT only. Measurement noise of the box's centre, down.
+    """
+    measurementNoiseArea: NotRequired[float]
+    """
+    DeepSORT only. Measurement noise of the box's area.
+    """
+    measurementNoiseAspectRatio: NotRequired[float]
+    """
+    DeepSORT only. Measurement noise of the box's aspect ratio.
+    """
+    classBeta: NotRequired[float]
+    """
+    DeepSORT only. How much a new class confidence counts against the track's own, from 0 to 1.
+    """
+    classGamma: NotRequired[float]
+    """
+    DeepSORT only. What a track's class confidence is multiplied by on a frame without its object, from 0 to 1.
+    """
+    classHysteresis: NotRequired[bool]
+    """
+    DeepSORT only. When true, a track holds on to its class.
+    """
+    classHysteresisHighThreshold: NotRequired[float]
+    """
+    DeepSORT only. The confidence at which a track takes a class.
+    """
+    classHysteresisLowThreshold: NotRequired[float]
+    """
+    DeepSORT only. The confidence below which a track lets go of its class.
+    """
+    classHysteresisMinHoldFrames: NotRequired[int]
+    """
+    DeepSORT only. How many frames a track keeps its class at least.
+    """
+    classHysteresisAllowedClasses: NotRequired[list[str]]
+    """
+    DeepSORT only. The classes a track can hold on to. The default is every class.
+    """
+    trackHighThreshold: NotRequired[float]
+    """
+    BoT-SORT only. Objects above this confidence are matched first.
+    """
+    trackLowThreshold: NotRequired[float]
+    """
+    BoT-SORT only. Objects at or below this confidence are ignored.
+    """
+    newTrackThreshold: NotRequired[float]
+    """
+    BoT-SORT only. The confidence an object needs to start a track.
+    """
+    matchThreshold: NotRequired[float]
+    """
+    BoT-SORT only. The loosest match for a confident object, as 1 minus the overlap.
+    """
+    secondMatchThreshold: NotRequired[float]
+    """
+    BoT-SORT only. The loosest match for an uncertain object, as 1 minus the overlap.
+    """
+    unconfirmedMatchThreshold: NotRequired[float]
+    """
+    BoT-SORT only. The loosest match that confirms a track seen on one frame.
+    """
+    fuseFirstAssociate: NotRequired[bool]
+    """
+    BoT-SORT only. When true, confidence counts in the first match.
+    """
+    useEmbeddings: NotRequired[bool]
+    """
+    BoT-SORT only. When true, looks count in a match. Needs `reidModel` or `reidModelUuid`.
+    """
+    proximityThreshold: NotRequired[float]
+    """
+    BoT-SORT only. Looks count only for a pair whose 1 minus the overlap is at most this.
+    """
+    appearanceThreshold: NotRequired[float]
+    """
+    BoT-SORT only. Looks count only for a pair that differs by at most this.
+    """
+    unconfirmedEmbeddingScale: NotRequired[float]
+    """
+    BoT-SORT only. How much looks count when a track is confirmed. More than 0.
+    """
+    outputUnconfirmed: NotRequired[bool]
+    """
+    BoT-SORT only. When true, an object has a `trackId` from the first frame, not the second.
+    """
 
 
-type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit
+class ForwardComponent(TypedDict):
+    type: Literal['forward']
+    id: NotRequired[int]
+    """
+    The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+    """
+    forward: NotRequired[PopForward]
 
 
-type Protocol = Command | Message
+class ContourFinderComponent(TypedDict):
+    type: Literal['contour_finder']
+    id: NotRequired[int]
+    """
+    The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+    """
+    forward: NotRequired[PopForward]
+    contourType: NotRequired[
+        Literal[
+            'all_pixels',
+            'polygon',
+            'convex_hull',
+            'hough_circles',
+            'circle',
+            'triangle',
+            'rectangle',
+        ]
+    ]
+    """
+    The shape to fit. The default is `polygon`.
+    """
+    areaThreshold: NotRequired[float]
+    """
+    Drops contours smaller than this fraction of the source. Only `polygon` and `all_pixels` use it.
+    """
+
+
+class ComponentFinderComponent(TypedDict):
+    type: Literal['component_finder']
+    id: NotRequired[int]
+    """
+    The component's id, unique within the pop. The pipeline numbers the components that leave it out.
+    """
+    forward: NotRequired[PopForward]
+    componentClassLabel: NotRequired[str]
+    """
+    The class label for each object found. The default is the label of the object it came from.
+    """
+    erode: NotRequired[float]
+    """
+    How much to shrink the mask before the split, from 0 to 1.
+    """
+    dilate: NotRequired[float]
+    """
+    How much to grow the mask before the split, from 0 to 1.
+    """
+    keepSource: NotRequired[bool]
+    """
+    When true, the original mask stays in the result.
+    """

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popForwardOperator.json",
+  "title": "popForwardOperator",
+  "description": "What to pass on to the next components.",
+  "type": "object",
+  "properties": {
+    "type": { "type": "string", "enum": ["full", "crop", "crop_with_full_fallback", "select_crop", "select_full"], "description": "`crop` passes each object, cut out of the frame. `full` passes the whole frame. `crop_with_full_fallback` passes the whole frame when there is no object. The two `select` kinds pass the best frame of each track, and only a tracking component can use them." },
+    "includeClasses": { "type": "array", "items": { "type": "string" }, "description": "Passes on only objects with these class labels." },
+    "crop": { "$ref": "popCrop.json" },
+    "select": { "$ref": "popSelect.json" }
+  },
+  "additionalProperties": false
+}

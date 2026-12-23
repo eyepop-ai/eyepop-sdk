@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/forwardComponent.json",
+  "title": "forwardComponent",
+  "description": "A component that only passes frames and predictions on, to branch a pop.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "forward" },
+    "id": { "type": "integer", "description": "The component's id, unique within the pop. The pipeline numbers the components that leave it out." },
+    "forward": { "$ref": "popForward.json" }
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

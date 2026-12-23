@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/popSelect.json",
+  "title": "popSelect",
+  "description": "How to pick the best frame of each track. `select_crop` and `select_full` need it.",
+  "type": "object",
+  "properties": {
+    "mode": { "const": "most_relevant" },
+    "relevancyModel": { "type": "string", "description": "The ability that scores each object on every frame, by name. Set at most one of this and `relevancyModelUuid`." },
+    "relevancyModelUuid": { "type": "string", "description": "The same ability, by UUID." },
+    "minTrackLengthSeconds": { "type": "number", "description": "Tracks shorter than this are never picked." },
+    "intervalSeconds": { "type": "number", "description": "Picks a frame this often while the track lasts, instead of once at its end." }
+  },
+  "additionalProperties": false
+}
