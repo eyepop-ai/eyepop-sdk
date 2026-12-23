@@ -1,7 +1,27 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <title>EyePop webcam</title>
+  <title>EyePop in the browser</title>
+  <style>
+    body {
+      max-width: 60rem;
+      margin: 3rem auto;
+      padding: 0 1rem;
+      font-family: system-ui, sans-serif;
+      color-scheme: light dark;
+    }
+    input,
+    button {
+      padding: 0.5rem 0.75rem;
+      font: inherit;
+    }
+    canvas {
+      width: 100%;
+      border-radius: 0.5rem;
+    }
+  </style>
+
+  <h1>EyePop in the browser</h1>
 
   <form>
     <input name="apiKey" type="password" placeholder="EyePop API key" required />
