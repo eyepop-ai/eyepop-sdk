@@ -2,16 +2,8 @@ name: CI rust
 
 on:
   pull_request:
-    paths: &paths
-      - 'rust/**'
-      - 'protocol/**'
-      - 'test-data/**'
-      - 'scripts/**'
-      - '.github/workflows/ci-rust.yaml'
-      - '.github/actions/setup-rust/**'
   push:
     branches: [main]
-    paths: *paths
 
 concurrency:
   group: ci-rust-${{ github.ref }}
@@ -26,6 +18,7 @@ env:
 
 jobs:
   check:
+    name: rust
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
