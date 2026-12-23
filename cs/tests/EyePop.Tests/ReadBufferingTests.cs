@@ -61,6 +61,7 @@ public class ReadBufferingTests
         var next = messages.MoveNextAsync().AsTask();
         socket.Say(Rig.Prediction(run.Id, 0));
         Assert.True(await next);
+        await Eventually.True(() => socket.ReceiveCalls == socket.Received + 1);
         await messages.DisposeAsync();
         var before = socket.Received;
         // The receive that was already pending takes one more message; after that the reader waits.
