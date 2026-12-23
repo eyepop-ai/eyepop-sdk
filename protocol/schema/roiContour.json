@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/roiContour.json",
+  "title": "roiContour",
+  "description": "A region bounded by a ring of points.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "contour" },
+    "points": { "type": "array", "description": "The ring's points, in order.", "items": { "$ref": "roiContourPoint.json" } }
+  },
+  "required": ["type", "points"],
+  "additionalProperties": false
+}

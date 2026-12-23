@@ -7,5 +7,6 @@
   "properties": {
     "type": { "type": "string", "not": { "const": "inference" }, "description": "The component's kind." }
   },
-  "required": ["type"]
+  "required": ["type"],
+  "additionalProperties": true
 }

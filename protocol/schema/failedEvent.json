@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "failed" },
-    "cause": { "$ref": "cause.json", "description": "Why the Pipeline gave up." }
+    "cause": { "$ref": "cause.json" }
   },
   "required": ["type", "cause"]
 }

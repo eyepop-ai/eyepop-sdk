@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "protocol",
+  "oneOf": [
+    { "$ref": "schema/command.json" },
+    { "$ref": "schema/message.json" },
+    { "$ref": "schema/runMessage.json" },
+    { "$ref": "schema/openedEvent.json" },
+    { "$ref": "schema/closedEvent.json" },
+    { "$ref": "schema/failedEvent.json" }
+  ]
+}

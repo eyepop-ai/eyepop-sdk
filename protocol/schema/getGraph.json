@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "getGraph" },
-    "id": { "$ref": "id.json" },
+    "id": { "type": "string", "minLength": 1 },
     "format": { "enum": ["dot", "png", "pdf"] },
     "verbose": { "type": "boolean" }
   },

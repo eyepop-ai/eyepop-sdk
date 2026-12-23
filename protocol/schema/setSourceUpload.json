@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/setSourceUpload.json",
+  "title": "setSourceUpload",
+  "type": "object",
+  "properties": {
+    "contentType": { "type": "string" }
+  },
+  "required": ["contentType"],
+  "additionalProperties": false
+}

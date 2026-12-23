@@ -40,16 +40,6 @@ def test_a_caller_builds_the_public_types_a_command_can_hold():
     assert parse(SCHEMAS, ROOTS, public=PUBLIC).built == {"Shape", "Round", "Style"}
 
 
-@pytest.mark.parametrize("name", ["Round", "Style"])
-def test_node_makes_raw_optional_on_a_type_a_caller_builds(name):
-    assert "readonly raw?: JsonObject" in declaration("node", f"export interface {name} {{")
-
-
-@pytest.mark.parametrize("name", ["Seen", "Start", "Hidden", "Send"])
-def test_node_requires_raw_on_every_other_type(name):
-    assert "readonly raw: JsonObject" in declaration("node", f"export interface {name} {{")
-
-
 def test_rust_gives_a_built_type_with_no_required_member_a_default():
     source = generate(SCHEMAS, ROOTS, PUBLIC)["rust"]
 

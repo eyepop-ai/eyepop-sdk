@@ -548,7 +548,7 @@ class Builder:
     def add_object(self, name: str, body: dict, where: str, origin: str) -> str:
         properties, required, exactly_one, places = flatten(self.schemas, body, where)
         fields = tuple(
-            Field(key, self.type_of(prop, name + pascal(key), places[key], origin), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True, prop.get("description"))
+            Field(key, self.type_of(prop, name + pascal(key), places[key], origin), key in required, prop.get("not", {}).get("const"), prop.get("x-tolerant") is True, prop.get("description") or self.schemas.get(prop.get("$ref", "").removesuffix(".json"), {}).get("description"))
             for key, prop in properties.items()
         )
         for f in fields:

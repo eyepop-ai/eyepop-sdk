@@ -70,14 +70,6 @@ WRITTEN = [
                  id="go exports the enum of a listed schema"),
     pytest.param("go", TWO, ["func (Start) isRunMessage() {}", "func (Start) isMessage() {}", "type message interface", "func decodeMessage("], [],
                  id="go variant of a public and an unexported union implements both"),
-    pytest.param("node", FOUR, ["new Set(['Part', 'RunMessage', 'Shown', 'ShownLevel', 'Start'])"], [],
-                 id="node lists the names of its public types"),
-    pytest.param("node", ["start", "runMessage", "pong", "message"], ["'UnknownMessage'"], [],
-                 id="node lists the unknown variant of a public open union"),
-    pytest.param("node", FOUR, [
-        "export interface Shown {", "export interface Hidden {", "export type HiddenMode = 'a' | 'b'",
-        "export function decodeCommand(", "export interface UnknownCommand {",
-    ], [], id="node writes every type"),
 ]
 
 

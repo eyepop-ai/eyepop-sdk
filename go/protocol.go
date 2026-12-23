@@ -436,44 +436,63 @@ func (v ability) ToJSON() any {
 	return out
 }
 
-type CameraIntrinsics struct {
-	Fx  float64
-	Fy  float64
-	Cx  float64
-	Cy  float64
-	Raw map[string]any
+type Camera struct {
+	Intrinsics  *CameraIntrinsics
+	HfovDegrees *float64
+	Distortion  *CameraDistortion
+	Extrinsics  *CameraExtrinsics
+	Raw         map[string]any
 }
 
-func CameraIntrinsicsFromJSON(value any) (CameraIntrinsics, error) {
+func CameraFromJSON(value any) (Camera, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return CameraIntrinsics{}, err
+		return Camera{}, err
 	}
-	v0, err := required(obj, "fx", parseNumber)
+	if err := exactlyOne(obj, "intrinsics", "hfovDegrees"); err != nil {
+		return Camera{}, err
+	}
+	v0, err := optional(obj, "intrinsics", CameraIntrinsicsFromJSON)
 	if err != nil {
-		return CameraIntrinsics{}, err
+		return Camera{}, err
 	}
-	v1, err := required(obj, "fy", parseNumber)
+	v1, err := optional(obj, "hfovDegrees", limitNumeric(parseNumber, noBound, at(0), at(180)))
 	if err != nil {
-		return CameraIntrinsics{}, err
+		return Camera{}, err
 	}
-	v2, err := required(obj, "cx", parseNumber)
+	v2, err := optional(obj, "distortion", CameraDistortionFromJSON)
 	if err != nil {
-		return CameraIntrinsics{}, err
+		return Camera{}, err
 	}
-	v3, err := required(obj, "cy", parseNumber)
+	v3, err := optional(obj, "extrinsics", CameraExtrinsicsFromJSON)
 	if err != nil {
-		return CameraIntrinsics{}, err
+		return Camera{}, err
 	}
-	return CameraIntrinsics{Fx: v0, Fy: v1, Cx: v2, Cy: v3, Raw: copyMap(obj)}, nil
+	return Camera{Intrinsics: v0, HfovDegrees: v1, Distortion: v2, Extrinsics: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v CameraIntrinsics) ToJSON() any {
+func (v Camera) ToJSON() any {
 	out := copyMap(v.Raw)
-	putNumber(out, "fx", v.Fx)
-	putNumber(out, "fy", v.Fy)
-	putNumber(out, "cx", v.Cx)
-	putNumber(out, "cy", v.Cy)
+	if v.Intrinsics != nil {
+		out["intrinsics"] = (*v.Intrinsics).ToJSON()
+	} else {
+		delete(out, "intrinsics")
+	}
+	if v.HfovDegrees != nil {
+		putNumber(out, "hfovDegrees", *v.HfovDegrees)
+	} else {
+		delete(out, "hfovDegrees")
+	}
+	if v.Distortion != nil {
+		out["distortion"] = (*v.Distortion).ToJSON()
+	} else {
+		delete(out, "distortion")
+	}
+	if v.Extrinsics != nil {
+		out["extrinsics"] = (*v.Extrinsics).ToJSON()
+	} else {
+		delete(out, "extrinsics")
+	}
 	return out
 }
 
@@ -540,6 +559,43 @@ func (v CameraDistortion) ToJSON() any {
 		putNumber(out, "k3", *v.K3)
 	} else {
 		delete(out, "k3")
+	}
+	return out
+}
+
+type CameraExtrinsics struct {
+	Rotation    *CameraExtrinsicsRotation
+	Translation *CameraExtrinsicsTranslation
+	Raw         map[string]any
+}
+
+func CameraExtrinsicsFromJSON(value any) (CameraExtrinsics, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return CameraExtrinsics{}, err
+	}
+	v0, err := optional(obj, "rotation", CameraExtrinsicsRotationFromJSON)
+	if err != nil {
+		return CameraExtrinsics{}, err
+	}
+	v1, err := optional(obj, "translation", CameraExtrinsicsTranslationFromJSON)
+	if err != nil {
+		return CameraExtrinsics{}, err
+	}
+	return CameraExtrinsics{Rotation: v0, Translation: v1, Raw: copyMap(obj)}, nil
+}
+
+func (v CameraExtrinsics) ToJSON() any {
+	out := copyMap(v.Raw)
+	if v.Rotation != nil {
+		out["rotation"] = (*v.Rotation).ToJSON()
+	} else {
+		delete(out, "rotation")
+	}
+	if v.Translation != nil {
+		out["translation"] = (*v.Translation).ToJSON()
+	} else {
+		delete(out, "translation")
 	}
 	return out
 }
@@ -620,100 +676,44 @@ func (v CameraExtrinsicsTranslation) ToJSON() any {
 	return out
 }
 
-type CameraExtrinsics struct {
-	Rotation    *CameraExtrinsicsRotation
-	Translation *CameraExtrinsicsTranslation
-	Raw         map[string]any
+type CameraIntrinsics struct {
+	Fx  float64
+	Fy  float64
+	Cx  float64
+	Cy  float64
+	Raw map[string]any
 }
 
-func CameraExtrinsicsFromJSON(value any) (CameraExtrinsics, error) {
+func CameraIntrinsicsFromJSON(value any) (CameraIntrinsics, error) {
 	obj, err := parseObject(value)
 	if err != nil {
-		return CameraExtrinsics{}, err
+		return CameraIntrinsics{}, err
 	}
-	v0, err := optional(obj, "rotation", CameraExtrinsicsRotationFromJSON)
+	v0, err := required(obj, "fx", parseNumber)
 	if err != nil {
-		return CameraExtrinsics{}, err
+		return CameraIntrinsics{}, err
 	}
-	v1, err := optional(obj, "translation", CameraExtrinsicsTranslationFromJSON)
+	v1, err := required(obj, "fy", parseNumber)
 	if err != nil {
-		return CameraExtrinsics{}, err
+		return CameraIntrinsics{}, err
 	}
-	return CameraExtrinsics{Rotation: v0, Translation: v1, Raw: copyMap(obj)}, nil
+	v2, err := required(obj, "cx", parseNumber)
+	if err != nil {
+		return CameraIntrinsics{}, err
+	}
+	v3, err := required(obj, "cy", parseNumber)
+	if err != nil {
+		return CameraIntrinsics{}, err
+	}
+	return CameraIntrinsics{Fx: v0, Fy: v1, Cx: v2, Cy: v3, Raw: copyMap(obj)}, nil
 }
 
-func (v CameraExtrinsics) ToJSON() any {
+func (v CameraIntrinsics) ToJSON() any {
 	out := copyMap(v.Raw)
-	if v.Rotation != nil {
-		out["rotation"] = (*v.Rotation).ToJSON()
-	} else {
-		delete(out, "rotation")
-	}
-	if v.Translation != nil {
-		out["translation"] = (*v.Translation).ToJSON()
-	} else {
-		delete(out, "translation")
-	}
-	return out
-}
-
-type Camera struct {
-	Intrinsics  *CameraIntrinsics
-	HfovDegrees *float64
-	Distortion  *CameraDistortion
-	Extrinsics  *CameraExtrinsics
-	Raw         map[string]any
-}
-
-func CameraFromJSON(value any) (Camera, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return Camera{}, err
-	}
-	if err := exactlyOne(obj, "intrinsics", "hfovDegrees"); err != nil {
-		return Camera{}, err
-	}
-	v0, err := optional(obj, "intrinsics", CameraIntrinsicsFromJSON)
-	if err != nil {
-		return Camera{}, err
-	}
-	v1, err := optional(obj, "hfovDegrees", limitNumeric(parseNumber, noBound, at(0), at(180)))
-	if err != nil {
-		return Camera{}, err
-	}
-	v2, err := optional(obj, "distortion", CameraDistortionFromJSON)
-	if err != nil {
-		return Camera{}, err
-	}
-	v3, err := optional(obj, "extrinsics", CameraExtrinsicsFromJSON)
-	if err != nil {
-		return Camera{}, err
-	}
-	return Camera{Intrinsics: v0, HfovDegrees: v1, Distortion: v2, Extrinsics: v3, Raw: copyMap(obj)}, nil
-}
-
-func (v Camera) ToJSON() any {
-	out := copyMap(v.Raw)
-	if v.Intrinsics != nil {
-		out["intrinsics"] = (*v.Intrinsics).ToJSON()
-	} else {
-		delete(out, "intrinsics")
-	}
-	if v.HfovDegrees != nil {
-		putNumber(out, "hfovDegrees", *v.HfovDegrees)
-	} else {
-		delete(out, "hfovDegrees")
-	}
-	if v.Distortion != nil {
-		out["distortion"] = (*v.Distortion).ToJSON()
-	} else {
-		delete(out, "distortion")
-	}
-	if v.Extrinsics != nil {
-		out["extrinsics"] = (*v.Extrinsics).ToJSON()
-	} else {
-		delete(out, "extrinsics")
-	}
+	putNumber(out, "fx", v.Fx)
+	putNumber(out, "fy", v.Fy)
+	putNumber(out, "cx", v.Cx)
+	putNumber(out, "cy", v.Cy)
 	return out
 }
 
@@ -1202,6 +1202,89 @@ func (v getGraph) ToJSON() any {
 }
 
 func (getGraph) isCommand() {}
+
+type groupMemberUpload struct {
+	Upload groupMemberUploadUpload
+	Raw    map[string]any
+}
+
+func groupMemberUploadFromJSON(value any) (groupMemberUpload, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return groupMemberUpload{}, err
+	}
+	v0, err := required(obj, "upload", groupMemberUploadUploadFromJSON)
+	if err != nil {
+		return groupMemberUpload{}, err
+	}
+	return groupMemberUpload{Upload: v0, Raw: copyMap(obj)}, nil
+}
+
+func (v groupMemberUpload) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["upload"] = v.Upload.ToJSON()
+	return out
+}
+
+func (groupMemberUpload) isGroupMember() {}
+
+type groupMemberUploadUpload struct {
+	ContentType string
+	Bytes       *int64
+	Raw         map[string]any
+}
+
+func groupMemberUploadUploadFromJSON(value any) (groupMemberUploadUpload, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return groupMemberUploadUpload{}, err
+	}
+	v0, err := required(obj, "contentType", parseString)
+	if err != nil {
+		return groupMemberUploadUpload{}, err
+	}
+	v1, err := optional(obj, "bytes", limitNumeric(parseInteger, at(0), noBound, noBound))
+	if err != nil {
+		return groupMemberUploadUpload{}, err
+	}
+	return groupMemberUploadUpload{ContentType: v0, Bytes: v1, Raw: copyMap(obj)}, nil
+}
+
+func (v groupMemberUploadUpload) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["contentType"] = v.ContentType
+	if v.Bytes != nil {
+		out["bytes"] = (*v.Bytes)
+	} else {
+		delete(out, "bytes")
+	}
+	return out
+}
+
+type groupMemberUrl struct {
+	URL string
+	Raw map[string]any
+}
+
+func groupMemberUrlFromJSON(value any) (groupMemberUrl, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return groupMemberUrl{}, err
+	}
+	v0, err := required(obj, "url", parseString)
+	if err != nil {
+		return groupMemberUrl{}, err
+	}
+	return groupMemberUrl{URL: v0, Raw: copyMap(obj)}, nil
+}
+
+func (v groupMemberUrl) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["url"] = v.URL
+	return out
+}
+
+func (groupMemberUrl) isGroupMember() {}
 
 type inferenceComponent struct {
 	Ability     *string
@@ -2652,6 +2735,111 @@ func (v RetryingMessage) ToJSON() any {
 
 func (RetryingMessage) isRunMessage() {}
 
+type RoiContour struct {
+	Points []RoiContourPoint
+	Raw    map[string]any
+}
+
+func RoiContourFromJSON(value any) (RoiContour, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return RoiContour{}, err
+	}
+	if _, err := required(obj, "type", parseConst("contour")); err != nil {
+		return RoiContour{}, err
+	}
+	v0, err := required(obj, "points", parseArray(RoiContourPointFromJSON))
+	if err != nil {
+		return RoiContour{}, err
+	}
+	return RoiContour{Points: v0, Raw: copyMap(obj)}, nil
+}
+
+func (v RoiContour) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["points"] = mapList(v.Points, func(x RoiContourPoint) any { return x.ToJSON() })
+	out["type"] = "contour"
+	return out
+}
+
+func (RoiContour) isRoi() {}
+
+type RoiContourPoint struct {
+	X   float64
+	Y   float64
+	Raw map[string]any
+}
+
+func RoiContourPointFromJSON(value any) (RoiContourPoint, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return RoiContourPoint{}, err
+	}
+	v0, err := required(obj, "x", parseNumber)
+	if err != nil {
+		return RoiContourPoint{}, err
+	}
+	v1, err := required(obj, "y", parseNumber)
+	if err != nil {
+		return RoiContourPoint{}, err
+	}
+	return RoiContourPoint{X: v0, Y: v1, Raw: copyMap(obj)}, nil
+}
+
+func (v RoiContourPoint) ToJSON() any {
+	out := copyMap(v.Raw)
+	putNumber(out, "x", v.X)
+	putNumber(out, "y", v.Y)
+	return out
+}
+
+type RoiRectangle struct {
+	X      float64
+	Y      float64
+	Width  float64
+	Height float64
+	Raw    map[string]any
+}
+
+func RoiRectangleFromJSON(value any) (RoiRectangle, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return RoiRectangle{}, err
+	}
+	if _, err := required(obj, "type", parseConst("rectangle")); err != nil {
+		return RoiRectangle{}, err
+	}
+	v0, err := required(obj, "x", parseNumber)
+	if err != nil {
+		return RoiRectangle{}, err
+	}
+	v1, err := required(obj, "y", parseNumber)
+	if err != nil {
+		return RoiRectangle{}, err
+	}
+	v2, err := required(obj, "width", parseNumber)
+	if err != nil {
+		return RoiRectangle{}, err
+	}
+	v3, err := required(obj, "height", parseNumber)
+	if err != nil {
+		return RoiRectangle{}, err
+	}
+	return RoiRectangle{X: v0, Y: v1, Width: v2, Height: v3, Raw: copyMap(obj)}, nil
+}
+
+func (v RoiRectangle) ToJSON() any {
+	out := copyMap(v.Raw)
+	putNumber(out, "x", v.X)
+	putNumber(out, "y", v.Y)
+	putNumber(out, "width", v.Width)
+	putNumber(out, "height", v.Height)
+	out["type"] = "rectangle"
+	return out
+}
+
+func (RoiRectangle) isRoi() {}
+
 type send struct {
 	ID     string
 	Credit int64
@@ -2731,29 +2919,6 @@ func (v setPop) ToJSON() any {
 }
 
 func (setPop) isCommand() {}
-
-type setSourceUpload struct {
-	ContentType string
-	Raw         map[string]any
-}
-
-func setSourceUploadFromJSON(value any) (setSourceUpload, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return setSourceUpload{}, err
-	}
-	v0, err := required(obj, "contentType", parseString)
-	if err != nil {
-		return setSourceUpload{}, err
-	}
-	return setSourceUpload{ContentType: v0, Raw: copyMap(obj)}, nil
-}
-
-func (v setSourceUpload) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["contentType"] = v.ContentType
-	return out
-}
 
 type setSource struct {
 	ID        string
@@ -2886,6 +3051,29 @@ func (v setSource) ToJSON() any {
 }
 
 func (setSource) isCommand() {}
+
+type setSourceUpload struct {
+	ContentType string
+	Raw         map[string]any
+}
+
+func setSourceUploadFromJSON(value any) (setSourceUpload, error) {
+	obj, err := parseObject(value)
+	if err != nil {
+		return setSourceUpload{}, err
+	}
+	v0, err := required(obj, "contentType", parseString)
+	if err != nil {
+		return setSourceUpload{}, err
+	}
+	return setSourceUpload{ContentType: v0, Raw: copyMap(obj)}, nil
+}
+
+func (v setSourceUpload) ToJSON() any {
+	out := copyMap(v.Raw)
+	out["contentType"] = v.ContentType
+	return out
+}
 
 type SourceDefaults struct {
 	Camera            *Camera
@@ -3184,194 +3372,6 @@ func (v UsageMessage) ToJSON() any {
 
 func (UsageMessage) isMessage()    {}
 func (UsageMessage) isRunMessage() {}
-
-type groupMemberUrl struct {
-	URL string
-	Raw map[string]any
-}
-
-func groupMemberUrlFromJSON(value any) (groupMemberUrl, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return groupMemberUrl{}, err
-	}
-	v0, err := required(obj, "url", parseString)
-	if err != nil {
-		return groupMemberUrl{}, err
-	}
-	return groupMemberUrl{URL: v0, Raw: copyMap(obj)}, nil
-}
-
-func (v groupMemberUrl) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["url"] = v.URL
-	return out
-}
-
-func (groupMemberUrl) isGroupMember() {}
-
-type groupMemberUploadUpload struct {
-	ContentType string
-	Bytes       *int64
-	Raw         map[string]any
-}
-
-func groupMemberUploadUploadFromJSON(value any) (groupMemberUploadUpload, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return groupMemberUploadUpload{}, err
-	}
-	v0, err := required(obj, "contentType", parseString)
-	if err != nil {
-		return groupMemberUploadUpload{}, err
-	}
-	v1, err := optional(obj, "bytes", limitNumeric(parseInteger, at(0), noBound, noBound))
-	if err != nil {
-		return groupMemberUploadUpload{}, err
-	}
-	return groupMemberUploadUpload{ContentType: v0, Bytes: v1, Raw: copyMap(obj)}, nil
-}
-
-func (v groupMemberUploadUpload) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["contentType"] = v.ContentType
-	if v.Bytes != nil {
-		out["bytes"] = (*v.Bytes)
-	} else {
-		delete(out, "bytes")
-	}
-	return out
-}
-
-type groupMemberUpload struct {
-	Upload groupMemberUploadUpload
-	Raw    map[string]any
-}
-
-func groupMemberUploadFromJSON(value any) (groupMemberUpload, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return groupMemberUpload{}, err
-	}
-	v0, err := required(obj, "upload", groupMemberUploadUploadFromJSON)
-	if err != nil {
-		return groupMemberUpload{}, err
-	}
-	return groupMemberUpload{Upload: v0, Raw: copyMap(obj)}, nil
-}
-
-func (v groupMemberUpload) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["upload"] = v.Upload.ToJSON()
-	return out
-}
-
-func (groupMemberUpload) isGroupMember() {}
-
-type RoiRectangle struct {
-	X      float64
-	Y      float64
-	Width  float64
-	Height float64
-	Raw    map[string]any
-}
-
-func RoiRectangleFromJSON(value any) (RoiRectangle, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return RoiRectangle{}, err
-	}
-	if _, err := required(obj, "type", parseConst("rectangle")); err != nil {
-		return RoiRectangle{}, err
-	}
-	v0, err := required(obj, "x", parseNumber)
-	if err != nil {
-		return RoiRectangle{}, err
-	}
-	v1, err := required(obj, "y", parseNumber)
-	if err != nil {
-		return RoiRectangle{}, err
-	}
-	v2, err := required(obj, "width", parseNumber)
-	if err != nil {
-		return RoiRectangle{}, err
-	}
-	v3, err := required(obj, "height", parseNumber)
-	if err != nil {
-		return RoiRectangle{}, err
-	}
-	return RoiRectangle{X: v0, Y: v1, Width: v2, Height: v3, Raw: copyMap(obj)}, nil
-}
-
-func (v RoiRectangle) ToJSON() any {
-	out := copyMap(v.Raw)
-	putNumber(out, "x", v.X)
-	putNumber(out, "y", v.Y)
-	putNumber(out, "width", v.Width)
-	putNumber(out, "height", v.Height)
-	out["type"] = "rectangle"
-	return out
-}
-
-func (RoiRectangle) isRoi() {}
-
-type RoiContourPoint struct {
-	X   float64
-	Y   float64
-	Raw map[string]any
-}
-
-func RoiContourPointFromJSON(value any) (RoiContourPoint, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return RoiContourPoint{}, err
-	}
-	v0, err := required(obj, "x", parseNumber)
-	if err != nil {
-		return RoiContourPoint{}, err
-	}
-	v1, err := required(obj, "y", parseNumber)
-	if err != nil {
-		return RoiContourPoint{}, err
-	}
-	return RoiContourPoint{X: v0, Y: v1, Raw: copyMap(obj)}, nil
-}
-
-func (v RoiContourPoint) ToJSON() any {
-	out := copyMap(v.Raw)
-	putNumber(out, "x", v.X)
-	putNumber(out, "y", v.Y)
-	return out
-}
-
-type RoiContour struct {
-	Points []RoiContourPoint
-	Raw    map[string]any
-}
-
-func RoiContourFromJSON(value any) (RoiContour, error) {
-	obj, err := parseObject(value)
-	if err != nil {
-		return RoiContour{}, err
-	}
-	if _, err := required(obj, "type", parseConst("contour")); err != nil {
-		return RoiContour{}, err
-	}
-	v0, err := required(obj, "points", parseArray(RoiContourPointFromJSON))
-	if err != nil {
-		return RoiContour{}, err
-	}
-	return RoiContour{Points: v0, Raw: copyMap(obj)}, nil
-}
-
-func (v RoiContour) ToJSON() any {
-	out := copyMap(v.Raw)
-	out["points"] = mapList(v.Points, func(x RoiContourPoint) any { return x.ToJSON() })
-	out["type"] = "contour"
-	return out
-}
-
-func (RoiContour) isRoi() {}
 
 type command interface {
 	ToJSON() any

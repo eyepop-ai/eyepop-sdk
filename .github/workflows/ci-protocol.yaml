@@ -19,9 +19,6 @@ on:
       - 'python/tests/test_behavior_*.py'
       - 'go/behavior_*_test.go'
       - 'go/protocol_examples_test.go'
-      - 'node/packages/pipeline/test/protocol-decoding.test.ts'
-      - 'node/packages/pipeline/test/core/behavior-*.test.ts'
-      - 'node/packages/pipeline/test/core/fixtures.ts'
       - 'rust/crates/eyepop/src/lib.rs'
       - 'rust/crates/eyepop/src/engine/tests/behavior_*.rs'
       - 'rust/crates/eyepop/src/engine/tests/fixtures.rs'
@@ -53,4 +50,12 @@ jobs:
           uv run --locked ruff check .
           uv run --locked pytest -q
           uv run --locked scripts/validate.py
-          uv run --locked scripts/generate.py --check
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: node/.node-version
+      - name: Generated types match the schemas
+        run: |
+          uv run --locked scripts/generate.py
+          npm ci --no-audit --no-fund
+          npm run generate
+          git diff --exit-code || { echo "::error::Run 'task protocol:generate' and commit the result."; exit 1; }

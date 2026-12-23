@@ -16,11 +16,8 @@ tasks:
     desc: Regenerate the types in every Language SDK from the schemas
     cmds:
       - uv run --locked scripts/generate.py
-
-  generate:check:
-    desc: Fail when a generated file differs from what the schemas produce
-    cmds:
-      - uv run --locked scripts/generate.py --check
+      - npm ci --no-audit --no-fund
+      - npm run generate
 
   test:
     desc: Test the validator and the generator
@@ -33,9 +30,9 @@ tasks:
       - uv run --locked ruff check .
 
   check:
-    desc: The CI gate. lint, test, validate, generate:check
+    desc: Lint, test, validate, then regenerate the types. CI also fails if that changes a file
     cmds:
       - task: lint
       - task: test
       - task: validate
-      - task: generate:check
+      - task: generate

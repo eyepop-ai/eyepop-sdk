@@ -1,0 +1,11 @@
+{
+  "name": "eyepop-protocol",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "json2ts -i protocol.json -o ../node/packages/pipeline/src/protocol.ts --additionalProperties=false"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "^16.0.0"
+  }
+}

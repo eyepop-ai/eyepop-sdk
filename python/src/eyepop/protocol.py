@@ -242,24 +242,37 @@ class _Ability:
 
 
 @dataclass(frozen=True)
-class CameraIntrinsics:
-    fx: float
-    fy: float
-    cx: float
-    cy: float
+class Camera:
+    intrinsics: CameraIntrinsics | None = None
+    hfov_degrees: float | None = None
+    distortion: CameraDistortion | None = None
+    extrinsics: CameraExtrinsics | None = None
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> CameraIntrinsics:
+    def from_json(value: Any) -> Camera:
         obj = _object(value)
-        return CameraIntrinsics(fx=_required(obj, 'fx', _number), fy=_required(obj, 'fy', _number), cx=_required(obj, 'cx', _number), cy=_required(obj, 'cy', _number), raw=copy.deepcopy(obj))
+        _exactly_one(obj, ('intrinsics', 'hfovDegrees'))
+        return Camera(intrinsics=_optional(obj, 'intrinsics', CameraIntrinsics.from_json), hfov_degrees=_optional(obj, 'hfovDegrees', _limit(_number, exclusive_minimum=0, exclusive_maximum=180)), distortion=_optional(obj, 'distortion', CameraDistortion.from_json), extrinsics=_optional(obj, 'extrinsics', CameraExtrinsics.from_json), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        _put_number(out, 'fx', self.fx)
-        _put_number(out, 'fy', self.fy)
-        _put_number(out, 'cx', self.cx)
-        _put_number(out, 'cy', self.cy)
+        if self.intrinsics is not None:
+            out['intrinsics'] = _dump(self.intrinsics)
+        else:
+            out.pop('intrinsics', None)
+        if self.hfov_degrees is not None:
+            _put_number(out, 'hfovDegrees', self.hfov_degrees)
+        else:
+            out.pop('hfovDegrees', None)
+        if self.distortion is not None:
+            out['distortion'] = _dump(self.distortion)
+        else:
+            out.pop('distortion', None)
+        if self.extrinsics is not None:
+            out['extrinsics'] = _dump(self.extrinsics)
+        else:
+            out.pop('extrinsics', None)
         return out
 
 
@@ -300,6 +313,31 @@ class CameraDistortion:
             _put_number(out, 'k3', self.k3)
         else:
             out.pop('k3', None)
+        return out
+
+
+
+@dataclass(frozen=True)
+class CameraExtrinsics:
+    rotation: CameraExtrinsicsRotation | None = None
+    translation: CameraExtrinsicsTranslation | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> CameraExtrinsics:
+        obj = _object(value)
+        return CameraExtrinsics(rotation=_optional(obj, 'rotation', CameraExtrinsicsRotation.from_json), translation=_optional(obj, 'translation', CameraExtrinsicsTranslation.from_json), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        if self.rotation is not None:
+            out['rotation'] = _dump(self.rotation)
+        else:
+            out.pop('rotation', None)
+        if self.translation is not None:
+            out['translation'] = _dump(self.translation)
+        else:
+            out.pop('translation', None)
         return out
 
 
@@ -349,62 +387,24 @@ class CameraExtrinsicsTranslation:
 
 
 @dataclass(frozen=True)
-class CameraExtrinsics:
-    rotation: CameraExtrinsicsRotation | None = None
-    translation: CameraExtrinsicsTranslation | None = None
+class CameraIntrinsics:
+    fx: float
+    fy: float
+    cx: float
+    cy: float
     raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
 
     @staticmethod
-    def from_json(value: Any) -> CameraExtrinsics:
+    def from_json(value: Any) -> CameraIntrinsics:
         obj = _object(value)
-        return CameraExtrinsics(rotation=_optional(obj, 'rotation', CameraExtrinsicsRotation.from_json), translation=_optional(obj, 'translation', CameraExtrinsicsTranslation.from_json), raw=copy.deepcopy(obj))
+        return CameraIntrinsics(fx=_required(obj, 'fx', _number), fy=_required(obj, 'fy', _number), cx=_required(obj, 'cx', _number), cy=_required(obj, 'cy', _number), raw=copy.deepcopy(obj))
 
     def to_json(self) -> dict[str, Any]:
         out = copy.deepcopy(dict(self.raw))
-        if self.rotation is not None:
-            out['rotation'] = _dump(self.rotation)
-        else:
-            out.pop('rotation', None)
-        if self.translation is not None:
-            out['translation'] = _dump(self.translation)
-        else:
-            out.pop('translation', None)
-        return out
-
-
-
-@dataclass(frozen=True)
-class Camera:
-    intrinsics: CameraIntrinsics | None = None
-    hfov_degrees: float | None = None
-    distortion: CameraDistortion | None = None
-    extrinsics: CameraExtrinsics | None = None
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> Camera:
-        obj = _object(value)
-        _exactly_one(obj, ('intrinsics', 'hfovDegrees'))
-        return Camera(intrinsics=_optional(obj, 'intrinsics', CameraIntrinsics.from_json), hfov_degrees=_optional(obj, 'hfovDegrees', _limit(_number, exclusive_minimum=0, exclusive_maximum=180)), distortion=_optional(obj, 'distortion', CameraDistortion.from_json), extrinsics=_optional(obj, 'extrinsics', CameraExtrinsics.from_json), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        if self.intrinsics is not None:
-            out['intrinsics'] = _dump(self.intrinsics)
-        else:
-            out.pop('intrinsics', None)
-        if self.hfov_degrees is not None:
-            _put_number(out, 'hfovDegrees', self.hfov_degrees)
-        else:
-            out.pop('hfovDegrees', None)
-        if self.distortion is not None:
-            out['distortion'] = _dump(self.distortion)
-        else:
-            out.pop('distortion', None)
-        if self.extrinsics is not None:
-            out['extrinsics'] = _dump(self.extrinsics)
-        else:
-            out.pop('extrinsics', None)
+        _put_number(out, 'fx', self.fx)
+        _put_number(out, 'fy', self.fy)
+        _put_number(out, 'cx', self.cx)
+        _put_number(out, 'cy', self.cy)
         return out
 
 
@@ -706,6 +706,62 @@ class _GetGraph:
         else:
             out.pop('verbose', None)
         out['type'] = 'getGraph'
+        return out
+
+
+
+@dataclass(frozen=True)
+class _GroupMemberUpload:
+    upload: _GroupMemberUploadUpload
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _GroupMemberUpload:
+        obj = _object(value)
+        return _GroupMemberUpload(upload=_required(obj, 'upload', _GroupMemberUploadUpload.from_json), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['upload'] = _dump(self.upload)
+        return out
+
+
+
+@dataclass(frozen=True)
+class _GroupMemberUploadUpload:
+    content_type: str
+    bytes: int | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _GroupMemberUploadUpload:
+        obj = _object(value)
+        return _GroupMemberUploadUpload(content_type=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['contentType'] = _dump(self.content_type)
+        if self.bytes is not None:
+            out['bytes'] = _dump(self.bytes)
+        else:
+            out.pop('bytes', None)
+        return out
+
+
+
+@dataclass(frozen=True)
+class _GroupMemberUrl:
+    url: str
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _GroupMemberUrl:
+        obj = _object(value)
+        return _GroupMemberUrl(url=_required(obj, 'url', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['url'] = _dump(self.url)
         return out
 
 
@@ -1564,6 +1620,69 @@ class RetryingMessage:
 
 
 @dataclass(frozen=True)
+class RoiContour:
+    points: list[RoiContourPoint]
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> RoiContour:
+        obj = _object(value)
+        _required(obj, 'type', _const('contour'))
+        return RoiContour(points=_required(obj, 'points', _array(RoiContourPoint.from_json)), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['points'] = _dump(self.points)
+        out['type'] = 'contour'
+        return out
+
+
+
+@dataclass(frozen=True)
+class RoiContourPoint:
+    x: float
+    y: float
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> RoiContourPoint:
+        obj = _object(value)
+        return RoiContourPoint(x=_required(obj, 'x', _number), y=_required(obj, 'y', _number), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        _put_number(out, 'x', self.x)
+        _put_number(out, 'y', self.y)
+        return out
+
+
+
+@dataclass(frozen=True)
+class RoiRectangle:
+    x: float
+    y: float
+    width: float
+    height: float
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> RoiRectangle:
+        obj = _object(value)
+        _required(obj, 'type', _const('rectangle'))
+        return RoiRectangle(x=_required(obj, 'x', _number), y=_required(obj, 'y', _number), width=_required(obj, 'width', _number), height=_required(obj, 'height', _number), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        _put_number(out, 'x', self.x)
+        _put_number(out, 'y', self.y)
+        _put_number(out, 'width', self.width)
+        _put_number(out, 'height', self.height)
+        out['type'] = 'rectangle'
+        return out
+
+
+
+@dataclass(frozen=True)
 class _Send:
     id: str
     credit: int
@@ -1606,23 +1725,6 @@ class _SetPop:
         out['id'] = _dump(self.id)
         out['pop'] = _dump(self.pop)
         out['type'] = 'setPop'
-        return out
-
-
-
-@dataclass(frozen=True)
-class _SetSourceUpload:
-    content_type: str
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> _SetSourceUpload:
-        obj = _object(value)
-        return _SetSourceUpload(content_type=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['contentType'] = _dump(self.content_type)
         return out
 
 
@@ -1693,6 +1795,23 @@ class _SetSource:
         else:
             out.pop('mode', None)
         out['type'] = 'setSource'
+        return out
+
+
+
+@dataclass(frozen=True)
+class _SetSourceUpload:
+    content_type: str
+    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
+
+    @staticmethod
+    def from_json(value: Any) -> _SetSourceUpload:
+        obj = _object(value)
+        return _SetSourceUpload(content_type=_required(obj, 'contentType', _string), raw=copy.deepcopy(obj))
+
+    def to_json(self) -> dict[str, Any]:
+        out = copy.deepcopy(dict(self.raw))
+        out['contentType'] = _dump(self.content_type)
         return out
 
 
@@ -1871,125 +1990,6 @@ class UsageMessage:
         out['id'] = _dump(self.id)
         out['milliComputeUnits'] = _dump(self.milli_compute_units)
         out['type'] = 'usage'
-        return out
-
-
-
-@dataclass(frozen=True)
-class _GroupMemberUrl:
-    url: str
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> _GroupMemberUrl:
-        obj = _object(value)
-        return _GroupMemberUrl(url=_required(obj, 'url', _string), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['url'] = _dump(self.url)
-        return out
-
-
-
-@dataclass(frozen=True)
-class _GroupMemberUploadUpload:
-    content_type: str
-    bytes: int | None = None
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> _GroupMemberUploadUpload:
-        obj = _object(value)
-        return _GroupMemberUploadUpload(content_type=_required(obj, 'contentType', _string), bytes=_optional(obj, 'bytes', _limit(_integer, minimum=0)), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['contentType'] = _dump(self.content_type)
-        if self.bytes is not None:
-            out['bytes'] = _dump(self.bytes)
-        else:
-            out.pop('bytes', None)
-        return out
-
-
-
-@dataclass(frozen=True)
-class _GroupMemberUpload:
-    upload: _GroupMemberUploadUpload
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> _GroupMemberUpload:
-        obj = _object(value)
-        return _GroupMemberUpload(upload=_required(obj, 'upload', _GroupMemberUploadUpload.from_json), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['upload'] = _dump(self.upload)
-        return out
-
-
-
-@dataclass(frozen=True)
-class RoiRectangle:
-    x: float
-    y: float
-    width: float
-    height: float
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> RoiRectangle:
-        obj = _object(value)
-        _required(obj, 'type', _const('rectangle'))
-        return RoiRectangle(x=_required(obj, 'x', _number), y=_required(obj, 'y', _number), width=_required(obj, 'width', _number), height=_required(obj, 'height', _number), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        _put_number(out, 'x', self.x)
-        _put_number(out, 'y', self.y)
-        _put_number(out, 'width', self.width)
-        _put_number(out, 'height', self.height)
-        out['type'] = 'rectangle'
-        return out
-
-
-
-@dataclass(frozen=True)
-class RoiContourPoint:
-    x: float
-    y: float
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> RoiContourPoint:
-        obj = _object(value)
-        return RoiContourPoint(x=_required(obj, 'x', _number), y=_required(obj, 'y', _number), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        _put_number(out, 'x', self.x)
-        _put_number(out, 'y', self.y)
-        return out
-
-
-
-@dataclass(frozen=True)
-class RoiContour:
-    points: list[RoiContourPoint]
-    raw: Mapping[str, Any] = field(default_factory=dict[str, Any], compare=False, repr=False)
-
-    @staticmethod
-    def from_json(value: Any) -> RoiContour:
-        obj = _object(value)
-        _required(obj, 'type', _const('contour'))
-        return RoiContour(points=_required(obj, 'points', _array(RoiContourPoint.from_json)), raw=copy.deepcopy(obj))
-
-    def to_json(self) -> dict[str, Any]:
-        out = copy.deepcopy(dict(self.raw))
-        out['points'] = _dump(self.points)
-        out['type'] = 'contour'
         return out
 
 

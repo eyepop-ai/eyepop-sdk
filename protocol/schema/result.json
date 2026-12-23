@@ -2,10 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/result.json",
   "title": "result",
+  "description": "The answer to a command. Its other members depend on the command.",
   "type": "object",
   "properties": {
     "type": { "const": "result" },
-    "id": { "$ref": "id.json" }
+    "id": { "type": "string", "minLength": 1 }
   },
-  "required": ["type", "id"]
+  "required": ["type", "id"],
+  "additionalProperties": true
 }

@@ -36,15 +36,6 @@ REPLAYS = {
         "dispatch": "python/tests/test_behavior_dispatch.py",
         "ability": "python/tests/test_behavior_ability.py",
     },
-    "node": {
-        "retryAfter": "node/packages/pipeline/test/core/behavior-retry-after.test.ts",
-        "backoff": "node/packages/pipeline/test/core/behavior-backoff.test.ts",
-        "config": "node/packages/pipeline/test/core/behavior-config.test.ts",
-        "classify": "node/packages/pipeline/test/core/behavior-classify.test.ts",
-        "scenarios": "node/packages/pipeline/test/core/behavior-scenarios.test.ts",
-        "dispatch": "node/packages/pipeline/test/core/behavior-dispatch.test.ts",
-        "ability": "node/packages/pipeline/test/core/behavior-ability.test.ts",
-    },
     "go": {
         "retryAfter": "go/behavior_retry_after_test.go",
         "backoff": "go/behavior_backoff_test.go",
@@ -67,7 +58,6 @@ REPLAYS = {
 LOAD_CALL = {
     "csharp": 'BehaviorFixtures.Names("{file}")',
     "python": '@cases("{file}")',
-    "node": "loadFixture('{file}')",
     "go": 'replayFixture(t, "{file}", ',
     "rust": 'fixtures::load("{file}")',
 }

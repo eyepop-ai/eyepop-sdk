@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cameraExtrinsics.json",
+  "title": "cameraExtrinsics",
+  "description": "Where the camera stands in the world, as a camera-to-world pose. Without it, world coordinates are in the camera's own frame.",
+  "type": "object",
+  "properties": {
+    "rotation": { "$ref": "cameraExtrinsicsRotation.json", "description": "The camera's rotation as a unit quaternion." },
+    "translation": { "$ref": "cameraExtrinsicsTranslation.json", "description": "Where the camera sits, in metres." }
+  },
+  "additionalProperties": false
+}

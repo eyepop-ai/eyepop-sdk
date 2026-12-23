@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/cameraDistortion.json",
+  "title": "cameraDistortion",
+  "description": "OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default, is a rectilinear lens.",
+  "type": "object",
+  "properties": {
+    "k1": { "type": "number", "description": "First radial coefficient." },
+    "k2": { "type": "number", "description": "Second radial coefficient." },
+    "p1": { "type": "number", "description": "First tangential coefficient." },
+    "p2": { "type": "number", "description": "Second tangential coefficient." },
+    "k3": { "type": "number", "description": "Third radial coefficient." }
+  },
+  "additionalProperties": false
+}

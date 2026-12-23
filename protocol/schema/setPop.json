@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "type": { "const": "setPop" },
-    "id": { "$ref": "id.json" },
+    "id": { "type": "string", "minLength": 1 },
     "pop": { "$ref": "pop.json" }
   },
   "required": ["type", "id", "pop"],
