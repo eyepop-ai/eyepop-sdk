@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>EyePop webcam</title>
+
+  <form>
+    <input name="apiKey" type="password" placeholder="EyePop API key" required />
+    <button type="submit">Start</button>
+  </form>
+  <p role="status"></p>
+  <canvas></canvas>
+
+  <script type="module">
+    import { eyepop } from '../../packages/pipeline/src/index.ts'
+
+    const form = document.querySelector('form')
+    const status = document.querySelector('p')
+    const canvas = document.querySelector('canvas')
+    const pipelineUrl = import.meta.env.VITE_EYEPOP_URL
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      form.hidden = true
+      try {
+        const webcam = await openWebcam()
+        while (true) await showPeople(webcam, form.apiKey.value)
+      } catch (error) {
+        status.textContent = error.message
+        form.hidden = false
+      }
+    })
+
+    async function openWebcam() {
+      const video = document.createElement('video')
+      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true })
+      await video.play()
+      return video
+    }
+
+    async function showPeople(webcam, apiKey) {
+      const frame = new OffscreenCanvas(webcam.videoWidth, webcam.videoHeight)
+      frame.getContext('2d').drawImage(webcam, 0, 0)
+      const photo = await frame.convertToBlob({ type: 'image/jpeg' })
+
+      const { predictions } = await eyepop.run('eyepop.person:latest', photo, { apiKey, pipelineUrl })
+
+      const people = predictions.flatMap(({ objects }) => objects)
+      status.textContent = `${people.length} people`
+      draw(frame, people)
+    }
+
+    function draw(frame, people) {
+      canvas.width = frame.width
+      canvas.height = frame.height
+      const context = canvas.getContext('2d')
+      context.drawImage(frame, 0, 0)
+      context.strokeStyle = 'lime'
+      context.lineWidth = 3
+      for (const { x, y, width, height } of people) context.strokeRect(x, y, width, height)
+    }
+  </script>
+</html>
