@@ -1956,7 +1956,7 @@ export function encodePredictionMessage(value: PredictionMessage): JsonObject {
   return out
 }
 
-/** Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. A Run sees it when its source starts to wait, again if a source sent again after a reconnect goes back to the list. */
+/** Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. It is sent to a Run when its source starts to wait, and again if a source sent again after a reconnect goes back to the list. A reader that falls behind may get only the newest one. */
 export interface QueuedMessage {
   readonly type: 'queued'
   /** Place in the waiting list when it started to wait; 1 is the head. */
@@ -2049,7 +2049,7 @@ export function encodeReconnectedMessage(value: ReconnectedMessage): JsonObject 
   return out
 }
 
-/** Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt. */
+/** Made by the SDK, never sent by the server: it tells a Run that a reconnect attempt is about to be made. A reader that falls behind may get only the newest one. */
 export interface ReconnectingMessage {
   readonly type: 'reconnecting'
   /** The failure the reconnect follows. */
@@ -2105,7 +2105,7 @@ export function encodeResult(value: Result): JsonObject {
   return out
 }
 
-/** Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. */
+/** Made by the SDK, never sent by the server: it tells a Run that its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. A reader that falls behind may get only the newest one. */
 export interface RetryingMessage {
   readonly type: 'retrying'
   /** Why the source is sent again. */

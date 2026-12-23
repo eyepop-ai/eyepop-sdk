@@ -10,12 +10,12 @@ internal sealed class RunFeed(string id, ReadDemand demand, Handlers handlers, A
 {
     internal const int BufferLimit = 256;
 
-    // Unbounded because the Pipeline's own queued, reconnecting and reconnected messages can pass BufferLimit.
-    // A list, not a channel, so that an unread retrying message can be taken out of the middle. It is its own lock.
+    // Unbounded because status messages can pass BufferLimit, by at most one of each type.
+    // A list, not a channel, so that an unread status message can be taken out of the middle.
     private readonly LinkedList<RunMessage> _queue = new();
     // Holds at most one wake-up: the reader takes it before it empties the queue, so no message is left behind.
     private readonly Channel<bool> _arrived = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
-    private LinkedListNode<RunMessage>? _retrying;
+    private readonly Dictionary<Type, LinkedListNode<RunMessage>> _newestStatus = new();
     private int _abandoned;
 
     public string Id => id;
@@ -77,24 +77,24 @@ internal sealed class RunFeed(string id, ReadDemand demand, Handlers handlers, A
         }
         lock (_queue)
         {
-            if (message is RetryingMessage)
+            var node = _queue.AddLast(message);
+            if (IsStatus(message))
             {
-                // Only the newest is worth reading, and a camera that keeps failing would fill an unread Run with them.
-                if (_retrying?.List is not null)
+                // Only the newest is worth reading, and a camera or network that keeps failing would fill an unread Run with them.
+                if (_newestStatus.TryGetValue(message.GetType(), out var older) && older.List is not null)
                 {
-                    _queue.Remove(_retrying);
+                    _queue.Remove(older);
                 }
-                _retrying = _queue.AddLast(message);
-            }
-            else
-            {
-                _queue.AddLast(message);
+                _newestStatus[message.GetType()] = node;
             }
         }
         _arrived.Writer.TryWrite(true);
     }
 
     public void Complete(Exception? error) => _arrived.Writer.TryComplete(error);
+
+    private static bool IsStatus(RunMessage message) =>
+        message is RetryingMessage or ReconnectingMessage or ReconnectedMessage or QueuedMessage or StartMessage or UsageMessage;
 
     private bool TryTake([NotNullWhen(true)] out RunMessage? message)
     {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/retryingMessage.json",
   "title": "retryingMessage",
-  "description": "Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded.",
+  "description": "Made by the SDK, never sent by the server: it tells a Run that its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. A reader that falls behind may get only the newest one.",
   "type": "object",
   "properties": {
     "type": { "const": "retrying" },

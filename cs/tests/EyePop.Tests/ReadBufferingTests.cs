@@ -178,8 +178,105 @@ public class ReadBufferingTests
             await messages.NextAsync();
             await Resend(rig, socket, i);
         }
+    }
 
-        Assert.Equal(1, live.Buffered);
+    [Fact]
+    public async Task A_camera_that_starts_and_then_fails_more_than_256_times_leaves_another_Run_readable()
+    {
+        var (rig, socket, live, other) = await OpenLiveAndOther();
+        var messages = other.Messages().GetAsyncEnumerator();
+
+        for (var i = 0; i < 260; i++)
+        {
+            socket.Say(new { type = "start", id = live.Id });
+            socket.Say(End(live.Id, "the stream dropped"));
+            socket.Say(Rig.Prediction(other.Id, i));
+            await messages.NextAsync();
+            await Resend(rig, socket, i);
+        }
+    }
+
+    [Fact]
+    public async Task An_outage_of_more_than_256_reconnect_attempts_with_an_unread_live_Run_leaves_another_Run_readable()
+    {
+        var rig = new Rig();
+        var (pipeline, socket) = await rig.Open(settings: new Settings { CapDelay = TimeSpan.FromSeconds(1) });
+        pipeline.Open(LiveUrl);
+        await socket.SentOfType("setSource");
+        for (var i = 0; i < 260; i++) rig.Sockets.FailNext(503);
+        // A pending command makes the reader run, so that it sees the drop.
+        _ = pipeline.PingAsync().ContinueWith(_ => { });
+
+        socket.Close(null, null);
+        while (rig.Sockets.Attempts < 262) await rig.AdvanceUntilConnect();
+        var reopened = await rig.Sockets.Socket(1);
+        var other = pipeline.Run(Url);
+        reopened.Say(Rig.Prediction(other.Id, 0));
+
+        Assert.IsType<PredictionMessage>(await other.Messages().GetAsyncEnumerator().NextAsync());
+    }
+
+    private static readonly string[] Statuses = ["retrying", "reconnecting", "reconnected", "queued", "start", "usage"];
+
+    public static TheoryData<string> StatusTypes() => new(Statuses);
+
+    [Theory]
+    [MemberData(nameof(StatusTypes))]
+    public async Task A_newer_status_message_replaces_the_unread_one_of_its_type(string type)
+    {
+        var (older, between, newer) = (Message(type), Message("prediction"), Message(type));
+
+        var delivered = await Delivered(older, between, newer);
+
+        Assert.Equal([between, newer], delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    [Theory]
+    [InlineData("prediction")]
+    [InlineData("dropped")]
+    [InlineData("end")]
+    public async Task An_unread_message_that_is_not_a_status_message_is_never_replaced(string type)
+    {
+        var (first, second) = (Message(type), Message(type));
+
+        var delivered = await Delivered(first, second);
+
+        Assert.Equal([first, second], delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    [Fact]
+    public async Task Status_messages_of_different_types_do_not_replace_each_other()
+    {
+        var sent = Statuses.Select(Message).ToArray();
+
+        var delivered = await Delivered(sent);
+
+        Assert.Equal(sent, delivered, ReferenceEqualityComparer.Instance);
+    }
+
+    private static RunMessage Message(string type) => type switch
+    {
+        "retrying" => new RetryingMessage(RetryingMessageReason.Error, 1, 0),
+        "reconnecting" => new ReconnectingMessage(new Cause("connection_failed"), 1, 0),
+        "reconnected" => new ReconnectedMessage(),
+        "queued" => new QueuedMessage(1, 1),
+        "start" => new StartMessage("1"),
+        "usage" => new UsageMessage("1", 1),
+        "prediction" => new PredictionMessage("1", new Prediction()),
+        "dropped" => new DroppedMessage("1", 1),
+        "end" => new EndMessage("1", EndMessageReason.Eos),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
+
+    // What a reader that starts only now gets.
+    private static async Task<List<RunMessage>> Delivered(params RunMessage[] unread)
+    {
+        var feed = new RunFeed("1", new ReadDemand(() => default), new Handlers([]), () => { });
+        foreach (var message in unread) feed.Enqueue(message);
+        feed.Complete(null);
+        var delivered = new List<RunMessage>();
+        await foreach (var message in feed.Read(default)) delivered.Add(message);
+        return delivered;
     }
 
     [Fact]

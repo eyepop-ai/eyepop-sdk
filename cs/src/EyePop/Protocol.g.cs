@@ -1641,7 +1641,7 @@ public sealed record PredictionMessage(string Id, Prediction Prediction, JsonObj
 }
 
 
-/// <summary>Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. A Run sees it when its source starts to wait, again if a source sent again after a reconnect goes back to the list.</summary>
+/// <summary>Made by the SDK, never sent by the server: the source was refused for lack of room and waits its turn. It is sent to a Run when its source starts to wait, and again if a source sent again after a reconnect goes back to the list. A reader that falls behind may get only the newest one.</summary>
 /// <param name="Position">Place in the waiting list when it started to wait; 1 is the head.</param>
 /// <param name="Waiting">Sources waiting at that moment, this one included.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>
@@ -1727,7 +1727,7 @@ public sealed record ReconnectedMessage(JsonObject? Raw = null) : RunMessage
 }
 
 
-/// <summary>Made by the SDK, never sent by the server: a Run sees it before each reconnect attempt.</summary>
+/// <summary>Made by the SDK, never sent by the server: it tells a Run that a reconnect attempt is about to be made. A reader that falls behind may get only the newest one.</summary>
 /// <param name="Cause">The failure the reconnect follows.</param>
 /// <param name="Attempt">The number of this attempt, from 1.</param>
 /// <param name="Delay">Milliseconds before the attempt.</param>
@@ -1775,7 +1775,7 @@ internal sealed record Result(string Id, JsonObject? Raw = null) : IMessage
 }
 
 
-/// <summary>Made by the SDK, never sent by the server: a Run sees it each time its source is about to be sent again on the same socket, because a live source ended or the server was overloaded.</summary>
+/// <summary>Made by the SDK, never sent by the server: it tells a Run that its source is about to be sent again on the same socket, because a live source ended or the server was overloaded. A reader that falls behind may get only the newest one.</summary>
 /// <param name="Reason">Why the source is sent again.</param>
 /// <param name="Attempt">The number of this attempt, from 1. It sets the backoff, so it also counts reconnects and the other sources of the Pipeline, and it starts again after a healthy time.</param>
 /// <param name="Delay">Milliseconds before the source is sent again.</param>

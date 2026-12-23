@@ -19,7 +19,9 @@ public abstract class Handler
     /// Registers <paramref name="handler"/> for one type. Handlers of a type run in the order they were passed, each awaited before
     /// the next.
     /// <para>A Message handler is called for each Message a Run's reader pulls, before the reader gets it, so a Message that reaches
-    /// three Runs calls it three times. It never reads by itself: <see cref="Run.DrainAsync"/> does. If it throws, the read
+    /// three Runs calls it three times. A Run holds at most one unread message of each of the types
+    /// retrying, reconnecting, reconnected, queued, start and usage, so a handler whose reader falls behind gets only the newest
+    /// of each. It never reads by itself: <see cref="Run.DrainAsync"/> does. If it throws, the read
     /// fails with its exception, the handlers after it are not called, and the source is cancelled.</para>
     /// <para>An Event handler is called when the Pipeline's state changes, whether or not a Run is read. If an
     /// <see cref="Protocol.OpenedEvent"/> handler throws, connecting fails with its exception. If a
