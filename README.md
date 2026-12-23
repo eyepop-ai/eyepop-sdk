@@ -14,7 +14,7 @@ Client SDKs for the EyePop pipeline API. Version 5 is being written from the sta
 
 ## Example
 
-A web page that finds the people in front of your webcam, with the TypeScript SDK. It needs Node 24 or later and an EyePop API key:
+A web page that finds the people in front of your webcam or in a photo you pick, with the TypeScript SDK. It needs Node 24 or later and an EyePop API key:
 
 ```sh
 cd node

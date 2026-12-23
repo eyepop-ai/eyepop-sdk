@@ -19,16 +19,22 @@
       width: 100%;
       border-radius: 0.5rem;
     }
+    pre {
+      max-height: 20rem;
+      overflow: auto;
+    }
   </style>
 
   <h1>EyePop in the browser</h1>
 
   <form>
     <input name="apiKey" type="password" placeholder="EyePop API key" required />
-    <button type="submit">Start</button>
+    <button type="submit">Use the webcam</button>
+    <input name="photo" type="file" accept="image/*" aria-label="Or pick a photo" />
   </form>
   <p role="status"></p>
-  <canvas></canvas>
+  <canvas hidden></canvas>
+  <pre></pre>
 
   <script type="module">
     import { eyepop } from '../../packages/pipeline/src/index.ts'
@@ -36,48 +42,68 @@
     const form = document.querySelector('form')
     const status = document.querySelector('p')
     const canvas = document.querySelector('canvas')
+    const preview = document.querySelector('pre')
     const { EYEPOP_API_KEY = '', EYEPOP_URL: pipelineUrl } = import.meta.env
+    let showing
+
     form.apiKey.value = EYEPOP_API_KEY
 
-    form.addEventListener('submit', async (event) => {
+    form.addEventListener('submit', (event) => {
       event.preventDefault()
-      form.hidden = true
-      try {
-        const webcam = await openWebcam()
-        while (true) await showPeople(webcam, form.apiKey.value)
-      } catch (error) {
-        status.textContent = error.message
-        form.hidden = false
-      }
+      showWebcam().catch(showError)
     })
 
-    async function openWebcam() {
+    form.photo.addEventListener('change', () => {
+      const [photo] = form.photo.files
+      if (photo) showPhoto(photo).catch(showError)
+    })
+
+    async function showWebcam() {
       const video = document.createElement('video')
       video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true })
       await video.play()
-      return video
+
+      showing = video
+      try {
+        while (showing === video) {
+          const frame = new OffscreenCanvas(video.videoWidth, video.videoHeight)
+          frame.getContext('2d').drawImage(video, 0, 0)
+          await findPeople(video, frame, await frame.convertToBlob({ type: 'image/jpeg' }))
+        }
+      } finally {
+        for (const track of video.srcObject.getTracks()) track.stop()
+      }
     }
 
-    async function showPeople(webcam, apiKey) {
-      const frame = new OffscreenCanvas(webcam.videoWidth, webcam.videoHeight)
-      frame.getContext('2d').drawImage(webcam, 0, 0)
-      const photo = await frame.convertToBlob({ type: 'image/jpeg' })
+    async function showPhoto(photo) {
+      showing = photo
+      await findPeople(photo, await createImageBitmap(photo), photo)
+    }
 
-      const { predictions } = await eyepop.run('eyepop.person:latest', photo, { apiKey, pipelineUrl })
+    async function findPeople(source, picture, photo) {
+      const apiKey = form.apiKey.value
+      const { predictions, computeUnits } = await eyepop.run('eyepop.person:latest', photo, { apiKey, pipelineUrl })
+      if (showing !== source) return
 
       const people = predictions.flatMap(({ objects }) => objects)
       status.textContent = `${people.length} people`
-      draw(frame, people)
+      preview.textContent = JSON.stringify({ predictions, computeUnits }, null, 2)
+      draw(picture, people)
     }
 
-    function draw(frame, people) {
-      canvas.width = frame.width
-      canvas.height = frame.height
+    function draw(picture, people) {
+      canvas.hidden = false
+      canvas.width = picture.width
+      canvas.height = picture.height
       const context = canvas.getContext('2d')
-      context.drawImage(frame, 0, 0)
+      context.drawImage(picture, 0, 0)
       context.strokeStyle = 'lime'
       context.lineWidth = 3
       for (const { x, y, width, height } of people) context.strokeRect(x, y, width, height)
+    }
+
+    function showError(error) {
+      status.textContent = error.message
     }
   </script>
 </html>
