@@ -21,24 +21,6 @@ public class SupervisionVerdictTests
         AssertRetries(session, TimeSpan.FromSeconds(delaySeconds), forceExchange: true);
     }
 
-    public sealed class Refusal503
-    {
-        private readonly string _name;
-        private readonly Func<TimeSpan, Failure> _failure;
-
-        internal Refusal503(string name, Func<TimeSpan, Failure> failure) => (_name, _failure) = (name, failure);
-
-        internal Failure After(TimeSpan retryAfter) => _failure(retryAfter);
-
-        public override string ToString() => _name;
-    }
-
-    public static TheoryData<Refusal503> RefusalsThatAskForAWait => new()
-    {
-        new Refusal503("upgrade", after => new Failure.Upgrade(503, after)),
-        new Refusal503("exchange", after => new Failure.Exchange(503, after)),
-    };
-
     [Theory]
     [InlineData(false, 403)]
     [InlineData(true, 401)]

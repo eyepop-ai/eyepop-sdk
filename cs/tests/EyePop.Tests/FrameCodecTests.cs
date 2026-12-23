@@ -60,9 +60,6 @@ public class FrameCodecTests
         Assert.Equal(media, bytes[(5 + length)..]);
     }
 
-    public static IEnumerable<object[]> ReconnectFiles() =>
-        ProtocolExamples.FileNames(ProtocolExamples.Folder("invalid"), "message-reconnect");
-
     [Fact]
     public void The_known_tags_are_the_tags_of_the_message_union()
     {

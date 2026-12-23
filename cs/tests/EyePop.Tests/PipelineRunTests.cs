@@ -130,12 +130,13 @@ public class PipelineRunTests
         var rig = new Rig();
         var (pipeline, socket) = await rig.Open();
         var run = pipeline.Run(Url);
-        var messages = run.Messages().GetAsyncEnumerator();
-        var next = readerWaiting ? messages.MoveNextAsync().AsTask() : null;
+        var messages = readerWaiting ? run.Messages().GetAsyncEnumerator() : null;
+        var next = messages?.MoveNextAsync().AsTask();
 
         run.Cancel();
 
         Assert.Equal(run.Id, Rig.Id(await socket.SentOfType("stopSource")));
+        messages ??= run.Messages().GetAsyncEnumerator();
         socket.Say(new { type = "end", id = run.Id, reason = "stopped" });
         Assert.True(await (next ?? messages.MoveNextAsync().AsTask()).WaitAsync(TimeSpan.FromSeconds(5)));
         var end = Assert.IsType<EndMessage>(messages.Current);

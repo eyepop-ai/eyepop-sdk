@@ -42,6 +42,8 @@ public class UploadStreamDisposalTests
                 // Close has waited for it, so no time may be needed.
                 Assert.True(stream.Closed);
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(when));
         }
     }
 

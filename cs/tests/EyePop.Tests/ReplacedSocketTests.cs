@@ -46,6 +46,8 @@ public class ReplacedSocketTests
                 first.Say(Rig.Prediction(run.Id, 99));
                 await Eventually.True(() => first.ReceiveCalls > receives);
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(late));
         }
         second.Say(Rig.Prediction(run.Id, 1));
 
