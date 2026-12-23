@@ -2545,7 +2545,7 @@ export function encodeUploaded(value: Uploaded): JsonObject {
   return out
 }
 
-/** The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep. */
+/** The compute the source's remote calls used so far. Each message carries the total since the source was last sent: it starts again from zero when the SDK sends the source again. */
 export interface UsageMessage {
   readonly type: 'usage'
   /** The id of the Run the message belongs to. */

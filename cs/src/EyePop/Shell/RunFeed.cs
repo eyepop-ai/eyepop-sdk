@@ -93,8 +93,9 @@ internal sealed class RunFeed(string id, ReadDemand demand, Handlers handlers, A
 
     public void Complete(Exception? error) => _arrived.Writer.TryComplete(error);
 
+    // Not UsageMessage: its total starts again when the source is sent again, so an older one can hold compute no newer one has.
     private static bool IsStatus(RunMessage message) =>
-        message is RetryingMessage or ReconnectingMessage or ReconnectedMessage or QueuedMessage or StartMessage or UsageMessage;
+        message is RetryingMessage or ReconnectingMessage or ReconnectedMessage or QueuedMessage or StartMessage;
 
     private bool TryTake([NotNullWhen(true)] out RunMessage? message)
     {

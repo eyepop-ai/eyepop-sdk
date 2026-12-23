@@ -31,7 +31,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - **Breaking, C#:** a Run delivers the generated `QueuedMessage`, `ReconnectingMessage` and `ReconnectedMessage` instead of `Queued`, `Reconnecting` and `Reconnected`. `ReconnectingMessage.Delay` is in milliseconds, not a `TimeSpan`, and its `Cause` is a `Cause` (`Kind`, `Status`, `CloseCode`, `ErrorCode`), not an `EyePopException`. Their counts are `long`.
 - **Breaking, C#:** `Start`, `End`, `Usage` and `Dropped` are now `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`.
 - **Breaking, C#:** `EndReason` is now `EndMessageReason`.
-- C#: a Run holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage`, `StartMessage` and `UsageMessage`. A reader or handler that falls behind gets only the newest of each, not every one. Predictions, `DroppedMessage` and `EndMessage` are never replaced. Status messages alone no longer fill an unread Run and stop the other Runs.
+- C#: a Run holds at most one unread message of each of these types: `RetryingMessage`, `ReconnectingMessage`, `ReconnectedMessage`, `QueuedMessage` and `StartMessage`. A reader or handler that falls behind gets only the newest of each, not every one. Predictions, `UsageMessage`, `DroppedMessage` and `EndMessage` are never replaced. Status messages alone no longer fill an unread Run and stop the other Runs.
 - **Breaking, Go, Node, Python and Rust:** the generated types for `start`, `end`, `usage` and `dropped` are renamed the same way, to `StartMessage`, `EndMessage`, `UsageMessage` and `DroppedMessage`, with `EndMessageReason` for the reason of an `EndMessage`.
 
 ### Removed

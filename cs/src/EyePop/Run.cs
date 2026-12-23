@@ -21,7 +21,7 @@ public sealed class Run : IAsyncEnumerable<Prediction>, IAsyncDisposable
 
     /// <summary>
     /// Every message for this source, and the Pipeline's queued, retrying, reconnecting and reconnected messages. A Run holds at most one
-    /// unread message of each of these types: retrying, reconnecting, reconnected, queued, start and usage. A reader that falls
+    /// unread message of each of these types: retrying, reconnecting, reconnected, queued and start. A reader that falls
     /// behind gets only the newest of each. The enumeration fails with the exception the caller's own upload stream threw, not
     /// an <see cref="EyePopException"/>.
     /// </summary>

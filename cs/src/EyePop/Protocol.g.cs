@@ -2055,7 +2055,7 @@ internal sealed record Uploaded(string Id, long? Member = null, JsonObject? Raw 
 }
 
 
-/// <summary>The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep.</summary>
+/// <summary>The compute the source's remote calls used so far. Each message carries the total since the source was last sent: it starts again from zero when the SDK sends the source again.</summary>
 /// <param name="Id">The id of the Run the message belongs to.</param>
 /// <param name="MilliComputeUnits">Milli compute units used so far.</param>
 /// <param name="Raw">The JSON object this value was read from, or null for a value built in code. <c>ToJson</c> starts from it, so members the typed properties do not name are kept.</param>

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/usageMessage.json",
   "title": "usageMessage",
-  "description": "The compute the source's remote calls used so far. Each message carries the total, so the latest one is the one to keep.",
+  "description": "The compute the source's remote calls used so far. Each message carries the total since the source was last sent: it starts again from zero when the SDK sends the source again.",
   "type": "object",
   "properties": {
     "type": { "const": "usage" },

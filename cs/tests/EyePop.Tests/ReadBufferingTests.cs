@@ -181,7 +181,7 @@ public class ReadBufferingTests
         }
     }
 
-    private static readonly string[] Statuses = ["retrying", "reconnecting", "reconnected", "queued", "start", "usage"];
+    private static readonly string[] Statuses = ["retrying", "reconnecting", "reconnected", "queued", "start"];
 
     public static TheoryData<string> StatusTypes() => new(Statuses);
 
@@ -199,6 +199,7 @@ public class ReadBufferingTests
     [Theory]
     [InlineData("prediction")]
     [InlineData("dropped")]
+    [InlineData("usage")]
     [InlineData("end")]
     public async Task An_unread_message_that_is_not_a_status_message_is_never_replaced(string type)
     {

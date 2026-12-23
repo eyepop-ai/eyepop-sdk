@@ -20,7 +20,7 @@ public abstract class Handler
     /// the next.
     /// <para>A Message handler is called for each Message a Run's reader pulls, before the reader gets it, so a Message that reaches
     /// three Runs calls it three times. A Run holds at most one unread message of each of the types
-    /// retrying, reconnecting, reconnected, queued, start and usage, so a handler whose reader falls behind gets only the newest
+    /// retrying, reconnecting, reconnected, queued and start, so a handler whose reader falls behind gets only the newest
     /// of each. It never reads by itself: <see cref="Run.DrainAsync"/> does. If it throws, the read
     /// fails with its exception, the handlers after it are not called, and the source is cancelled.</para>
     /// <para>An Event handler is called when the Pipeline's state changes, whether or not a Run is read. If an
