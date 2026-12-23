@@ -5,6 +5,7 @@ const messages: Record<string, string> = {
   account_required: 'This API key or JWT can use several accounts. Set EYEPOP_ACCOUNT_UUID, or pass an accountUuid.',
   rate_limited: 'Too many requests. Try again in a moment.',
   connection_failed: 'Could not reach EyePop. Check the network connection.',
+  timed_out: 'EyePop took too long to answer. Try again.',
   unexpected_answer: 'EyePop sent an answer that the SDK does not understand.',
   too_large: 'The photo is too large.',
   source_failed: 'EyePop could not process the photo.',

@@ -1,9 +1,13 @@
-import { authUrls, productionPipelineUrl } from './constants.ts'
+import { authUrls, defaultTimeoutMs, productionPipelineUrl } from './constants.ts'
+import { EyePopError } from './error.ts'
 
 export interface Config {
   apiKey?: string
-  accountUuid?: string
   jwt?: string
+  accountUuid?: string
+  pipelineUrl?: string
+  authUrl?: string
+  timeoutMs?: number
 }
 
 export interface Dependencies {
@@ -14,18 +18,23 @@ export interface Dependencies {
 export type Context = ReturnType<typeof createContext>
 
 export function createContext(config: Config, { fetch, env }: Dependencies) {
-  const pipelineUrl = env.EYEPOP_URL || productionPipelineUrl
+  const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   return {
     fetch,
-    credential: (config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY)?.trim(),
+    credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
-    authUrl: env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)],
+    authUrl: config.authUrl || env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)],
+    timeoutMs: config.timeoutMs ?? defaultTimeoutMs,
   }
 }
 
-export function isSameContext(one: Context, other: Context): boolean {
-  return (Object.keys(one) as (keyof Context)[]).every((setting) => one[setting] === other[setting])
+function usableCredential(value: string | undefined): string {
+  const credential = value?.trim()
+  if (!credential) throw new EyePopError('missing_api_key')
+  // fetch prints the whole key when it refuses it as a header.
+  if (/[^\x21-\x7e]/.test(credential)) throw new EyePopError('unauthorized')
+  return credential
 }
 
 function environmentOf(pipelineUrl: string): keyof typeof authUrls {

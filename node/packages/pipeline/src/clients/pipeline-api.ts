@@ -7,31 +7,33 @@ import { answerOf, post, refusalOf } from './http.ts'
 
 export type Photo = Blob | Uint8Array
 export type Prediction = ServerPrediction & { objects: PredictedObject[] }
-export interface PhotoResult {
+export interface Result {
+  source: Photo
   predictions: Prediction[]
-  milliComputeUnits?: number
+  milliComputeUnits: number
+  error?: EyePopError
 }
 export type PipelineApi = ReturnType<typeof createPipelineApi>
 
-export function createPipelineApi({ fetch, pipelineUrl }: Context, computeApi: ComputeApi) {
-  const url = new URL(paths.pipeline, pipelineUrl)
+export function createPipelineApi(context: Context, computeApi: ComputeApi) {
+  const url = new URL(paths.pipeline, context.pipelineUrl)
 
   async function send(form: FormData): Promise<Response> {
-    const token = await computeApi.token()
-    const response = await post(fetch, url, token, form)
-    return response.status === 401 ? post(fetch, url, await computeApi.token(token), form) : response
+    const token = await computeApi.token(context)
+    const response = await post(context, url, token, form)
+    return response.status === 401 ? post(context, url, await computeApi.token(context, token), form) : response
   }
 
-  async function uploadPhoto(pop: Pop, photo: Photo): Promise<PhotoResult> {
+  async function uploadPhoto(pop: Pop, photo: Photo): Promise<Result> {
     const response = await send(photoForm(pop, photo))
     if (!response.ok) {
       const { code, message } = await refusalOf(response)
       throw new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message)
     }
 
-    const { predictions, ...rest } = await answerOf<UploadAnswer>(response)
+    const { predictions, milliComputeUnits = 0 } = await answerOf<UploadAnswer>(response)
     if (!predictions) throw new EyePopError('unexpected_answer')
-    return { ...rest, predictions: predictions.map(withObjects) }
+    return { source: photo, predictions: predictions.map(withObjects), milliComputeUnits }
   }
 
   return { uploadPhoto }

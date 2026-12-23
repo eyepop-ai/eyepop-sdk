@@ -8,7 +8,7 @@ Version 5 is being written from the start, TypeScript first.
 
 ### Added
 
-- TypeScript: `eyepop.run(pop, photo)` looks at one photo and gives back every prediction.
+- TypeScript: `eyepop.run(pop, photo)` looks at one photo and gives back every prediction. A config is an optional last argument.
 
 ### Changed
 

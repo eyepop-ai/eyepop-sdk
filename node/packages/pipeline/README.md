@@ -19,4 +19,6 @@ Set `EYEPOP_API_KEY` first. In a browser, pass the EyePop user's JWT instead. `f
 await eyepop.run('eyepop.person:latest', file, { jwt })
 ```
 
+The last argument takes any setting you want to change, such as `accountUuid` or `timeoutMs`. What you leave out comes from the environment, then from the defaults.
+
 Every failure at EyePop or on the network is an `EyePopError`. Its `message` is for people, its `code` is for programs, such as `ability_unavailable`, and its `cause` is what the server or `fetch` said.

@@ -1,17 +1,18 @@
+import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
 
-export async function post(fetch: typeof globalThis.fetch, url: URL, bearer: string, body?: FormData) {
-  try {
-    return await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${bearer}` }, body })
-  } catch (cause) {
-    throw new EyePopError('connection_failed', cause)
-  }
+export async function post({ fetch, timeoutMs }: Context, url: URL, bearer: string, body?: FormData) {
+  const headers = { Authorization: `Bearer ${bearer}` }
+  return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) }).catch(throwLost)
+}
+
+function throwLost(cause: unknown): never {
+  const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
+  throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', cause)
 }
 
 export async function answerOf<Answer>(response: Response): Promise<Partial<Answer>> {
-  const text = await response.text().catch((cause) => {
-    throw new EyePopError('connection_failed', cause)
-  })
+  const text = await response.text().catch(throwLost)
   try {
     return JSON.parse(text) ?? {}
   } catch (cause) {

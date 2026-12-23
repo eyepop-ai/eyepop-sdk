@@ -8,7 +8,7 @@ const photo = new Uint8Array([1, 2, 3])
 const env = { EYEPOP_API_KEY: 'key' }
 const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
 
-type Answer = Response | ((request: Request) => Response)
+type Answer = Response | ((request: Request) => Response | Promise<Response>)
 
 function fakeServer({
   exchange = Response.json({ access_token: 'token', expires_in: 3600 }),
@@ -125,14 +125,17 @@ test('gives back every prediction and the compute units', async () => {
   const answer = { predictions: [person, selected], milliComputeUnits: 12 }
   const { fetch } = fakeServer({ upload: Response.json(answer) })
 
-  assert.deepEqual(await createRun({ fetch, env })(ability, photo), answer)
+  assert.deepEqual(await createRun({ fetch, env })(ability, photo), { source: photo, ...answer })
 })
 
 test("a refused Pop throws the server's code and message", async () => {
   const refusal = { error: 'ability_unavailable', message: 'ability a.b:c is unavailable to this caller' }
   const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 422 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: refusal.error, message: refusal.message })
+  await assert.rejects(createRun({ fetch, env })(ability, photo), {
+    code: refusal.error,
+    message: refusal.message,
+  })
 })
 
 test("internal wording becomes a plain message, with the server's words as the cause", async () => {
@@ -151,7 +154,10 @@ test('a refused API key throws unauthorized', async () => {
   const error = { code: 'AUTH_001', message: 'Authentication failed' }
   const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized', cause: error.message })
+  await assert.rejects(createRun({ fetch, env })(ability, photo), {
+    code: 'unauthorized',
+    cause: error.message,
+  })
 })
 
 test('a plain text refusal from the pipeline API still has a code', async () => {
@@ -201,15 +207,51 @@ test('photos sent together share one exchange', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
-test('another API key or account never gets the token of the first', async () => {
+test('another API key, account or auth URL never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })
 
-  await run(ability, photo, { apiKey: 'one' })
-  await run(ability, photo, { apiKey: 'two' })
-  await run(ability, photo, { apiKey: 'two', accountUuid: 'account' })
+  for (const other of [{ apiKey: 'other' }, { accountUuid: 'other' }, { authUrl: 'https://other.example.com' }]) {
+    await run(ability, photo)
+    await run(ability, photo, other)
+  }
 
-  assert.equal(exchangesIn(requests), 3)
+  assert.equal(exchangesIn(requests), 6)
+})
+
+test('a setting that does not change the token keeps it', async () => {
+  const { fetch, requests } = fakeServer({})
+  const run = createRun({ fetch, env })
+
+  await run(ability, photo)
+  await run(ability, photo, { timeoutMs: 1000 })
+
+  assert.equal(exchangesIn(requests), 1)
+})
+
+test('an answer that takes longer than timeoutMs throws timed_out', { timeout: 500 }, async () => {
+  const fetch: typeof globalThis.fetch = (_, init) =>
+    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
+  const keepAlive = setTimeout(() => {}, 1000)
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo, { timeoutMs: 5 }), { code: 'timed_out' })
+  clearTimeout(keepAlive)
+})
+
+test('a short timeoutMs on one run does not apply to the next', async () => {
+  let exchangeMs = 0
+  const { fetch } = fakeServer({
+    exchange: async ({ signal }) => {
+      await new Promise((resolve) => setTimeout(resolve, exchangeMs))
+      signal.throwIfAborted()
+      return Response.json({ access_token: 'token', expires_in: 30 })
+    },
+  })
+  const run = createRun({ fetch, env })
+  await run(ability, photo, { timeoutMs: 100 })
+
+  exchangeMs = 200
+  await run(ability, photo)
 })
 
 test('photos sent together share the renewal of a token about to expire', async () => {

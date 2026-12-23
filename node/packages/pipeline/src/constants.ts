@@ -11,3 +11,6 @@ export const paths = {
 }
 
 export const renewTokenEarlyMs = 60_000
+
+// The server gives a pipeline 120 seconds to start and a photo 30 seconds to finish.
+export const defaultTimeoutMs = 180_000

@@ -10,10 +10,10 @@ interface Token {
 
 export type ComputeApi = ReturnType<typeof createComputeApi>
 
-export function createComputeApi(context: Context) {
+export function createComputeApi() {
   let latest: Promise<Token> | undefined
 
-  function exchange(): Promise<Token> {
+  function exchange(context: Context): Promise<Token> {
     const started = exchangeCredential(context)
     latest = started
     started.catch(() => {
@@ -22,27 +22,24 @@ export function createComputeApi(context: Context) {
     return started
   }
 
-  async function token(refused?: string): Promise<string> {
-    const held = latest ?? exchange()
+  async function token(context: Context, refused?: string): Promise<string> {
+    const held = latest ?? exchange(context)
     const { value, renewAt } = await held
     if (value !== refused && Date.now() < renewAt) return value
 
     const startedByAnotherPhoto = latest !== held ? latest : undefined
-    return (await (startedByAnotherPhoto ?? exchange())).value
+    return (await (startedByAnotherPhoto ?? exchange(context))).value
   }
 
   return { token }
 }
 
-async function exchangeCredential({ fetch, authUrl, credential, accountUuid }: Context): Promise<Token> {
-  if (!credential) throw new EyePopError('missing_api_key')
-  // fetch prints the whole key when it refuses it as a header.
-  if (/[^\x21-\x7e]/.test(credential)) throw new EyePopError('unauthorized')
-
+async function exchangeCredential(context: Context): Promise<Token> {
+  const { authUrl, credential, accountUuid } = context
   const url = new URL(paths.exchange, authUrl)
   if (accountUuid) url.searchParams.set('account_uuid', accountUuid)
 
-  const response = await post(fetch, url, credential)
+  const response = await post(context, url, credential)
   if (!response.ok) {
     const { message } = await refusalOf(response)
     throw new EyePopError(refusalCodes[response.status] ?? 'internal_error', message)
