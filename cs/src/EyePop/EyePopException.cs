@@ -15,7 +15,7 @@ public enum ErrorKind
     UpgradeRefused,
     /// <summary>The server refused a command, or the source ended in error. <see cref="EyePopException.ErrorCode"/> holds the server's code, such as <c>queue_full</c> or <c>live_source_open</c>, or <c>end_error</c> when the source ended with end reason error.</summary>
     CommandRejected,
-    /// <summary>The Pipeline was closed, or the server closed the socket in a way the SDK does not retry, or kept closing it until the SDK gave up. <see cref="EyePopException.CloseCode"/> and <see cref="EyePopException.ErrorCode"/> hold the close code and reason when the server closed it.</summary>
+    /// <summary>The Pipeline was closed, or the server closed the socket in a way the SDK does not retry, or kept closing it until the SDK gave up, or the server's pipeline stopped while it applied a pop. <see cref="EyePopException.CloseCode"/> and <see cref="EyePopException.ErrorCode"/> hold the close code and reason when the server closed it.</summary>
     Closed,
 }
 
