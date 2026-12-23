@@ -94,17 +94,19 @@ public class RunOnceTests
     }
 
     [Fact]
-    public async Task What_an_opened_handler_throws_reaches_the_reader()
+    public async Task What_an_opened_handler_throws_reaches_the_reader_and_not_Dispose_too()
     {
         var rig = new Rig();
-        var thrown = new InvalidOperationException("the handler broke");
+        // Its token equals that of a reader without one, which nobody can cancel.
+        var thrown = new OperationCanceledException("the handler gave up");
         var run = rig.RunOnce(UrlSource, Handler.On<OpenedEvent>(_ => throw thrown));
         var draining = run.DrainAsync();
         var socket = await rig.Sockets.Socket(0);
         await Answer(socket, "setPop");
 
-        Assert.Same(thrown, await Assert.ThrowsAsync<InvalidOperationException>(() => draining.WaitAsync(Soon)));
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => draining.WaitAsync(Soon)));
         AssertClosed(socket);
+        await run.DisposeAsync().AsTask().WaitAsync(Soon);
     }
 
     [Fact]
