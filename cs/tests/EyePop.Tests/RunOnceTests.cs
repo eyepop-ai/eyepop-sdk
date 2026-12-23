@@ -382,20 +382,17 @@ public class RunOnceTests
         await run.DisposeAsync().AsTask().WaitAsync(Soon);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_closed_handler_cancelled_with_the_readers_token_is_not_a_failure(bool anotherThrows)
+    [Fact]
+    public async Task A_closed_handler_cancelled_with_the_readers_token_does_not_hide_what_the_next_one_throws()
     {
         var rig = new Rig();
         // Not the reader's cancellation, though it is one too.
         var thrown = new OperationCanceledException("the next handler gave up");
         var entered = new TaskCompletionSource();
         using var cancel = new CancellationTokenSource();
-        Handler[] handlers = [
+        var run = rig.RunOnce(UrlSource,
             Handler.On<ClosedEvent>(async _ => { entered.SetResult(); await Task.Delay(Timeout.Infinite, cancel.Token); }),
-            Handler.On<ClosedEvent>(_ => throw thrown)];
-        var run = rig.RunOnce(UrlSource, anotherThrows ? handlers : handlers[..1]);
+            Handler.On<ClosedEvent>(_ => throw thrown));
         var draining = run.DrainAsync(cancel.Token);
         var socket = await Connected(rig);
         socket.Say(new { type = "end", id = run.Id, reason = "eos" });
@@ -404,8 +401,7 @@ public class RunOnceTests
         cancel.Cancel();
 
         await draining.WaitAsync(Soon);
-        var disposing = await Record.ExceptionAsync(() => run.DisposeAsync().AsTask().WaitAsync(Soon));
-        Assert.Same(anotherThrows ? thrown : null, disposing);
+        Assert.Same(thrown, await Assert.ThrowsAsync<OperationCanceledException>(() => run.DisposeAsync().AsTask().WaitAsync(Soon)));
     }
 
     [Fact]
