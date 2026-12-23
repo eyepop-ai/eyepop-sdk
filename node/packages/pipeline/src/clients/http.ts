@@ -6,6 +6,14 @@ export async function post({ fetch, timeoutMs }: Context, url: URL, bearer: stri
   return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) }).catch(throwLost)
 }
 
+export async function within<Value>(timeoutMs: number, work: Promise<Value>): Promise<Value> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new EyePopError('timed_out')), timeoutMs)
+  })
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+}
+
 function throwLost(cause: unknown): never {
   const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
   throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', cause)
@@ -26,7 +34,7 @@ export interface Refusal {
 }
 
 export async function refusalOf(response: Response): Promise<Refusal> {
-  const text = await response.text().catch(() => '')
+  const text = await response.text().catch(throwLost)
   try {
     const { error, message } = JSON.parse(text)
     return typeof error === 'string' ? { code: error, message } : { code: error.code, message: error.message }

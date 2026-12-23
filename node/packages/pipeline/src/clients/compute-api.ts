@@ -1,7 +1,7 @@
-import { paths, renewTokenEarlyMs } from '../constants.ts'
+import { defaultTimeoutMs, paths, renewTokenEarlyMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf } from './http.ts'
+import { answerOf, post, refusalOf, within } from './http.ts'
 
 interface Token {
   value: string
@@ -14,21 +14,26 @@ export function createComputeApi() {
   let latest: Promise<Token> | undefined
 
   function exchange(context: Context): Promise<Token> {
-    const started = exchangeCredential(context)
-    latest = started
-    started.catch(() => {
-      if (latest === started) latest = undefined
-    })
-    return started
+    latest = exchangeCredential({ ...context, timeoutMs: defaultTimeoutMs })
+    return latest
+  }
+
+  async function waitFor(exchanged: Promise<Token>, { timeoutMs }: Context): Promise<Token> {
+    try {
+      return await within(timeoutMs, exchanged)
+    } catch (error) {
+      if (latest === exchanged) latest = undefined
+      throw error
+    }
   }
 
   async function token(context: Context, refused?: string): Promise<string> {
     const held = latest ?? exchange(context)
-    const { value, renewAt } = await held
+    const { value, renewAt } = await waitFor(held, context)
     if (value !== refused && Date.now() < renewAt) return value
 
     const startedByAnotherPhoto = latest !== held ? latest : undefined
-    return (await (startedByAnotherPhoto ?? exchange(context))).value
+    return (await waitFor(startedByAnotherPhoto ?? exchange(context), context)).value
   }
 
   return { token }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
 import { createRun } from '../src/run.ts'
 
@@ -111,12 +112,27 @@ test('EYEPOP_AUTH_URL overrides where the API key is exchanged', async () => {
   assert.deepEqual(await originsCalledWith({ EYEPOP_AUTH_URL: auth }), [auth, 'https://pipeline.eyepop.ai'])
 })
 
+test('a pipelineUrl in the config wins over EYEPOP_URL', async () => {
+  const { fetch, requests } = fakeServer({})
+  const run = createRun({ fetch, env: { ...env, EYEPOP_URL: 'http://localhost:8080' } })
+
+  await run(ability, photo, { pipelineUrl: 'https://pipeline.example.com' })
+
+  assert.equal(requests[1]?.url, 'https://pipeline.example.com/api/v1/pipeline')
+})
+
 test('objects is an empty list when the server leaves it out', async () => {
   const { fetch } = fakeServer({})
 
   const { predictions } = await createRun({ fetch, env })(ability, photo)
 
   assert.deepEqual(predictions, [{ ...emptyFrame, objects: [] }])
+})
+
+test('computeUnits is 0 when the server leaves it out', async () => {
+  const { fetch } = fakeServer({})
+
+  assert.equal((await createRun({ fetch, env })(ability, photo)).computeUnits, 0)
 })
 
 test('gives back every prediction and the compute units', async () => {
@@ -150,6 +166,12 @@ test("internal wording becomes a plain message, with the server's words as the c
   })
 })
 
+test('no API key and no JWT throws missing_api_key', async () => {
+  const { fetch } = fakeServer({})
+
+  await assert.rejects(createRun({ fetch, env: {} })(ability, photo), { code: 'missing_api_key' })
+})
+
 test('a refused API key throws unauthorized', async () => {
   const error = { code: 'AUTH_001', message: 'Authentication failed' }
   const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })
@@ -166,18 +188,23 @@ test('a plain text refusal from the pipeline API still has a code', async () => 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
 })
 
-test('an answer without predictions throws unexpected_answer', async () => {
-  for (const answer of [{}, null]) {
-    const { fetch } = fakeServer({ upload: Response.json(answer) })
+test('an answer without predictions or without a token throws unexpected_answer', async () => {
+  for (const server of [
+    { upload: Response.json({}) },
+    { upload: Response.json(null) },
+    { exchange: Response.json({}) },
+  ]) {
+    const { fetch } = fakeServer(server)
     await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
   }
 })
 
-test('a connection lost during the answer throws connection_failed', async () => {
-  const lost = () => new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) }))
-  const { fetch } = fakeServer({ upload: lost })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed' })
+test('a connection lost during an answer or a refusal throws connection_failed', async () => {
+  for (const status of [200, 503]) {
+    const lost = new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) })
+    const { fetch } = fakeServer({ upload: () => new Response(lost, { status }) })
+    await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed' })
+  }
 })
 
 test('a network failure throws connection_failed and keeps its cause', async () => {
@@ -229,28 +256,40 @@ test('a setting that does not change the token keeps it', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
-test('an answer that takes longer than timeoutMs throws timed_out', { timeout: 500 }, async () => {
-  const fetch: typeof globalThis.fetch = (_, init) =>
-    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
-  const keepAlive = setTimeout(() => {}, 1000)
+async function slowToken({ signal }: Request) {
+  await sleep(100)
+  signal.throwIfAborted()
+  return Response.json({ access_token: 'token', expires_in: 3600 })
+}
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo, { timeoutMs: 5 }), { code: 'timed_out' })
-  clearTimeout(keepAlive)
+test('an exchange or an upload that takes longer than timeoutMs throws timed_out', async () => {
+  for (const server of [{ exchange: slowToken }, { upload: slowToken }]) {
+    const { fetch } = fakeServer(server)
+    await assert.rejects(createRun({ fetch, env })(ability, photo, { timeoutMs: 20 }), { code: 'timed_out' })
+  }
 })
 
-test('a short timeoutMs on one run does not apply to the next', async () => {
-  let exchangeMs = 0
+test('a short timeoutMs never ends the exchange that another photo waits for', async () => {
+  const { fetch, requests } = fakeServer({ exchange: slowToken })
+  const run = createRun({ fetch, env })
+
+  const [impatient, patient] = await Promise.allSettled([run(ability, photo, { timeoutMs: 20 }), run(ability, photo)])
+
+  assert.deepEqual([impatient.status, patient.status], ['rejected', 'fulfilled'])
+  assert.equal(exchangesIn(requests), 1)
+})
+
+test('the next run does not wait for an exchange that timed out', { timeout: 1000 }, async () => {
+  const answers = [new Promise<Response>(() => {}), slowToken]
   const { fetch } = fakeServer({
-    exchange: async ({ signal }) => {
-      await new Promise((resolve) => setTimeout(resolve, exchangeMs))
-      signal.throwIfAborted()
-      return Response.json({ access_token: 'token', expires_in: 30 })
+    exchange: (request) => {
+      const answer = answers.shift()
+      return typeof answer === 'function' ? answer(request) : (answer ?? Response.error())
     },
   })
   const run = createRun({ fetch, env })
-  await run(ability, photo, { timeoutMs: 100 })
 
-  exchangeMs = 200
+  await assert.rejects(run(ability, photo, { timeoutMs: 20 }), { code: 'timed_out' })
   await run(ability, photo)
 })
 
