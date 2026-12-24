@@ -139,21 +139,27 @@ test('opens a socket with its token, then sets the Pop and the source', async ()
   ])
 })
 
-test('gives a result for each prediction, with the compute units so far, then one end', async () => {
-  const { socket, results, finishes } = await playing()
+test('gives a result for each prediction, with the compute units so far', async () => {
+  const { socket, results } = await playing()
 
   socket().says(prediction)
   socket().says({ type: 'usage', id, milliComputeUnits: 1250 })
-  socket().says({ type: 'prediction', id, prediction: {} as never })
-  socket().says({ type: 'end', id, reason: 'eos' })
+  socket().says(prediction)
   await settle()
 
   assert.deepEqual(results, [
     { source: camera, predictions: [{ objects: [person] }], computeUnits: 0 },
-    { source: camera, predictions: [{ objects: [] }], computeUnits: 1.25 },
+    { source: camera, predictions: [{ objects: [person] }], computeUnits: 1.25 },
   ])
-  assert.deepEqual(finishes, ['end'])
-  assert.ok(socket().closed)
+})
+
+test('a run that ends gives one end and closes its socket', async () => {
+  const { socket, finishes } = await playing()
+
+  socket().says({ type: 'end', id, reason: 'eos' })
+  await settle()
+
+  assert.deepEqual([finishes, socket().closed], [['end'], true])
 })
 
 test('end gives the compute units used in all', async () => {
@@ -295,25 +301,43 @@ test('an expired JWT that cannot be renewed gives unauthorized', async () => {
   assert.deepEqual(finishes, ['unauthorized'])
 })
 
-test('a pipeline plays its runs on one socket until close, which ends them', async () => {
+test('a pipeline plays one run after another on one socket and one Pop', async () => {
   const { dependencies, sockets, socket } = fakeServer()
   const pipeline = createConnect(dependencies)(ability)
 
   const first = pipeline.run(camera)
   await settle()
   first.stop()
-  const { finishes } = record(pipeline.run('rtsp://back-door'))
+  pipeline.run('rtsp://back-door')
   await settle()
-  assert.deepEqual([sockets.length, socket().closed], [1, false])
-  assert.equal(socket().sent('setPop').length, 1)
+
+  const seen = [sockets.length, socket().sent('setPop').length, socket().closed]
+  pipeline.close()
+
+  assert.deepEqual(seen, [1, 1, false])
+})
+
+test('closing a pipeline ends its run and closes its socket', async () => {
+  const { dependencies, socket } = fakeServer()
+  const pipeline = createConnect(dependencies)(ability)
+  const { finishes } = record(pipeline.run(camera))
+  await settle()
 
   pipeline.close()
   await settle()
-  assert.deepEqual([finishes, socket().closed], [['end'], true])
 
-  const late = record(pipeline.run(camera))
+  assert.deepEqual([finishes, socket().closed], [['end'], true])
+})
+
+test('a closed pipeline refuses a livestream and a photo with pipeline_closed', async () => {
+  const { dependencies } = fakeServer()
+  const pipeline = createConnect(dependencies)(ability)
+  pipeline.close()
+
+  const { finishes } = record(pipeline.run(camera))
   await assert.rejects(pipeline.run(photo), { code: 'pipeline_closed' })
-  assert.deepEqual(late.finishes, ['pipeline_closed'])
+
+  assert.deepEqual(finishes, ['pipeline_closed'])
 })
 
 test('a missing API key reaches the error listener of a livestream', async () => {

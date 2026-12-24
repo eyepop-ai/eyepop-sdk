@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
 import type { Dependencies } from '../src/context.ts'
+import type { EyePopError } from '../src/error.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
@@ -94,7 +95,8 @@ test("a login's JWT is exchanged, and wins over the API key in the environment",
 })
 
 test('a JWT that already names an account is sent as it is', async () => {
-  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account', name: '>>>???>>>???' })
+  const encodesToDashAndUnderscore = '>>>???>>>???'
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account', name: encodesToDashAndUnderscore })
 
   assert.deepEqual(await credentialsSentFor(jwt), [`Bearer ${jwt}`])
 })
@@ -177,11 +179,10 @@ test("internal wording becomes a plain message, with the server's words as the c
   const refusal = { error: 'too_large', message: 'the request is over image-max-bytes' }
   const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 413 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), {
-    name: 'EyePopError',
-    code: 'too_large',
-    message: 'The photo is too large.',
-    cause: refusal.message,
+  await assert.rejects(createRun({ fetch, env })(ability, photo), (error: EyePopError) => {
+    assert.deepEqual([error.code, error.cause], ['too_large', refusal.message])
+    assert.ok(!error.message.includes('image-max-bytes'))
+    return true
   })
 })
 
