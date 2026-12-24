@@ -56,7 +56,8 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
 
 async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token: string) {
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
-  const listeners = new Map<string, (message: Message) => void>()
+  const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()
+  let closedWith: string | undefined
   const opened = Promise.withResolvers<void>()
   const closed = Promise.withResolvers<string>()
   let heard = true
@@ -67,11 +68,13 @@ async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token:
   webSocket.addEventListener('message', ({ data }) => {
     heard = true
     const message: Message = JSON.parse(data)
-    if ('id' in message && message.id) listeners.get(message.id)?.(message)
+    if ('id' in message && message.id) pending.get(message.id)?.receive(message)
   })
 
   function close(reason = '') {
     clearInterval(heartbeat)
+    closedWith ??= reason
+    for (const { fail } of pending.values()) fail(new EyePopError('connection_failed', closedWith))
     closed.resolve(reason)
     webSocket.close()
   }
@@ -82,15 +85,16 @@ async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token:
 
   function ask(command: Command, isLast: (message: Message) => boolean): Promise<void> {
     const answered = new Promise<void>((resolve, reject) => {
-      closed.promise.then((reason) => reject(new EyePopError('connection_failed', reason)))
-      listeners.set(command.id, (message) => {
+      if (closedWith !== undefined) return reject(new EyePopError('connection_failed', closedWith))
+      const receive = (message: Message) => {
         const failure = failureIn(message)
         if (failure) reject(failure)
         else if (isLast(message)) resolve()
-      })
+      }
+      pending.set(command.id, { receive, fail: reject })
       send(command)
     })
-    return answered.finally(() => listeners.delete(command.id))
+    return answered.finally(() => pending.delete(command.id))
   }
 
   // A connection can die without a close event, as when the wifi drops.
