@@ -6,7 +6,7 @@ import { within } from './http.ts'
 import type { Command, Message, Pop } from './protocol.generated.ts'
 
 export interface Socket {
-  ask(command: Command, isLast: (message: Message) => boolean): Promise<void>
+  ask(command: Command, isLast: (message: Message) => boolean, media?: Blob): Promise<void>
   send(command: Command): void
   close(): void
   closed: Promise<string>
@@ -101,11 +101,11 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     webSocket.close()
   }
 
-  function send(command: Command) {
-    webSocket.send(JSON.stringify(command))
+  function send(command: Command, media?: Blob) {
+    webSocket.send(media ? withMedia(command, media) : JSON.stringify(command))
   }
 
-  function ask(command: Command, isLast: (message: Message) => boolean): Promise<void> {
+  function ask(command: Command, isLast: (message: Message) => boolean, media?: Blob): Promise<void> {
     const answered = new Promise<void>((resolve, reject) => {
       if (failedWith) return reject(failedWith)
       const receive = (message: Message) => {
@@ -114,7 +114,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
         else if (isLast(message)) resolve()
       }
       pending.set(command.id, { receive, fail: reject })
-      send(command)
+      send(command, media)
     })
     return answered.finally(() => pending.delete(command.id))
   }
@@ -140,6 +140,16 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   }
   heartbeat = setInterval(closeWhenSilent, heartbeatMs)
   return { ask, send, close: quit, closed: closed.promise }
+}
+
+const combinedUpload = 2
+
+function withMedia(command: Command, media: Blob): Blob {
+  const header = new TextEncoder().encode(JSON.stringify(command))
+  const prefix = new DataView(new ArrayBuffer(5))
+  prefix.setUint8(0, combinedUpload)
+  prefix.setUint32(1, header.length)
+  return new Blob([prefix.buffer, header, media])
 }
 
 function parsed(data: string): Message | undefined {
