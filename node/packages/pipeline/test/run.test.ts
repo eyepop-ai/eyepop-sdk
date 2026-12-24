@@ -307,6 +307,20 @@ test('the store drops a token that is due for renewal', async () => {
   assert.equal(tokens.size, 1)
 })
 
+test('a JWT that names an account also drops tokens due for renewal', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  let time = 0
+  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1 }
+  const run = createRunWith(createPipelines(dependencies, tokens))
+  await run(ability, photo)
+
+  time = 3600_000
+  await run(ability, photo, { jwt: jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' }) })
+
+  assert.equal(tokens.size, 0)
+})
+
 test('another API key, account or auth URL never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })

@@ -55,10 +55,10 @@ export function createTokenStore(): TokenStore {
   }
 
   async function token(context: Context, refused?: string): Promise<string> {
-    if (namesAnAccount(context.credential)) return context.credential
-
     const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
     dropExpired(key, context.now())
+    if (namesAnAccount(context.credential)) return context.credential
+
     const held = exchangeUnlessReplaced(key, context)
     const { value, renewAt } = await waitFor(key, held, context)
     if (value !== refused && context.now() < renewAt) return value
