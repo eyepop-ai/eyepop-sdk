@@ -52,6 +52,8 @@ const pop: Pop = {
 }
 ```
 
+An ability name needs its tag, such as `eyepop.person:latest`; a name without one is refused with `ability_unavailable`.
+
 A name is always read as `ability`. To use an ability by its UUID, write a whole Pop with `abilityUuid` instead:
 
 ```ts
