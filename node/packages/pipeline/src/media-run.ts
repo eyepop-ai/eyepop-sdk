@@ -50,10 +50,11 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
         if (!connected || !canPlayOn || !isPassing(error)) throw error
 
         if (failedAttempts === 0) failingSince = Date.now()
-        if (Date.now() - failingSince >= connection.timeoutMs) throw error
+        const remainingMs = failingSince + connection.timeoutMs - Date.now()
+        if (remainingMs <= 0) throw error
         unitsBefore += unitsNow
         unitsNow = 0
-        await sleep(reconnectDelay(failedAttempts++), stopping.promise)
+        await sleep(Math.min(reconnectDelay(failedAttempts++), remainingMs), stopping.promise)
       }
     }
   }

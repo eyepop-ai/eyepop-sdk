@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mock, test } from 'node:test'
+import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createConnect } from '../src/connect.ts'
 import type { Config, Dependencies } from '../src/context.ts'
@@ -84,10 +84,11 @@ function fakeServer(server: Server = {}) {
   return { dependencies, sockets, socket }
 }
 
-const runs: Run[] = []
-
-function record(run: Run) {
-  runs.push(run)
+function record(t: TestContext, run: Run) {
+  t.after(async () => {
+    run.stop()
+    await settle()
+  })
   const results: Result[] = []
   const finishes: string[] = []
   run
@@ -101,10 +102,10 @@ const id = 'source-1'
 const start: Message = { type: 'start', id }
 const prediction: Message = { type: 'prediction', id, prediction: { objects: [person] } as never }
 
-async function playing(server: Server = {}, media = camera, config: Config = {}) {
+async function playing(t: TestContext, server: Server = {}, media = camera, config: Config = {}) {
   const fake = fakeServer(server)
   const run = createRun(fake.dependencies)(ability, media, config)
-  const recorded = record(run)
+  const recorded = record(t, run)
   await settle()
   fake.socket().says(start)
   return { ...fake, ...recorded, run }
@@ -121,14 +122,12 @@ function useFakeTime() {
   }
 }
 
-test.afterEach(async () => {
-  for (const run of runs.splice(0)) run.stop()
-  await settle()
+test.afterEach(() => {
   mock.timers.reset()
 })
 
-test('opens a socket with its token, then sets the Pop and the source', async () => {
-  const { socket } = await playing()
+test('opens a socket with its token, then sets the Pop and the source', async (t) => {
+  const { socket } = await playing(t)
 
   const { url, protocols, commands } = socket()
   assert.equal(url, 'wss://pipeline.eyepop.ai/api/v1/pipeline')
@@ -139,8 +138,8 @@ test('opens a socket with its token, then sets the Pop and the source', async ()
   ])
 })
 
-test('gives a result for each prediction, with the compute units so far', async () => {
-  const { socket, results } = await playing()
+test('gives a result for each prediction, with the compute units so far', async (t) => {
+  const { socket, results } = await playing(t)
 
   socket().says(prediction)
   socket().says({ type: 'usage', id, milliComputeUnits: 1250 })
@@ -153,8 +152,8 @@ test('gives a result for each prediction, with the compute units so far', async 
   ])
 })
 
-test('a run that ends gives one end and closes its socket', async () => {
-  const { socket, finishes } = await playing()
+test('a run that ends gives one end and closes its socket', async (t) => {
+  const { socket, finishes } = await playing(t)
 
   socket().says({ type: 'end', id, reason: 'eos' })
   await settle()
@@ -162,8 +161,8 @@ test('a run that ends gives one end and closes its socket', async () => {
   assert.deepEqual([finishes, socket().closed], [['end'], true])
 })
 
-test('end gives the compute units used in all', async () => {
-  const { socket, run } = await playing()
+test('end gives the compute units used in all', async (t) => {
+  const { socket, run } = await playing(t)
   const totals: number[] = []
   run.on('end', ({ computeUnits }) => totals.push(computeUnits))
 
@@ -174,8 +173,8 @@ test('end gives the compute units used in all', async () => {
   assert.deepEqual(totals, [2.5])
 })
 
-test('stop gives one end, and no result after it', async () => {
-  const { socket, run, results, finishes } = await playing()
+test('stop gives one end, and no result after it', async (t) => {
+  const { socket, run, results, finishes } = await playing(t)
 
   run.stop()
   socket().says(prediction)
@@ -186,8 +185,8 @@ test('stop gives one end, and no result after it', async () => {
   assert.deepEqual([results, finishes], [[], ['end']])
 })
 
-test('a source that fails gives one error with what the server said', async () => {
-  const { socket, run, finishes } = await playing()
+test('a source that fails gives one error with what the server said', async (t) => {
+  const { socket, run, finishes } = await playing(t)
   let cause: unknown
   run.on('error', (error) => {
     cause = error.cause
@@ -199,11 +198,11 @@ test('a source that fails gives one error with what the server said', async () =
   assert.deepEqual([finishes, cause], [['source_failed'], 'no route to host'])
 })
 
-test('a refused Pop gives its error and never sets the source', async () => {
+test('a refused Pop gives its error and never sets the source', async (t) => {
   const refusedPop: Message = { type: 'error', id: 'pop', error: 'ability_unavailable', message: 'not yours' }
   const { dependencies, socket } = fakeServer({ refusedPop })
 
-  const { finishes } = record(createRun(dependencies)(ability, camera))
+  const { finishes } = record(t, createRun(dependencies)(ability, camera))
   await settle()
 
   assert.deepEqual(finishes, ['ability_unavailable'])
@@ -211,18 +210,18 @@ test('a refused Pop gives its error and never sets the source', async () => {
   assert.ok(socket().closed)
 })
 
-test('a server that cannot be reached at the start gives an error at once', async () => {
+test('a server that cannot be reached at the start gives an error at once', async (t) => {
   const { dependencies } = fakeServer({ unreachable: () => true })
 
-  const { finishes } = record(createRun(dependencies)(ability, camera))
+  const { finishes } = record(t, createRun(dependencies)(ability, camera))
   await settle()
 
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
-test('a livestream carries on after a dropped connection, and so do its compute units', async () => {
+test('a livestream carries on after a dropped connection, and so do its compute units', async (t) => {
   const wait = useFakeTime()
-  const { socket, results, finishes } = await playing()
+  const { socket, results, finishes } = await playing(t)
   socket().says({ type: 'usage', id, milliComputeUnits: 1000 })
 
   socket().drops()
@@ -236,9 +235,9 @@ test('a livestream carries on after a dropped connection, and so do its compute 
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
 })
 
-test('a livestream that a busy server turns away tries again', async () => {
+test('a livestream that a busy server turns away tries again', async (t) => {
   const wait = useFakeTime()
-  const { socket, finishes } = await playing()
+  const { socket, finishes } = await playing(t)
 
   socket().says({ type: 'error', id, error: 'overloaded', message: 'reconnect to reach another replica' })
   socket().drops('overloaded')
@@ -248,8 +247,8 @@ test('a livestream that a busy server turns away tries again', async () => {
   assert.deepEqual(finishes, [])
 })
 
-test('a file that had started gives an error when the connection drops', async () => {
-  const { socket, finishes } = await playing({}, 'https://example.com/clip.mp4')
+test('a file that had started gives an error when the connection drops', async (t) => {
+  const { socket, finishes } = await playing(t, {}, 'https://example.com/clip.mp4')
 
   socket().drops()
   await settle()
@@ -257,32 +256,32 @@ test('a file that had started gives an error when the connection drops', async (
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
-test('a livestream gives an error when it cannot reconnect within timeoutMs', async () => {
+test('a livestream gives an error when it cannot reconnect within timeoutMs', async (t) => {
   const wait = useFakeTime()
   let down = false
-  const { socket, finishes } = await playing({ unreachable: () => down }, camera, { timeoutMs: 10_000 })
+  const { socket, finishes } = await playing(t, { unreachable: () => down }, camera, { timeoutMs: 10_000 })
 
   down = true
   socket().drops()
-  await wait(5000)
+  await wait(9000)
   assert.deepEqual(finishes, [])
-  await wait(20_000)
+  await wait(2000)
 
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
-test('a connection that stops answering counts as dropped', async () => {
+test('a connection that stops answering counts as dropped', async (t) => {
   const wait = useFakeTime()
-  const { sockets } = await playing({ answersPings: false })
+  const { sockets } = await playing(t, { answersPings: false })
 
   await wait(42_000)
 
   assert.equal(sockets.length, 2)
 })
 
-test('an expired token is renewed for the next connection', async () => {
+test('an expired token is renewed for the next connection', async (t) => {
   const wait = useFakeTime()
-  const { socket } = await playing()
+  const { socket } = await playing(t)
 
   socket().drops('credential_expired')
   await wait(1000)
@@ -290,10 +289,10 @@ test('an expired token is renewed for the next connection', async () => {
   assert.equal(socket(1).protocols[1], 'eyepop.bearer.token-2')
 })
 
-test('an expired JWT that cannot be renewed gives unauthorized', async () => {
+test('an expired JWT that cannot be renewed gives unauthorized', async (t) => {
   const wait = useFakeTime()
   const claims = Buffer.from(JSON.stringify({ 'https://ident.eyepop.ai/account-uuid': 'account' }))
-  const { socket, finishes } = await playing({}, camera, { jwt: `header.${claims.toString('base64url')}.signature` })
+  const { socket, finishes } = await playing(t, {}, camera, { jwt: `header.${claims.toString('base64url')}.signature` })
 
   socket().drops('credential_expired')
   await wait(1000)
@@ -317,10 +316,10 @@ test('a pipeline plays one run after another on one socket and one Pop', async (
   assert.deepEqual(seen, [1, 1, false])
 })
 
-test('closing a pipeline ends its run and closes its socket', async () => {
+test('closing a pipeline ends its run and closes its socket', async (t) => {
   const { dependencies, socket } = fakeServer()
   const pipeline = createConnect(dependencies)(ability)
-  const { finishes } = record(pipeline.run(camera))
+  const { finishes } = record(t, pipeline.run(camera))
   await settle()
 
   pipeline.close()
@@ -329,21 +328,21 @@ test('closing a pipeline ends its run and closes its socket', async () => {
   assert.deepEqual([finishes, socket().closed], [['end'], true])
 })
 
-test('a closed pipeline refuses a livestream and a photo with pipeline_closed', async () => {
+test('a closed pipeline refuses a livestream and a photo with pipeline_closed', async (t) => {
   const { dependencies } = fakeServer()
   const pipeline = createConnect(dependencies)(ability)
   pipeline.close()
 
-  const { finishes } = record(pipeline.run(camera))
+  const { finishes } = record(t, pipeline.run(camera))
   await assert.rejects(pipeline.run(photo), { code: 'pipeline_closed' })
 
   assert.deepEqual(finishes, ['pipeline_closed'])
 })
 
-test('a missing API key reaches the error listener of a livestream', async () => {
+test('a missing API key reaches the error listener of a livestream', async (t) => {
   const { dependencies } = fakeServer()
 
-  const { finishes } = record(createRun({ ...dependencies, env: {} })(ability, camera))
+  const { finishes } = record(t, createRun({ ...dependencies, env: {} })(ability, camera))
   await settle()
 
   assert.deepEqual(finishes, ['missing_api_key'])
@@ -355,9 +354,9 @@ function runPhoto(answer: () => Promise<Response>) {
   return createRun({ ...fakeServer().dependencies, fetch: fetch as typeof globalThis.fetch })(ability, photo)
 }
 
-test('a photo gives its result to a listener and to await, then one end', async () => {
+test('a photo gives its result to a listener and to await, then one end', async (t) => {
   const run = runPhoto(async () => Response.json({ predictions: [{ objects: [person] }], milliComputeUnits: 500 }))
-  const { results, finishes } = record(run)
+  const { results, finishes } = record(t, run)
 
   const result = await run
   await settle()
@@ -365,16 +364,19 @@ test('a photo gives its result to a listener and to await, then one end', async 
   assert.deepEqual([results, finishes], [[result], ['end']])
 })
 
-test('a photo that fails gives its error to a listener, without await', async () => {
-  const { finishes } = record(runPhoto(async () => new Response('no access', { status: 403 })))
+test('a photo that fails gives its error to a listener, without await', async (t) => {
+  const { finishes } = record(
+    t,
+    runPhoto(async () => new Response('no access', { status: 403 })),
+  )
   await settle()
 
   assert.deepEqual(finishes, ['forbidden'])
 })
 
-test('a stopped photo gives one end, and await throws stopped', { timeout: 1000 }, async () => {
+test('a stopped photo gives one end, and await throws stopped', { timeout: 1000 }, async (t) => {
   const run = runPhoto(() => new Promise(() => {}))
-  const { finishes } = record(run)
+  const { finishes } = record(t, run)
 
   run.stop()
 
