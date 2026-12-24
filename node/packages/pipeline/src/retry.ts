@@ -31,7 +31,7 @@ export async function retrying<Value>(
   }
 }
 
-export function isTemporary(error: unknown): error is EyePopError {
+function isTemporary(error: unknown): error is EyePopError {
   return error instanceof EyePopError && temporaryCodes.includes(error.code)
 }
 
