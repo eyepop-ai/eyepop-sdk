@@ -261,6 +261,16 @@ test('a livestream carries on after a dropped connection, and so do its compute 
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
 })
 
+test('a livestream reconnects after the server fails and closes its socket', async (t) => {
+  const wait = useFakeTime()
+  const { socket, finishes } = await playing(t)
+
+  socket().says({ type: 'error', error: 'internal_error', message: 'the runner stopped' } as never)
+  await wait(1000)
+
+  assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
+})
+
 test('a livestream that a busy server turns away tries again', async (t) => {
   const wait = useFakeTime()
   const { socket, finishes } = await playing(t)
