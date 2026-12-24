@@ -34,7 +34,8 @@ export interface Prediction extends Omit<FramePrediction, 'objects'> {
 }
 
 /** One answer of a run, in the same shape for every source. */
-export interface Result extends WithOwnFieldTypes<RunResult, { source: Source; predictions: Prediction[] }> {}
+export interface Result
+  extends WithOwnFieldTypes<RunResult, { source: Source; predictions: Prediction[]; error?: EyePopError }> {}
 
 /** What a run waits for. */
 export interface Status
@@ -47,7 +48,8 @@ export interface Status
 export interface RunEvents {
   /**
    * A `Result`: one for a photo, and one for each prediction EyePop sends for an address, usually one per frame the
-   * Pop looks at. A livestream that is read too slowly misses some.
+   * Pop looks at. A livestream that is read too slowly misses some. In a list, an item that failed gives one with
+   * its `error`.
    */
   result: Result
   /** The run is over, or was stopped. */
@@ -70,14 +72,18 @@ export interface Run {
 }
 
 /**
- * A Pop kept for many runs, from `eyepop.connect`. Each photo is its own request. Each address plays on a connection
- * of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
+ * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, and the photos of a list share one
+ * connection. Each address plays on a connection of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
  */
 export interface Pipeline {
   /** Sends one photo. Await it, or listen for its events. */
   run(photo: Photo): Run & Promise<Result>
+  /** Sends many photos. Await it for a `Result` for each, in the same order, or listen for its events. */
+  run(photos: Photo[]): Run & Promise<Result[]>
   /** Plays a video, a livestream or a photo behind an address. Listen for its events. */
   run(media: Media): Run
+  /** Runs any mix of photos and addresses, such as several cameras. Listen for its events. */
+  run(sources: Source[]): Run
   /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited. */
   run(source: Source): Run | (Run & Promise<Result>)
   /** Ends every run in progress and its connection. The pipeline then refuses new runs. */
@@ -94,12 +100,26 @@ export interface EyePop {
    */
   run(pop: string | Pop, photo: Photo, config?: Config): Run & Promise<Result>
   /**
+   * Finds what the Pop asks for in many photos. One that fails gives a `Result` with its `error`.
+   *
+   * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
+   * @example const results = await eyepop.run('eyepop.person:latest', photos)
+   */
+  run(pop: string | Pop, photos: Photo[], config?: Config): Run & Promise<Result[]>
+  /**
    * Plays a video, a livestream or a photo behind an address, and closes the connection when it ends.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    * @example eyepop.run('eyepop.person:latest', 'rtsp://front-door').on('result', console.log)
    */
   run(pop: string | Pop, media: Media, config?: Config): Run
+  /**
+   * Runs any mix of photos and addresses in one run, such as several cameras.
+   *
+   * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
+   * @example eyepop.run('eyepop.person:latest', ['rtsp://front-door', 'rtsp://back-door']).on('result', console.log)
+   */
+  run(pop: string | Pop, sources: Source[], config?: Config): Run
   /**
    * Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited.
    *

@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises'
 import { createTokenStore } from '../src/clients/compute-api.ts'
 import { createPipelines } from '../src/connect.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
-import type { Config, Result, Run } from '../src/index.ts'
+import type { Config, Result, Run, Source } from '../src/index.ts'
 import { createPhotoSender } from '../src/photo-sender.ts'
 import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
@@ -602,12 +602,13 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
 }
 
-const labelsOf = async (results: Promise<Result>[]) =>
+const labelsOf = async (results: (Result | Promise<Result>)[]) =>
   (await Promise.all(results)).map(({ predictions }) =>
     predictions.flatMap(({ objects }) => objects.map(({ classLabel }) => classLabel)),
   )
 
 const numbered = (count: number) => Array.from({ length: count }, (_, number) => new Uint8Array([number]))
+const twoPhotos = () => [new Uint8Array([0]), new Uint8Array([1])] as const
 
 async function uploads(list: ReturnType<typeof fakeServer>, count: number) {
   for (let nth = 0; nth < count; nth++) await upload(list, 0, nth)
@@ -725,4 +726,109 @@ test('a photo is stopped and sent again when it does not end within one try of i
     [stoppedUnstarted, list.socket().sent('stopSource'), list.socket().uploaded],
     [0, [{ type: 'stopSource', id: one.command.id }], [[0], [1], [0]]],
   )
+})
+
+function runList(t: TestContext, sources: Source[], server: Server = {}) {
+  const fake = fakeServer(server)
+  const run = createRun(fake.dependencies)(ability, sources)
+  return { ...fake, ...record(t, run), run: run as Run & Promise<Result[]> }
+}
+
+test('a list sends its photos on one socket, and await gives a result for each in list order', async (t) => {
+  const [first, second] = twoPhotos()
+  const list = runList(t, [first, second])
+
+  const one = await upload(list, 0, 0)
+  one.takes()
+  const two = await upload(list, 0, 1)
+  two.takes()
+  two.sees('two')
+  two.ends()
+  one.sees('one')
+  one.ends()
+  const results = await list.run
+  await settle()
+
+  assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, upload: { contentType: 'image/*' } })
+  assert.deepEqual(list.socket().uploaded, [[0], [1]])
+  assert.deepEqual(await labelsOf(results), [['one'], ['two']])
+  assert.deepEqual(
+    results.map(({ source }) => source),
+    [first, second],
+  )
+  assert.deepEqual(list.results, [results[1], results[0]])
+  assert.deepEqual([list.finishes, list.sockets.length, list.socket().closed], [['end eos'], 1, true])
+})
+
+test('a photo that fails gives a result with its error, and the others succeed', async (t) => {
+  const [first, second] = twoPhotos()
+  const list = runList(t, [first, second])
+
+  const one = await upload(list, 0, 0)
+  one.takes()
+  one.ends('error')
+  const two = await upload(list, 0, 1)
+  two.takes()
+  two.sees('two')
+  two.ends()
+  const results = await list.run
+
+  assert.deepEqual(
+    results.map(({ error }) => error?.code),
+    ['source_failed', undefined],
+  )
+  assert.deepEqual(await labelsOf(results), [[], ['two']])
+  assert.equal(list.results.length, 2)
+})
+
+test('a Pop that no item could use fails the whole list with one error', async (t) => {
+  const [first, second] = twoPhotos()
+  const refusedPop: Message = { type: 'error', id: 'pop', error: 'ability_unavailable', message: 'no such ability' }
+  const list = runList(t, [first, second], { refusedPop })
+
+  await assert.rejects(list.run, { code: 'ability_unavailable' })
+  await settle()
+
+  assert.deepEqual([list.results, list.finishes], [[], ['ability_unavailable']])
+})
+
+test('a list ends only after every item has ended', async (t) => {
+  const [first] = twoPhotos()
+  const list = runList(t, [first, camera])
+  await settle()
+  const onCameraSocket = list.sockets.findIndex((socket) => socket.sent('setSource').some((c) => c.id === id))
+  const onPhotoSocket = onCameraSocket === 0 ? 1 : 0
+  const one = await upload(list, onPhotoSocket, 0)
+  one.takes()
+  one.ends()
+  await settle()
+  const before = [...list.finishes]
+
+  list.socket(onCameraSocket).says(start)
+  list.socket(onCameraSocket).says({ type: 'end', id, reason: 'preempted', milliComputeUnits: 500 })
+  await settle()
+
+  assert.deepEqual([before, list.finishes, list.sockets.length], [[], ['end eos'], 2])
+})
+
+test('stop ends every item of a list, and await throws stopped', { timeout: 1000 }, async (t) => {
+  const [first, second] = twoPhotos()
+  const list = runList(t, [first, second])
+  await upload(list, 0, 0)
+
+  list.run.stop()
+
+  await assert.rejects(list.run, { code: 'stopped' })
+  await settle()
+  assert.deepEqual([list.results, list.finishes, list.socket().closed], [[], ['end stopped'], true])
+})
+
+test('stop closes the socket of each livestream in a list', async (t) => {
+  const list = runList(t, [camera, 'rtsp://back-door'])
+  await settle()
+
+  list.run.stop()
+  await settle()
+
+  assert.deepEqual([list.finishes, list.sockets.map(({ closed }) => closed)], [['end stopped'], [true, true]])
 })
