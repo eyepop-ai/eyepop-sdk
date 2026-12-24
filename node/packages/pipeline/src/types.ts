@@ -11,7 +11,6 @@ import type {
 
 export type { Config }
 
-// A mapped type, not Omit, so that each field keeps the documentation generated for it.
 type WithOwnFieldTypes<Generated, Own> = {
   [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field]
 }
