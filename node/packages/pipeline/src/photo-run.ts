@@ -1,3 +1,4 @@
+import { aborted } from './abort.ts'
 import { EyePopError } from './error.ts'
 import type { Tries } from './retry.ts'
 import { handled, withEvents } from './run-events.ts'
@@ -12,7 +13,7 @@ export function runPhoto(upload: (tries: Tries) => Promise<Result>): Run & Promi
         stop: stopping.signal,
         onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
       }),
-      rejectedWhen(stopping.signal),
+      aborted(stopping.signal).then(() => Promise.reject(stopping.signal.reason)),
     ])
     emit('result', result)
     emit('end', { computeUnits: result.computeUnits, reason: 'eos' })
@@ -26,8 +27,4 @@ export function runPhoto(upload: (tries: Tries) => Promise<Result>): Run & Promi
   }
 
   return Object.assign(finished, { on, stop })
-}
-
-function rejectedWhen(signal: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
 }

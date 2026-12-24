@@ -2,9 +2,10 @@ import { paths } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
 import { answerOf, post, refusalOf } from '../http.ts'
+import { withObjects } from '../prediction.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
-import type { Photo, Prediction, Result } from '../types.ts'
+import type { Photo, Result } from '../types.ts'
 import type { TokenStore } from './compute-api.ts'
 
 export interface PipelineApi {
@@ -34,10 +35,6 @@ export function createPipelineApi(context: Context, tokens: TokenStore): Pipelin
   }
 
   return { uploadPhoto }
-}
-
-export function withObjects(prediction: FramePrediction): Prediction {
-  return { ...prediction, objects: prediction.objects ?? [] }
 }
 
 function photoForm(pop: Pop, photo: Photo): FormData {

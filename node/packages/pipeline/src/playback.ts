@@ -1,4 +1,4 @@
-import { withObjects } from './clients/pipeline-api.ts'
+import { withObjects } from './prediction.ts'
 import type { Message } from './protocol.generated.ts'
 import type { Media, Result, RunEvents, Status } from './types.ts'
 
