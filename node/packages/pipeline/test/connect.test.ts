@@ -154,6 +154,16 @@ test('gives a result for each prediction, with the compute units so far', async 
   ])
 })
 
+test('a message of a type the SDK does not know is ignored', async (t) => {
+  const { socket, results } = await playing(t)
+
+  socket().says({ type: 'progress', id } as never)
+  socket().says(prediction)
+  await settle()
+
+  assert.equal(results.length, 1)
+})
+
 test('a run that ends gives one end and closes its socket', async (t) => {
   const { socket, finishes } = await playing(t)
 
