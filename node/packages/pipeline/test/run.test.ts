@@ -275,6 +275,30 @@ test('a run then a connect with the same key exchange once', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
+test('the store keeps nothing for a JWT that names an account', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
+
+  await createRunWith(dependencies, tokens)(ability, photo, { jwt })
+
+  assert.equal(tokens.size, 0)
+})
+
+test('the store drops a token that is due for renewal', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  let time = 0
+  const run = createRunWith({ fetch, env, WebSocket, now: () => time, random: () => 1 }, tokens)
+  await run(ability, photo)
+
+  time = 3600_000
+  await run(ability, photo, { apiKey: 'other' })
+
+  assert.equal(tokens.size, 1)
+})
+
 test('another API key, account or auth URL never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })
