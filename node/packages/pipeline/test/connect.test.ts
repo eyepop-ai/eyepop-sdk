@@ -160,7 +160,7 @@ test('a run that ends gives one end and closes its socket', async (t) => {
   socket().says({ type: 'end', id, reason: 'preempted' })
   await settle()
 
-  assert.deepEqual([finishes, socket().closed], [['end preempted'], true])
+  assert.deepEqual([finishes, socket().closed, socket().sent('stopSource')], [['end preempted'], true, []])
 })
 
 test('end gives the compute units used in all', async (t) => {
