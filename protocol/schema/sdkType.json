@@ -3,7 +3,7 @@
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/sdkType.json",
   "title": "sdkType",
   "description": "What every SDK gives to and takes from an app. None of it is sent on the socket.",
-  "oneOf": [
+  "anyOf": [
     {
       "$ref": "runResult.json"
     },
