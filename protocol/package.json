@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "generate": "npm run generate:typescript && npm run generate:python",
-    "generate:typescript": "json2ts -i protocol.json -o ../node/packages/pipeline/src/protocol.ts --additionalProperties=false",
+    "generate:typescript": "json2ts -i protocol.json -o ../node/packages/pipeline/src/protocol.generated.ts --additionalProperties=false",
     "generate:python": "uvx --from datamodel-code-generator==0.116.0 datamodel-codegen --input protocol.json --input-file-type jsonschema --output ../python/src/eyepop/protocol.py --output-model-type typing.TypedDict --target-python-version 3.12 --no-use-closed-typed-dict --use-field-description --disable-timestamp --formatters builtin"
   },
   "devDependencies": {

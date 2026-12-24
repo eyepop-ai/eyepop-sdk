@@ -1,10 +1,8 @@
-import type { Result } from './clients/pipeline-api.ts'
 import { EyePopError } from './error.ts'
-import { handled, type Run, withEvents } from './run-events.ts'
+import { handled, withEvents } from './run-events.ts'
+import type { Result, Run } from './types.ts'
 
-export type PhotoRun = Run & Promise<Result>
-
-export function runPhoto(upload: () => Promise<Result>): PhotoRun {
+export function runPhoto(upload: () => Promise<Result>): Run & Promise<Result> {
   const stopping = Promise.withResolvers<never>()
 
   const { finished, on, emit } = withEvents(async (): Promise<Result> => {

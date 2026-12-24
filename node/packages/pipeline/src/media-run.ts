@@ -1,31 +1,33 @@
-import { type Media, withObjects } from './clients/pipeline-api.ts'
+import { withObjects } from './clients/pipeline-api.ts'
 import { firstReconnectDelayMs, longestReconnectDelayMs } from './constants.ts'
 import { EyePopError } from './error.ts'
-import type { Message } from './protocol.ts'
-import { type Run, withEvents } from './run-events.ts'
+import type { Message } from './protocol.generated.ts'
+import { withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
+import type { Media, Run } from './types.ts'
 
 export function runMedia(media: Media, connect: () => Connection, whenFinished: () => void): Run {
-  const stopping = Promise.withResolvers<void>()
-  let stopped = false
+  const stopping = new AbortController()
   let playing: { socket: Socket; id: string } | undefined
   let started = false
   let failedAttempts = 0
   let failingSince = 0
-  let unitsBefore = 0
-  let unitsNow = 0
+  let unitsOfEarlierConnections = 0
+  let unitsOfThisConnection = 0
 
   function computeUnits(): number {
-    return (unitsBefore + unitsNow) / 1000
+    return (unitsOfEarlierConnections + unitsOfThisConnection) / 1000
   }
 
   function receive(message: Message): boolean {
-    if (stopped) return message.type === 'end'
+    if (stopping.signal.aborted) return message.type === 'end'
     if (message.type === 'start') {
       started = true
       failedAttempts = 0
     }
-    if (message.type === 'usage' || message.type === 'end') unitsNow = message.milliComputeUnits ?? unitsNow
+    if (message.type === 'usage' || message.type === 'end') {
+      unitsOfThisConnection = message.milliComputeUnits ?? unitsOfThisConnection
+    }
     if (message.type === 'prediction') {
       const predictions = [withObjects(message.prediction)]
       emit('result', { source: media, predictions, computeUnits: computeUnits() })
@@ -37,10 +39,10 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     const connection = connect()
     const id = connection.newSourceId()
     let connected = false
-    while (!stopped) {
+    while (!stopping.signal.aborted) {
       try {
         const socket = await connection.socket()
-        if (stopped) return
+        if (stopping.signal.aborted) return
         connected = true
         playing = { socket, id }
         return await socket.ask({ type: 'setSource', id, url: media }, receive)
@@ -52,28 +54,27 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
         if (failedAttempts === 0) failingSince = Date.now()
         const remainingMs = failingSince + connection.timeoutMs - Date.now()
         if (remainingMs <= 0) throw error
-        unitsBefore += unitsNow
-        unitsNow = 0
-        await sleep(Math.min(reconnectDelay(failedAttempts++), remainingMs), stopping.promise)
+        unitsOfEarlierConnections += unitsOfThisConnection
+        unitsOfThisConnection = 0
+        await sleep(Math.min(reconnectDelay(failedAttempts++), remainingMs), stopping.signal)
       }
     }
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {
     try {
-      await Promise.race([play(), stopping.promise])
+      await Promise.race([play(), aborted(stopping.signal)])
     } finally {
-      stopped = true
+      stopping.abort()
       whenFinished()
     }
     emit('end', { computeUnits: computeUnits() })
   })
 
   function stop() {
-    if (stopped) return
-    stopped = true
+    if (stopping.signal.aborted) return
+    stopping.abort()
     playing?.socket.send({ type: 'stopSource', id: playing.id })
-    stopping.resolve()
   }
 
   return { on, stop }
@@ -93,11 +94,19 @@ function reconnectDelay(failedAttempts: number): number {
   return Math.min(firstReconnectDelayMs * 2 ** failedAttempts, longestReconnectDelayMs)
 }
 
-async function sleep(milliseconds: number, interrupted: Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const elapsed = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, milliseconds)
+function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+}
+
+async function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return
+  return new Promise((resolve) => {
+    const wake = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', wake)
+      resolve()
+    }
+    const timer = setTimeout(wake, milliseconds)
+    signal.addEventListener('abort', wake, { once: true })
   })
-  await Promise.race([elapsed, interrupted])
-  clearTimeout(timer)
 }

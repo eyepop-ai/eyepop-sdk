@@ -1,21 +1,15 @@
 import { createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, isMedia, type Media, type Photo } from './clients/pipeline-api.ts'
-import { type Config, createContext, type Dependencies } from './context.ts'
+import { createPipelineApi, isMedia } from './clients/pipeline-api.ts'
+import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { runMedia } from './media-run.ts'
-import { type PhotoRun, runPhoto } from './photo-run.ts'
+import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
-import type { Pop } from './protocol.ts'
-import type { Run } from './run-events.ts'
+import type { Pop } from './protocol.generated.ts'
 import { createConnection } from './socket.ts'
+import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
-export interface Pipeline {
-  run(photo: Photo): PhotoRun
-  run(media: Media): Run
-  close(): void
-}
-
-export function createConnect(dependencies: Dependencies) {
+export function createConnect(dependencies: Dependencies): EyePop['connect'] {
   return function connect(pop: string | Pop, config: Config = {}): Pipeline {
     const context = createContext(config, dependencies)
     const computeApi = createComputeApi()
@@ -38,9 +32,10 @@ export function createConnect(dependencies: Dependencies) {
       return connection
     }
 
-    function run(photo: Photo): PhotoRun
+    function run(photo: Photo): Run & Promise<Result>
     function run(media: Media): Run
-    function run(source: Photo | Media): Run {
+    function run(source: Source): Run | (Run & Promise<Result>)
+    function run(source: Source): Run | (Run & Promise<Result>) {
       const forget = () => runs.delete(started)
       const started = isMedia(source)
         ? runMedia(source, openConnection, forget)

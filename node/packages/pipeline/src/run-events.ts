@@ -1,31 +1,23 @@
-import type { Result } from './clients/pipeline-api.ts'
-import type { EyePopError } from './error.ts'
+import type { RunEvents } from './types.ts'
 
-export interface Run {
-  on(event: 'result', callback: (result: Result) => void): this
-  on(event: 'end', callback: (total: { computeUnits: number }) => void): this
-  on(event: 'error', callback: (error: EyePopError) => void): this
-  stop(): void
+type Emit = <Event extends keyof RunEvents>(event: Event, value: RunEvents[Event]) => void
+type Callbacks = { [Event in keyof RunEvents]: ((value: RunEvents[Event]) => void)[] }
+
+export interface Events<Value> {
+  finished: Promise<Value>
+  on<Self, Event extends keyof RunEvents>(this: Self, event: Event, callback: (value: RunEvents[Event]) => void): Self
+  emit: Emit
 }
 
-interface Events {
-  result: Result
-  end: { computeUnits: number }
-  error: EyePopError
-}
-
-type Callbacks = { [Name in keyof Events]: ((value: Events[Name]) => void)[] }
-type Emit = <Name extends keyof Events>(name: Name, value: Events[Name]) => void
-
-export function withEvents<Value>(work: () => Promise<Value>) {
+export function withEvents<Value>(work: () => Promise<Value>): Events<Value> {
   const callbacks: Callbacks = { result: [], end: [], error: [] }
   let over = false
 
-  const emit: Emit = (name, value) => {
+  const emit: Emit = (event, value) => {
     if (over) return
-    over = name !== 'result'
+    over = event !== 'result'
     // On its own, so that a callback that throws is never taken for a failed run.
-    for (const callback of callbacks[name]) queueMicrotask(() => callback(value))
+    for (const callback of callbacks[event]) queueMicrotask(() => callback(value))
   }
 
   const finished = work().catch((error) => {
@@ -33,15 +25,19 @@ export function withEvents<Value>(work: () => Promise<Value>) {
     throw error
   })
 
-  function on<Self, Name extends keyof Events>(this: Self, name: Name, callback: Callbacks[Name][number]): Self {
-    callbacks[name].push(callback)
-    if (name === 'error') handled(finished)
+  function on<Self, Event extends keyof RunEvents>(
+    this: Self,
+    event: Event,
+    callback: (value: RunEvents[Event]) => void,
+  ): Self {
+    callbacks[event].push(callback)
+    if (event === 'error') handled(finished)
     return this
   }
 
   return { finished, on, emit }
 }
 
-export function handled(promise: Promise<unknown>) {
+export function handled(promise: Promise<unknown>): void {
   promise.catch(() => {})
 }

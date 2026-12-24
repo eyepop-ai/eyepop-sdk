@@ -1,16 +1,18 @@
 import { accountClaim, defaultTimeoutMs, paths, renewTokenEarlyMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, within } from './http.ts'
+import { answerOf, post, refusalOf, within } from '../http.ts'
 
 interface Token {
   value: string
   renewAt: number
 }
 
-export type ComputeApi = ReturnType<typeof createComputeApi>
+export interface ComputeApi {
+  token(context: Context, refused?: string): Promise<string>
+}
 
-export function createComputeApi() {
+export function createComputeApi(): ComputeApi {
   let latest: Promise<Token> | undefined
 
   function exchange(context: Context): Promise<Token> {

@@ -1,20 +1,18 @@
 import { createConnect } from './connect.ts'
 import { createRun } from './run.ts'
+import type { EyePop } from './types.ts'
 
 declare const __VERSION__: string
 
 const dependencies = { fetch, WebSocket, env: globalThis.process?.env ?? {} }
 
-export const eyepop = {
+/** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
+export const eyepop: EyePop = {
   run: createRun(dependencies),
   connect: createConnect(dependencies),
-  version: (): string => __VERSION__,
+  version: () => __VERSION__,
 }
 
-export type { Media, Photo, Prediction, Result } from './clients/pipeline-api.ts'
-export type { Pipeline } from './connect.ts'
-export type { Config } from './context.ts'
-export { EyePopError } from './error.ts'
-export type { PhotoRun } from './photo-run.ts'
-export type { Pop, PredictedObject } from './protocol.ts'
-export type { Run } from './run-events.ts'
+export { type ErrorCode, EyePopError } from './error.ts'
+export type { Pop, PredictedObject } from './protocol.generated.ts'
+export type * from './types.ts'

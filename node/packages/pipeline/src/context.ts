@@ -1,14 +1,6 @@
 import { authUrls, defaultTimeoutMs, productionPipelineUrl } from './constants.ts'
 import { EyePopError } from './error.ts'
-
-export interface Config {
-  apiKey?: string
-  jwt?: string
-  accountUuid?: string
-  pipelineUrl?: string
-  authUrl?: string
-  timeoutMs?: number
-}
+import type { Config } from './types.ts'
 
 export interface Dependencies {
   fetch: typeof fetch
@@ -16,9 +8,17 @@ export interface Dependencies {
   env: Record<string, string | undefined>
 }
 
-export type Context = ReturnType<typeof createContext>
+export interface Settings {
+  credential: string
+  accountUuid: string | undefined
+  pipelineUrl: string
+  authUrl: string
+  timeoutMs: number
+}
 
-export function createContext(config: Config, { fetch, WebSocket, env }: Dependencies) {
+export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket'>
+
+export function createContext(config: Config, { fetch, WebSocket, env }: Dependencies): Context {
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   return {
     fetch,
