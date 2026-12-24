@@ -67,7 +67,6 @@ function fakeServer(server: Server = {}) {
   let exchanges = 0
   const dependencies = {
     env: { EYEPOP_API_KEY: 'key' },
-    now: () => Date.now(),
     random: () => 0.5,
     fetch: async () => Response.json({ access_token: `token-${++exchanges}`, expires_in: 3600 }),
     WebSocket: class extends FakeWebSocket {

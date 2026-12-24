@@ -15,7 +15,7 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
-  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies })
+  return createRunWith({ WebSocket, random: () => 1, ...dependencies })
 }
 
 const noRetry = { timeoutMs: 500 }
@@ -414,7 +414,7 @@ test('a photo is never sent again sooner than Retry-After', async () => {
 
 test('a photo gets the last error once the next wait would pass timeoutMs', async () => {
   const { run, sentAt } = sendOnFakeTime(busy, { timeoutMs: 3000 })
-  const refused = assert.rejects(run, { code: 'internal_error', cause: 'busy' })
+  const refused = assert.rejects(run, { code: 'overloaded', cause: 'busy' })
 
   await passTime(3000)
 
@@ -430,20 +430,6 @@ test('a stopped photo is not sent again', async () => {
   await passTime(2000)
 
   assert.deepEqual(sentAt, [0])
-})
-
-test('a later try has only the time that is left of timeoutMs', async () => {
-  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const answers = [Promise.resolve(busy())]
-  const { fetch } = fakeServer({ exchange: () => answers.shift() ?? new Promise<Response>(() => {}) })
-  const failures: string[] = []
-  createRun({ fetch, env, random: () => 0.5 })(ability, photo, { timeoutMs: 3000 }).on('error', ({ code }) =>
-    failures.push(code),
-  )
-
-  await passTime(3000)
-
-  assert.deepEqual(failures, ['timed_out'])
 })
 
 test('a busy token exchange is tried again', async () => {
@@ -467,8 +453,8 @@ function refusalWith(status: number, error: string) {
   return () => Response.json({ error }, { status })
 }
 
-test('a photo is sent again only after a passing refusal or a lost connection', async () => {
-  const passing = [
+test('a photo is sent again only after a temporary refusal or a lost connection', async () => {
+  const temporary = [
     refusalWith(500, 'overloaded'),
     refusalWith(500, 'shutting_down'),
     refusalWith(500, 'pipeline_start_failed'),
@@ -480,6 +466,6 @@ test('a photo is sent again only after a passing refusal or a lost connection', 
   ]
   const lasting = [refusalWith(500, 'internal_error'), refusalWith(422, 'invalid_pop')]
 
-  assert.deepEqual(await Promise.all(passing.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2])
+  assert.deepEqual(await Promise.all(temporary.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2])
   assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1])
 })

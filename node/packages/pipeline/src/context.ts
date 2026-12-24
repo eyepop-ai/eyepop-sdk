@@ -6,7 +6,6 @@ export interface Dependencies {
   fetch: typeof fetch
   WebSocket: typeof WebSocket
   env: Record<string, string | undefined>
-  now: () => number
   random: () => number
 }
 
@@ -18,14 +17,13 @@ export interface Settings {
   timeoutMs: number
 }
 
-export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now' | 'random'>
+export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'random'>
 
-export function createContext(config: Config, { fetch, WebSocket, env, now, random }: Dependencies): Context {
+export function createContext(config: Config, { fetch, WebSocket, env, random }: Dependencies): Context {
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   return {
     fetch,
     WebSocket,
-    now,
     random,
     credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,

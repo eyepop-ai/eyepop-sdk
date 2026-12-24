@@ -1,7 +1,6 @@
 import { withObjects } from './clients/pipeline-api.ts'
-import { within } from './http.ts'
 import type { Message } from './protocol.generated.ts'
-import { retrying } from './retry.ts'
+import { isTemporary, retrying } from './retry.ts'
 import { withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
 import type { Media, Run } from './types.ts'
@@ -9,7 +8,6 @@ import type { Media, Run } from './types.ts'
 export function runMedia(media: Media, connect: () => Connection, whenFinished: () => void): Run {
   const stopping = new AbortController()
   let playing: { socket: Socket; id: string } | undefined
-  let started = false
   let unitsOfEarlierConnections = 0
   let unitsOfThisConnection = 0
 
@@ -19,7 +17,6 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
 
   function receive(message: Message): boolean {
     if (stopping.signal.aborted) return message.type === 'end'
-    if (message.type === 'start') started = true
     if (message.type === 'usage' || message.type === 'end') {
       unitsOfThisConnection = message.milliComputeUnits ?? unitsOfThisConnection
     }
@@ -30,28 +27,32 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     return message.type === 'end'
   }
 
+  // The end comes wrapped, because an async function that returns a promise waits for it.
+  async function start(connection: Connection, id: string): Promise<{ ended: Promise<void> }> {
+    const socket = await connection.socket()
+    playing = { socket, id }
+    const started = Promise.withResolvers<void>()
+    const ended = socket.ask({ type: 'setSource', id, url: media }, (message) => {
+      if (message.type === 'start') started.resolve()
+      return receive(message)
+    })
+    await Promise.race([started.promise, ended])
+    return { ended }
+  }
+
   async function play(): Promise<void> {
     const connection = connect()
     const id = connection.newSourceId()
-
-    async function playOnce(remainingMs: number, succeeded: () => void): Promise<void> {
-      unitsOfEarlierConnections += unitsOfThisConnection
-      unitsOfThisConnection = 0
-      const socket = await within(remainingMs, connection.socket())
-      if (stopping.signal.aborted) return
-      playing = { socket, id }
+    while (!stopping.signal.aborted) {
+      const { ended } = await retrying(() => start(connection, id), connection.context, stopping.signal)
       try {
-        await socket.ask({ type: 'setSource', id, url: media }, (message) => {
-          if (message.type === 'start') succeeded()
-          return receive(message)
-        })
-      } finally {
-        playing = undefined
+        return await ended
+      } catch (error) {
+        if (!isLive(media) || !isTemporary(error)) throw error
+        unitsOfEarlierConnections += unitsOfThisConnection
+        unitsOfThisConnection = 0
       }
     }
-
-    const mayPlayOn = () => isLive(media) || !started
-    await retrying(connection.budget, stopping.signal, playOnce, mayPlayOn)
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {

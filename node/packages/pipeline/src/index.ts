@@ -4,13 +4,7 @@ import type { EyePop } from './types.ts'
 
 declare const __VERSION__: string
 
-const dependencies = {
-  fetch,
-  WebSocket,
-  env: globalThis.process?.env ?? {},
-  now: Date.now,
-  random: Math.random,
-}
+const dependencies = { fetch, WebSocket, env: globalThis.process?.env ?? {}, random: Math.random }
 
 /** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
 export const eyepop: EyePop = {
