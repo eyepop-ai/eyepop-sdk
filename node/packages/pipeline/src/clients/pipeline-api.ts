@@ -1,13 +1,14 @@
 import { paths } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf } from '../http.ts'
+import { answerOf, post, refusalOf, withRetryAfter } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
+import { retrying } from '../retry.ts'
 import type { Media, Photo, Prediction, Result, Source } from '../types.ts'
 import type { ComputeApi } from './compute-api.ts'
 
 export interface PipelineApi {
-  uploadPhoto(pop: Pop, photo: Photo): Promise<Result>
+  uploadPhoto(pop: Pop, photo: Photo, stop: AbortSignal): Promise<Result>
 }
 
 export function createPipelineApi(context: Context, computeApi: ComputeApi): PipelineApi {
@@ -19,14 +20,21 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
     return response.status === 401 ? post(context, url, await computeApi.token(context, token), form) : response
   }
 
-  async function uploadPhoto(pop: Pop, photo: Photo): Promise<Result> {
-    const response = await send(photoForm(pop, photo))
+  async function uploadOnce(form: FormData): Promise<Partial<UploadAnswer>> {
+    const response = await send(form)
     if (!response.ok) {
       const { code, message } = await refusalOf(response)
-      throw new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message)
+      throw withRetryAfter(
+        new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message),
+        response,
+      )
     }
+    return answerOf<UploadAnswer>(response)
+  }
 
-    const { predictions, milliComputeUnits = 0 } = await answerOf<UploadAnswer>(response)
+  async function uploadPhoto(pop: Pop, photo: Photo, stop: AbortSignal): Promise<Result> {
+    const form = photoForm(pop, photo)
+    const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, stop)
     if (!predictions) throw new EyePopError('unexpected_answer')
     return { source: photo, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
   }
@@ -37,6 +45,10 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
 const plainTextCodes: Record<number, string> = {
   401: 'unauthorized',
   403: 'forbidden',
+  429: 'rate_limited',
+  502: 'connection_failed',
+  503: 'overloaded',
+  504: 'connection_failed',
 }
 
 export function isMedia(source: Source): source is Media {

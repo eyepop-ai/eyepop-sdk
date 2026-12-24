@@ -73,7 +73,7 @@ A photo has the same events, and it is the only one you can also `await`, becaus
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
-- When the connection to EyePop drops, a livestream reconnects and carries on. It gives an `error` after `timeoutMs` without a connection. A video that had started gives an `error` at once, because it would play from the beginning again.
+- When the connection to EyePop drops, a livestream reconnects and carries on. It keeps trying until you stop it. A video that had started gives an `error` at once, because it would play from the beginning again.
 
 ## A pipeline to keep
 
@@ -109,9 +109,9 @@ The optional last argument changes any of these for one run or pipeline. What yo
 | `accountUuid`                     | `EYEPOP_ACCOUNT_UUID` | the account of the API key or JWT     |
 | `pipelineUrl`                     | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`          |
 | `authUrl`                         | `EYEPOP_AUTH_URL`     | the one that belongs to `pipelineUrl` |
-| `timeoutMs`                       |                       | 180000                                |
+| `timeoutMs`                       |                       | 900000                                |
 
-`timeoutMs` is how long one request or opening a connection may take, and how long a livestream tries to reconnect.
+`timeoutMs` is how long the SDK keeps trying a photo or the start of a video, 15 minutes by default, because a new server can take 10 minutes to come up. One try takes at most 3 minutes, or `timeoutMs` if that is shorter.
 
 ## Errors
 
@@ -126,5 +126,7 @@ try {
   if (error instanceof EyePopError) console.error(error.code, error.message)
 }
 ```
+
+When EyePop is busy, fails at its end, or the network drops, the SDK tries again for you, after random waits that grow up to 30 seconds. A photo or a video gives you the last error once `timeoutMs` is used up; a livestream keeps trying until you stop it. A refusal of the request itself, such as `unauthorized` or `invalid_pop`, is not tried again, and nor is a video that has started. A photo whose connection drops while EyePop answers can be counted twice.
 
 `message` is for people, `code` is for programs, such as `unauthorized` or `ability_unavailable`, and `cause` is what the server or `fetch` said.

@@ -1,7 +1,7 @@
-import { accountClaim, defaultTimeoutMs, paths, renewTokenEarlyMs } from '../constants.ts'
+import { accountClaim, paths, renewTokenEarlyMs, requestTimeoutMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, within } from '../http.ts'
+import { answerOf, post, refusalOf, within, withRetryAfter } from '../http.ts'
 
 interface Token {
   value: string
@@ -16,13 +16,13 @@ export function createComputeApi(): ComputeApi {
   let latest: Promise<Token> | undefined
 
   function exchange(context: Context): Promise<Token> {
-    latest = exchangeCredential({ ...context, timeoutMs: defaultTimeoutMs })
+    latest = exchangeCredential({ ...context, requestTimeoutMs })
     return latest
   }
 
-  async function waitFor(exchanged: Promise<Token>, { timeoutMs }: Context): Promise<Token> {
+  async function waitFor(exchanged: Promise<Token>, { requestTimeoutMs }: Context): Promise<Token> {
     try {
-      return await within(timeoutMs, exchanged)
+      return await within(requestTimeoutMs, exchanged)
     } catch (error) {
       if (latest === exchanged) latest = undefined
       throw error
@@ -51,7 +51,7 @@ async function exchangeCredential(context: Context): Promise<Token> {
   const response = await post(context, url, credential)
   if (!response.ok) {
     const { message } = await refusalOf(response)
-    throw new EyePopError(refusalCodes[response.status] ?? 'internal_error', message)
+    throw withRetryAfter(new EyePopError(refusalCodes[response.status] ?? 'internal_error', message), response)
   }
 
   const { access_token, expires_in } = await answerOf<ExchangeAnswer>(response)
@@ -73,7 +73,9 @@ const refusalCodes: Record<number, string> = {
   401: 'unauthorized',
   403: 'forbidden',
   429: 'rate_limited',
+  502: 'connection_failed',
   503: 'overloaded',
+  504: 'connection_failed',
 }
 
 interface ExchangeAnswer {

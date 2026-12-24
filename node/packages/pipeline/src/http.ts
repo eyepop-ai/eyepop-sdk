@@ -2,13 +2,13 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 
 export async function post(
-  { fetch, timeoutMs }: Context,
+  { fetch, requestTimeoutMs }: Context,
   url: URL,
   bearer: string,
   body: FormData | null = null,
 ): Promise<Response> {
   const headers = { Authorization: `Bearer ${bearer}` }
-  return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) }).catch(throwLost)
+  return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(requestTimeoutMs) }).catch(throwLost)
 }
 
 export async function within<Value>(timeoutMs: number, work: Promise<Value>): Promise<Value> {
@@ -31,6 +31,23 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   } catch (cause) {
     throw new EyePopError('unexpected_answer', cause)
   }
+}
+
+/** A refusal that came with the server's Retry-After. Only `retrying` sees it, and it passes on `error`. */
+export class AskedToWait extends Error {
+  readonly error: EyePopError
+  readonly waitMs: number
+
+  constructor(error: EyePopError, waitMs: number) {
+    super(error.message)
+    this.error = error
+    this.waitMs = waitMs
+  }
+}
+
+export function withRetryAfter(error: EyePopError, { headers }: Response): Error {
+  const waitMs = Number(headers.get('Retry-After')) * 1000
+  return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
 export interface Refusal {
