@@ -15,7 +15,7 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
-  return createRunWith({ WebSocket, random: () => 1, ...dependencies })
+  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies })
 }
 
 const noRetry = { timeoutMs: 500 }

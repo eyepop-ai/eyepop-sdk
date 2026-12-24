@@ -18,9 +18,9 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
     return latest.computeApi
   }
 
-  async function upload(pop: Pop, photo: Photo, config: Config, signal: AbortSignal) {
+  async function upload(pop: Pop, photo: Photo, config: Config, stop: AbortSignal) {
     const context = createContext(config, dependencies)
-    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo, signal)
+    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo, stop)
   }
 
   function runMediaOnce(pop: Pop, media: Media, config: Config): Run {
@@ -38,7 +38,7 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
   function run(pop: string | Pop, source: Source, config: Config = {}): Run | (Run & Promise<Result>) {
     if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
-    return runPhoto((signal) => upload(popFrom(pop), source, config, signal))
+    return runPhoto((stop) => upload(popFrom(pop), source, config, stop))
   }
 
   return run

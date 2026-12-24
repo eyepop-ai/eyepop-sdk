@@ -5,17 +5,17 @@ import { EyePopError } from './error.ts'
 /** Runs `attempt` again after a temporary failure, until it succeeds or the next wait would pass `timeoutMs`. */
 export async function retrying<Value>(
   attempt: () => Promise<Value>,
-  { random, timeoutMs }: Pick<Context, 'random' | 'timeoutMs'>,
+  { now, random, timeoutMs }: Pick<Context, 'now' | 'random' | 'timeoutMs'>,
   stop: AbortSignal,
 ): Promise<Value> {
-  const giveUpAt = Date.now() + timeoutMs
+  const giveUpAt = now() + timeoutMs
   for (let failures = 0; ; failures++) {
     try {
       return await attempt()
     } catch (error) {
       if (!isTemporary(error)) throw error
       const waitMs = waitAfter(failures, error, random)
-      if (Date.now() + waitMs > giveUpAt) throw error
+      if (now() + waitMs > giveUpAt) throw error
       await sleep(waitMs, stop)
       if (stop.aborted) throw error
     }

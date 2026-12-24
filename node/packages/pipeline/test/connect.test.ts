@@ -67,6 +67,7 @@ function fakeServer(server: Server = {}) {
   let exchanges = 0
   const dependencies = {
     env: { EYEPOP_API_KEY: 'key' },
+    now: () => Date.now(),
     random: () => 0.5,
     fetch: async () => Response.json({ access_token: `token-${++exchanges}`, expires_in: 3600 }),
     WebSocket: class extends FakeWebSocket {
@@ -287,6 +288,17 @@ test('a livestream that played has all of timeoutMs to reconnect', async (t) => 
 
   assert.equal(socket(1).sent('setSource').length, 1)
   assert.deepEqual(finishes, [])
+})
+
+test('a stopped livestream does not connect again when its connection drops', async (t) => {
+  const wait = useFakeTime()
+  const { socket, sockets, run } = await playing(t)
+
+  run.stop()
+  socket().drops()
+  await wait(2000)
+
+  assert.equal(sockets.length, 1)
 })
 
 test('a connection that stops answering counts as dropped', async (t) => {

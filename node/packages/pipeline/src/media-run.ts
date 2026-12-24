@@ -27,7 +27,6 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     return message.type === 'end'
   }
 
-  // The end comes wrapped, because an async function that returns a promise waits for it.
   async function start(connection: Connection, id: string): Promise<{ ended: Promise<void> }> {
     const socket = await connection.socket()
     playing = { socket, id }
