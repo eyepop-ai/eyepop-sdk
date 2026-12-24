@@ -7,8 +7,17 @@ export async function post(
   bearer: string,
   body: FormData | null = null,
 ): Promise<Response> {
-  const headers = { Authorization: `Bearer ${bearer}` }
+  const headers = authorization(bearer)
   return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(requestTimeoutMs) }).catch(throwLost)
+}
+
+// Built before fetch, because fetch refuses a bad header with the same TypeError as a lost network.
+function authorization(bearer: string): Headers {
+  try {
+    return new Headers({ Authorization: `Bearer ${bearer}` })
+  } catch (cause) {
+    throw new EyePopError('unauthorized', cause)
+  }
 }
 
 export async function within<Value>(timeoutMs: number, work: Promise<Value>): Promise<Value> {
