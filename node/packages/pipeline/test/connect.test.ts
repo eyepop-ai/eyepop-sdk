@@ -245,6 +245,35 @@ for (const media of [camera, 'https://example.com/clip.mp4']) {
   })
 }
 
+test("EyePop's status message becomes a status, and a result still follows", async (t) => {
+  const { socket, run, results } = await playing(t)
+  const statuses: unknown[] = []
+  run.on('status', (status) => statuses.push(status))
+
+  socket().says({ type: 'status', id, state: 'warming', message: 'the model is loading', ability: 'eyepop.vlm.image' })
+  socket().says({ type: 'status', id, state: 'downloading' })
+  socket().says(prediction)
+  await settle()
+
+  assert.deepEqual(statuses, [
+    { state: 'warming', message: 'the model is loading', ability: 'eyepop.vlm.image' },
+    { state: 'downloading' },
+  ])
+  assert.equal(results.length, 1)
+})
+
+test('a livestream gives a retrying status before it reconnects', async (t) => {
+  const wait = useFakeTime()
+  const { socket, run } = await playing(t)
+  const statuses: unknown[] = []
+  run.on('status', ({ state, error, retryInMs }) => statuses.push([state, error?.code, retryInMs]))
+
+  socket().drops()
+  await wait(1000)
+
+  assert.deepEqual(statuses, [['retrying', 'connection_failed', 500]])
+})
+
 test('a livestream carries on after a dropped connection, and so do its compute units', async (t) => {
   const wait = useFakeTime()
   const { socket, results, finishes } = await playing(t)

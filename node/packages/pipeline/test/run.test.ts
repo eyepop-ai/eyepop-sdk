@@ -402,6 +402,20 @@ test('a busy photo is sent again after random waits that double up to 30 seconds
   assert.deepEqual(sentAt, [0, 0.5, 1.5, 3.5, 7.5, 15.5, 30.5, 45.5, 60.5])
 })
 
+test('a busy photo gives a retrying status with the error and the wait before each try', async () => {
+  const { run } = sendOnFakeTime((attempt) => (attempt < 3 ? busy() : Response.json({ predictions: [emptyFrame] })))
+  const statuses: unknown[] = []
+  run.on('status', ({ state, error, retryInMs }) => statuses.push([state, error?.code, retryInMs]))
+
+  await passTime(2000)
+  await run
+
+  assert.deepEqual(statuses, [
+    ['retrying', 'overloaded', 500],
+    ['retrying', 'overloaded', 1000],
+  ])
+})
+
 test('a photo is never sent again sooner than Retry-After', async () => {
   const { sentAt } = sendOnFakeTime(() => new Response('busy', { status: 503, headers: { 'Retry-After': '5' } }), {
     timeoutMs: 12_000,

@@ -73,6 +73,7 @@ A photo has the same events, and it is the only one you can also `await`, becaus
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
+- `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For an address, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It keeps trying until you stop it. A video that had started gives an `error` at once, because it would play from the beginning again.
 
 ## A pipeline to keep

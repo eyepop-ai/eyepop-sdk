@@ -3,12 +3,12 @@ import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
 import { answerOf, post, refusalOf } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
-import { retrying } from '../retry.ts'
+import { retrying, type Tries } from '../retry.ts'
 import type { Media, Photo, Prediction, Result, Source } from '../types.ts'
 import type { ComputeApi } from './compute-api.ts'
 
 export interface PipelineApi {
-  uploadPhoto(pop: Pop, photo: Photo, stop: AbortSignal): Promise<Result>
+  uploadPhoto(pop: Pop, photo: Photo, tries: Tries): Promise<Result>
 }
 
 export function createPipelineApi(context: Context, computeApi: ComputeApi): PipelineApi {
@@ -26,9 +26,9 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
     return answerOf<UploadAnswer>(response)
   }
 
-  async function uploadPhoto(pop: Pop, photo: Photo, stop: AbortSignal): Promise<Result> {
+  async function uploadPhoto(pop: Pop, photo: Photo, tries: Tries): Promise<Result> {
     const form = photoForm(pop, photo)
-    const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, stop)
+    const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, tries)
     if (!predictions) throw new EyePopError('unexpected_answer')
     return { source: photo, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
   }

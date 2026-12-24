@@ -6,6 +6,7 @@ import { runMedia } from './media-run.ts'
 import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
+import type { Tries } from './retry.ts'
 import { createConnection } from './socket.ts'
 import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
@@ -22,9 +23,9 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       if (closed) throw new EyePopError('pipeline_closed')
     }
 
-    async function upload(photo: Photo, stop: AbortSignal) {
+    async function upload(photo: Photo, tries: Tries) {
       refuseWhenClosed()
-      return pipelineApi.uploadPhoto(popFrom(pop), photo, stop)
+      return pipelineApi.uploadPhoto(popFrom(pop), photo, tries)
     }
 
     function openConnection() {
@@ -39,7 +40,7 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       const forget = () => runs.delete(started)
       const started = isMedia(source)
         ? runMedia(source, openConnection, forget)
-        : runPhoto((stop) => upload(source, stop).finally(forget))
+        : runPhoto((tries) => upload(source, tries).finally(forget))
       runs.add(started)
       return started
     }

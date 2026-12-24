@@ -5,6 +5,7 @@ import { runMedia } from './media-run.ts'
 import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
+import type { Tries } from './retry.ts'
 import { type Connection, createConnection } from './socket.ts'
 import type { Config, EyePop, Media, Photo, Result, Run, Source } from './types.ts'
 
@@ -18,9 +19,9 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
     return latest.computeApi
   }
 
-  async function upload(pop: Pop, photo: Photo, config: Config, stop: AbortSignal) {
+  async function upload(pop: Pop, photo: Photo, config: Config, tries: Tries) {
     const context = createContext(config, dependencies)
-    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo, stop)
+    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo, tries)
   }
 
   function runMediaOnce(pop: Pop, media: Media, config: Config): Run {
@@ -38,7 +39,7 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
   function run(pop: string | Pop, source: Source, config: Config = {}): Run | (Run & Promise<Result>) {
     if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
-    return runPhoto((stop) => upload(popFrom(pop), source, config, stop))
+    return runPhoto((tries) => upload(popFrom(pop), source, config, tries))
   }
 
   return run
