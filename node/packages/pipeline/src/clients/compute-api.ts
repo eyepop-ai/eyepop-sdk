@@ -1,7 +1,7 @@
 import { accountClaim, defaultTimeoutMs, paths, renewTokenEarlyMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, within } from '../http.ts'
+import { answerOf, HttpRefusal, post, refusalOf, within } from '../http.ts'
 
 interface Token {
   value: string
@@ -51,7 +51,7 @@ async function exchangeCredential(context: Context): Promise<Token> {
   const response = await post(context, url, credential)
   if (!response.ok) {
     const { message } = await refusalOf(response)
-    throw new EyePopError(refusalCodes[response.status] ?? 'internal_error', message)
+    throw new HttpRefusal(refusalCodes[response.status] ?? 'internal_error', message, response)
   }
 
   const { access_token, expires_in } = await answerOf<ExchangeAnswer>(response)

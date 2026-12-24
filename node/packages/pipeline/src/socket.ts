@@ -4,6 +4,7 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 import { within } from './http.ts'
 import type { Command, Message, Pop } from './protocol.generated.ts'
+import type { Budget } from './retry.ts'
 
 export interface Socket {
   ask(command: Command, isLast: (message: Message) => boolean): Promise<void>
@@ -13,7 +14,7 @@ export interface Socket {
 }
 
 export interface Connection {
-  timeoutMs: number
+  budget: Budget
   socket(): Promise<Socket>
   newSourceId(): string
   close(): void
@@ -56,7 +57,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
   }
 
   return {
-    timeoutMs: context.timeoutMs,
+    budget: context,
     socket,
     newSourceId: () => `source-${++sources}`,
     close: () => {

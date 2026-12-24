@@ -22,9 +22,9 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       if (closed) throw new EyePopError('pipeline_closed')
     }
 
-    async function upload(photo: Photo) {
+    async function upload(photo: Photo, signal: AbortSignal) {
       refuseWhenClosed()
-      return pipelineApi.uploadPhoto(popFrom(pop), photo)
+      return pipelineApi.uploadPhoto(popFrom(pop), photo, signal)
     }
 
     function openConnection() {
@@ -39,7 +39,7 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       const forget = () => runs.delete(started)
       const started = isMedia(source)
         ? runMedia(source, openConnection, forget)
-        : runPhoto(() => upload(source).finally(forget))
+        : runPhoto((signal) => upload(source, signal).finally(forget))
       runs.add(started)
       return started
     }

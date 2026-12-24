@@ -67,6 +67,8 @@ function fakeServer(server: Server = {}) {
   let exchanges = 0
   const dependencies = {
     env: { EYEPOP_API_KEY: 'key' },
+    now: () => Date.now(),
+    random: () => 0.5,
     fetch: async () => Response.json({ access_token: `token-${++exchanges}`, expires_in: 3600 }),
     WebSocket: class extends FakeWebSocket {
       constructor(url: URL, protocols: string[]) {
@@ -210,14 +212,20 @@ test('a refused Pop gives its error and never sets the source', async (t) => {
   assert.ok(socket().closed)
 })
 
-test('a server that cannot be reached at the start gives an error at once', async (t) => {
-  const { dependencies } = fakeServer({ unreachable: () => true })
+for (const media of [camera, 'https://example.com/clip.mp4']) {
+  test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {
+    const wait = useFakeTime()
+    let down = true
+    const { dependencies, socket } = fakeServer({ unreachable: () => down })
+    const { finishes } = record(t, createRun(dependencies)(ability, media))
+    await settle()
 
-  const { finishes } = record(t, createRun(dependencies)(ability, camera))
-  await settle()
+    down = false
+    await wait(1000)
 
-  assert.deepEqual(finishes, ['connection_failed'])
-})
+    assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
+  })
+}
 
 test('a livestream carries on after a dropped connection, and so do its compute units', async (t) => {
   const wait = useFakeTime()
@@ -263,11 +271,23 @@ test('a livestream gives an error when it cannot reconnect within timeoutMs', as
 
   down = true
   socket().drops()
-  await wait(9000)
+  await wait(6000)
   assert.deepEqual(finishes, [])
-  await wait(2000)
+  await wait(5000)
 
   assert.deepEqual(finishes, ['connection_failed'])
+})
+
+test('a livestream that played has all of timeoutMs to reconnect', async (t) => {
+  const wait = useFakeTime()
+  const { socket, finishes } = await playing(t, {}, camera, { timeoutMs: 10_000 })
+  await wait(20_000)
+
+  socket().drops()
+  await wait(1000)
+
+  assert.equal(socket(1).sent('setSource').length, 1)
+  assert.deepEqual(finishes, [])
 })
 
 test('a connection that stops answering counts as dropped', async (t) => {

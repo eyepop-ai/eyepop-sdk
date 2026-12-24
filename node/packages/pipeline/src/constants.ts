@@ -16,8 +16,8 @@ export const renewTokenEarlyMs = 60_000
 
 export const heartbeatMs = 20_000
 
-export const firstReconnectDelayMs = 1000
-export const longestReconnectDelayMs = 30_000
+export const firstRetryDelayMs = 1000
+export const longestRetryDelayMs = 30_000
 
 // The server gives a pipeline 120 seconds to start and a photo 30 seconds to finish.
 export const defaultTimeoutMs = 180_000

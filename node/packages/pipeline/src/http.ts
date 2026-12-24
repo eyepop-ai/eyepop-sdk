@@ -33,6 +33,17 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   }
 }
 
+export class HttpRefusal extends EyePopError {
+  readonly status: number
+  readonly retryAfterMs: number
+
+  constructor(code: string, message: string | undefined, { status, headers }: Response) {
+    super(code, message)
+    this.status = status
+    this.retryAfterMs = Number(headers.get('Retry-After')) * 1000 || 0
+  }
+}
+
 export interface Refusal {
   code?: string
   message?: string

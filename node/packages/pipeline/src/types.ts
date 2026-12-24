@@ -85,7 +85,7 @@ export interface Config {
   pipelineUrl?: string
   /** Defaults to `EYEPOP_AUTH_URL`, then to the one that matches `pipelineUrl`. */
   authUrl?: string
-  /** How long one request may take, and how long a livestream tries to reconnect. 180 seconds by default. */
+  /** How long one request, with its retries, or a livestream's reconnecting may take. 180 seconds by default. */
   timeoutMs?: number
 }
 

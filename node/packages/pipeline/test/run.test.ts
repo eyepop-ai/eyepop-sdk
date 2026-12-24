@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { mock, test } from 'node:test'
+import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
 import type { Dependencies } from '../src/context.ts'
 import type { EyePopError } from '../src/error.ts'
@@ -11,9 +11,14 @@ const photo = new Uint8Array([1, 2, 3])
 const env = { EYEPOP_API_KEY: 'key' }
 const emptyFrame = { timestamp: 0, source_width: 1280, source_height: 720 }
 
-function createRun(dependencies: Omit<Dependencies, 'WebSocket'>) {
-  return createRunWith({ WebSocket, ...dependencies })
+type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
+
+// The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
+function createRun(dependencies: Faked) {
+  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies })
 }
+
+const noRetry = { timeoutMs: 500 }
 
 type Answer = Response | ((request: Request) => Response | Promise<Response>)
 
@@ -223,7 +228,7 @@ test('a connection lost during an answer or a refusal throws connection_failed',
   for (const status of [200, 503]) {
     const lost = new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) })
     const { fetch } = fakeServer({ upload: () => new Response(lost, { status }) })
-    await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed' })
+    await assert.rejects(createRun({ fetch, env })(ability, photo, noRetry), { code: 'connection_failed' })
   }
 })
 
@@ -231,7 +236,7 @@ test('a network failure throws connection_failed and keeps its cause', async () 
   const cause = new TypeError('fetch failed')
   const fetch = () => Promise.reject(cause)
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'connection_failed', cause })
+  await assert.rejects(createRun({ fetch, env })(ability, photo, noRetry), { code: 'connection_failed', cause })
 })
 
 test('an error never shows an API key that has a line break in it', async () => {
@@ -328,8 +333,8 @@ test('a failed exchange is tried again on the next run', async () => {
   const { fetch, requests } = fakeServer({ exchange: new Response('', { status: 503 }) })
   const run = createRun({ fetch, env })
 
-  await assert.rejects(run(ability, photo), { code: 'overloaded' })
-  await assert.rejects(run(ability, photo), { code: 'overloaded' })
+  await assert.rejects(run(ability, photo, noRetry), { code: 'overloaded' })
+  await assert.rejects(run(ability, photo, noRetry), { code: 'overloaded' })
 
   assert.equal(exchangesIn(requests), 2)
 })
@@ -355,4 +360,126 @@ test('a photo refused with a new token is not sent a third time', async () => {
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized' })
 
   assert.equal(requests.length - exchangesIn(requests), 2)
+})
+
+const busy = () => new Response('busy', { status: 503 })
+
+async function passTime(milliseconds: number) {
+  await settle()
+  for (let passed = 0; passed < milliseconds; passed += 100) {
+    mock.timers.tick(100)
+    await settle()
+  }
+}
+
+/** A photo on fake time, and the seconds at which it was sent. */
+function sendOnFakeTime(upload: (attempt: number) => Response, config = {}) {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const sentAt: number[] = []
+  const { fetch } = fakeServer({
+    upload: () => {
+      sentAt.push(Date.now() / 1000)
+      return upload(sentAt.length)
+    },
+  })
+  const run = createRun({ fetch, env, random: () => 0.5 })(ability, photo, config)
+  run.on('error', () => {})
+  return { run, sentAt }
+}
+
+test.afterEach(() => {
+  mock.timers.reset()
+})
+
+test('a busy photo is sent again after random waits that double up to 30 seconds', async () => {
+  const { run, sentAt } = sendOnFakeTime((attempt) =>
+    attempt < 9 ? busy() : Response.json({ predictions: [emptyFrame] }),
+  )
+
+  await passTime(61_000)
+  await run
+
+  assert.deepEqual(sentAt, [0, 0.5, 1.5, 3.5, 7.5, 15.5, 30.5, 45.5, 60.5])
+})
+
+test('a photo is never sent again sooner than Retry-After', async () => {
+  const { sentAt } = sendOnFakeTime(() => new Response('busy', { status: 503, headers: { 'Retry-After': '5' } }), {
+    timeoutMs: 12_000,
+  })
+
+  await passTime(12_000)
+
+  assert.deepEqual(sentAt, [0, 5, 10])
+})
+
+test('a photo gets the last error once the next wait would pass timeoutMs', async () => {
+  const { run, sentAt } = sendOnFakeTime(busy, { timeoutMs: 3000 })
+  const refused = assert.rejects(run, { code: 'internal_error', cause: 'busy' })
+
+  await passTime(3000)
+
+  await refused
+  assert.deepEqual(sentAt, [0, 0.5, 1.5])
+})
+
+test('a stopped photo is not sent again', async () => {
+  const { run, sentAt } = sendOnFakeTime(busy)
+  await settle()
+
+  run.stop()
+  await passTime(2000)
+
+  assert.deepEqual(sentAt, [0])
+})
+
+test('a later try has only the time that is left of timeoutMs', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const answers = [Promise.resolve(busy())]
+  const { fetch } = fakeServer({ exchange: () => answers.shift() ?? new Promise<Response>(() => {}) })
+  const failures: string[] = []
+  createRun({ fetch, env, random: () => 0.5 })(ability, photo, { timeoutMs: 3000 }).on('error', ({ code }) =>
+    failures.push(code),
+  )
+
+  await passTime(3000)
+
+  assert.deepEqual(failures, ['timed_out'])
+})
+
+test('a busy token exchange is tried again', async () => {
+  const answers = [busy(), Response.json({ access_token: 'token', expires_in: 3600 })]
+  const { fetch, requests } = fakeServer({ exchange: () => answers.shift() ?? Response.error() })
+
+  await createRun({ fetch, env, random: () => 0 })(ability, photo)
+
+  assert.equal(exchangesIn(requests), 2)
+})
+
+async function timesSent(refusal: () => Response) {
+  let sent = 0
+  const answer = () => (++sent === 1 ? refusal() : Response.json({ predictions: [emptyFrame] }))
+  const { fetch } = fakeServer({ upload: answer })
+  await createRun({ fetch, env, random: () => 0 })(ability, photo).catch(() => {})
+  return sent
+}
+
+function refusalWith(status: number, error: string) {
+  return () => Response.json({ error }, { status })
+}
+
+test('a photo is sent again only after a passing refusal or a lost connection', async () => {
+  const passing = [
+    refusalWith(500, 'overloaded'),
+    refusalWith(500, 'shutting_down'),
+    refusalWith(500, 'pipeline_start_failed'),
+    () => new Response('slow down', { status: 429 }),
+    ...[502, 503, 504].map((status) => () => new Response('gateway', { status })),
+    () => {
+      throw new TypeError('fetch failed')
+    },
+  ]
+  const lasting = [refusalWith(500, 'internal_error'), refusalWith(422, 'invalid_pop')]
+
+  assert.deepEqual(await Promise.all(passing.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2])
+  assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1])
 })
