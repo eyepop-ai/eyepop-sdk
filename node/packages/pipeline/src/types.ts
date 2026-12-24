@@ -11,8 +11,10 @@ import type {
 
 export type { Config }
 
-/** A generated type with the fields that are this language's own given their types, keeping each field's JSDoc. */
-type Typed<Generated, Own> = { [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field] }
+// A mapped type, not Omit, so that each field keeps the documentation generated for it.
+type WithOwnFieldTypes<Generated, Own> = {
+  [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field]
+}
 
 /** A photo in memory: a `File`, a `Blob` or its bytes. */
 export type Photo = Blob | Uint8Array
@@ -33,11 +35,11 @@ export interface Prediction extends Omit<FramePrediction, 'objects'> {
 }
 
 /** One answer of a run, in the same shape for every source. */
-export interface Result extends Typed<RunResult, { source: Source; predictions: Prediction[] }> {}
+export interface Result extends WithOwnFieldTypes<RunResult, { source: Source; predictions: Prediction[] }> {}
 
 /** What a run waits for. */
 export interface Status
-  extends Typed<
+  extends WithOwnFieldTypes<
     RunStatus,
     { state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | (string & {}); error: EyePopError }
   > {}
