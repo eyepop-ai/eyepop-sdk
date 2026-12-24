@@ -42,8 +42,9 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
   async function play(): Promise<void> {
     const connection = connect()
     const id = connection.newSourceId()
+    const retry = isLive(media) ? { ...connection.context, timeoutMs: Infinity } : connection.context
     while (!stopping.signal.aborted) {
-      const { ended } = await retrying(() => start(connection, id), connection.context, stopping.signal)
+      const { ended } = await retrying(() => start(connection, id), retry, stopping.signal)
       try {
         return await ended
       } catch (error) {

@@ -11,7 +11,7 @@ Version 5 is being written from the start, TypeScript first.
 - TypeScript: `eyepop.run(pop, photo)` looks at one photo, in a browser or in Node, and gives back every prediction and the compute units used. You can `await` it or listen to its events.
 - TypeScript: `eyepop.run(pop, address)` follows a livestream, or a photo or video behind a link, with `result`, `end` and `error` events and `stop()`. A livestream reconnects when the connection drops.
 - TypeScript: `eyepop.connect(pop)` gives back a pipeline that runs many sources on one connection, until `close()`.
-- TypeScript: when EyePop is busy or the network drops, the SDK tries again with random, growing waits, within `timeoutMs`.
+- TypeScript: when EyePop is busy, fails at its end, or the network drops, the SDK tries again with random, growing waits: a photo or a video within `timeoutMs` (15 minutes by default), a livestream until it is stopped.
 - TypeScript and Python: the `Pop` type describes every step of a Pop, such as `forward` and `tracking`, so an editor suggests the settings and a typo is an error.
 - TypeScript: an optional last argument takes an API key or a JWT, the account, the URLs and `timeoutMs`.
 - TypeScript: every failure at EyePop or on the network is an `EyePopError` with a `code`, a `message` and a `cause`.

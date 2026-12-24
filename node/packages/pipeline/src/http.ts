@@ -2,13 +2,13 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 
 export async function post(
-  { fetch, timeoutMs }: Context,
+  { fetch, requestTimeoutMs }: Context,
   url: URL,
   bearer: string,
   body: FormData | null = null,
 ): Promise<Response> {
   const headers = { Authorization: `Bearer ${bearer}` }
-  return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) }).catch(throwLost)
+  return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(requestTimeoutMs) }).catch(throwLost)
 }
 
 export async function within<Value>(timeoutMs: number, work: Promise<Value>): Promise<Value> {

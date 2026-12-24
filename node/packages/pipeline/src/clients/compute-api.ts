@@ -1,4 +1,4 @@
-import { accountClaim, defaultTimeoutMs, paths, renewTokenEarlyMs } from '../constants.ts'
+import { accountClaim, paths, renewTokenEarlyMs, requestTimeoutMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
 import { answerOf, post, refusalOf, within, withRetryAfter } from '../http.ts'
@@ -16,13 +16,13 @@ export function createComputeApi(): ComputeApi {
   let latest: Promise<Token> | undefined
 
   function exchange(context: Context): Promise<Token> {
-    latest = exchangeCredential({ ...context, timeoutMs: defaultTimeoutMs })
+    latest = exchangeCredential({ ...context, requestTimeoutMs })
     return latest
   }
 
-  async function waitFor(exchanged: Promise<Token>, { timeoutMs }: Context): Promise<Token> {
+  async function waitFor(exchanged: Promise<Token>, { requestTimeoutMs }: Context): Promise<Token> {
     try {
-      return await within(timeoutMs, exchanged)
+      return await within(requestTimeoutMs, exchanged)
     } catch (error) {
       if (latest === exchanged) latest = undefined
       throw error

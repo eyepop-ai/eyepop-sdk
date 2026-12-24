@@ -264,30 +264,33 @@ test('a file that had started gives an error when the connection drops', async (
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
-test('a livestream gives an error when it cannot reconnect within timeoutMs', async (t) => {
+test('a livestream keeps reconnecting after timeoutMs, until EyePop answers', async (t) => {
   const wait = useFakeTime()
   let down = false
-  const { socket, finishes } = await playing(t, { unreachable: () => down }, camera, { timeoutMs: 10_000 })
+  const { socket, sockets, finishes } = await playing(t, { unreachable: () => down }, camera, { timeoutMs: 10_000 })
 
   down = true
   socket().drops()
+  await wait(60_000)
+  down = false
+  await wait(30_000)
+
+  assert.deepEqual([sockets.at(-1)?.sent('setSource').length, finishes], [1, []])
+})
+
+test('a video gives an error when it cannot reach EyePop within timeoutMs', async (t) => {
+  const wait = useFakeTime()
+  const { dependencies } = fakeServer({ unreachable: () => true })
+  const { finishes } = record(
+    t,
+    createRun(dependencies)(ability, 'https://example.com/clip.mp4', { timeoutMs: 10_000 }),
+  )
+
   await wait(6000)
   assert.deepEqual(finishes, [])
   await wait(5000)
 
   assert.deepEqual(finishes, ['connection_failed'])
-})
-
-test('a livestream that played has all of timeoutMs to reconnect', async (t) => {
-  const wait = useFakeTime()
-  const { socket, finishes } = await playing(t, {}, camera, { timeoutMs: 10_000 })
-  await wait(20_000)
-
-  socket().drops()
-  await wait(1000)
-
-  assert.equal(socket(1).sent('setSource').length, 1)
-  assert.deepEqual(finishes, [])
 })
 
 test('a stopped livestream does not connect again when its connection drops', async (t) => {

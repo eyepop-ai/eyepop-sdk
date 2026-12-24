@@ -32,7 +32,21 @@ function randomWait(failures: number, random: () => number): number {
   return random() * Math.min(firstWaitUpToMs * 2 ** failures, longestWaitMs)
 }
 
-const temporaryCodes = ['connection_failed', 'overloaded', 'shutting_down', 'pipeline_start_failed', 'rate_limited']
+// A lost or silent connection, too many requests, and every failure the server answers with a 5xx status.
+const temporaryCodes = [
+  'connection_failed',
+  'timed_out',
+  'rate_limited',
+  'queue_full',
+  'internal_error',
+  'overloaded',
+  'shutting_down',
+  'pipeline_start_failed',
+  'pipeline_stopped',
+  'source_timeout',
+  'asset_unavailable',
+  'dataset_unavailable',
+]
 
 async function sleep(milliseconds: number, stop: AbortSignal): Promise<void> {
   if (stop.aborted) return

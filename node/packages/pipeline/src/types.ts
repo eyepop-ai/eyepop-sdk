@@ -85,7 +85,10 @@ export interface Config {
   pipelineUrl?: string
   /** Defaults to `EYEPOP_AUTH_URL`, then to the one that matches `pipelineUrl`. */
   authUrl?: string
-  /** How long one request, with its retries, or a livestream's reconnecting may take. 180 seconds by default. */
+  /**
+   * How long the SDK keeps trying a photo or a video before it gives the last error. 15 minutes by default.
+   * A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter.
+   */
   timeoutMs?: number
 }
 

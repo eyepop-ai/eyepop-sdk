@@ -34,7 +34,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
     })
     try {
       await within(
-        context.timeoutMs,
+        context.requestTimeoutMs,
         socket.ask({ type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
       )
     } catch (error) {
@@ -65,7 +65,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
   }
 }
 
-async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token: string): Promise<Socket> {
+async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context, token: string): Promise<Socket> {
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
   const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()
   let closedWith: string | undefined
@@ -117,7 +117,7 @@ async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token:
 
   const refused = closed.promise.then((reason) => Promise.reject(new EyePopError('connection_failed', reason)))
   try {
-    await within(timeoutMs, Promise.race([opened.promise, refused]))
+    await within(requestTimeoutMs, Promise.race([opened.promise, refused]))
   } catch (error) {
     close()
     throw error

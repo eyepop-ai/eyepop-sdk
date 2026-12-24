@@ -453,19 +453,20 @@ function refusalWith(status: number, error: string) {
   return () => Response.json({ error }, { status })
 }
 
-test('a photo is sent again only after a temporary refusal or a lost connection', async () => {
+test('a photo is sent again only after a failure at EyePop, too many requests or a lost connection', async () => {
   const temporary = [
     refusalWith(500, 'overloaded'),
     refusalWith(500, 'shutting_down'),
     refusalWith(500, 'pipeline_start_failed'),
+    refusalWith(500, 'internal_error'),
     () => new Response('slow down', { status: 429 }),
     ...[502, 503, 504].map((status) => () => new Response('gateway', { status })),
     () => {
       throw new TypeError('fetch failed')
     },
   ]
-  const lasting = [refusalWith(500, 'internal_error'), refusalWith(422, 'invalid_pop')]
+  const lasting = [refusalWith(422, 'invalid_pop'), refusalWith(413, 'too_large')]
 
-  assert.deepEqual(await Promise.all(temporary.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2])
+  assert.deepEqual(await Promise.all(temporary.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2, 2])
   assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1])
 })
