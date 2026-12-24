@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
+import { createTokenStore } from '../src/clients/compute-api.ts'
+import { createPipelines } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 
@@ -14,7 +16,8 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
-  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies })
+  const faked = { WebSocket, now: () => Date.now(), random: () => 1, ...dependencies }
+  return createRunWith(createPipelines(faked, createTokenStore()))
 }
 
 const noRetry = { timeoutMs: 500 }
@@ -219,6 +222,12 @@ test('an answer without predictions or without a token throws unexpected_answer'
   }
 })
 
+test('a photo answer whose predictions are not a list throws unexpected_answer', async () => {
+  const { fetch } = fakeServer({ upload: Response.json({ predictions: {} }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
+})
+
 test('a connection lost during an answer or a refusal throws connection_failed', async () => {
   for (const status of [200, 503]) {
     const lost = new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) })
@@ -262,6 +271,56 @@ test('photos sent together share one exchange', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
+test('a run then a connect with the same key exchange once', async () => {
+  const { fetch, requests } = fakeServer({})
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const open = createPipelines(dependencies, createTokenStore())
+
+  await createRunWith(open)(ability, photo)
+  await open(ability).run(photo)
+
+  assert.equal(exchangesIn(requests), 1)
+})
+
+test('the store keeps nothing for a JWT that names an account', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
+
+  await createRunWith(createPipelines(dependencies, tokens))(ability, photo, { jwt })
+
+  assert.equal(tokens.size, 0)
+})
+
+test('the store drops a token that is due for renewal', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  let time = 0
+  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1 }
+  const run = createRunWith(createPipelines(dependencies, tokens))
+  await run(ability, photo)
+
+  time = 3600_000
+  await run(ability, photo, { apiKey: 'other' })
+
+  assert.equal(tokens.size, 1)
+})
+
+test('a JWT that names an account also drops tokens due for renewal', async () => {
+  const { fetch } = fakeServer({})
+  const tokens = createTokenStore()
+  let time = 0
+  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1 }
+  const run = createRunWith(createPipelines(dependencies, tokens))
+  await run(ability, photo)
+
+  time = 3600_000
+  await run(ability, photo, { jwt: jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' }) })
+
+  assert.equal(tokens.size, 0)
+})
+
 test('another API key, account or auth URL never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })
@@ -271,7 +330,7 @@ test('another API key, account or auth URL never gets the token of the first', a
     await run(ability, photo, other)
   }
 
-  assert.equal(exchangesIn(requests), 6)
+  assert.equal(exchangesIn(requests), 4)
 })
 
 test('a setting that does not change the token keeps it', async () => {

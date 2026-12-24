@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict'
 import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
-import { createConnect } from '../src/connect.ts'
+import { createTokenStore } from '../src/clients/compute-api.ts'
+import { createPipelines } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
 import type { Config, Result, Run } from '../src/index.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
-import { createRun } from '../src/run.ts'
+import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'
 const photo = new Uint8Array([1])
 const person = { classLabel: 'person' }
+
+const createConnect = (dependencies: Dependencies) => createPipelines(dependencies, createTokenStore())
+const createRun = (dependencies: Dependencies) => createRunWith(createConnect(dependencies))
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
@@ -239,6 +243,17 @@ test('a message that is not JSON gives unexpected_answer', async (t) => {
 
   assert.deepEqual(finishes, ['unexpected_answer'])
 })
+
+for (const data of ['123', JSON.stringify({ type: 'prediction', id, prediction: null })]) {
+  test(`the frame ${data} gives unexpected_answer`, async (t) => {
+    const { socket, finishes } = await playing(t)
+
+    socket().dispatchEvent(new MessageEvent('message', { data }))
+    await settle()
+
+    assert.deepEqual([finishes, socket().closed], [['unexpected_answer'], true])
+  })
+}
 
 for (const media of [camera, 'https://example.com/clip.mp4']) {
   test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {

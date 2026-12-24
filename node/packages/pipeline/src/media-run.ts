@@ -1,3 +1,4 @@
+import { aborted } from './abort.ts'
 import type { Context } from './context.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
@@ -73,8 +74,4 @@ export function runMedia(media: Media, retries: Retries, { connect, whenFinished
   }
 
   return { on, stop }
-}
-
-function aborted(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
 }

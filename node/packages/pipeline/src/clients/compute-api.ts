@@ -8,43 +8,71 @@ interface Token {
   renewAt: number
 }
 
-export interface ComputeApi {
-  token(context: Context, refused?: string): Promise<string>
+interface Exchange {
+  token: Promise<Token>
+  renewAt: number
 }
 
-export function createComputeApi(): ComputeApi {
-  let latest: Promise<Token> | undefined
+export interface TokenStore {
+  token(context: Context, refused?: string): Promise<string>
+  readonly size: number
+}
 
-  function exchange(context: Context): Promise<Token> {
-    latest = exchangeCredential({ ...context, requestTimeoutMs })
-    return latest
+export function createTokenStore(): TokenStore {
+  const exchanges = new Map<string, Exchange>()
+
+  function exchangeUnlessReplaced(key: string, context: Context, stale?: Exchange): Exchange {
+    const current = exchanges.get(key)
+    if (current && current !== stale) return current
+
+    const next: Exchange = { token: exchangeCredential({ ...context, requestTimeoutMs }), renewAt: Infinity }
+    next.token.then(
+      ({ renewAt }) => {
+        next.renewAt = renewAt
+      },
+      () => {},
+    )
+    exchanges.set(key, next)
+    return next
   }
 
-  async function waitFor(exchanged: Promise<Token>, { requestTimeoutMs }: Context): Promise<Token> {
+  async function waitFor(key: string, exchange: Exchange, { requestTimeoutMs }: Context): Promise<Token> {
     try {
-      return await within(requestTimeoutMs, exchanged)
+      return await within(requestTimeoutMs, exchange.token)
     } catch (error) {
-      if (latest === exchanged) latest = undefined
+      if (exchanges.get(key) === exchange) exchanges.delete(key)
       throw error
     }
   }
 
-  async function token(context: Context, refused?: string): Promise<string> {
-    const held = latest ?? exchange(context)
-    const { value, renewAt } = await waitFor(held, context)
-    if (value !== refused && Date.now() < renewAt) return value
-
-    const startedByAnotherPhoto = latest !== held ? latest : undefined
-    return (await waitFor(startedByAnotherPhoto ?? exchange(context), context)).value
+  function dropExpiredExcept(keyInUse: string, now: number) {
+    for (const [key, { renewAt }] of exchanges) {
+      if (key !== keyInUse && renewAt <= now) exchanges.delete(key)
+    }
   }
 
-  return { token }
+  async function token(context: Context, refused?: string): Promise<string> {
+    const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
+    dropExpiredExcept(key, context.now())
+    if (namesAnAccount(context.credential)) return context.credential
+
+    const held = exchangeUnlessReplaced(key, context)
+    const { value, renewAt } = await waitFor(key, held, context)
+    if (value !== refused && context.now() < renewAt) return value
+
+    return (await waitFor(key, exchangeUnlessReplaced(key, context, held), context)).value
+  }
+
+  return {
+    token,
+    get size() {
+      return exchanges.size
+    },
+  }
 }
 
 async function exchangeCredential(context: Context): Promise<Token> {
-  const { authUrl, credential, accountUuid } = context
-  if (namesAnAccount(credential)) return { value: credential, renewAt: Infinity }
-
+  const { authUrl, credential, accountUuid, now } = context
   const url = new URL(paths.exchange, authUrl)
   if (accountUuid) url.searchParams.set('account_uuid', accountUuid)
 
@@ -53,7 +81,7 @@ async function exchangeCredential(context: Context): Promise<Token> {
 
   const { access_token, expires_in } = await answerOf<ExchangeAnswer>(response)
   if (!access_token || !expires_in) throw new EyePopError('unexpected_answer')
-  return { value: access_token, renewAt: Date.now() + expires_in * 1000 - renewTokenEarlyMs }
+  return { value: access_token, renewAt: now() + expires_in * 1000 - renewTokenEarlyMs }
 }
 
 function namesAnAccount(credential: string): boolean {
