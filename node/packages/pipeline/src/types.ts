@@ -1,5 +1,5 @@
 import type { EyePopError } from './error.ts'
-import type { Prediction as FramePrediction, Pop, PredictedObject } from './protocol.generated.ts'
+import type { EndMessage, Prediction as FramePrediction, Pop, PredictedObject } from './protocol.generated.ts'
 
 /** A photo in memory: a `File`, a `Blob` or its bytes. */
 export type Photo = Blob | Uint8Array
@@ -57,9 +57,9 @@ export interface RunEvents {
   result: Result
   /**
    * The run is over, or was stopped. Holds the compute units EyePop reported for the run, or so far after `stop()`. A
-   * dropped connection can leave out its last few seconds.
+   * dropped connection can leave out its last few seconds. `reason` is `eos` when the run reached its end.
    */
-  end: { computeUnits: number }
+  end: { computeUnits: number; reason: Exclude<EndMessage['reason'], 'error'> }
   /** The run failed. It ends with either one `end` or one `error`, never both. */
   error: EyePopError
   /** What the run waits for, so an app can show it. It never ends the run. */
