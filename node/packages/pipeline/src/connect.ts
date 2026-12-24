@@ -7,7 +7,7 @@ import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import { createConnection } from './socket.ts'
-import type { Config, EyePop, Media, Photo, PhotoRun, Pipeline, Run, Source } from './types.ts'
+import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
 export function createConnect(dependencies: Dependencies): EyePop['connect'] {
   return function connect(pop: string | Pop, config: Config = {}): Pipeline {
@@ -32,10 +32,10 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       return connection
     }
 
-    function run(photo: Photo): PhotoRun
+    function run(photo: Photo): Run & Promise<Result>
     function run(media: Media): Run
-    function run(source: Source): Run | PhotoRun
-    function run(source: Source): Run | PhotoRun {
+    function run(source: Source): Run | (Run & Promise<Result>)
+    function run(source: Source): Run | (Run & Promise<Result>) {
       const forget = () => runs.delete(started)
       const started = isMedia(source)
         ? runMedia(source, openConnection, forget)

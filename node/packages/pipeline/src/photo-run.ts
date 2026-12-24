@@ -1,8 +1,8 @@
 import { EyePopError } from './error.ts'
 import { handled, withEvents } from './run-events.ts'
-import type { PhotoRun, Result } from './types.ts'
+import type { Result, Run } from './types.ts'
 
-export function runPhoto(upload: () => Promise<Result>): PhotoRun {
+export function runPhoto(upload: () => Promise<Result>): Run & Promise<Result> {
   const stopping = Promise.withResolvers<never>()
 
   const { finished, on, emit } = withEvents(async (): Promise<Result> => {

@@ -6,7 +6,7 @@ import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import { type Connection, createConnection } from './socket.ts'
-import type { Config, EyePop, Media, Photo, PhotoRun, Run, Source } from './types.ts'
+import type { Config, EyePop, Media, Photo, Result, Run, Source } from './types.ts'
 
 export function createRun(dependencies: Dependencies): EyePop['run'] {
   let latest: { context: Context; computeApi: ComputeApi } | undefined
@@ -33,10 +33,10 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
     return runMedia(media, connect, () => connection?.close())
   }
 
-  function run(pop: string | Pop, photo: Photo, config?: Config): PhotoRun
+  function run(pop: string | Pop, photo: Photo, config?: Config): Run & Promise<Result>
   function run(pop: string | Pop, media: Media, config?: Config): Run
-  function run(pop: string | Pop, source: Source, config?: Config): Run | PhotoRun
-  function run(pop: string | Pop, source: Source, config: Config = {}): Run | PhotoRun {
+  function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
+  function run(pop: string | Pop, source: Source, config: Config = {}): Run | (Run & Promise<Result>) {
     if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
     return runPhoto(() => upload(popFrom(pop), source, config))
   }
