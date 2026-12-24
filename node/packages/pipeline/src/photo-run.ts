@@ -15,12 +15,12 @@ export function runPhoto(upload: (tries: Tries) => Promise<Result>): Run & Promi
       rejectedWhen(stopping.signal),
     ])
     emit('result', result)
-    emit('end', { computeUnits: result.computeUnits })
+    emit('end', { computeUnits: result.computeUnits, reason: 'eos' })
     return result
   })
 
   function stop() {
-    emit('end', { computeUnits: 0 })
+    emit('end', { computeUnits: 0, reason: 'stopped' })
     handled(finished)
     stopping.abort(new EyePopError('stopped'))
   }

@@ -3,13 +3,14 @@ import type { Message } from './protocol.generated.ts'
 import { retrying, type Tries } from './retry.ts'
 import { withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
-import type { Media, Run } from './types.ts'
+import type { Media, Run, RunEvents } from './types.ts'
 
 export function runMedia(media: Media, connect: () => Connection, whenFinished: () => void): Run {
   const stopping = new AbortController()
   let playing: { socket: Socket; id: string } | undefined
   let unitsOfEarlierConnections = 0
   let unitsOfThisConnection = 0
+  let reason: RunEvents['end']['reason'] = 'stopped'
 
   function computeUnits(): number {
     return (unitsOfEarlierConnections + unitsOfThisConnection) / 1000
@@ -20,6 +21,7 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     if (message.type === 'usage' || message.type === 'end') {
       unitsOfThisConnection = message.milliComputeUnits ?? unitsOfThisConnection
     }
+    if (message.type === 'end' && message.reason !== 'error') reason = message.reason
     if (message.type === 'status') {
       const { type, id, ...status } = message
       emit('status', status)
@@ -76,7 +78,7 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
       stopping.abort()
       whenFinished()
     }
-    emit('end', { computeUnits: computeUnits() })
+    emit('end', { computeUnits: computeUnits(), reason })
   })
 
   function stop() {
