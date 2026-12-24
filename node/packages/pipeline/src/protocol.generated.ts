@@ -25,6 +25,7 @@ export type Message =
   | PredictionMessage
   | DroppedMessage
   | UsageMessage
+  | StatusMessage
   | EndMessage
   | Done
   | Pong
@@ -1145,6 +1146,28 @@ export interface UsageMessage {
    * Milli compute units used so far.
    */
   milliComputeUnits: number;
+}
+/**
+ * What a source waits for, such as a model that is still starting. Sent when it changes.
+ */
+export interface StatusMessage {
+  type: "status";
+  /**
+   * The id of the source the message belongs to.
+   */
+  id: string;
+  /**
+   * What the source waits for: queued, scaling, warming or processing for a VLM ability. New states may come.
+   */
+  state: string;
+  /**
+   * The same, in words for people.
+   */
+  message?: string;
+  /**
+   * The ability that waits, when one does.
+   */
+  ability?: string;
 }
 /**
  * The source ended.

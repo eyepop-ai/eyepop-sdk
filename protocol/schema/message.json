@@ -25,6 +25,9 @@
       "$ref": "usageMessage.json"
     },
     {
+      "$ref": "statusMessage.json"
+    },
+    {
       "$ref": "endMessage.json"
     },
     {

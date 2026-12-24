@@ -3,11 +3,17 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 import { AskedToWait } from './http.ts'
 
+/** How a run stops its tries, and hears of each wait between them. */
+export interface Tries {
+  stop: AbortSignal
+  onRetry(error: EyePopError, retryInMs: number): void
+}
+
 /** Runs `attempt` again after a temporary failure, until it succeeds or the next wait would pass `timeoutMs`. */
 export async function retrying<Value>(
   attempt: () => Promise<Value>,
   { now, random, timeoutMs }: Pick<Context, 'now' | 'random' | 'timeoutMs'>,
-  stop: AbortSignal,
+  { stop, onRetry }: Tries,
 ): Promise<Value> {
   const giveUpAt = now() + timeoutMs
   for (let failures = 0; ; failures++) {
@@ -18,13 +24,14 @@ export async function retrying<Value>(
       if (!isTemporary(error)) throw error
       const waitMs = Math.max(randomWait(failures, random), askedMs)
       if (now() + waitMs > giveUpAt) throw error
+      onRetry(error, waitMs)
       await sleep(waitMs, stop)
       if (stop.aborted) throw error
     }
   }
 }
 
-export function isTemporary(error: unknown): error is EyePopError {
+function isTemporary(error: unknown): error is EyePopError {
   return error instanceof EyePopError && temporaryCodes.includes(error.code)
 }
 

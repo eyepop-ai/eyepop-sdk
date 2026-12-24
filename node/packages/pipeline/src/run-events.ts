@@ -10,12 +10,12 @@ export interface Events<Value> {
 }
 
 export function withEvents<Value>(work: () => Promise<Value>): Events<Value> {
-  const callbacks: Callbacks = { result: [], end: [], error: [] }
+  const callbacks: Callbacks = { result: [], end: [], error: [], status: [] }
   let over = false
 
   const emit: Emit = (event, value) => {
     if (over) return
-    over = event !== 'result'
+    over = event === 'end' || event === 'error'
     // On its own, so that a callback that throws is never taken for a failed run.
     for (const callback of callbacks[event]) queueMicrotask(() => callback(value))
   }

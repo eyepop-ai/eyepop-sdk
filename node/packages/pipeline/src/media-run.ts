@@ -1,6 +1,6 @@
 import { withObjects } from './clients/pipeline-api.ts'
 import type { Message } from './protocol.generated.ts'
-import { retrying } from './retry.ts'
+import { retrying, type Tries } from './retry.ts'
 import { withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
 import type { Media, Run } from './types.ts'
@@ -19,6 +19,10 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     if (stopping.signal.aborted) return message.type === 'end'
     if (message.type === 'usage' || message.type === 'end') {
       unitsOfThisConnection = message.milliComputeUnits ?? unitsOfThisConnection
+    }
+    if (message.type === 'status') {
+      const { type, id, ...status } = message
+      emit('status', status)
     }
     if (message.type === 'prediction') {
       const predictions = [withObjects(message.prediction)]
@@ -54,14 +58,14 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
   async function play(): Promise<void> {
     const connection = connect()
     const id = connection.newSourceId()
-    if (isLive(media)) {
-      return retrying(
-        () => startAndPlay(connection, id),
-        { ...connection.context, timeoutMs: Infinity },
-        stopping.signal,
-      )
+    const tries: Tries = {
+      stop: stopping.signal,
+      onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
     }
-    const { ended } = await retrying(() => start(connection, id), connection.context, stopping.signal)
+    if (isLive(media)) {
+      return retrying(() => startAndPlay(connection, id), { ...connection.context, timeoutMs: Infinity }, tries)
+    }
+    const { ended } = await retrying(() => start(connection, id), connection.context, tries)
     return ended
   }
 

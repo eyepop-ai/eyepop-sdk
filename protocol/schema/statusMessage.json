@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/statusMessage.json",
+  "title": "statusMessage",
+  "description": "What a source waits for, such as a model that is still starting. Sent when it changes.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "status" },
+    "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
+    "state": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the source waits for: queued, scaling, warming or processing for a VLM ability. New states may come."
+    },
+    "message": { "type": "string", "description": "The same, in words for people." },
+    "ability": { "type": "string", "description": "The ability that waits, when one does." }
+  },
+  "required": ["type", "id", "state"]
+}

@@ -31,6 +31,23 @@ export interface Result {
   computeUnits: number
 }
 
+/** What a run waits for. */
+export interface Status {
+  /**
+   * `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from
+   * EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+   */
+  state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | (string & {})
+  /** EyePop's words for the state, when it sent some. */
+  message?: string
+  /** The ability that waits, when one does. */
+  ability?: string
+  /** For `retrying`: why the last try failed. */
+  error?: EyePopError
+  /** For `retrying`: how long the SDK waits before the next try. */
+  retryInMs?: number
+}
+
 /** The events of a run, by name. */
 export interface RunEvents {
   /**
@@ -45,6 +62,8 @@ export interface RunEvents {
   end: { computeUnits: number }
   /** The run failed. It ends with either one `end` or one `error`, never both. */
   error: EyePopError
+  /** What the run waits for, so an app can show it. It never ends the run. */
+  status: Status
 }
 
 /**

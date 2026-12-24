@@ -448,6 +448,26 @@ class UsageMessage(TypedDict):
     """
 
 
+class StatusMessage(TypedDict):
+    type: Literal['status']
+    id: str
+    """
+    The id of the source the message belongs to.
+    """
+    state: str
+    """
+    What the source waits for: queued, scaling, warming or processing for a VLM ability. New states may come.
+    """
+    message: NotRequired[str]
+    """
+    The same, in words for people.
+    """
+    ability: NotRequired[str]
+    """
+    The ability that waits, when one does.
+    """
+
+
 class EndMessage(TypedDict):
     type: Literal['end']
     id: str
@@ -787,7 +807,7 @@ class PredictionMessage(TypedDict):
     """
 
 
-type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | EndMessage | Done | Pong | ErrorMessage
+type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | EndMessage | Done | Pong | ErrorMessage
 
 
 type Protocol = Command | Message
