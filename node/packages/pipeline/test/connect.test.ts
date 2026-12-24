@@ -168,13 +168,14 @@ test('a message of a type the SDK does not know is ignored', async (t) => {
   assert.equal(results.length, 1)
 })
 
-test('a run that ends gives one end and closes its socket', async (t) => {
+test('a run that ends gives one end, quits and closes its socket', async (t) => {
   const { socket, finishes } = await playing(t)
 
   socket().says({ type: 'end', id, reason: 'preempted' })
   await settle()
 
   assert.deepEqual([finishes, socket().closed, socket().sent('stopSource')], [['end preempted'], true, []])
+  assert.equal(socket().sent('quit').length, 1)
 })
 
 test('end gives the compute units used in all', async (t) => {
@@ -450,20 +451,28 @@ test('an expired JWT that cannot be renewed gives unauthorized', async (t) => {
   assert.deepEqual(finishes, ['unauthorized'])
 })
 
-test('a pipeline plays one run after another on one socket and one Pop', async () => {
+test('two livestreams on one pipeline play on, and reconnect, each on its own socket', async (t) => {
+  const wait = useFakeTime()
   const { dependencies, sockets, socket } = fakeServer()
   const pipeline = createConnect(dependencies)(ability)
-
-  const first = pipeline.run(camera)
+  const front = record(t, pipeline.run(camera))
+  const back = record(t, pipeline.run('rtsp://back-door'))
   await settle()
-  first.stop()
-  pipeline.run('rtsp://back-door')
+  socket(0).says(start)
+  socket(1).says(start)
+
+  socket(0).drops()
+  socket(1).says(prediction)
+  await wait(1000)
+  socket(2).says(start)
+  socket(2).says(prediction)
   await settle()
 
-  const seen = [sockets.length, socket().sent('setPop').length, socket().closed]
-  pipeline.close()
-
-  assert.deepEqual(seen, [1, 1, false])
+  assert.deepEqual(
+    [...front.results, ...back.results].map(({ source }) => source),
+    [camera, 'rtsp://back-door'],
+  )
+  assert.deepEqual([front.finishes, back.finishes, socket(1).closed, sockets.length], [[], [], false, 3])
 })
 
 test('closing a pipeline ends its run and closes its socket', async (t) => {

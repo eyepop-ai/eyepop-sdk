@@ -7,6 +7,8 @@ import { withEvents } from './run-events.ts'
 import type { Connection } from './socket.ts'
 import type { Media, Run } from './types.ts'
 
+const sourceId = 'source-1'
+
 export interface Player {
   connect(): Connection
   whenFinished(): void
@@ -26,14 +28,16 @@ export function runMedia(media: Media, retries: Retries, { connect, whenFinished
     return message.type === 'end'
   }
 
-  async function start(connection: Connection, id: string): Promise<{ ended: Promise<void> }> {
+  async function start(connection: Connection): Promise<{ ended: Promise<void> }> {
     const socket = await connection.socket()
     if (stopping.signal.aborted) throw stopping.signal.reason
     const over = new AbortController()
-    stopping.signal.addEventListener('abort', () => socket.send({ type: 'stopSource', id }), { signal: over.signal })
+    stopping.signal.addEventListener('abort', () => socket.send({ type: 'stopSource', id: sourceId }), {
+      signal: over.signal,
+    })
     const started = Promise.withResolvers<void>()
     const ended = socket
-      .ask({ type: 'setSource', id, url: media }, (message) => {
+      .ask({ type: 'setSource', id: sourceId, url: media }, (message) => {
         if (message.type === 'start') started.resolve()
         return receive(message)
       })
@@ -49,12 +53,12 @@ export function runMedia(media: Media, retries: Retries, { connect, whenFinished
 
   async function play(): Promise<void> {
     const connection = connect()
-    const id = connection.newSourceId()
+    stopping.signal.addEventListener('abort', connection.close, { once: true })
     const tries: Tries = {
       stop: stopping.signal,
       onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
     }
-    return retries(() => start(connection, id), connection.context, tries)
+    return retries(() => start(connection), connection.context, tries)
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {

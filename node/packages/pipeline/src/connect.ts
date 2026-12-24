@@ -10,13 +10,13 @@ import { runPlayable } from './run-kinds.ts'
 import { createConnection } from './socket.ts'
 import type { Config, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
-export type OpenPipeline = (pop: string | Pop, config?: Config, options?: { closeWhenRunEnds?: boolean }) => Pipeline
+export type OpenPipeline = (pop: string | Pop, config?: Config) => Pipeline
 
 export function createPipelines(dependencies: Dependencies, tokens: TokenStore): OpenPipeline {
-  return function open(pop: string | Pop, config: Config = {}, { closeWhenRunEnds = false } = {}): Pipeline {
+  return function open(pop: string | Pop, config: Config = {}): Pipeline {
     const context = createContext(config, dependencies)
     const pipelineApi = createPipelineApi(context, tokens)
-    const connection = createConnection(context, tokens, popFrom(pop))
+    const wholePop = popFrom(pop)
     const runs = new Set<Run>()
     let closed = false
 
@@ -31,7 +31,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
 
     function openConnection() {
       refuseWhenClosed()
-      return connection
+      return createConnection(context, tokens, wholePop)
     }
 
     function run(photo: Photo): Run & Promise<Result>
@@ -42,10 +42,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
       const started = runPlayable(playableOf(source), {
         upload: (photo, tries) => upload(photo, tries).finally(forget),
         connect: openConnection,
-        whenFinished: () => {
-          forget()
-          if (closeWhenRunEnds) close()
-        },
+        whenFinished: forget,
       })
       runs.add(started)
       return started
@@ -54,7 +51,6 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
     function close() {
       closed = true
       for (const started of runs) started.stop()
-      connection.close()
     }
 
     return { run, close }
