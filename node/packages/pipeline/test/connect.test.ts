@@ -212,6 +212,24 @@ test('a refused Pop gives its error and never sets the source', async (t) => {
   assert.ok(socket().closed)
 })
 
+test('an error without an id, sent before the server closes, gives its code', async (t) => {
+  const { socket, finishes } = await playing(t)
+
+  socket().says({ type: 'error', error: 'credit_exceeded', message: 'too many bytes' } as never)
+  await settle()
+
+  assert.deepEqual([finishes, socket().closed], [['credit_exceeded'], true])
+})
+
+test('a message that is not JSON gives unexpected_answer', async (t) => {
+  const { socket, finishes } = await playing(t)
+
+  socket().dispatchEvent(new MessageEvent('message', { data: 'not json' }))
+  await settle()
+
+  assert.deepEqual(finishes, ['unexpected_answer'])
+})
+
 for (const media of [camera, 'https://example.com/clip.mp4']) {
   test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {
     const wait = useFakeTime()
@@ -241,6 +259,16 @@ test('a livestream carries on after a dropped connection, and so do its compute 
 
   assert.deepEqual(socket(1).commands, socket(0).commands)
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
+})
+
+test('a livestream reconnects after the server fails and closes its socket', async (t) => {
+  const wait = useFakeTime()
+  const { socket, finishes } = await playing(t)
+
+  socket().says({ type: 'error', error: 'internal_error', message: 'the runner stopped' } as never)
+  await wait(1000)
+
+  assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
 })
 
 test('a livestream that a busy server turns away tries again', async (t) => {

@@ -1,7 +1,7 @@
 import { paths } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, withRetryAfter } from '../http.ts'
+import { answerOf, post, refusalOf } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying } from '../retry.ts'
 import type { Media, Photo, Prediction, Result, Source } from '../types.ts'
@@ -22,13 +22,7 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
 
   async function uploadOnce(form: FormData): Promise<Partial<UploadAnswer>> {
     const response = await send(form)
-    if (!response.ok) {
-      const { code, message } = await refusalOf(response)
-      throw withRetryAfter(
-        new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message),
-        response,
-      )
-    }
+    if (!response.ok) throw await refusalOf(response)
     return answerOf<UploadAnswer>(response)
   }
 
@@ -40,15 +34,6 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
   }
 
   return { uploadPhoto }
-}
-
-const plainTextCodes: Record<number, string> = {
-  401: 'unauthorized',
-  403: 'forbidden',
-  429: 'rate_limited',
-  502: 'connection_failed',
-  503: 'overloaded',
-  504: 'connection_failed',
 }
 
 export function isMedia(source: Source): source is Media {

@@ -45,22 +45,31 @@ export class AskedToWait extends Error {
   }
 }
 
-export function withRetryAfter(error: EyePopError, { headers }: Response): Error {
-  const waitMs = Number(headers.get('Retry-After')) * 1000
+/** The error a refused request gives, with the server's Retry-After. */
+export async function refusalOf(response: Response): Promise<Error> {
+  const { code, message } = refusalIn(await response.text().catch(throwLost))
+  const error = new EyePopError(code ?? statusCodes[response.status] ?? 'internal_error', message)
+  const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
-export interface Refusal {
-  code?: string
-  message?: string
-}
-
-export async function refusalOf(response: Response): Promise<Refusal> {
-  const text = await response.text().catch(throwLost)
+// The pipeline API names one of our codes. The auth server's codes, such as AUTH_001, are its own,
+// so for it the status decides.
+function refusalIn(text: string): { code?: string; message: string } {
   try {
     const { error, message } = JSON.parse(text)
-    return typeof error === 'string' ? { code: error, message } : { code: error.code, message: error.message }
+    return typeof error === 'string' ? { code: error, message } : { message: error?.message ?? text }
   } catch {
     return { message: text }
   }
+}
+
+const statusCodes: Record<number, string> = {
+  400: 'account_required',
+  401: 'unauthorized',
+  403: 'forbidden',
+  429: 'rate_limited',
+  502: 'connection_failed',
+  503: 'overloaded',
+  504: 'connection_failed',
 }
