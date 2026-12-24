@@ -44,9 +44,12 @@ const steps: Steps = {
 
 export function onMessage(playback: Playback, message: Message, source: Media): Step {
   if (playback.stopped) return { playback }
-  // The server may send a message type newer than this SDK.
-  const step = Object.hasOwn(steps, message.type) ? (steps[message.type] as On<Message>) : ignore
+  const step = isKnown(message.type) ? (steps[message.type] as On<Message>) : ignore
   return step(playback, message, source)
+}
+
+function isKnown(type: string): type is keyof Steps {
+  return Object.hasOwn(steps, type)
 }
 
 export function onDrop(playback: Playback): Playback {

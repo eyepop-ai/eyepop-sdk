@@ -10,13 +10,11 @@ interface Token {
 
 interface Exchange {
   token: Promise<Token>
-  /** `Infinity` while the exchange is pending, so that it is never dropped. */
   renewAt: number
 }
 
 export interface TokenStore {
   token(context: Context, refused?: string): Promise<string>
-  /** How many tokens are held or being exchanged. */
   readonly size: number
 }
 
@@ -47,16 +45,15 @@ export function createTokenStore(): TokenStore {
     }
   }
 
-  // The key asked for stays, so that the calls that find it expired share its renewal.
-  function dropExpired(asked: string, now: number) {
+  function dropExpiredExcept(keyInUse: string, now: number) {
     for (const [key, { renewAt }] of exchanges) {
-      if (key !== asked && renewAt <= now) exchanges.delete(key)
+      if (key !== keyInUse && renewAt <= now) exchanges.delete(key)
     }
   }
 
   async function token(context: Context, refused?: string): Promise<string> {
     const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
-    dropExpired(key, context.now())
+    dropExpiredExcept(key, context.now())
     if (namesAnAccount(context.credential)) return context.credential
 
     const held = exchangeUnlessReplaced(key, context)

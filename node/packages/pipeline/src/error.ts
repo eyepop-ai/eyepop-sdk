@@ -28,8 +28,7 @@ export type ErrorCode =
   | 'pipeline_stopped'
   | 'internal_error'
 
-// Only for the codes the SDK gives itself. Every other message is the server's.
-const messages: Partial<Record<ErrorCode, string>> = {
+const messagesOfOwnCodes: Partial<Record<ErrorCode, string>> = {
   missing_api_key: 'Set EYEPOP_API_KEY, or pass an apiKey or a jwt.',
   unauthorized: 'EyePop does not accept this API key or JWT.',
   connection_failed: 'Could not reach EyePop. Check the network connection.',
@@ -49,7 +48,7 @@ export class EyePopError extends Error {
   /** @param cause What the server or `fetch` said. */
   constructor(code: ErrorCode | (string & {}), cause?: unknown) {
     const serverMessage = typeof cause === 'string' ? cause : undefined
-    super(serverMessage || messages[code as ErrorCode] || `EyePop answered with ${code}.`, { cause })
+    super(serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, { cause })
     this.code = code
   }
 }

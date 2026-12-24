@@ -10,7 +10,7 @@ export function createRun(open: OpenPipeline): EyePop['run'] {
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>) {
     try {
-      return open(pop, config, { once: true }).run(source)
+      return open(pop, config, { closeWhenRunEnds: true }).run(source)
     } catch (error) {
       return failedRun(source, error)
     }

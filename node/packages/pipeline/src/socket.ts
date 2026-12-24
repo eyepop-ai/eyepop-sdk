@@ -78,13 +78,16 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   webSocket.addEventListener('close', ({ reason }) => close(reason))
   webSocket.addEventListener('message', ({ data }) => {
     heard = true
-    // A throw from a listener would end a Node process.
+    closeOnThrow(() => handle(data))
+  })
+
+  function closeOnThrow(work: () => void) {
     try {
-      handle(data)
+      work()
     } catch (thrown) {
       close('', new EyePopError('unexpected_answer', thrown))
     }
-  })
+  }
 
   function handle(data: string) {
     const message = parsed(data)

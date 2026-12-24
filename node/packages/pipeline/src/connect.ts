@@ -10,11 +10,10 @@ import { runPlayable } from './run-kinds.ts'
 import { createConnection } from './socket.ts'
 import type { Config, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
-/** `once`: the pipeline closes itself when its video or livestream run ends. A photo opens nothing to close. */
-export type OpenPipeline = (pop: string | Pop, config?: Config, options?: { once?: boolean }) => Pipeline
+export type OpenPipeline = (pop: string | Pop, config?: Config, options?: { closeWhenRunEnds?: boolean }) => Pipeline
 
 export function createPipelines(dependencies: Dependencies, tokens: TokenStore): OpenPipeline {
-  return function open(pop: string | Pop, config: Config = {}, { once = false } = {}): Pipeline {
+  return function open(pop: string | Pop, config: Config = {}, { closeWhenRunEnds = false } = {}): Pipeline {
     const context = createContext(config, dependencies)
     const pipelineApi = createPipelineApi(context, tokens)
     const connection = createConnection(context, tokens, popFrom(pop))
@@ -45,7 +44,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
         connect: openConnection,
         whenFinished: () => {
           forget()
-          if (once) close()
+          if (closeWhenRunEnds) close()
         },
       })
       runs.add(started)
