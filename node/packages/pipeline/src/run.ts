@@ -1,25 +1,19 @@
-import type { TokenStore } from './clients/compute-api.ts'
-import { createConnect } from './connect.ts'
-import type { Dependencies } from './context.ts'
+import type { OpenPipeline } from './connect.ts'
 import { playableOf } from './playable.ts'
 import type { Pop } from './protocol.generated.ts'
 import { runPlayable } from './run-kinds.ts'
-import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
+import type { Config, EyePop, Media, Photo, Result, Run, Source } from './types.ts'
 
-export function createRun(dependencies: Dependencies, tokens: TokenStore): EyePop['run'] {
-  const connect = createConnect(dependencies, tokens)
-
+export function createRun(open: OpenPipeline): EyePop['run'] {
   function run(pop: string | Pop, photo: Photo, config?: Config): Run & Promise<Result>
   function run(pop: string | Pop, media: Media, config?: Config): Run
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>) {
-    let pipeline: Pipeline
     try {
-      pipeline = connect(pop, config, () => pipeline.close())
+      return open(pop, config, { once: true }).run(source)
     } catch (error) {
       return failedRun(source, error)
     }
-    return pipeline.run(source)
   }
 
   return run
