@@ -20,7 +20,7 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
     return response.status === 401 ? post(context, url, await computeApi.token(context, token), form) : response
   }
 
-  async function answerTo(form: FormData): Promise<Partial<UploadAnswer>> {
+  async function uploadOnce(form: FormData): Promise<Partial<UploadAnswer>> {
     const response = await send(form)
     if (!response.ok) {
       const { code, message } = await refusalOf(response)
@@ -35,7 +35,7 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
 
   async function uploadPhoto(pop: Pop, photo: Photo, stop: AbortSignal): Promise<Result> {
     const form = photoForm(pop, photo)
-    const { predictions, milliComputeUnits = 0 } = await retrying(() => answerTo(form), context, stop)
+    const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, stop)
     if (!predictions) throw new EyePopError('unexpected_answer')
     return { source: photo, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
   }
