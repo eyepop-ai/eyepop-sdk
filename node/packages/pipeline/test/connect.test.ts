@@ -212,6 +212,24 @@ test('a refused Pop gives its error and never sets the source', async (t) => {
   assert.ok(socket().closed)
 })
 
+test('an error without an id, sent before the server closes, gives its code', async (t) => {
+  const { socket, finishes } = await playing(t)
+
+  socket().says({ type: 'error', error: 'credit_exceeded', message: 'too many bytes' } as never)
+  await settle()
+
+  assert.deepEqual([finishes, socket().closed], [['credit_exceeded'], true])
+})
+
+test('a message that is not JSON gives unexpected_answer', async (t) => {
+  const { socket, finishes } = await playing(t)
+
+  socket().dispatchEvent(new MessageEvent('message', { data: 'not json' }))
+  await settle()
+
+  assert.deepEqual(finishes, ['unexpected_answer'])
+})
+
 for (const media of [camera, 'https://example.com/clip.mp4']) {
   test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {
     const wait = useFakeTime()

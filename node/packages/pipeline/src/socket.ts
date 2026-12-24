@@ -68,7 +68,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
 async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context, token: string): Promise<Socket> {
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
   const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()
-  let closedWith: string | undefined
+  let failedWith: EyePopError | undefined
   const opened = Promise.withResolvers<void>()
   const closed = Promise.withResolvers<string>()
   let heard = true
@@ -78,14 +78,16 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   webSocket.addEventListener('close', ({ reason }) => close(reason))
   webSocket.addEventListener('message', ({ data }) => {
     heard = true
-    const message: Message = JSON.parse(data)
-    if ('id' in message && message.id) pending.get(message.id)?.receive(message)
+    const message = parsed(data)
+    if (!message) return close('', new EyePopError('unexpected_answer'))
+    if ('id' in message && message.id) return pending.get(message.id)?.receive(message)
+    if (message.type === 'error') close(message.error, failureIn(message))
   })
 
-  function close(reason = '') {
+  function close(reason = '', error = new EyePopError('connection_failed', reason)) {
     clearInterval(heartbeat)
-    closedWith ??= reason
-    for (const { fail } of pending.values()) fail(new EyePopError('connection_failed', closedWith))
+    failedWith ??= error
+    for (const { fail } of pending.values()) fail(failedWith)
     closed.resolve(reason)
     webSocket.close()
   }
@@ -96,7 +98,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
   function ask(command: Command, isLast: (message: Message) => boolean): Promise<void> {
     const answered = new Promise<void>((resolve, reject) => {
-      if (closedWith !== undefined) return reject(new EyePopError('connection_failed', closedWith))
+      if (failedWith) return reject(failedWith)
       const receive = (message: Message) => {
         const failure = failureIn(message)
         if (failure) reject(failure)
@@ -115,7 +117,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     send({ type: 'ping', id: 'ping' })
   }
 
-  const refused = closed.promise.then((reason) => Promise.reject(new EyePopError('connection_failed', reason)))
+  const refused = closed.promise.then(() => Promise.reject(failedWith))
   try {
     await within(requestTimeoutMs, Promise.race([opened.promise, refused]))
   } catch (error) {
@@ -124,6 +126,14 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   }
   heartbeat = setInterval(closeWhenSilent, heartbeatMs)
   return { ask, send, close: () => close(), closed: closed.promise }
+}
+
+function parsed(data: string): Message | undefined {
+  try {
+    return JSON.parse(data)
+  } catch {
+    return undefined
+  }
 }
 
 function failureIn(message: Message): EyePopError | undefined {

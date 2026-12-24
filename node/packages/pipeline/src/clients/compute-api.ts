@@ -1,7 +1,7 @@
 import { accountClaim, paths, renewTokenEarlyMs, requestTimeoutMs } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, within, withRetryAfter } from '../http.ts'
+import { answerOf, post, refusalOf, within } from '../http.ts'
 
 interface Token {
   value: string
@@ -49,10 +49,7 @@ async function exchangeCredential(context: Context): Promise<Token> {
   if (accountUuid) url.searchParams.set('account_uuid', accountUuid)
 
   const response = await post(context, url, credential)
-  if (!response.ok) {
-    const { message } = await refusalOf(response)
-    throw withRetryAfter(new EyePopError(refusalCodes[response.status] ?? 'internal_error', message), response)
-  }
+  if (!response.ok) throw await refusalOf(response)
 
   const { access_token, expires_in } = await answerOf<ExchangeAnswer>(response)
   if (!access_token || !expires_in) throw new EyePopError('unexpected_answer')
@@ -66,16 +63,6 @@ function namesAnAccount(credential: string): boolean {
   } catch {
     return false
   }
-}
-
-const refusalCodes: Record<number, string> = {
-  400: 'account_required',
-  401: 'unauthorized',
-  403: 'forbidden',
-  429: 'rate_limited',
-  502: 'connection_failed',
-  503: 'overloaded',
-  504: 'connection_failed',
 }
 
 interface ExchangeAnswer {
