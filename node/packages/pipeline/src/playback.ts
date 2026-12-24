@@ -1,0 +1,70 @@
+import { withObjects } from './clients/pipeline-api.ts'
+import type { Message } from './protocol.generated.ts'
+import type { Media, Result, RunEvents, Status } from './types.ts'
+
+export interface Playback {
+  readonly unitsBefore: number
+  readonly unitsNow: number
+  readonly reason: RunEvents['end']['reason']
+  readonly stopped: boolean
+}
+
+export interface Step {
+  playback: Playback
+  status?: Status
+  result?: Result
+}
+
+type On<Heard extends Message> = (playback: Playback, message: Heard, source: Media) => Step
+type Steps = { [Type in Message['type']]: On<Extract<Message, { type: Type }>> }
+
+export const newPlayback: Playback = { unitsBefore: 0, unitsNow: 0, reason: 'stopped', stopped: false }
+
+const ignore: On<Message> = (playback) => ({ playback })
+
+const steps: Steps = {
+  usage: (playback, { milliComputeUnits }) => ({ playback: counted(playback, milliComputeUnits) }),
+  end: (playback, { milliComputeUnits, reason }) => ({
+    playback: { ...counted(playback, milliComputeUnits), reason: reason === 'error' ? playback.reason : reason },
+  }),
+  status: (playback, { type, id, ...status }) => ({ playback, status }),
+  prediction: (playback, { prediction }, source) => ({
+    playback,
+    result: { source, predictions: [withObjects(prediction)], computeUnits: computeUnitsOf(playback) },
+  }),
+  start: ignore,
+  dropped: ignore,
+  result: ignore,
+  send: ignore,
+  credit: ignore,
+  done: ignore,
+  pong: ignore,
+  error: ignore,
+}
+
+export function onMessage(playback: Playback, message: Message, source: Media): Step {
+  if (playback.stopped) return { playback }
+  // The server may send a message type newer than this SDK.
+  const step = Object.hasOwn(steps, message.type) ? (steps[message.type] as On<Message>) : ignore
+  return step(playback, message, source)
+}
+
+export function onDrop(playback: Playback): Playback {
+  return { ...playback, unitsBefore: playback.unitsBefore + playback.unitsNow, unitsNow: 0 }
+}
+
+export function onStop(playback: Playback): Playback {
+  return { ...playback, stopped: true }
+}
+
+export function endOf(playback: Playback): RunEvents['end'] {
+  return { computeUnits: computeUnitsOf(playback), reason: playback.reason }
+}
+
+function counted(playback: Playback, milliComputeUnits = playback.unitsNow): Playback {
+  return { ...playback, unitsNow: milliComputeUnits }
+}
+
+function computeUnitsOf({ unitsBefore, unitsNow }: Playback): number {
+  return (unitsBefore + unitsNow) / 1000
+}
