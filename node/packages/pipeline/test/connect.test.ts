@@ -95,7 +95,7 @@ function record(t: TestContext, run: Run) {
   const finishes: string[] = []
   run
     .on('result', (result) => results.push(result))
-    .on('end', ({ reason }) => finishes.push(reason))
+    .on('end', ({ reason }) => finishes.push(`end ${reason}`))
     .on('error', ({ code }) => finishes.push(code))
   return { results, finishes }
 }
@@ -160,7 +160,7 @@ test('a run that ends gives one end and closes its socket', async (t) => {
   socket().says({ type: 'end', id, reason: 'preempted' })
   await settle()
 
-  assert.deepEqual([finishes, socket().closed], [['preempted'], true])
+  assert.deepEqual([finishes, socket().closed], [['end preempted'], true])
 })
 
 test('end gives the compute units used in all', async (t) => {
@@ -184,7 +184,7 @@ test('stop gives one end, and no result after it', async (t) => {
   await settle()
 
   assert.deepEqual(socket().sent('stopSource'), [{ type: 'stopSource', id }])
-  assert.deepEqual([results, finishes], [[], ['stopped']])
+  assert.deepEqual([results, finishes], [[], ['end stopped']])
 })
 
 test('a source that fails gives one error with what the server said', async (t) => {
@@ -450,7 +450,7 @@ test('closing a pipeline ends its run and closes its socket', async (t) => {
   pipeline.close()
   await settle()
 
-  assert.deepEqual([finishes, socket().closed], [['stopped'], true])
+  assert.deepEqual([finishes, socket().closed], [['end stopped'], true])
 })
 
 test('a closed pipeline refuses a livestream and a photo with pipeline_closed', async (t) => {
@@ -486,7 +486,7 @@ test('a photo gives its result to a listener and to await, then one end', async 
   const result = await run
   await settle()
 
-  assert.deepEqual([results, finishes], [[result], ['eos']])
+  assert.deepEqual([results, finishes], [[result], ['end eos']])
 })
 
 test('a photo that fails gives its error to a listener, without await', async (t) => {
@@ -506,7 +506,7 @@ test('a stopped photo gives one end, and await throws stopped', { timeout: 1000 
   run.stop()
 
   await assert.rejects(run, { code: 'stopped' })
-  assert.deepEqual(finishes, ['stopped'])
+  assert.deepEqual(finishes, ['end stopped'])
 })
 
 test('a pipeline takes a photo too', async () => {
