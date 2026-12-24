@@ -1,6 +1,6 @@
 import { withObjects } from './clients/pipeline-api.ts'
 import type { Message } from './protocol.generated.ts'
-import { isTemporary, retrying } from './retry.ts'
+import { retrying } from './retry.ts'
 import { withEvents } from './run-events.ts'
 import type { Connection, Socket } from './socket.ts'
 import type { Media, Run } from './types.ts'
@@ -29,6 +29,7 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
 
   async function start(connection: Connection, id: string): Promise<{ ended: Promise<void> }> {
     const socket = await connection.socket()
+    if (stopping.signal.aborted) throw stopping.signal.reason
     playing = { socket, id }
     const started = Promise.withResolvers<void>()
     const ended = socket.ask({ type: 'setSource', id, url: media }, (message) => {
@@ -39,20 +40,29 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
     return { ended }
   }
 
+  async function startAndPlay(connection: Connection, id: string): Promise<void> {
+    const { ended } = await start(connection, id)
+    try {
+      await ended
+    } catch (error) {
+      unitsOfEarlierConnections += unitsOfThisConnection
+      unitsOfThisConnection = 0
+      throw error
+    }
+  }
+
   async function play(): Promise<void> {
     const connection = connect()
     const id = connection.newSourceId()
-    const retry = isLive(media) ? { ...connection.context, timeoutMs: Infinity } : connection.context
-    while (!stopping.signal.aborted) {
-      const { ended } = await retrying(() => start(connection, id), retry, stopping.signal)
-      try {
-        return await ended
-      } catch (error) {
-        if (!isLive(media) || !isTemporary(error)) throw error
-        unitsOfEarlierConnections += unitsOfThisConnection
-        unitsOfThisConnection = 0
-      }
+    if (isLive(media)) {
+      return retrying(
+        () => startAndPlay(connection, id),
+        { ...connection.context, timeoutMs: Infinity },
+        stopping.signal,
+      )
     }
+    const { ended } = await retrying(() => start(connection, id), connection.context, stopping.signal)
+    return ended
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {

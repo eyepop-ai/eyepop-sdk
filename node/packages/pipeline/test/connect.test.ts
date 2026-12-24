@@ -293,6 +293,40 @@ test('a video gives an error when it cannot reach EyePop within timeoutMs', asyn
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
+test('a run stopped while its socket opens never sets its source', async () => {
+  const { dependencies, socket } = fakeServer()
+
+  createRun(dependencies)(ability, camera).stop()
+  await settle()
+
+  assert.deepEqual(socket().sent('setSource'), [])
+})
+
+test('a livestream waits before it reconnects, and longer after each drop', async (t) => {
+  const wait = useFakeTime()
+  const { socket, sockets } = await playing(t)
+  const opened: number[] = []
+  const count = () => opened.push(sockets.length)
+
+  socket(0).drops()
+  await settle()
+  count()
+  await wait(1000)
+  count()
+  socket(1).says(start)
+  socket(1).drops()
+  await wait(1000)
+  count()
+  socket(2).says(start)
+  socket(2).drops()
+  await wait(1000)
+  count()
+  await wait(1000)
+  count()
+
+  assert.deepEqual(opened, [1, 2, 3, 3, 4])
+})
+
 test('a stopped livestream does not connect again when its connection drops', async (t) => {
   const wait = useFakeTime()
   const { socket, sockets, run } = await playing(t)
