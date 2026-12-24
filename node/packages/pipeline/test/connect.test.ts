@@ -585,7 +585,7 @@ async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, n
   assert.fail(`socket ${onSocket} never got upload ${nth}`)
 }
 
-const [first, second] = [new Uint8Array([1]), new Uint8Array([2])]
+const threePhotos = () => [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])] as const
 
 function photoSocket(t: TestContext, server: Server = {}, config: Config = {}) {
   const fake = fakeServer(server)
@@ -604,6 +604,7 @@ const labelsOf = async (results: Promise<Result>[]) =>
 
 test('photos go on one socket, each once the one before is taken, and each gets its own answer', async (t) => {
   const list = photoSocket(t)
+  const [first, second] = threePhotos()
   const results = [list.send(first), list.send(second)]
 
   const one = await upload(list, 0, 0)
@@ -624,6 +625,7 @@ test('photos go on one socket, each once the one before is taken, and each gets 
 
 test('a photo refused with queue_full is sent again on the same socket once a photo of its own ends', async (t) => {
   const list = photoSocket(t)
+  const [first, second] = threePhotos()
   const results = [list.send(first), list.send(second)]
 
   const one = await upload(list, 0, 0)
@@ -643,6 +645,7 @@ test('a photo refused with queue_full is sent again on the same socket once a ph
 
 test('a broken socket resends only the photos with no end, without their partial predictions', async (t) => {
   const list = photoSocket(t)
+  const [first, second] = threePhotos()
   const results = [list.send(first), list.send(second)]
 
   const one = await upload(list, 0, 0)
@@ -665,6 +668,7 @@ test('a broken socket resends only the photos with no end, without their partial
 
 test('a photo not ended within one try of reaching the head of its socket is stopped and sent again', async (t) => {
   const list = photoSocket(t, {}, { timeoutMs: 200 })
+  const [first, second] = threePhotos()
   const results = [list.send(first), list.send(second)]
   const one = await upload(list, 0, 0)
   one.takes()
