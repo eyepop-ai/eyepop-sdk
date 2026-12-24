@@ -28,8 +28,8 @@ Every run gives you a `result` like this one, for a photo, a video or a livestre
 }
 ```
 
-- `predictions` is every prediction. A Pop can give several for one photo. `objects` is always a list, and is empty when nothing is found.
-- `computeUnits` is what was used, 0 when nothing was. For an address it is the total reported so far, which can lag behind, and `end` gives the total.
+- `predictions` holds what the Pop found: several for a photo when the Pop asks for them, one per result for an address. `objects` is always a list, and is empty when nothing is found.
+- `computeUnits` is what was used, 0 when nothing was. For an address it is the total reported so far, which can lag behind, and `end` gives the total EyePop reported for the run.
 
 ## The Pop
 
