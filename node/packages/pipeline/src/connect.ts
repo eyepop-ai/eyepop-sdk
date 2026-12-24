@@ -1,4 +1,4 @@
-import { createComputeApi } from './clients/compute-api.ts'
+import type { TokenStore } from './clients/compute-api.ts'
 import { createPipelineApi } from './clients/pipeline-api.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
@@ -8,14 +8,15 @@ import type { Pop } from './protocol.generated.ts'
 import type { Tries } from './retry.ts'
 import { runPlayable } from './run-kinds.ts'
 import { createConnection } from './socket.ts'
-import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
+import type { Config, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
-export function createConnect(dependencies: Dependencies): EyePop['connect'] {
-  return function connect(pop: string | Pop, config: Config = {}): Pipeline {
+type Connect = (pop: string | Pop, config?: Config, whenMediaFinished?: () => void) => Pipeline
+
+export function createConnect(dependencies: Dependencies, tokens: TokenStore): Connect {
+  return function connect(pop: string | Pop, config: Config = {}, whenMediaFinished?: () => void): Pipeline {
     const context = createContext(config, dependencies)
-    const computeApi = createComputeApi()
-    const pipelineApi = createPipelineApi(context, computeApi)
-    const connection = createConnection(context, computeApi, popFrom(pop))
+    const pipelineApi = createPipelineApi(context, tokens)
+    const connection = createConnection(context, tokens, popFrom(pop))
     const runs = new Set<Run>()
     let closed = false
 
@@ -41,7 +42,10 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
       const started = runPlayable(playableOf(source), {
         upload: (photo, tries) => upload(photo, tries).finally(forget),
         connect: openConnection,
-        whenFinished: forget,
+        whenFinished: () => {
+          forget()
+          whenMediaFinished?.()
+        },
       })
       runs.add(started)
       return started

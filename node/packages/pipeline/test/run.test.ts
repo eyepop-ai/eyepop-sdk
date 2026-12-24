@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
+import { createTokenStore } from '../src/clients/compute-api.ts'
+import { createConnect as createConnectWith } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 
@@ -14,7 +16,7 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
-  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies })
+  return createRunWith({ WebSocket, now: () => Date.now(), random: () => 1, ...dependencies }, createTokenStore())
 }
 
 const noRetry = { timeoutMs: 500 }
@@ -262,6 +264,17 @@ test('photos sent together share one exchange', async () => {
   assert.equal(exchangesIn(requests), 1)
 })
 
+test('a run then a connect with the same key exchange once', async () => {
+  const { fetch, requests } = fakeServer({})
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const tokens = createTokenStore()
+
+  await createRunWith(dependencies, tokens)(ability, photo)
+  await createConnectWith(dependencies, tokens)(ability).run(photo)
+
+  assert.equal(exchangesIn(requests), 1)
+})
+
 test('another API key, account or auth URL never gets the token of the first', async () => {
   const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env })
@@ -271,7 +284,7 @@ test('another API key, account or auth URL never gets the token of the first', a
     await run(ability, photo, other)
   }
 
-  assert.equal(exchangesIn(requests), 6)
+  assert.equal(exchangesIn(requests), 4)
 })
 
 test('a setting that does not change the token keeps it', async () => {

@@ -1,4 +1,4 @@
-import type { ComputeApi } from './clients/compute-api.ts'
+import type { TokenStore } from './clients/compute-api.ts'
 import { heartbeatMs, paths } from './constants.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
@@ -19,13 +19,13 @@ export interface Connection {
   close(): void
 }
 
-export function createConnection(context: Context, computeApi: ComputeApi, pop: Pop): Connection {
+export function createConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
   let current: Promise<Socket> | undefined
   let expiredToken: string | undefined
   let sources = 0
 
   async function open(): Promise<Socket> {
-    const token = await computeApi.token(context, expiredToken)
+    const token = await tokens.token(context, expiredToken)
     if (token === expiredToken) throw new EyePopError('unauthorized')
 
     const socket = await openSocket(context, token)

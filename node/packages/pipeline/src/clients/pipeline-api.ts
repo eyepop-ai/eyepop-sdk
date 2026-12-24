@@ -5,19 +5,19 @@ import { answerOf, post, refusalOf } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
 import type { Photo, Prediction, Result } from '../types.ts'
-import type { ComputeApi } from './compute-api.ts'
+import type { TokenStore } from './compute-api.ts'
 
 export interface PipelineApi {
   uploadPhoto(pop: Pop, photo: Photo, tries: Tries): Promise<Result>
 }
 
-export function createPipelineApi(context: Context, computeApi: ComputeApi): PipelineApi {
+export function createPipelineApi(context: Context, tokens: TokenStore): PipelineApi {
   const url = new URL(paths.pipeline, context.pipelineUrl)
 
   async function send(form: FormData): Promise<Response> {
-    const token = await computeApi.token(context)
+    const token = await tokens.token(context)
     const response = await post(context, url, token, form)
-    return response.status === 401 ? post(context, url, await computeApi.token(context, token), form) : response
+    return response.status === 401 ? post(context, url, await tokens.token(context, token), form) : response
   }
 
   async function uploadOnce(form: FormData): Promise<Partial<UploadAnswer>> {

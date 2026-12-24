@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict'
 import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
-import { createConnect } from '../src/connect.ts'
+import { createTokenStore } from '../src/clients/compute-api.ts'
+import { createConnect as createConnectWith } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
 import type { Config, Result, Run } from '../src/index.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
-import { createRun } from '../src/run.ts'
+import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'
 const photo = new Uint8Array([1])
 const person = { classLabel: 'person' }
+
+const createRun = (dependencies: Dependencies) => createRunWith(dependencies, createTokenStore())
+const createConnect = (dependencies: Dependencies) => createConnectWith(dependencies, createTokenStore())
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
