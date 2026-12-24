@@ -78,11 +78,20 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   webSocket.addEventListener('close', ({ reason }) => close(reason))
   webSocket.addEventListener('message', ({ data }) => {
     heard = true
+    // A throw from a listener would end a Node process.
+    try {
+      handle(data)
+    } catch (thrown) {
+      close('', new EyePopError('unexpected_answer', thrown))
+    }
+  })
+
+  function handle(data: string) {
     const message = parsed(data)
     if (!message) return close('', new EyePopError('unexpected_answer'))
     if ('id' in message && message.id) return pending.get(message.id)?.receive(message)
     if (message.type === 'error') close(message.error, failureIn(message))
-  })
+  }
 
   function close(reason = '', error = new EyePopError('connection_failed', reason)) {
     clearInterval(heartbeat)
@@ -130,7 +139,8 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
 function parsed(data: string): Message | undefined {
   try {
-    return JSON.parse(data)
+    const value = JSON.parse(data)
+    return typeof value?.type === 'string' ? value : undefined
   } catch {
     return undefined
   }

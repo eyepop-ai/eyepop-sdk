@@ -244,6 +244,17 @@ test('a message that is not JSON gives unexpected_answer', async (t) => {
   assert.deepEqual(finishes, ['unexpected_answer'])
 })
 
+for (const data of ['123', JSON.stringify({ type: 'prediction', id, prediction: null })]) {
+  test(`the frame ${data} gives unexpected_answer`, async (t) => {
+    const { socket, finishes } = await playing(t)
+
+    socket().dispatchEvent(new MessageEvent('message', { data }))
+    await settle()
+
+    assert.deepEqual([finishes, socket().closed], [['unexpected_answer'], true])
+  })
+}
+
 for (const media of [camera, 'https://example.com/clip.mp4']) {
   test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {
     const wait = useFakeTime()

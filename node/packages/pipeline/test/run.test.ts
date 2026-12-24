@@ -222,6 +222,12 @@ test('an answer without predictions or without a token throws unexpected_answer'
   }
 })
 
+test('a photo answer whose predictions are not a list throws unexpected_answer', async () => {
+  const { fetch } = fakeServer({ upload: Response.json({ predictions: {} }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
+})
+
 test('a connection lost during an answer or a refusal throws connection_failed', async () => {
   for (const status of [200, 503]) {
     const lost = new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) })

@@ -29,7 +29,7 @@ export function createPipelineApi(context: Context, tokens: TokenStore): Pipelin
   async function uploadPhoto(pop: Pop, photo: Photo, tries: Tries): Promise<Result> {
     const form = photoForm(pop, photo)
     const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, tries)
-    if (!predictions) throw new EyePopError('unexpected_answer')
+    if (!Array.isArray(predictions)) throw new EyePopError('unexpected_answer')
     return { source: photo, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
   }
 
