@@ -15,14 +15,12 @@ export interface Socket {
 export interface Connection {
   context: Context
   socket(): Promise<Socket>
-  newSourceId(): string
   close(): void
 }
 
 export function createConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
   let current: Promise<Socket> | undefined
   let expiredToken: string | undefined
-  let sources = 0
 
   async function open(): Promise<Socket> {
     const token = await tokens.token(context, expiredToken)
@@ -58,7 +56,6 @@ export function createConnection(context: Context, tokens: TokenStore, pop: Pop)
   return {
     context,
     socket,
-    newSourceId: () => `source-${++sources}`,
     close: () => {
       current?.then(({ close }) => close()).catch(() => {})
     },
@@ -122,6 +119,11 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     return answered.finally(() => pending.delete(command.id))
   }
 
+  function quit() {
+    if (!failedWith) send({ type: 'quit', id: 'quit' })
+    close()
+  }
+
   // A connection can die without a close event, as when the wifi drops.
   function closeWhenSilent() {
     if (!heard) return close()
@@ -137,7 +139,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     throw error
   }
   heartbeat = setInterval(closeWhenSilent, heartbeatMs)
-  return { ask, send, close: () => close(), closed: closed.promise }
+  return { ask, send, close: quit, closed: closed.promise }
 }
 
 function parsed(data: string): Message | undefined {

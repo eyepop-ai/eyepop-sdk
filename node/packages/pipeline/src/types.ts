@@ -70,8 +70,8 @@ export interface Run {
 }
 
 /**
- * A Pop kept for many runs, from `eyepop.connect`. Each photo is its own request. Addresses play on one connection,
- * one at a time. EyePop closes that connection after a minute without work, and the next run opens a new one.
+ * A Pop kept for many runs, from `eyepop.connect`. Each photo is its own request. Each address plays on a connection
+ * of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
  */
 export interface Pipeline {
   /** Sends one photo. Await it, or listen for its events. */
@@ -80,7 +80,7 @@ export interface Pipeline {
   run(media: Media): Run
   /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited. */
   run(source: Source): Run | (Run & Promise<Result>)
-  /** Ends every run in progress and the connection. The pipeline then refuses new runs. */
+  /** Ends every run in progress and its connection. The pipeline then refuses new runs. */
   close(): void
 }
 

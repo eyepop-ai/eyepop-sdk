@@ -16,7 +16,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
   return function open(pop: string | Pop, config: Config = {}, { closeWhenRunEnds = false } = {}): Pipeline {
     const context = createContext(config, dependencies)
     const pipelineApi = createPipelineApi(context, tokens)
-    const connection = createConnection(context, tokens, popFrom(pop))
+    const wholePop = popFrom(pop)
     const runs = new Set<Run>()
     let closed = false
 
@@ -31,7 +31,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
 
     function openConnection() {
       refuseWhenClosed()
-      return connection
+      return createConnection(context, tokens, wholePop)
     }
 
     function run(photo: Photo): Run & Promise<Result>
@@ -54,7 +54,6 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
     function close() {
       closed = true
       for (const started of runs) started.stop()
-      connection.close()
     }
 
     return { run, close }

@@ -89,7 +89,7 @@ pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.pr
 pipeline.close()
 ```
 
-Each photo is its own request. Addresses play on one connection, which EyePop closes after a minute without work; the next run opens a new one. It plays one livestream at a time: stop one before you run the next, or connect a pipeline for each. `close()` ends what is still running.
+Each photo is its own request. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
 
 ## In a browser
 
