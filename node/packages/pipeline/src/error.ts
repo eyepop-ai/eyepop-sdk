@@ -50,7 +50,7 @@ const messages: Partial<Record<ErrorCode, string>> = {
   internal_error: 'Something went wrong at EyePop. Try again.',
 }
 
-/** Every failure of the SDK. */
+/** A failure at EyePop or on the network. */
 export class EyePopError extends Error {
   override readonly name = 'EyePopError'
   /** For programs, such as `'unauthorized'`. */

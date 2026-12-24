@@ -2,7 +2,7 @@ import type { EyePopError } from './error.ts'
 import type { Prediction as FramePrediction, Pop, PredictedObject } from './protocol.generated.ts'
 
 /** A photo in memory: a `File`, a `Blob` or its bytes. */
-export type Photo = Blob | Uint8Array<ArrayBuffer>
+export type Photo = Blob | Uint8Array
 
 /**
  * The address of a video, a livestream or a photo, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`.
@@ -26,8 +26,6 @@ export interface Result {
   predictions: Prediction[]
   /** What the run cost: 0 when nothing was used, and the total so far on a livestream. */
   computeUnits: number
-  /** Only in a list, on a photo that failed. */
-  error?: EyePopError
 }
 
 /** The events of a run, by name. */
@@ -47,7 +45,7 @@ export interface RunEvents {
  */
 export interface Run {
   on<Event extends keyof RunEvents>(event: Event, callback: (value: RunEvents[Event]) => void): this
-  /** Stops the run. It then gives one `end`, and no more results. */
+  /** Stops the run. It then gives one `end`, and no more results. An awaited photo run throws `stopped`. */
   stop(): void
 }
 
@@ -86,7 +84,7 @@ export interface EyePop {
    * Finds what the Pop asks for in one photo.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
-   * @example const { predictions } = await eyepop.run('eyepop.person:latest', photo)
+   * @example const result = await eyepop.run('eyepop.person:latest', photo)
    */
   run(pop: string | Pop, photo: Photo, config?: Config): PhotoRun
   /**
