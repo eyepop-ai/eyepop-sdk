@@ -12,15 +12,17 @@ export interface Config {
 
 export interface Dependencies {
   fetch: typeof fetch
+  WebSocket: typeof WebSocket
   env: Record<string, string | undefined>
 }
 
 export type Context = ReturnType<typeof createContext>
 
-export function createContext(config: Config, { fetch, env }: Dependencies) {
+export function createContext(config: Config, { fetch, WebSocket, env }: Dependencies) {
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   return {
     fetch,
+    WebSocket,
     credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,

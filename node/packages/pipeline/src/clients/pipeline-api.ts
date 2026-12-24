@@ -6,9 +6,10 @@ import type { ComputeApi } from './compute-api.ts'
 import { answerOf, post, refusalOf } from './http.ts'
 
 export type Photo = Blob | Uint8Array
+export type Media = string
 export type Prediction = ServerPrediction & { objects: PredictedObject[] }
 export interface Result {
-  source: Photo
+  source: Photo | Media
   predictions: Prediction[]
   computeUnits: number
   error?: EyePopError
@@ -44,7 +45,11 @@ const plainTextCodes: Record<number, string> = {
   403: 'forbidden',
 }
 
-function withObjects(prediction: ServerPrediction): Prediction {
+export function isMedia(source: Photo | Media): source is Media {
+  return typeof source === 'string'
+}
+
+export function withObjects(prediction: ServerPrediction): Prediction {
   return { ...prediction, objects: prediction.objects ?? [] }
 }
 

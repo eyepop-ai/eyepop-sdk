@@ -1,6 +1,6 @@
 # EyePop for TypeScript
 
-Find things in photos, from a browser or Node 24 or later. Not released yet.
+Find things in photos and livestreams, from a browser or Node 24 or later. Not released yet.
 
 Set `EYEPOP_API_KEY`, then:
 
@@ -8,10 +8,30 @@ Set `EYEPOP_API_KEY`, then:
 import { readFile } from 'node:fs/promises'
 import { eyepop } from '@eyepop.ai/pipeline'
 
-const { predictions } = await eyepop.run('eyepop.person:latest', await readFile('photo.jpg'))
-
-for (const { objects } of predictions) console.log(objects)
+const result = await eyepop.run('eyepop.person:latest', await readFile('photo.jpg'))
 ```
+
+Every run gives you a `result` like this one, for a photo, a video or a livestream:
+
+```js
+{
+  source: photo, // the photo or address you passed in
+  predictions: [
+    {
+      seconds: 0,
+      source_width: 1400,
+      source_height: 872,
+      objects: [{ classLabel: 'person', confidence: 0.94, x: 20.8, y: 226.9, width: 215.7, height: 631.9 }],
+    },
+  ],
+  computeUnits: 0.001,
+}
+```
+
+- `predictions` is every prediction. A Pop can give several for one photo. `objects` is always a list, and is empty when nothing is found.
+- `computeUnits` is what was used, 0 when nothing was. On a livestream it is the total so far.
+
+## The Pop
 
 The first argument is a Pop: what to look for. It is the name of an ability, or a whole Pop as JSON. This one finds people, crops to each of them, and finds the points of their body:
 
@@ -32,13 +52,43 @@ const pop: Pop = {
 }
 ```
 
-The second is the photo: a `File`, a `Blob` or its bytes.
+The second is what to look at. A photo is a `File`, a `Blob` or its bytes.
 
-## What you get back
+## Livestreams
 
-- `source`: the photo you passed in.
-- `predictions`: every prediction. A Pop can give several for one photo. `objects` is always a list, and is empty when nothing is found.
-- `computeUnits`: the compute units used, 0 when none were.
+Pass an address, and listen for each `result`:
+
+```ts
+const run = eyepop
+  .run('eyepop.person:latest', 'rtsp://front-door')
+  .on('result', (result) => console.log(result.predictions))
+  .on('end', (total) => console.log(total.computeUnits))
+  .on('error', (error) => console.error(error.message))
+
+run.stop()
+```
+
+A photo has the same events, and it is the only one you can also `await`, because it has one result.
+
+- EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
+- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.computeUnits` is for the whole run, or what is known so far when you stop it.
+- An `error` that nobody listens for is thrown.
+- When the connection to EyePop drops, a livestream reconnects and carries on. It gives an `error` after `timeoutMs` without a connection. A video that had started gives an `error` at once, because it would play from the beginning again.
+
+## Many runs on one connection
+
+`connect` gives you a pipeline to keep. It takes the same settings as `run`:
+
+```ts
+const pipeline = eyepop.connect('eyepop.person:latest')
+
+const result = await pipeline.run(photo)
+pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.predictions))
+
+pipeline.close()
+```
+
+It plays one livestream at a time: stop one before you run the next, or connect a pipeline for each. `close()` ends what is still running.
 
 ## In a browser
 
@@ -50,7 +100,7 @@ await eyepop.run('eyepop.person:latest', file, { jwt })
 
 ## Settings
 
-The optional last argument changes any of these for one run. What you leave out comes from the environment, then from the default.
+The optional last argument changes any of these for one run or pipeline. What you leave out comes from the environment, then from the default.
 
 | Setting                           | Environment variable  | Default                               |
 | --------------------------------- | --------------------- | ------------------------------------- |
@@ -59,7 +109,9 @@ The optional last argument changes any of these for one run. What you leave out 
 | `accountUuid`                     | `EYEPOP_ACCOUNT_UUID` | the account of the API key or JWT     |
 | `pipelineUrl`                     | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`          |
 | `authUrl`                         | `EYEPOP_AUTH_URL`     | the one that belongs to `pipelineUrl` |
-| `timeoutMs`, for one request      |                       | 180000                                |
+| `timeoutMs`                       |                       | 180000                                |
+
+`timeoutMs` is how long one request or opening a connection may take, and how long a livestream tries to reconnect.
 
 ## Errors
 

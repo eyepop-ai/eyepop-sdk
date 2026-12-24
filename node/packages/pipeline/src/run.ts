@@ -1,7 +1,12 @@
 import { type ComputeApi, createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, type Photo, type Result } from './clients/pipeline-api.ts'
+import { createPipelineApi, isMedia, type Media, type Photo } from './clients/pipeline-api.ts'
 import { type Config, type Context, createContext, type Dependencies } from './context.ts'
+import { runMedia } from './media-run.ts'
+import { type PhotoRun, runPhoto } from './photo-run.ts'
+import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.ts'
+import type { Run } from './run-events.ts'
+import { type Connection, createConnection } from './socket.ts'
 
 export function createRun(dependencies: Dependencies) {
   let latest: { context: Context; computeApi: ComputeApi } | undefined
@@ -13,16 +18,31 @@ export function createRun(dependencies: Dependencies) {
     return latest.computeApi
   }
 
-  return async function run(pop: string | Pop, photo: Photo, config: Config = {}): Promise<Result> {
+  async function upload(pop: Pop, photo: Photo, config: Config) {
     const context = createContext(config, dependencies)
-    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(popFrom(pop), photo)
+    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo)
   }
+
+  function runMediaOnce(pop: Pop, media: Media, config: Config): Run {
+    let connection: Connection | undefined
+    function connect(): Connection {
+      const context = createContext(config, dependencies)
+      connection = createConnection(context, computeApiFor(context), pop)
+      return connection
+    }
+    return runMedia(media, connect, () => connection?.close())
+  }
+
+  function run(pop: string | Pop, photo: Photo, config?: Config): PhotoRun
+  function run(pop: string | Pop, media: Media, config?: Config): Run
+  function run(pop: string | Pop, source: Photo | Media, config: Config = {}): Run {
+    if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
+    return runPhoto(() => upload(popFrom(pop), source, config))
+  }
+
+  return run
 }
 
 function usesSameToken(one: Context, other: Context): boolean {
   return one.credential === other.credential && one.accountUuid === other.accountUuid && one.authUrl === other.authUrl
-}
-
-function popFrom(pop: string | Pop): Pop {
-  return typeof pop === 'string' ? { components: [{ type: 'inference', ability: pop }] } : pop
 }

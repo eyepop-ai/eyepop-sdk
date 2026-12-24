@@ -82,12 +82,12 @@
 
     async function findPeople(source, picture, photo) {
       const apiKey = form.apiKey.value
-      const { predictions, computeUnits } = await eyepop.run('eyepop.person:latest', photo, { apiKey, pipelineUrl })
+      const result = await eyepop.run('eyepop.person:latest', photo, { apiKey, pipelineUrl })
       if (showing !== source) return
 
-      const people = predictions.flatMap(({ objects }) => objects)
+      const people = result.predictions.flatMap((prediction) => prediction.objects)
       status.textContent = `${people.length} people`
-      preview.textContent = JSON.stringify({ predictions, computeUnits }, null, 2)
+      preview.textContent = JSON.stringify(result, null, 2)
       draw(picture, people)
     }
 

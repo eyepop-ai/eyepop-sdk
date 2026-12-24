@@ -1,7 +1,7 @@
 {
   "name": "@eyepop.ai/pipeline",
   "version": "0.0.0",
-  "description": "EyePop for TypeScript: find things in photos",
+  "description": "EyePop for TypeScript: find things in photos and livestreams",
   "license": "MIT",
   "engines": {
     "node": ">=24"
@@ -27,13 +27,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "test": "node --test",
-    "test:live": "vitest run --config live/vitest.config.ts",
+    "test": "node --env-file-if-exists=../../../.env.test --test",
     "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "@vitest/browser-playwright": "^5.1.2",
-    "playwright": "^1.66.1",
-    "vitest": "^5.1.2"
   }
 }
