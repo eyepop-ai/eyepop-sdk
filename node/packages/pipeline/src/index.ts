@@ -11,7 +11,7 @@ const open = createPipelines(dependencies, createTokenStore())
 /** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
 export const eyepop: EyePop = {
   run: createRun(open),
-  connect: (pop, config) => open(pop, config),
+  connect: open,
   version: () => __VERSION__,
 }
 
