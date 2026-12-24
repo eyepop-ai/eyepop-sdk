@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
+import { inspect } from 'node:util'
 import type { Dependencies } from '../src/context.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 
@@ -239,6 +240,12 @@ test('an API key that cannot be sent as a header fails at once as unauthorized',
 
   await assert.rejects(run(ability, photo), { code: 'unauthorized' })
   assert.equal(requests.length, 0)
+})
+
+test('an error never shows an API key that cannot be sent as a header', async () => {
+  const run = createRun({ fetch: fakeServer({}).fetch, env: { EYEPOP_API_KEY: 'secret\nkey' } })
+
+  await assert.rejects(run(ability, photo), (error) => !inspect(error).includes('secret'))
 })
 
 function exchangesIn(requests: Request[]) {

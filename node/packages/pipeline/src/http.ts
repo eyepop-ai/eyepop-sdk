@@ -12,11 +12,12 @@ export async function post(
 }
 
 // Built before fetch, because fetch refuses a bad header with the same TypeError as a lost network.
+// That TypeError quotes the whole header, key included, so it is never kept.
 function authorization(bearer: string): Headers {
   try {
     return new Headers({ Authorization: `Bearer ${bearer}` })
-  } catch (cause) {
-    throw new EyePopError('unauthorized', cause)
+  } catch {
+    throw new EyePopError('unauthorized')
   }
 }
 
