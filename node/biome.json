@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!packages/pipeline/src/protocol.ts"]
+    "includes": ["**", "!**/dist", "!packages/pipeline/src/protocol.generated.ts"]
   },
   "formatter": {
     "indentStyle": "space",

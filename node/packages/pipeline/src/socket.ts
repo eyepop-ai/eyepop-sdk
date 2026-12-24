@@ -1,14 +1,25 @@
 import type { ComputeApi } from './clients/compute-api.ts'
-import { within } from './clients/http.ts'
 import { heartbeatMs, paths } from './constants.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
-import type { Command, Message, Pop } from './protocol.ts'
+import { within } from './http.ts'
+import type { Command, Message, Pop } from './protocol.generated.ts'
 
-export type Socket = Awaited<ReturnType<typeof openSocket>>
-export type Connection = ReturnType<typeof createConnection>
+export interface Socket {
+  ask(command: Command, isLast: (message: Message) => boolean): Promise<void>
+  send(command: Command): void
+  close(): void
+  closed: Promise<string>
+}
 
-export function createConnection(context: Context, computeApi: ComputeApi, pop: Pop) {
+export interface Connection {
+  timeoutMs: number
+  socket(): Promise<Socket>
+  newSourceId(): string
+  close(): void
+}
+
+export function createConnection(context: Context, computeApi: ComputeApi, pop: Pop): Connection {
   let current: Promise<Socket> | undefined
   let expiredToken: string | undefined
   let sources = 0
@@ -54,7 +65,7 @@ export function createConnection(context: Context, computeApi: ComputeApi, pop: 
   }
 }
 
-async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token: string) {
+async function openSocket({ WebSocket, pipelineUrl, timeoutMs }: Context, token: string): Promise<Socket> {
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
   const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()
   let closedWith: string | undefined

@@ -1,14 +1,14 @@
 import { type ComputeApi, createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, isMedia, type Media, type Photo } from './clients/pipeline-api.ts'
-import { type Config, type Context, createContext, type Dependencies } from './context.ts'
+import { createPipelineApi, isMedia } from './clients/pipeline-api.ts'
+import { type Context, createContext, type Dependencies } from './context.ts'
 import { runMedia } from './media-run.ts'
-import { type PhotoRun, runPhoto } from './photo-run.ts'
+import { runPhoto } from './photo-run.ts'
 import { popFrom } from './pop.ts'
-import type { Pop } from './protocol.ts'
-import type { Run } from './run-events.ts'
+import type { Pop } from './protocol.generated.ts'
 import { type Connection, createConnection } from './socket.ts'
+import type { Config, EyePop, Media, Photo, PhotoRun, Run, Source } from './types.ts'
 
-export function createRun(dependencies: Dependencies) {
+export function createRun(dependencies: Dependencies): EyePop['run'] {
   let latest: { context: Context; computeApi: ComputeApi } | undefined
 
   function computeApiFor(context: Context): ComputeApi {
@@ -35,7 +35,7 @@ export function createRun(dependencies: Dependencies) {
 
   function run(pop: string | Pop, photo: Photo, config?: Config): PhotoRun
   function run(pop: string | Pop, media: Media, config?: Config): Run
-  function run(pop: string | Pop, source: Photo | Media, config: Config = {}): Run {
+  function run(pop: string | Pop, source: Source, config: Config = {}): Run {
     if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
     return runPhoto(() => upload(popFrom(pop), source, config))
   }
