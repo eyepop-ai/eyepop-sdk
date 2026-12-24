@@ -109,7 +109,9 @@ The optional last argument changes any of these for one run or pipeline. What yo
 | `accountUuid`                     | `EYEPOP_ACCOUNT_UUID` | the account of the API key or JWT     |
 | `pipelineUrl`                     | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`          |
 | `authUrl`                         | `EYEPOP_AUTH_URL`     | the one that belongs to `pipelineUrl` |
-| `timeoutMs`, for one request      |                       | 180000                                |
+| `timeoutMs`                       |                       | 180000                                |
+
+`timeoutMs` is how long one request or opening a connection may take, and how long a livestream tries to reconnect.
 
 ## Errors
 
