@@ -52,6 +52,12 @@ const pop: Pop = {
 }
 ```
 
+A name is always read as `ability`. To use an ability by its UUID, write a whole Pop with `abilityUuid` instead:
+
+```ts
+const pop: Pop = { components: [{ type: 'inference', abilityUuid: '<the ability UUID>' }] }
+```
+
 The second is what to look at. A photo is a `File`, a `Blob` or its bytes.
 
 ## Livestreams
