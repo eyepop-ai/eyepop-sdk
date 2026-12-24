@@ -126,7 +126,7 @@ function openOrSend(queue: PhotoQueue): Step {
   const sentCount = queue.sentCount + 1
   const id = `photo-${sentCount}`
   return {
-    queue: { ...queue, waiting, sentCount, sent: [...sent, { id, job, answer: noAnswer, taken: false }] },
+    queue: { ...queue, waiting, sentCount, sent: [...sent, { id, job, answer: noAnswer(), taken: false }] },
     effects: [{ type: 'send', socket, id, photo: job.photo }],
   }
 }

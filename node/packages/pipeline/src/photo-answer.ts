@@ -10,7 +10,7 @@ export interface PhotoAnswer {
 type On<Heard extends Message> = (answer: PhotoAnswer, message: Heard) => PhotoAnswer
 type Collectors = { [Type in Message['type']]?: On<Extract<Message, { type: Type }>> }
 
-export const noAnswer: PhotoAnswer = { predictions: [], milliComputeUnits: 0 }
+export const noAnswer = (): PhotoAnswer => ({ predictions: [], milliComputeUnits: 0 })
 
 const total = (answer: PhotoAnswer, { milliComputeUnits = answer.milliComputeUnits }): PhotoAnswer => ({
   ...answer,

@@ -636,7 +636,8 @@ test('a photo refused with queue_full is sent again on the same socket once a ph
   two.takes()
   two.ends()
 
-  assert.equal((await Promise.all(results)).length, 2)
+  const [oneResult, twoResult] = await Promise.all(results)
+  assert.notStrictEqual(oneResult?.predictions, twoResult?.predictions)
   assert.deepEqual([sentBeforeAnEnd, list.socket().uploaded, list.sockets.length], [2, [[1], [2], [2]], 1])
 })
 
