@@ -50,7 +50,7 @@ export function withObjects(prediction: FramePrediction): Prediction {
 function photoForm(pop: Pop, photo: Photo): FormData {
   const form = new FormData()
   form.append('request', new Blob([JSON.stringify({ pop })], { type: 'application/json' }))
-  form.append('image', new Blob([photo instanceof Blob ? photo : new Uint8Array(photo)], { type: 'image/*' }))
+  form.append('image', new Blob([ArrayBuffer.isView(photo) ? new Uint8Array(photo) : photo], { type: 'image/*' }))
   return form
 }
 

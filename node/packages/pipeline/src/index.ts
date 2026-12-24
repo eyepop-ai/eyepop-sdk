@@ -6,6 +6,7 @@ declare const __VERSION__: string
 
 const dependencies = { fetch, WebSocket, env: globalThis.process?.env ?? {} }
 
+/** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
 export const eyepop: EyePop = {
   run: createRun(dependencies),
   connect: createConnect(dependencies),

@@ -35,6 +35,7 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
 
   function run(pop: string | Pop, photo: Photo, config?: Config): PhotoRun
   function run(pop: string | Pop, media: Media, config?: Config): Run
+  function run(pop: string | Pop, source: Source, config?: Config): Run
   function run(pop: string | Pop, source: Source, config: Config = {}): Run {
     if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
     return runPhoto(() => upload(popFrom(pop), source, config))

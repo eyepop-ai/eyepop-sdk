@@ -24,7 +24,7 @@ export interface Result {
   /** The photo or the address that was passed in. */
   source: Source
   predictions: Prediction[]
-  /** What the run cost: 0 when nothing was used, and the total so far on a livestream. */
+  /** The compute units used: for a photo, what it cost; for an address, the total so far, while `end` gives the whole run. 0 when none were used. */
   computeUnits: number
 }
 
@@ -52,12 +52,14 @@ export interface Run {
 /** The run of one photo, which can also be awaited for its `Result`. */
 export type PhotoRun = Run & Promise<Result>
 
-/** A Pop kept ready on one connection, from `eyepop.connect`. It plays one source at a time. */
+/** A Pop kept for many runs, from `eyepop.connect`. An address plays on one connection, one at a time. Each photo is its own request. */
 export interface Pipeline {
   /** Sends one photo. Await it, or listen for its events. */
   run(photo: Photo): PhotoRun
   /** Plays a video, a livestream or a photo behind an address. Listen for its events. */
   run(media: Media): Run
+  /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. Listen for its events. */
+  run(source: Source): Run
   /** Ends the run in progress and the connection. The pipeline then refuses new runs. */
   close(): void
 }
@@ -95,7 +97,13 @@ export interface EyePop {
    */
   run(pop: string | Pop, media: Media, config?: Config): Run
   /**
-   * Gives back a pipeline that keeps the Pop and its connection for many runs, until `close()`.
+   * Runs a photo or an address that is only known as a `Source`, such as `result.source`.
+   *
+   * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
+   */
+  run(pop: string | Pop, source: Source, config?: Config): Run
+  /**
+   * Gives back a pipeline that keeps the Pop for many runs, and one connection for addresses, until `close()`.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    */
