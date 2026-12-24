@@ -24,15 +24,24 @@ export interface Result {
   /** The photo or the address that was passed in. */
   source: Source
   predictions: Prediction[]
-  /** The compute units used: for a photo, what it cost; for an address, the total so far, while `end` gives the whole run. 0 when none were used. */
+  /**
+   * The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first
+   * results may show 0, and `end` gives the total for the run.
+   */
   computeUnits: number
 }
 
 /** The events of a run, by name. */
 export interface RunEvents {
-  /** A `Result`: one for a photo, one per frame for a video or a livestream. */
+  /**
+   * A `Result`: one for a photo, and one for each prediction EyePop sends for an address, usually one per frame the
+   * Pop looks at. A livestream that is read too slowly misses some.
+   */
   result: Result
-  /** The run is over, or was stopped. Holds the compute units of the whole run, or so far after `stop()`. */
+  /**
+   * The run is over, or was stopped. Holds the compute units EyePop reported for the run, or so far after `stop()`. A
+   * dropped connection can leave out its last few seconds.
+   */
   end: { computeUnits: number }
   /** The run failed. It ends with either one `end` or one `error`, never both. */
   error: EyePopError
@@ -52,15 +61,18 @@ export interface Run {
 /** The run of one photo, which can also be awaited for its `Result`. */
 export type PhotoRun = Run & Promise<Result>
 
-/** A Pop kept for many runs, from `eyepop.connect`. An address plays on one connection, one at a time. Each photo is its own request. */
+/**
+ * A Pop kept for many runs, from `eyepop.connect`. Each photo is its own request. Addresses play on one connection,
+ * one at a time. EyePop closes that connection after a minute without work, and the next run opens a new one.
+ */
 export interface Pipeline {
   /** Sends one photo. Await it, or listen for its events. */
   run(photo: Photo): PhotoRun
   /** Plays a video, a livestream or a photo behind an address. Listen for its events. */
   run(media: Media): Run
-  /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. Listen for its events. */
-  run(source: Source): Run
-  /** Ends the run in progress and the connection. The pipeline then refuses new runs. */
+  /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited. */
+  run(source: Source): Run | PhotoRun
+  /** Ends every run in progress and the connection. The pipeline then refuses new runs. */
   close(): void
 }
 
@@ -97,13 +109,13 @@ export interface EyePop {
    */
   run(pop: string | Pop, media: Media, config?: Config): Run
   /**
-   * Runs a photo or an address that is only known as a `Source`, such as `result.source`.
+   * Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    */
-  run(pop: string | Pop, source: Source, config?: Config): Run
+  run(pop: string | Pop, source: Source, config?: Config): Run | PhotoRun
   /**
-   * Gives back a pipeline that keeps the Pop for many runs, and one connection for addresses, until `close()`.
+   * Gives back a pipeline that keeps the Pop for many runs, until `close()`.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    */

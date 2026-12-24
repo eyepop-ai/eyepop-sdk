@@ -34,8 +34,8 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
 
     function run(photo: Photo): PhotoRun
     function run(media: Media): Run
-    function run(source: Source): Run
-    function run(source: Source): Run {
+    function run(source: Source): Run | PhotoRun
+    function run(source: Source): Run | PhotoRun {
       const forget = () => runs.delete(started)
       const started = isMedia(source)
         ? runMedia(source, openConnection, forget)

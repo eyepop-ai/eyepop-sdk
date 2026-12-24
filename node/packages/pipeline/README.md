@@ -29,7 +29,7 @@ Every run gives you a `result` like this one, for a photo, a video or a livestre
 ```
 
 - `predictions` is every prediction. A Pop can give several for one photo. `objects` is always a list, and is empty when nothing is found.
-- `computeUnits` is what was used, 0 when nothing was. On a livestream it is the total so far.
+- `computeUnits` is what was used, 0 when nothing was. For an address it is the total reported so far, which can lag behind, and `end` gives the total.
 
 ## The Pop
 
@@ -71,11 +71,11 @@ run.stop()
 A photo has the same events, and it is the only one you can also `await`, because it has one result.
 
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
-- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.computeUnits` is for the whole run, or what is known so far when you stop it.
+- A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It gives an `error` after `timeoutMs` without a connection. A video that had started gives an `error` at once, because it would play from the beginning again.
 
-## Many runs on one connection
+## A pipeline to keep
 
 `connect` gives you a pipeline to keep. It takes the same settings as `run`:
 
@@ -88,7 +88,7 @@ pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.pr
 pipeline.close()
 ```
 
-It plays one livestream at a time: stop one before you run the next, or connect a pipeline for each. `close()` ends what is still running.
+Each photo is its own request. Addresses play on one connection, which EyePop closes after a minute without work; the next run opens a new one. It plays one livestream at a time: stop one before you run the next, or connect a pipeline for each. `close()` ends what is still running.
 
 ## In a browser
 
