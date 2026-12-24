@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/sdkType.json",
+  "title": "sdkType",
+  "description": "What every SDK gives to and takes from an app. None of it is sent on the socket.",
+  "oneOf": [
+    {
+      "$ref": "runResult.json"
+    },
+    {
+      "$ref": "runStatus.json"
+    },
+    {
+      "$ref": "runEnd.json"
+    },
+    {
+      "$ref": "config.json"
+    }
+  ]
+}

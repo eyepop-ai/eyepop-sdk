@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/runEnd.json",
+  "title": "runEnd",
+  "description": "How a run ended.",
+  "type": "object",
+  "properties": {
+    "computeUnits": {
+      "type": "number",
+      "description": "The compute units EyePop reported for the run, or so far after `stop()`. A dropped connection can leave out its last few seconds."
+    },
+    "reason": {
+      "enum": [
+        "eos",
+        "stopped",
+        "preempted"
+      ],
+      "description": "`eos` when the run reached its end."
+    }
+  },
+  "required": [
+    "computeUnits",
+    "reason"
+  ]
+}

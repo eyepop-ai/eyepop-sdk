@@ -504,6 +504,67 @@ class ErrorMessage(TypedDict):
     message: str
 
 
+class RunStatus(TypedDict):
+    state: str
+    """
+    `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+    """
+    message: NotRequired[str]
+    """
+    EyePop's words for the state, when it sent some.
+    """
+    ability: NotRequired[str]
+    """
+    The ability that waits, when one does.
+    """
+    error: NotRequired[Any]
+    """
+    For `retrying`: why the last try failed.
+    """
+    retryInMs: NotRequired[float]
+    """
+    For `retrying`: how long the SDK waits before the next try.
+    """
+
+
+class RunEnd(TypedDict):
+    computeUnits: float
+    """
+    The compute units EyePop reported for the run, or so far after `stop()`. A dropped connection can leave out its last few seconds.
+    """
+    reason: Literal['eos', 'stopped', 'preempted']
+    """
+    `eos` when the run reached its end.
+    """
+
+
+class Config(TypedDict):
+    apiKey: NotRequired[str]
+    """
+    Defaults to `EYEPOP_API_KEY`.
+    """
+    jwt: NotRequired[str]
+    """
+    Any EyePop JWT, such as a login's. Used instead of the API key.
+    """
+    accountUuid: NotRequired[str]
+    """
+    The account to use, when the key can use several. Defaults to `EYEPOP_ACCOUNT_UUID`.
+    """
+    pipelineUrl: NotRequired[str]
+    """
+    Defaults to `EYEPOP_URL`, then to production.
+    """
+    authUrl: NotRequired[str]
+    """
+    Defaults to `EYEPOP_AUTH_URL`, then to the one that matches `pipelineUrl`.
+    """
+    timeoutMs: NotRequired[float]
+    """
+    How long the SDK keeps trying a photo or a video before it gives the last error. 15 minutes by default. A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter.
+    """
+
+
 class PopForwardOperator(TypedDict):
     type: NotRequired[
         Literal['full', 'crop', 'crop_with_full_fallback', 'select_crop', 'select_full']
@@ -795,6 +856,18 @@ class Prediction(TypedDict):
     """
 
 
+class RunResult(TypedDict):
+    source: Any
+    """
+    The photo or the address that was passed in.
+    """
+    predictions: list[Prediction]
+    computeUnits: float
+    """
+    The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run.
+    """
+
+
 class PredictionMessage(TypedDict):
     type: Literal['prediction']
     id: str
@@ -802,15 +875,18 @@ class PredictionMessage(TypedDict):
     The id of the source the message belongs to.
     """
     prediction: Prediction
-    """
-    The prediction.
-    """
+
+
+type SdkType = RunResult | RunStatus | RunEnd | Config
+"""
+What every SDK gives to and takes from an app. None of it is sent on the socket.
+"""
 
 
 type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | EndMessage | Done | Pong | ErrorMessage
 
 
-type Protocol = Command | Message
+type Protocol = Command | Message | SdkType
 
 
 type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit

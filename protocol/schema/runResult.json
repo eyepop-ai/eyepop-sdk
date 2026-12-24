@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/runResult.json",
+  "title": "runResult",
+  "description": "One answer of a run, in the same shape for every source.",
+  "type": "object",
+  "properties": {
+    "source": {
+      "description": "The photo or the address that was passed in."
+    },
+    "predictions": {
+      "type": "array",
+      "items": {
+        "$ref": "prediction.json"
+      }
+    },
+    "computeUnits": {
+      "type": "number",
+      "description": "The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run."
+    }
+  },
+  "required": [
+    "source",
+    "predictions",
+    "computeUnits"
+  ]
+}

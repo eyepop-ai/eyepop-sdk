@@ -1,6 +1,6 @@
 # Pipeline socket protocol
 
-JSON Schemas for the messages on the EyePop pipeline WebSocket, and the commands that turn them into types for the SDKs.
+JSON Schemas for the messages on the EyePop pipeline WebSocket and for the types every SDK shares, and the commands that turn them into code.
 
 1. Edit `schema/`.
 2. Run `task protocol:generate`.
