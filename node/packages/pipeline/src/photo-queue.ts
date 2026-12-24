@@ -29,7 +29,7 @@ export interface PhotoQueue {
 }
 
 export type Event =
-  | { type: 'added'; job: Job }
+  | { type: 'added'; job: Job; retried: boolean }
   | { type: 'opened'; connection: Connection; socket: Socket }
   | { type: 'openFailed'; connection: Connection | undefined; error: unknown }
   | { type: 'taken'; id: string }
@@ -70,10 +70,10 @@ export const newPhotoQueue: PhotoQueue = {
 }
 
 const steps: Steps = {
-  added: (queue, { job }) =>
+  added: (queue, { job, retried }) =>
     queue.closed
       ? { queue, effects: [rejected(job, new EyePopError('stopped'))] }
-      : unchanged({ ...queue, waiting: [...queue.waiting, job] }),
+      : unchanged({ ...queue, waiting: retried ? [job, ...queue.waiting] : [...queue.waiting, job] }),
   opened: (queue, { connection, socket }) =>
     queue.closed
       ? { queue, effects: [{ type: 'close', connection }] }

@@ -62,8 +62,13 @@ export function createPhotoSocket(connect: () => Connection): PhotoSocket {
   }
 
   async function upload(photo: Photo, tries: Tries): Promise<Result> {
-    const attempt = () =>
-      new Promise<Result>((resolve, reject) => dispatch({ type: 'added', job: { photo, resolve, reject } }))
+    let attempts = 0
+    const attempt = () => {
+      const retried = attempts++ > 0
+      return new Promise<Result>((resolve, reject) =>
+        dispatch({ type: 'added', job: { photo, resolve, reject }, retried }),
+      )
+    }
     return retrying(attempt, connect().context, { ...tries, countsFromFirstFailure: true })
   }
 

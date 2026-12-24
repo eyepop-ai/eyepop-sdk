@@ -666,6 +666,26 @@ test('a broken socket resends only the photos with no end, without their partial
   assert.deepEqual(list.socket(1).uploaded, [[2]])
 })
 
+test('a retried photo is sent before the photos still waiting', async (t) => {
+  const list = photoSocket(t)
+  const results = threePhotos().map(list.send)
+
+  ;(await upload(list, 0, 0)).refused('internal_error')
+  const two = await upload(list, 0, 1)
+  await sleep(50)
+  two.takes()
+  const next = await upload(list, 0, 2)
+  next.takes()
+  const last = await upload(list, 0, 3)
+  last.takes()
+  two.ends()
+  next.ends()
+  last.ends()
+
+  assert.equal((await Promise.all(results)).length, 3)
+  assert.deepEqual(list.socket().uploaded, [[1], [2], [1], [3]])
+})
+
 test('a photo not ended within one try of reaching the head of its socket is stopped and sent again', async (t) => {
   const list = photoSocket(t, {}, { timeoutMs: 200 })
   const [first, second] = threePhotos()
