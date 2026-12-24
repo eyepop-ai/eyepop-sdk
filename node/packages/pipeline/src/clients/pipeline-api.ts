@@ -1,7 +1,7 @@
 import { paths } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf, retryAfterMs } from '../http.ts'
+import { answerOf, post, refusalOf, withRetryAfter } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying } from '../retry.ts'
 import type { Media, Photo, Prediction, Result, Source } from '../types.ts'
@@ -24,10 +24,9 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
     const response = await send(form)
     if (!response.ok) {
       const { code, message } = await refusalOf(response)
-      throw new EyePopError(
-        code ?? plainTextCodes[response.status] ?? 'internal_error',
-        message,
-        retryAfterMs(response),
+      throw withRetryAfter(
+        new EyePopError(code ?? plainTextCodes[response.status] ?? 'internal_error', message),
+        response,
       )
     }
     return answerOf<UploadAnswer>(response)

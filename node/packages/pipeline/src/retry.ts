@@ -1,6 +1,7 @@
 import { firstWaitUpToMs, longestWaitMs } from './constants.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
+import { AskedToWait } from './http.ts'
 
 /** Runs `attempt` again after a temporary failure, until it succeeds or the next wait would pass `timeoutMs`. */
 export async function retrying<Value>(
@@ -12,9 +13,10 @@ export async function retrying<Value>(
   for (let failures = 0; ; failures++) {
     try {
       return await attempt()
-    } catch (error) {
+    } catch (thrown) {
+      const { error, waitMs: askedMs } = thrown instanceof AskedToWait ? thrown : { error: thrown, waitMs: 0 }
       if (!isTemporary(error)) throw error
-      const waitMs = waitAfter(failures, error, random)
+      const waitMs = Math.max(randomWait(failures, random), askedMs)
       if (now() + waitMs > giveUpAt) throw error
       await sleep(waitMs, stop)
       if (stop.aborted) throw error
@@ -26,9 +28,8 @@ export function isTemporary(error: unknown): error is EyePopError {
   return error instanceof EyePopError && temporaryCodes.includes(error.code)
 }
 
-function waitAfter(failures: number, { retryAfterMs }: EyePopError, random: () => number): number {
-  const upToMs = Math.min(firstWaitUpToMs * 2 ** failures, longestWaitMs)
-  return Math.max(random() * upToMs, retryAfterMs)
+function randomWait(failures: number, random: () => number): number {
+  return random() * Math.min(firstWaitUpToMs * 2 ** failures, longestWaitMs)
 }
 
 const temporaryCodes = ['connection_failed', 'overloaded', 'shutting_down', 'pipeline_start_failed', 'rate_limited']

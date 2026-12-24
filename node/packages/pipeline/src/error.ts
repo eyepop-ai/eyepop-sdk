@@ -55,14 +55,11 @@ export class EyePopError extends Error {
   override readonly name = 'EyePopError'
   /** For programs, such as `'unauthorized'`. */
   readonly code: ErrorCode | (string & {})
-  /** How long EyePop asked to wait before trying again, or 0. */
-  readonly retryAfterMs: number
 
   /** @param cause What the server or `fetch` said. */
-  constructor(code: ErrorCode | (string & {}), cause?: unknown, retryAfterMs = 0) {
+  constructor(code: ErrorCode | (string & {}), cause?: unknown) {
     const serverMessage = typeof cause === 'string' ? cause : undefined
     super(messages[code as ErrorCode] ?? (serverMessage || `EyePop answered with ${code}.`), { cause })
     this.code = code
-    this.retryAfterMs = retryAfterMs
   }
 }

@@ -33,8 +33,21 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   }
 }
 
-export function retryAfterMs({ headers }: Response): number {
-  return Number(headers.get('Retry-After')) * 1000 || 0
+/** A refusal that came with the server's Retry-After. Only `retrying` sees it, and it passes on `error`. */
+export class AskedToWait extends Error {
+  readonly error: EyePopError
+  readonly waitMs: number
+
+  constructor(error: EyePopError, waitMs: number) {
+    super(error.message)
+    this.error = error
+    this.waitMs = waitMs
+  }
+}
+
+export function withRetryAfter(error: EyePopError, { headers }: Response): Error {
+  const waitMs = Number(headers.get('Retry-After')) * 1000
+  return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
 export interface Refusal {
