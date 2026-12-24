@@ -5,7 +5,7 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type Protocol = Command | Message;
+export type Protocol = Command | Message | SdkType;
 export type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit;
 /**
  * One step of a pop.
@@ -51,6 +51,10 @@ export type PredictedKeyPoint = Point & {
    */
   visible?: boolean;
 };
+/**
+ * What every SDK gives to and takes from an app. None of it is sent on the socket.
+ */
+export type SdkType = RunResult | RunStatus | RunEnd | Config;
 
 export interface SetPop {
   type: "setPop";
@@ -758,7 +762,7 @@ export interface PredictionMessage {
   prediction: Prediction;
 }
 /**
- * The prediction.
+ * One processed frame, prediction format v4. Every member is optional and unknown members are kept. The raw output, features and embeddings are not typed: they stay in the original JSON.
  */
 export interface Prediction {
   /**
@@ -1203,4 +1207,89 @@ export interface ErrorMessage {
   id?: string;
   error: string;
   message: string;
+}
+/**
+ * One answer of a run, in the same shape for every source.
+ */
+export interface RunResult {
+  /**
+   * The photo or the address that was passed in.
+   */
+  source: {
+    [k: string]: unknown;
+  };
+  predictions: Prediction[];
+  /**
+   * The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run.
+   */
+  computeUnits: number;
+}
+/**
+ * What a run waits for.
+ */
+export interface RunStatus {
+  /**
+   * `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+   */
+  state: string;
+  /**
+   * EyePop's words for the state, when it sent some.
+   */
+  message?: string;
+  /**
+   * The ability that waits, when one does.
+   */
+  ability?: string;
+  /**
+   * For `retrying`: why the last try failed.
+   */
+  error?: {
+    [k: string]: unknown;
+  };
+  /**
+   * For `retrying`: how long the SDK waits before the next try.
+   */
+  retryInMs?: number;
+}
+/**
+ * How a run ended.
+ */
+export interface RunEnd {
+  /**
+   * The compute units EyePop reported for the run, or so far after `stop()`. A dropped connection can leave out its last few seconds.
+   */
+  computeUnits: number;
+  /**
+   * `eos` when the run reached its end.
+   */
+  reason: "eos" | "stopped" | "preempted";
+}
+/**
+ * Settings for one run or pipeline. Whatever is left out comes from the environment, then from the defaults.
+ */
+export interface Config {
+  /**
+   * Defaults to `EYEPOP_API_KEY`.
+   */
+  apiKey?: string;
+  /**
+   * Any EyePop JWT, such as a login's. Used instead of the API key.
+   */
+  jwt?: string;
+  /**
+   * The account to use, when the key can use several. Defaults to `EYEPOP_ACCOUNT_UUID`.
+   */
+  accountUuid?: string;
+  /**
+   * Defaults to `EYEPOP_URL`, then to production.
+   */
+  pipelineUrl?: string;
+  /**
+   * Defaults to `EYEPOP_AUTH_URL`, then to the one that matches `pipelineUrl`.
+   */
+  authUrl?: string;
+  /**
+   * How long the SDK keeps trying a photo or a video before it gives the last error. 15 minutes by default. A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter.
+   */
+  timeoutMs?: number;
 }

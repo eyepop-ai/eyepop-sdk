@@ -3,6 +3,7 @@
   "title": "protocol",
   "oneOf": [
     { "$ref": "schema/command.json" },
-    { "$ref": "schema/message.json" }
+    { "$ref": "schema/message.json" },
+    { "$ref": "schema/sdkType.json" }
   ]
 }

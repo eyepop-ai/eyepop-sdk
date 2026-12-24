@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/config.json",
+  "title": "config",
+  "description": "Settings for one run or pipeline. Whatever is left out comes from the environment, then from the defaults.",
+  "type": "object",
+  "properties": {
+    "apiKey": {
+      "type": "string",
+      "description": "Defaults to `EYEPOP_API_KEY`."
+    },
+    "jwt": {
+      "type": "string",
+      "description": "Any EyePop JWT, such as a login's. Used instead of the API key."
+    },
+    "accountUuid": {
+      "type": "string",
+      "description": "The account to use, when the key can use several. Defaults to `EYEPOP_ACCOUNT_UUID`."
+    },
+    "pipelineUrl": {
+      "type": "string",
+      "description": "Defaults to `EYEPOP_URL`, then to production."
+    },
+    "authUrl": {
+      "type": "string",
+      "description": "Defaults to `EYEPOP_AUTH_URL`, then to the one that matches `pipelineUrl`."
+    },
+    "timeoutMs": {
+      "type": "number",
+      "description": "How long the SDK keeps trying a photo or a video before it gives the last error. 15 minutes by default. A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter."
+    }
+  }
+}

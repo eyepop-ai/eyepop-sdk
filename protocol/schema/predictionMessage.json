@@ -7,7 +7,7 @@
   "properties": {
     "type": { "const": "prediction" },
     "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
-    "prediction": { "$ref": "prediction.json", "description": "The prediction." }
+    "prediction": { "$ref": "prediction.json" }
   },
   "required": ["type", "id", "prediction"]
 }

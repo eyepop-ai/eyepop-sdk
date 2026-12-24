@@ -39,7 +39,6 @@ function randomWait(failures: number, random: () => number): number {
   return random() * Math.min(firstWaitUpToMs * 2 ** failures, longestWaitMs)
 }
 
-// A lost or silent connection, too many requests, and every failure the server answers with a 5xx status.
 const temporaryCodes = [
   'connection_failed',
   'timed_out',

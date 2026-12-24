@@ -7,12 +7,11 @@ export async function post(
   bearer: string,
   body: FormData | null = null,
 ): Promise<Response> {
-  const headers = authorization(bearer)
+  const headers = headersOrUnauthorized(bearer)
   return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(requestTimeoutMs) }).catch(throwLost)
 }
 
-// fetch refuses a bad header with the TypeError of a lost network, and that error quotes the key.
-function authorization(bearer: string): Headers {
+function headersOrUnauthorized(bearer: string): Headers {
   try {
     return new Headers({ Authorization: `Bearer ${bearer}` })
   } catch {
