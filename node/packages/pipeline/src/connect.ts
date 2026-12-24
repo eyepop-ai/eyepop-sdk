@@ -1,12 +1,12 @@
 import { createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, isMedia } from './clients/pipeline-api.ts'
+import { createPipelineApi } from './clients/pipeline-api.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
-import { runMedia } from './media-run.ts'
-import { runPhoto } from './photo-run.ts'
+import { playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import type { Tries } from './retry.ts'
+import { runPlayable } from './run-kinds.ts'
 import { createConnection } from './socket.ts'
 import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
@@ -38,9 +38,11 @@ export function createConnect(dependencies: Dependencies): EyePop['connect'] {
     function run(source: Source): Run | (Run & Promise<Result>)
     function run(source: Source): Run | (Run & Promise<Result>) {
       const forget = () => runs.delete(started)
-      const started = isMedia(source)
-        ? runMedia(source, openConnection, forget)
-        : runPhoto((tries) => upload(source, tries).finally(forget))
+      const started = runPlayable(playableOf(source), {
+        upload: (photo, tries) => upload(photo, tries).finally(forget),
+        connect: openConnection,
+        whenFinished: forget,
+      })
       runs.add(started)
       return started
     }

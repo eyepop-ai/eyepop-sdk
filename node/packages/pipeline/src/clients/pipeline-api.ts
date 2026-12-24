@@ -4,7 +4,7 @@ import { EyePopError } from '../error.ts'
 import { answerOf, post, refusalOf } from '../http.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
-import type { Media, Photo, Prediction, Result, Source } from '../types.ts'
+import type { Photo, Prediction, Result } from '../types.ts'
 import type { ComputeApi } from './compute-api.ts'
 
 export interface PipelineApi {
@@ -34,10 +34,6 @@ export function createPipelineApi(context: Context, computeApi: ComputeApi): Pip
   }
 
   return { uploadPhoto }
-}
-
-export function isMedia(source: Source): source is Media {
-  return typeof source === 'string'
 }
 
 export function withObjects(prediction: FramePrediction): Prediction {

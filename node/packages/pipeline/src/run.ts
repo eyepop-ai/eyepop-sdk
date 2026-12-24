@@ -1,11 +1,10 @@
 import { type ComputeApi, createComputeApi } from './clients/compute-api.ts'
-import { createPipelineApi, isMedia } from './clients/pipeline-api.ts'
+import { createPipelineApi } from './clients/pipeline-api.ts'
 import { type Context, createContext, type Dependencies } from './context.ts'
-import { runMedia } from './media-run.ts'
-import { runPhoto } from './photo-run.ts'
+import { playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
-import type { Tries } from './retry.ts'
+import { runPlayable } from './run-kinds.ts'
 import { type Connection, createConnection } from './socket.ts'
 import type { Config, EyePop, Media, Photo, Result, Run, Source } from './types.ts'
 
@@ -19,27 +18,24 @@ export function createRun(dependencies: Dependencies): EyePop['run'] {
     return latest.computeApi
   }
 
-  async function upload(pop: Pop, photo: Photo, config: Config, tries: Tries) {
-    const context = createContext(config, dependencies)
-    return createPipelineApi(context, computeApiFor(context)).uploadPhoto(pop, photo, tries)
-  }
-
-  function runMediaOnce(pop: Pop, media: Media, config: Config): Run {
-    let connection: Connection | undefined
-    function connect(): Connection {
-      const context = createContext(config, dependencies)
-      connection = createConnection(context, computeApiFor(context), pop)
-      return connection
-    }
-    return runMedia(media, connect, () => connection?.close())
-  }
-
   function run(pop: string | Pop, photo: Photo, config?: Config): Run & Promise<Result>
   function run(pop: string | Pop, media: Media, config?: Config): Run
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
   function run(pop: string | Pop, source: Source, config: Config = {}): Run | (Run & Promise<Result>) {
-    if (isMedia(source)) return runMediaOnce(popFrom(pop), source, config)
-    return runPhoto((tries) => upload(popFrom(pop), source, config, tries))
+    const wanted = popFrom(pop)
+    let connection: Connection | undefined
+    return runPlayable(playableOf(source), {
+      async upload(photo, tries) {
+        const context = createContext(config, dependencies)
+        return createPipelineApi(context, computeApiFor(context)).uploadPhoto(wanted, photo, tries)
+      },
+      connect() {
+        const context = createContext(config, dependencies)
+        connection = createConnection(context, computeApiFor(context), wanted)
+        return connection
+      },
+      whenFinished: () => connection?.close(),
+    })
   }
 
   return run

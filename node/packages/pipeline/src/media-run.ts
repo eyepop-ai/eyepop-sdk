@@ -1,59 +1,48 @@
-import { withObjects } from './clients/pipeline-api.ts'
+import type { Context } from './context.ts'
+import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
-import { retrying, type Tries } from './retry.ts'
+import type { Tries } from './retry.ts'
 import { withEvents } from './run-events.ts'
-import type { Connection, Socket } from './socket.ts'
-import type { Media, Run, RunEvents } from './types.ts'
+import type { Connection } from './socket.ts'
+import type { Media, Run } from './types.ts'
 
-export function runMedia(media: Media, connect: () => Connection, whenFinished: () => void): Run {
+export interface Player {
+  connect(): Connection
+  whenFinished(): void
+}
+
+export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
+
+export function runMedia(media: Media, retries: Retries, { connect, whenFinished }: Player): Run {
   const stopping = new AbortController()
-  let playing: { socket: Socket; id: string } | undefined
-  let unitsOfEarlierConnections = 0
-  let unitsOfThisConnection = 0
-  let reason: RunEvents['end']['reason'] = 'stopped'
-
-  function computeUnits(): number {
-    return (unitsOfEarlierConnections + unitsOfThisConnection) / 1000
-  }
+  let playback = newPlayback
 
   function receive(message: Message): boolean {
-    if (stopping.signal.aborted) return message.type === 'end'
-    if (message.type === 'usage' || message.type === 'end') {
-      unitsOfThisConnection = message.milliComputeUnits ?? unitsOfThisConnection
-    }
-    if (message.type === 'end' && message.reason !== 'error') reason = message.reason
-    if (message.type === 'status') {
-      const { type, id, ...status } = message
-      emit('status', status)
-    }
-    if (message.type === 'prediction') {
-      const predictions = [withObjects(message.prediction)]
-      emit('result', { source: media, predictions, computeUnits: computeUnits() })
-    }
+    const step = onMessage(playback, message, media)
+    playback = step.playback
+    if (step.status) emit('status', step.status)
+    if (step.result) emit('result', step.result)
     return message.type === 'end'
   }
 
   async function start(connection: Connection, id: string): Promise<{ ended: Promise<void> }> {
     const socket = await connection.socket()
     if (stopping.signal.aborted) throw stopping.signal.reason
-    playing = { socket, id }
+    const over = new AbortController()
+    stopping.signal.addEventListener('abort', () => socket.send({ type: 'stopSource', id }), { signal: over.signal })
     const started = Promise.withResolvers<void>()
-    const ended = socket.ask({ type: 'setSource', id, url: media }, (message) => {
-      if (message.type === 'start') started.resolve()
-      return receive(message)
-    })
+    const ended = socket
+      .ask({ type: 'setSource', id, url: media }, (message) => {
+        if (message.type === 'start') started.resolve()
+        return receive(message)
+      })
+      .finally(() => over.abort())
     await Promise.race([started.promise, ended])
-    return { ended }
-  }
-
-  async function startAndPlay(connection: Connection, id: string): Promise<void> {
-    const { ended } = await start(connection, id)
-    try {
-      await ended
-    } catch (error) {
-      unitsOfEarlierConnections += unitsOfThisConnection
-      unitsOfThisConnection = 0
-      throw error
+    return {
+      ended: ended.catch((error) => {
+        playback = onDrop(playback)
+        throw error
+      }),
     }
   }
 
@@ -64,11 +53,7 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
       stop: stopping.signal,
       onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
     }
-    if (isLive(media)) {
-      return retrying(() => startAndPlay(connection, id), { ...connection.context, timeoutMs: Infinity }, tries)
-    }
-    const { ended } = await retrying(() => start(connection, id), connection.context, tries)
-    return ended
+    return retries(() => start(connection, id), connection.context, tries)
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {
@@ -78,20 +63,16 @@ export function runMedia(media: Media, connect: () => Connection, whenFinished: 
       stopping.abort()
       whenFinished()
     }
-    emit('end', { computeUnits: computeUnits(), reason })
+    emit('end', endOf(playback))
   })
 
   function stop() {
     if (stopping.signal.aborted) return
+    playback = onStop(playback)
     stopping.abort()
-    playing?.socket.send({ type: 'stopSource', id: playing.id })
   }
 
   return { on, stop }
-}
-
-function isLive(media: Media): boolean {
-  return /^(rtsp|rtmp)s?:/i.test(media)
 }
 
 function aborted(signal: AbortSignal): Promise<void> {
