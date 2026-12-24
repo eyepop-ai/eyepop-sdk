@@ -112,7 +112,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
   // A connection can die without a close event, as when the wifi drops.
   function closeWhenSilent() {
-    if (!heard) return close('no answer to a ping')
+    if (!heard) return close()
     heard = false
     send({ type: 'ping', id: 'ping' })
   }

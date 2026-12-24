@@ -41,8 +41,6 @@ export function createContext(config: Config, { fetch, WebSocket, env, now, rand
 function usableCredential(value: string | undefined): string {
   const credential = value?.trim()
   if (!credential) throw new EyePopError('missing_api_key')
-  // fetch prints the whole key when it refuses it as a header.
-  if (/[^\x21-\x7e]/.test(credential)) throw new EyePopError('unauthorized')
   return credential
 }
 

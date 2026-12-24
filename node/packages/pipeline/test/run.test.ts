@@ -3,7 +3,6 @@ import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
 import type { Dependencies } from '../src/context.ts'
-import type { EyePopError } from '../src/error.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
@@ -180,15 +179,11 @@ test("a refused Pop throws the server's code and message", async () => {
   })
 })
 
-test("internal wording becomes a plain message, with the server's words as the cause", async () => {
+test("the server's message wins over the SDK's own wording for a code", async () => {
   const refusal = { error: 'too_large', message: 'the request is over image-max-bytes' }
   const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 413 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), (error: EyePopError) => {
-    assert.deepEqual([error.code, error.cause], ['too_large', refusal.message])
-    assert.ok(!error.message.includes('image-max-bytes'))
-    return true
-  })
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'too_large', message: refusal.message })
 })
 
 test('no API key and no JWT throws missing_api_key', async () => {
@@ -239,8 +234,16 @@ test('a network failure throws connection_failed and keeps its cause', async () 
   await assert.rejects(createRun({ fetch, env })(ability, photo, noRetry), { code: 'connection_failed', cause })
 })
 
-test('an error never shows an API key that has a line break in it', async () => {
+test('an API key that cannot be sent as a header fails at once as unauthorized', async () => {
+  const { fetch, requests } = fakeServer({})
   const run = createRun({ fetch, env: { EYEPOP_API_KEY: 'secret\nkey' } })
+
+  await assert.rejects(run(ability, photo), { code: 'unauthorized' })
+  assert.equal(requests.length, 0)
+})
+
+test('an error never shows an API key that cannot be sent as a header', async () => {
+  const run = createRun({ fetch: fakeServer({}).fetch, env: { EYEPOP_API_KEY: 'secret\nkey' } })
 
   await assert.rejects(run(ability, photo), (error) => !inspect(error).includes('secret'))
 })
