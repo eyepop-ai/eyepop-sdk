@@ -7,6 +7,7 @@ import { blobPartOf, type Image, type PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
 import { retrying, type Tries } from './retry.ts'
 import { createRoom } from './room.ts'
+import { statusOf } from './server-status.ts'
 import type { Connection } from './socket.ts'
 import type { Result } from './types.ts'
 
@@ -57,7 +58,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
   const room = createRoom()
   let sent = 0
 
-  async function sendOnce(photo: PlayablePhoto, { origin, media }: Upload, stop: AbortSignal): Promise<Result> {
+  async function sendOnce(photo: PlayablePhoto, { origin, media }: Upload, { stop, onStatus }: Tries): Promise<Result> {
     stop.throwIfAborted()
     const socket = await connection.socket()
     stop.throwIfAborted()
@@ -67,6 +68,8 @@ export function createPhotoSender(connection: Connection): PhotoSender {
       { ...photo.options, ...origin, type: 'setSource', id },
       (message) => {
         answer = collect(answer, message)
+        const status = statusOf(message)
+        if (status) onStatus(status)
         return message.type === 'end'
       },
       media,
@@ -86,7 +89,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
 
   async function send(photo: PlayablePhoto, tries: Tries): Promise<Result> {
     const upload = await uploadOf(photo, connection.context.readFile)
-    const attempt = () => room.sendWhenRoom(() => sendOnce(photo, upload, tries.stop))
+    const attempt = () => room.sendWhenRoom(() => sendOnce(photo, upload, tries))
     return retrying(attempt, connection.context, tries)
   }
 

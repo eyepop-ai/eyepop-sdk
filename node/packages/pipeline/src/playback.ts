@@ -1,5 +1,6 @@
 import { withObjects } from './prediction.ts'
 import type { Message } from './protocol.generated.ts'
+import { statusOf } from './server-status.ts'
 import type { Media, Result, RunEvents, Status } from './types.ts'
 
 export interface Playback {
@@ -11,7 +12,7 @@ export interface Playback {
 
 export interface Step {
   playback: Playback
-  status?: Status
+  status?: Status | undefined
   result?: Result
 }
 
@@ -22,13 +23,15 @@ export const newPlayback: Playback = { unitsBefore: 0, unitsNow: 0, reason: 'sto
 
 const ignore: On<Message> = (playback) => ({ playback })
 
+const told: On<Message> = (playback, message) => ({ playback, status: statusOf(message) })
+
 const steps: Steps = {
   usage: (playback, { milliComputeUnits }) => ({ playback: counted(playback, milliComputeUnits) }),
   end: (playback, { milliComputeUnits, reason }) => ({
     playback: { ...counted(playback, milliComputeUnits), reason: reason === 'error' ? playback.reason : reason },
   }),
-  status: (playback, { type, id, ...status }) => ({ playback, status }),
-  warning: (playback, { type, id, ...warning }) => ({ playback, status: { ...warning, state: 'warning' } }),
+  status: told,
+  warning: told,
   prediction: (playback, { prediction }, source) => ({
     playback,
     result: { source, predictions: [withObjects(prediction)], computeUnits: computeUnitsOf(playback) },

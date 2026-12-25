@@ -16,6 +16,7 @@ export function runPhoto(
         upload({
           stop: stopping.signal,
           onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
+          onStatus: (status) => emit('status', status),
         }),
         aborted(stopping.signal).then(() => Promise.reject(stopping.signal.reason)),
       ])

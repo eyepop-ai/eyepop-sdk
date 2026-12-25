@@ -639,6 +639,7 @@ async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, n
       const says = (message: object) => socket.says({ ...message, id: command.id } as Message)
       return {
         command,
+        says,
         takes: () => says({ type: 'result' }),
         sees: (classLabel: string) => says({ type: 'prediction', prediction: { objects: [{ classLabel }] } }),
         ends: (reason = 'eos') => says({ type: 'end', reason, milliComputeUnits: 1000 }),
@@ -657,7 +658,7 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const sender = createPhotoSender(createConnection(context, tokens, { components: [] }))
   t.after(sender.close)
   const sendUntil = (file: Uint8Array, stop: AbortSignal) =>
-    sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {} })
+    sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {}, onStatus: () => {} })
   return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
 }
 
@@ -697,6 +698,21 @@ test('every photo of a list goes on one socket without waiting for another to en
   assert.deepEqual(answers.slice(0, 2), [['one'], ['two']])
   assert.deepEqual([sentBeforeAnEnd, list.sockets.length], [17, 1])
   assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, upload: { contentType: 'image/*' } })
+})
+
+test("EyePop's status and warning for a photo of a list reach the list run", async (t) => {
+  const list = runList(t, [photo])
+  const statuses: unknown[] = []
+  list.run.on('status', (status) => statuses.push(status))
+  const { says, ends } = await upload(list, 0, 0)
+
+  says({ type: 'status', state: 'warming' })
+  says({ type: 'warning', message: 'output "alerts" dropped 3 events' })
+  ends()
+  await list.run
+  await settle()
+
+  assert.deepEqual(statuses, [{ state: 'warming' }, { state: 'warning', message: 'output "alerts" dropped 3 events' }])
 })
 
 test('the options of a photo in a list go with its source', async (t) => {

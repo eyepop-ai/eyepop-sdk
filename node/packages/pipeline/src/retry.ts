@@ -2,10 +2,12 @@ import { firstWaitUpToMs, longestWaitMs } from './constants.ts'
 import type { Context, Timers } from './context.ts'
 import { type ErrorCode, EyePopError } from './error.ts'
 import { AskedToWait } from './http.ts'
+import type { Status } from './types.ts'
 
 export interface Tries {
   stop: AbortSignal
   onRetry(error: EyePopError, retryInMs: number): void
+  onStatus(status: Status): void
 }
 
 export async function retrying<Value>(

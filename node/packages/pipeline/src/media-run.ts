@@ -94,6 +94,7 @@ export function runMedia(
     const tries: Tries = {
       stop: stopping.signal,
       onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
+      onStatus: (status) => emit('status', status),
     }
     const path = typeof media === 'string' ? pathOf(media) : undefined
     const origin = path === undefined ? media : await fileAt(path, connection.context.readFile)
