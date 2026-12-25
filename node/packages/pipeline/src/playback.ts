@@ -28,7 +28,7 @@ const steps: Steps = {
     playback: { ...counted(playback, milliComputeUnits), reason: reason === 'error' ? playback.reason : reason },
   }),
   status: (playback, { type, id, ...status }) => ({ playback, status }),
-  warning: (playback, { type, id, ...warning }) => ({ playback, status: { state: 'warning', ...warning } }),
+  warning: (playback, { type, id, ...warning }) => ({ playback, status: { ...warning, state: 'warning' } }),
   prediction: (playback, { prediction }, source) => ({
     playback,
     result: { source, predictions: [withObjects(prediction)], computeUnits: computeUnitsOf(playback) },
