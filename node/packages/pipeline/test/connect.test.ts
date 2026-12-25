@@ -1011,13 +1011,13 @@ test('a path is read with readFile and uploaded', async (t) => {
   assert.deepEqual(await uploadTraffic(socket()), [[1, 10, 20, 30], 'uploaded'])
 })
 
-const paths: [source: string, read: string, contentType: string][] = [
+const paths = [
   ['videos/CLIP.MOV', 'videos/CLIP.MOV', 'video/quicktime'],
   ['file://clip.webm', 'clip.webm', 'video/webm'],
   ['file:///videos/photo.jpg', '/videos/photo.jpg', 'image/jpeg'],
   ['C:\\videos\\clip.mkv', 'C:\\videos\\clip.mkv', 'video/x-matroska'],
   ['png', 'png', 'video/*'],
-]
+] as const
 
 for (const [source, path, contentType] of paths) {
   test(`${source} reads ${path} as ${contentType}`, async (t) => {
@@ -1062,9 +1062,9 @@ test('a run stopped while its file is read opens no socket', async (t) => {
   assert.equal(sockets.length, 0)
 })
 
-test('a path in a group is uploaded as the image type its extension names, or image/* without one', async (t) => {
+test('a path in a group is uploaded as the image type its extension names, or image/* for any other', async (t) => {
   const address = 'https://example.com/photo.jpg'
-  const fake = withFiles(t, { group: ['side.png', 'scan', address] }, bytesOfPath)
+  const fake = withFiles(t, { group: ['side.png', 'scan', 'clip.mp4', address] }, bytesOfPath)
 
   const one = await upload(fake, 0, 0)
 
@@ -1074,8 +1074,9 @@ test('a path in a group is uploaded as the image type its extension names, or im
     group: [
       { upload: { contentType: 'image/png', bytes: 3 } },
       { upload: { contentType: 'image/*', bytes: 3 } },
+      { upload: { contentType: 'image/*', bytes: 3 } },
       { url: address },
     ],
   })
-  assert.deepEqual(fake.socket().uploaded, [[10, 20, 30, 10, 20, 30]])
+  assert.deepEqual(fake.socket().uploaded, [[10, 20, 30, 10, 20, 30, 10, 20, 30]])
 })
