@@ -16,7 +16,7 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
-  const faked = { WebSocket, now: () => Date.now(), random: () => 1, ...dependencies }
+  const faked = { WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis, ...dependencies }
   return createRunWith(createPipelines(faked, createTokenStore()))
 }
 
@@ -284,7 +284,7 @@ test('photos sent together share one exchange', async () => {
 
 test('a run then a connect with the same key exchange once', async () => {
   const { fetch, requests } = fakeServer({})
-  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
   const open = createPipelines(dependencies, createTokenStore())
 
   await createRunWith(open)(ability, photo)
@@ -296,7 +296,7 @@ test('a run then a connect with the same key exchange once', async () => {
 test('the store keeps nothing for a JWT that names an account', async () => {
   const { fetch } = fakeServer({})
   const tokens = createTokenStore()
-  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1 }
+  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
   const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
 
   await createRunWith(createPipelines(dependencies, tokens))(ability, photo, { jwt })
@@ -308,7 +308,7 @@ test('the store drops a token that is due for renewal', async () => {
   const { fetch } = fakeServer({})
   const tokens = createTokenStore()
   let time = 0
-  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1 }
+  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
   const run = createRunWith(createPipelines(dependencies, tokens))
   await run(ability, photo)
 
@@ -322,7 +322,7 @@ test('a JWT that names an account also drops tokens due for renewal', async () =
   const { fetch } = fakeServer({})
   const tokens = createTokenStore()
   let time = 0
-  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1 }
+  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
   const run = createRunWith(createPipelines(dependencies, tokens))
   await run(ability, photo)
 

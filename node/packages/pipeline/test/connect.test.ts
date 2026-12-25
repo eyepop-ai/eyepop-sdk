@@ -94,6 +94,7 @@ function fakeServer(server: Server = {}) {
     env: { EYEPOP_API_KEY: 'key' },
     now: () => Date.now(),
     random: () => 0.5,
+    timers: globalThis,
     fetch: async () => Response.json({ access_token: `token-${++exchanges}`, expires_in: 3600 }),
     WebSocket: class extends FakeWebSocket {
       constructor(url: URL, protocols: string[]) {

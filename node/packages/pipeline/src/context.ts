@@ -2,12 +2,16 @@ import { authUrls, defaultTimeoutMs, productionPipelineUrl, requestTimeoutMs } f
 import { EyePopError } from './error.ts'
 import type { Config } from './types.ts'
 
+export type Timers = Pick<typeof globalThis, 'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval'>
+
 export interface Dependencies {
   fetch: typeof fetch
   WebSocket: typeof WebSocket
   env: Record<string, string | undefined>
   now: () => number
   random: () => number
+  timers: Timers
+  readFile?: (path: string) => Promise<Uint8Array>
 }
 
 export interface Settings {
@@ -19,9 +23,9 @@ export interface Settings {
   requestTimeoutMs: number
 }
 
-export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now' | 'random'>
+export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now' | 'random' | 'timers'>
 
-export function createContext(config: Config, { fetch, WebSocket, env, now, random }: Dependencies): Context {
+export function createContext(config: Config, { fetch, WebSocket, env, now, random, timers }: Dependencies): Context {
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   const timeoutMs = config.timeoutMs ?? defaultTimeoutMs
   return {
@@ -29,6 +33,7 @@ export function createContext(config: Config, { fetch, WebSocket, env, now, rand
     WebSocket,
     now,
     random,
+    timers,
     credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,

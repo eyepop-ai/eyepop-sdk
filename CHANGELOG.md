@@ -28,13 +28,14 @@ Version 5 is being written from the start, TypeScript first.
 - TypeScript: `EyePopError.code` lists the known codes, such as `'unauthorized'`, so an editor suggests them. A code it does not list still fits.
 - TypeScript and Python: the `setSource` type has more of EyePop's source options, such as `motionDetect`, `outputs` and `dataset`.
 - TypeScript and Python: `ErrorCode` is generated from the protocol, and also lists EyePop's codes for assets, datasets, stalled uploads and tokens without a user.
+- TypeScript: Node and every other runtime each get their own build, picked by the package's `exports`, so a browser bundle holds no Node code.
 
 ### Changed
 
 - **Breaking:** the next version of every SDK is 5.0.0, not 4.0.0, because `eyepop` 4.0.0 to 4.9.1 on PyPI are the earlier Python SDK. The Go module path is now `github.com/eyepop-ai/eyepop-sdk/go/v5`.
 - **Breaking, TypeScript and Python:** types are plain, with the names and values of the JSON. In Python each type is a `TypedDict`. The TypeScript package exports only the types that `eyepop.run` uses.
 - **Breaking, TypeScript and Python:** `RawComponent` and `Ability` are gone. Each kind of step has its own type.
-- **Breaking, TypeScript:** the package is one ES module for browsers and Node 24 or later.
+- **Breaking, TypeScript:** the package is ES modules only, for browsers and Node 24 or later.
 - **Breaking, TypeScript:** `EYEPOP_URL` is the address of the pipeline API. In the earlier SDK it was the compute API.
 
 ### Removed

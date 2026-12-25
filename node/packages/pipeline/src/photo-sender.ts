@@ -57,7 +57,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     const stopSource = () => socket.send({ type: 'stopSource', id })
     stop.addEventListener('abort', stopSource)
     try {
-      await within(connection.context.requestTimeoutMs, ended).catch((error: EyePopError) => {
+      await within(connection.context, ended).catch((error: EyePopError) => {
         if (error.code === 'timed_out') stopSource()
         throw error
       })
