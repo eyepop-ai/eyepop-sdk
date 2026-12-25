@@ -60,11 +60,11 @@ A name is always read as `ability`. To use an ability by its UUID, write a whole
 const pop: Pop = { components: [{ type: 'inference', abilityUuid: '<the ability UUID>' }] }
 ```
 
-The second is what to look at. A photo is a `File`, a `Blob` or its bytes.
+The second is what to look at. A photo is a `File`, a `Blob` or its bytes. A video is an address, or `{ media: file }` for a `File` or a `Blob`.
 
 ## Options and groups
 
-To set something on a source, pass an object: `file` for a photo, `media` for an address. The options go to EyePop unchanged:
+To set something on a source, pass an object: `file` for a photo, `media` for a video or an address. The options go to EyePop unchanged:
 
 ```ts
 const roi = { type: 'rectangle' as const, x: 0, y: 0, width: 640, height: 480 }
@@ -82,6 +82,16 @@ const result = await eyepop.run('eyepop.person:latest', { group: [front, back, '
 ```
 
 The images you pass in memory can be up to 32 MiB together.
+
+## Video files
+
+Pass the file as `media`, and listen for each `result`. It is uploaded while it plays:
+
+```ts
+eyepop.run('eyepop.person:latest', { media: file }).on('result', console.log)
+```
+
+The `type` of the `File` or `Blob` is sent with it. In Node, `openAsBlob('clip.mp4', { type: 'video/mp4' })` from `node:fs` gives one.
 
 ## Livestreams
 
@@ -103,7 +113,7 @@ A photo or a group has the same events, and you can also `await` it, because it 
 - An `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream. An `http` or `https` address plays as a video, even a livestream such as HLS, so it does not reconnect, unless you pass `live: true`.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.reason` is `eos`, `stopped` or `preempted`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
-- `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For an address, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
+- `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For `media`, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It keeps trying until you stop it. A video that had started gives an `error` at once, because it would play from the beginning again.
 
 ## Lists
@@ -133,7 +143,7 @@ pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.pr
 pipeline.close()
 ```
 
-Each single photo is its own request, a single group has a connection of its own, and the photos and groups of a list share one. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
+Each single photo is its own request, a single group has a connection of its own, and the photos and groups of a list share one. Each address or video plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
 
 ## In a browser
 

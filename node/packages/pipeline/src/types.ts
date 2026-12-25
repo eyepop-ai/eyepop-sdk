@@ -30,11 +30,12 @@ export type Photo =
   | ({ group: (Blob | Uint8Array | string)[] } & SourceOptions)
 
 /**
- * The address of a video, a livestream or a photo, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`,
- * alone or as `media` beside its options. An `rtsp`, `rtsps`, `rtmp` or `rtmps` address, or one with `live: true`,
- * plays as a livestream, which reconnects when the connection drops.
+ * A video, a livestream or a photo behind an address, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`,
+ * alone or as `media` beside its options. `media` can also be a video in memory, a `File` or a `Blob`. An `rtsp`,
+ * `rtsps`, `rtmp` or `rtmps` address, or `live: true`, plays as a livestream, which reconnects when the connection
+ * drops.
  */
-export type Media = string | ({ media: string } & SourceOptions)
+export type Media = string | ({ media: string | Blob } & SourceOptions)
 
 /** What a run was given. */
 export type Source = Photo | Media
@@ -59,7 +60,7 @@ export interface Status
 /** The events of a run, by name. */
 export interface RunEvents {
   /**
-   * A `Result`: one for a photo, and one for each prediction EyePop sends for an address, usually one per frame the
+   * A `Result`: one for a photo, and one for each prediction EyePop sends for `media`, usually one per frame the
    * Pop looks at. A livestream that is read too slowly misses some. In a list, an item that failed gives one with
    * its `error`.
    */
@@ -85,8 +86,8 @@ export interface Run {
 
 /**
  * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, a single group has a
- * connection of its own, and the photos and groups of a list share one. Each address plays on a connection of its
- * own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
+ * connection of its own, and the photos and groups of a list share one. Each address or video plays on a connection
+ * of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
  */
 export interface Pipeline {
   /** Sends one photo or group. Await it, or listen for its events. */
