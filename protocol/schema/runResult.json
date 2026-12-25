@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "source": {
-      "description": "The photo or the address that was passed in."
+      "description": "What was passed in: a photo, a group or `media`, alone or with its options."
     },
     "predictions": {
       "type": "array",
@@ -16,7 +16,7 @@
     },
     "computeUnits": {
       "type": "number",
-      "description": "The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run."
+      "description": "The compute units used. For a video or a livestream, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run."
     },
     "error": {
       "description": "Why an item of a list failed. Only in a list, on an item that failed."

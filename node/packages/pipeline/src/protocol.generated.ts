@@ -1213,14 +1213,14 @@ export interface ErrorMessage {
  */
 export interface RunResult {
   /**
-   * The photo or the address that was passed in.
+   * What was passed in: a photo, a group or `media`, alone or with its options.
    */
   source: {
     [k: string]: unknown;
   };
   predictions: Prediction[];
   /**
-   * The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run.
+   * The compute units used. For a video or a livestream, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run.
    */
   computeUnits: number;
   /**
