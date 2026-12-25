@@ -7,7 +7,12 @@ const dependencies = {
   env: globalThis.process?.env ?? {},
   now: Date.now,
   random: Math.random,
-  timers: globalThis,
+  timers: {
+    setTimeout: setTimeout.bind(globalThis),
+    clearTimeout: clearTimeout.bind(globalThis),
+    setInterval: setInterval.bind(globalThis),
+    clearInterval: clearInterval.bind(globalThis),
+  },
 }
 
 /** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
