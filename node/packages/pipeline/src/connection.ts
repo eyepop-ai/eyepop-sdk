@@ -46,11 +46,13 @@ export function createConnection(context: Context, tokens: TokenStore, pop: Pop)
     return opening
   }
 
+  const alreadyReportedToItsRun = () => {}
+
   return {
     context,
     socket,
     close: () => {
-      current?.then(({ close }) => close()).catch(() => {})
+      current?.then(({ close }) => close(), alreadyReportedToItsRun)
     },
   }
 }
