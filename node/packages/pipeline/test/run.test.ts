@@ -124,6 +124,14 @@ test('EYEPOP_JWT wins over EYEPOP_API_KEY', async () => {
   )
 })
 
+test('an empty EYEPOP_JWT leaves EYEPOP_API_KEY in use', async () => {
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env: { ...env, EYEPOP_JWT: ' ' } })(ability, photo)
+
+  assert.equal(requests[0]?.headers.get('Authorization'), 'Bearer key')
+})
+
 test('a JWT that already names an account is sent as it is', async () => {
   const encodesToDashAndUnderscore = '>>>???>>>???'
   const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account', name: encodesToDashAndUnderscore })
