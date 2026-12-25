@@ -581,7 +581,6 @@ async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, n
       return {
         command,
         takes: () => says({ type: 'result' }),
-        starts: () => says({ type: 'start' }),
         sees: (classLabel: string) => says({ type: 'prediction', prediction: { objects: [{ classLabel }] } }),
         ends: (reason = 'eos') => says({ type: 'end', reason, milliComputeUnits: 1000 }),
         refused: (error: string) => says({ type: 'error', error, message: error }),
@@ -708,23 +707,19 @@ test('a broken socket resends only the photos with no end, without their partial
   assert.deepEqual(list.socket(1).uploaded, [[1]])
 })
 
-test('a photo is stopped and sent again when it does not end within one try of its start', async (t) => {
+test('a photo that does not end within one try is stopped and sent again', async (t) => {
   const wait = useFakeTime()
   const list = photoSender(t)
-  const results = numbered(2).map(list.send)
+  const result = list.send(new Uint8Array([0]))
   const one = await upload(list, 0, 0)
-  await upload(list, 0, 1)
 
-  await wait(200_000)
-  const stoppedUnstarted = list.socket().sent('stopSource').length
-  one.starts()
   await wait(181_000)
-  await endAll(list, 3)
+  await endAll(list, 2)
+  await result
 
-  assert.equal((await Promise.all(results)).length, 2)
   assert.deepEqual(
-    [stoppedUnstarted, list.socket().sent('stopSource'), list.socket().uploaded],
-    [0, [{ type: 'stopSource', id: one.command.id }], [[0], [1], [0]]],
+    [list.socket().sent('stopSource'), list.socket().uploaded],
+    [[{ type: 'stopSource', id: one.command.id }], [[0], [0]]],
   )
 })
 
