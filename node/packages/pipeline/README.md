@@ -91,7 +91,7 @@ In Node, pass the path of the file, and listen for each `result`. It is read int
 eyepop.run('eyepop.person:latest', 'clip.mp4').on('result', console.log)
 ```
 
-A string without a scheme, such as `https:`, is a path, read from the working directory. `file://` is taken off first. The type comes from the extension of an image or a common video, and is `video/*` for any other. A path to a photo works the same way. A browser cannot read a path, and gives an `EyePopError`.
+A string with no scheme in front, such as `https:` or `rtsp:`, is a path, read from the working directory. `file://` is taken off first. The type comes from the extension of an image or a common video, and is `video/*` for any other. A path to a photo works the same way. A browser cannot read a path, and gives an `EyePopError`.
 
 A `File` or a `Blob` goes as `media`:
 

@@ -1048,7 +1048,7 @@ test("a file that cannot be read gives file_unreadable with readFile's error", a
   run.on('error', failed.resolve)
 
   const { code, message, cause } = (await failed.promise) as EyePopError
-  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing])
+  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing.message])
 })
 
 test('a run stopped while its file is read opens no socket', async (t) => {
@@ -1062,16 +1062,20 @@ test('a run stopped while its file is read opens no socket', async (t) => {
   assert.equal(sockets.length, 0)
 })
 
-test('a path in a group is read and uploaded as the type its extension names', async (t) => {
+test('a path in a group is uploaded as the image type its extension names, or image/* without one', async (t) => {
   const address = 'https://example.com/photo.jpg'
-  const fake = withFiles(t, { group: ['side.png', address] }, bytesOfPath)
+  const fake = withFiles(t, { group: ['side.png', 'scan', address] }, bytesOfPath)
 
   const one = await upload(fake, 0, 0)
 
   assert.deepEqual(one.command, {
     type: 'setSource',
     id: one.command.id,
-    group: [{ upload: { contentType: 'image/png', bytes: 3 } }, { url: address }],
+    group: [
+      { upload: { contentType: 'image/png', bytes: 3 } },
+      { upload: { contentType: 'image/*', bytes: 3 } },
+      { url: address },
+    ],
   })
-  assert.deepEqual(fake.socket().uploaded, [[10, 20, 30]])
+  assert.deepEqual(fake.socket().uploaded, [[10, 20, 30, 10, 20, 30]])
 })

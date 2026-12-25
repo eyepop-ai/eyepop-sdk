@@ -2,8 +2,6 @@ import type { Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { blobPartOf } from './playable.ts'
 
-export const untypedVideo = 'video/*'
-
 const contentTypes = new Map([
   ['jpg', 'image/jpeg'],
   ['jpeg', 'image/jpeg'],
@@ -38,12 +36,12 @@ export function pathOf(source: string): string | undefined {
 export async function fileAt(path: string, readFile: Dependencies['readFile']): Promise<Blob> {
   if (!readFile) throw new EyePopError('path_unsupported')
   const bytes = await readFile(path).catch((error: Error) => {
-    throw new EyePopError('file_unreadable', error, error.message)
+    throw new EyePopError('file_unreadable', error.message)
   })
   return new Blob([blobPartOf(bytes)], { type: contentTypeOf(path) })
 }
 
 function contentTypeOf(path: string): string {
   const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
-  return (path.includes('.') && contentTypes.get(extension)) || untypedVideo
+  return (path.includes('.') && contentTypes.get(extension)) || ''
 }

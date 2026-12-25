@@ -21,11 +21,9 @@ export class EyePopError extends Error {
   readonly code: ErrorCode | (string & {})
 
   /** @param cause What the server, `fetch` or `readFile` said. */
-  constructor(code: ErrorCode | (string & {}), cause?: unknown, message?: string) {
+  constructor(code: ErrorCode | (string & {}), cause?: unknown) {
     const serverMessage = typeof cause === 'string' ? cause : undefined
-    super(message || serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, {
-      cause,
-    })
+    super(serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, { cause })
     this.code = code
   }
 }

@@ -39,7 +39,7 @@ async function memberOf(member: Image | string, readFile: Context['readFile']): 
   const path = pathOf(member)
   if (path === undefined) return { command: { url: member } }
   const file = await fileAt(path, readFile)
-  return uploadMember(file, file.type)
+  return uploadMember(file, file.type || contentType)
 }
 
 async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {

@@ -1,6 +1,6 @@
 import { aborted } from './abort.ts'
 import type { Context } from './context.ts'
-import { fileAt, pathOf, untypedVideo } from './local-file.ts'
+import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
@@ -11,6 +11,7 @@ import type { Run } from './types.ts'
 import { newUpload, onUpload, type UploadEvent } from './upload.ts'
 
 const sourceId = 'source-1'
+const untypedVideo = 'video/*'
 
 type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
 
