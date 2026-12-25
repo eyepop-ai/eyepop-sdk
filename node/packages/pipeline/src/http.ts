@@ -41,7 +41,6 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   }
 }
 
-/** A refusal that came with the server's Retry-After. Only `retrying` sees it, and it passes on `error`. */
 export class AskedToWait extends Error {
   readonly error: EyePopError
   readonly waitMs: number
@@ -53,20 +52,17 @@ export class AskedToWait extends Error {
   }
 }
 
-/** The error a refused request gives, with the server's Retry-After. */
 export async function refusalOf(response: Response): Promise<Error> {
-  const { code, message } = refusalIn(await response.text().catch(throwLost))
-  const error = new EyePopError(code ?? statusCodes[response.status] ?? 'internal_error', message)
+  const { pipelineApiCode, message } = refusalIn(await response.text().catch(throwLost))
+  const error = new EyePopError(pipelineApiCode ?? statusCodes[response.status] ?? 'internal_error', message)
   const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
-// The pipeline API names one of our codes. The auth server's codes, such as AUTH_001, are its own,
-// so for it the status decides.
-function refusalIn(text: string): { code?: string; message: string } {
+function refusalIn(text: string): { pipelineApiCode?: string; message: string } {
   try {
     const { error, message } = JSON.parse(text)
-    return typeof error === 'string' ? { code: error, message } : { message: error?.message ?? text }
+    return typeof error === 'string' ? { pipelineApiCode: error, message } : { message: error?.message ?? text }
   } catch {
     return { message: text }
   }
