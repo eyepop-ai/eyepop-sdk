@@ -477,7 +477,9 @@ test('a video EyePop answered but never starts is tried again after one try', as
   await settle()
   socket().says({ type: 'result', id })
 
-  await wait(181_000)
+  await wait(179_000)
+  assert.equal(sockets.length, 1)
+  await wait(2000)
 
   assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
 })
@@ -1094,7 +1096,9 @@ test('a video file is not tried again while it uploads, only one try after its u
   await wait(181_000)
   assert.equal(sockets.length, 1)
   socket().says(moreCredit)
-  await wait(181_000)
+  await wait(179_000)
+  assert.equal(sockets.length, 1)
+  await wait(2000)
 
   assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
 })
