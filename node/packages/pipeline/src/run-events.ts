@@ -16,8 +16,7 @@ export function withEvents<Value>(work: () => Promise<Value>): Events<Value> {
   const emit: Emit = (event, value) => {
     if (over) return
     over = event === 'end' || event === 'error'
-    // On its own, so that a callback that throws is never taken for a failed run.
-    for (const callback of callbacks[event]) queueMicrotask(() => callback(value))
+    for (const callback of callbacks[event]) callOutsideTheRun(callback, value)
   }
 
   const finished = work().catch((error) => {
@@ -36,6 +35,10 @@ export function withEvents<Value>(work: () => Promise<Value>): Events<Value> {
   }
 
   return { finished, on, emit }
+}
+
+function callOutsideTheRun<Value>(callback: (value: Value) => void, value: Value): void {
+  queueMicrotask(() => callback(value))
 }
 
 export function handled(promise: Promise<unknown>): void {
