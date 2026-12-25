@@ -26,6 +26,7 @@ export type Message =
   | DroppedMessage
   | UsageMessage
   | StatusMessage
+  | WarningMessage
   | EndMessage
   | Done
   | Pong
@@ -1395,6 +1396,26 @@ export interface StatusMessage {
   ability?: string;
 }
 /**
+ * Something about a source that does not stop it, such as an output that drops events or a livestream that loses frames.
+ */
+export interface WarningMessage {
+  type: "warning";
+  /**
+   * The id of the source the message belongs to.
+   */
+  id: string;
+  /**
+   * The warning, in words for people.
+   */
+  message?: string;
+  /**
+   * What the warning is about, such as its code and what was measured.
+   */
+  info?: {
+    [k: string]: unknown;
+  };
+}
+/**
  * The source ended.
  */
 export interface EndMessage {
@@ -1452,17 +1473,23 @@ export interface RunResult {
   };
 }
 /**
- * What a run waits for.
+ * What a run waits for, or a warning about it.
  */
 export interface RunStatus {
   /**
-   * `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+   * `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. `warning`: EyePop tells of something that does not stop the run. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
    */
   state: string;
   /**
    * EyePop's words for the state, when it sent some.
    */
   message?: string;
+  /**
+   * For `warning`: what the warning is about, as EyePop sent it, such as its code and what was measured.
+   */
+  info?: {
+    [k: string]: unknown;
+  };
   /**
    * The ability that waits, when one does.
    */

@@ -543,6 +543,22 @@ class StatusMessage(TypedDict):
     """
 
 
+class WarningMessage(TypedDict):
+    type: Literal['warning']
+    id: str
+    """
+    The id of the source the message belongs to.
+    """
+    message: NotRequired[str]
+    """
+    The warning, in words for people.
+    """
+    info: NotRequired[dict[str, Any]]
+    """
+    What the warning is about, such as its code and what was measured.
+    """
+
+
 class EndMessage(TypedDict):
     type: Literal['end']
     id: str
@@ -582,11 +598,15 @@ class ErrorMessage(TypedDict):
 class RunStatus(TypedDict):
     state: str
     """
-    `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+    `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. `warning`: EyePop tells of something that does not stop the run. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
     """
     message: NotRequired[str]
     """
     EyePop's words for the state, when it sent some.
+    """
+    info: NotRequired[dict[str, Any]]
+    """
+    For `warning`: what the warning is about, as EyePop sent it, such as its code and what was measured.
     """
     ability: NotRequired[str]
     """
@@ -1123,7 +1143,7 @@ What every SDK gives to and takes from an app. None of it is sent on the socket.
 """
 
 
-type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | EndMessage | Done | Pong | ErrorMessage
+type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage
 
 
 type Protocol = Command | Message | SdkType
