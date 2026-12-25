@@ -15,7 +15,7 @@ Every run gives you a `result` like this one, for a photo, a video or a livestre
 
 ```js
 {
-  source: photo, // the photo or address you passed in
+  source: photo, // what you passed in
   predictions: [
     {
       seconds: 0,
@@ -62,6 +62,27 @@ const pop: Pop = { components: [{ type: 'inference', abilityUuid: '<the ability 
 
 The second is what to look at. A photo is a `File`, a `Blob` or its bytes.
 
+## Options and groups
+
+To set something on a source, pass an object: `file` for a photo, `media` for an address. The options go to EyePop unchanged:
+
+```ts
+const roi = { type: 'rectangle' as const, x: 0, y: 0, width: 640, height: 480 }
+
+await eyepop.run('eyepop.person:latest', { file: photo, roi })
+eyepop.run('eyepop.person:latest', { media: 'rtsp://front-door', fps: '5/1' }).on('result', console.log)
+```
+
+A single photo takes `params`, `roi` and `camera`, and EyePop refuses the others. `live: true` plays an address as a livestream, such as HLS over `https`.
+
+A `group` is several images looked at together, with one `result`. Each is a `File`, a `Blob`, bytes or an address:
+
+```ts
+const result = await eyepop.run('eyepop.person:latest', { group: [front, back, 'https://example.com/side.jpg'] })
+```
+
+The images you pass in memory can be up to 32 MiB together.
+
 ## Livestreams
 
 Pass an address, and listen for each `result`:
@@ -76,10 +97,10 @@ const run = eyepop
 run.stop()
 ```
 
-A photo has the same events, and you can also `await` it, because it has one result. So can a list of photos: see [Lists](#lists).
+A photo or a group has the same events, and you can also `await` it, because it has one result. So can a list of them: see [Lists](#lists).
 
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
-- Only an `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream. An `http` or `https` address plays as a video, even a livestream such as HLS, so it does not reconnect.
+- An `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream. An `http` or `https` address plays as a video, even a livestream such as HLS, so it does not reconnect, unless you pass `live: true`.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.reason` is `eos`, `stopped` or `preempted`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
 - `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For an address, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
@@ -87,7 +108,7 @@ A photo has the same events, and you can also `await` it, because it has one res
 
 ## Lists
 
-Pass a list to run many photos in one run. `await` gives a `result` for each, in the same order:
+Pass a list to run many photos or groups in one run. `await` gives a `result` for each, in the same order:
 
 ```ts
 const results = await eyepop.run('eyepop.person:latest', photos)
@@ -112,7 +133,7 @@ pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.pr
 pipeline.close()
 ```
 
-Each single photo is its own request, and the photos of a list share one connection. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
+Each single photo is its own request, a single group has a connection of its own, and the photos and groups of a list share one. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
 
 ## In a browser
 

@@ -7,6 +7,7 @@ import type {
   RunEnd,
   RunResult,
   RunStatus,
+  SetSource,
 } from './protocol.generated.ts'
 
 export type { Config }
@@ -15,14 +16,25 @@ type WithOwnFieldTypes<Generated, Own> = {
   [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field]
 }
 
-/** A photo in memory: a `File`, a `Blob` or its bytes. */
-export type Photo = Blob | Uint8Array
+/** What can be set on a source, such as `roi` or `params`. It is sent to EyePop unchanged. */
+export type SourceOptions = Omit<SetSource, 'type' | 'id' | 'url' | 'upload' | 'assetUuid' | 'group' | 'whip'>
 
 /**
- * The address of a video, a livestream or a photo, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`.
- * Only an `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream, which reconnects when the connection drops.
+ * A photo in memory: a `File`, a `Blob` or its bytes, alone or as `file` beside its options.
+ * A `group` is several images, in memory or by address, looked at together to give one `Result`.
  */
-export type Media = string
+export type Photo =
+  | Blob
+  | Uint8Array
+  | ({ file: Blob | Uint8Array } & SourceOptions)
+  | ({ group: (Blob | Uint8Array | string)[] } & SourceOptions)
+
+/**
+ * The address of a video, a livestream or a photo, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`,
+ * alone or as `media` beside its options. An `rtsp`, `rtsps`, `rtmp` or `rtmps` address, or one with `live: true`,
+ * plays as a livestream, which reconnects when the connection drops.
+ */
+export type Media = string | ({ media: string } & SourceOptions)
 
 /** What a run was given. */
 export type Source = Photo | Media
@@ -72,11 +84,12 @@ export interface Run {
 }
 
 /**
- * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, and the photos of a list share one
- * connection. Each address plays on a connection of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
+ * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, a single group has a
+ * connection of its own, and the photos and groups of a list share one. Each address plays on a connection of its
+ * own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
  */
 export interface Pipeline {
-  /** Sends one photo. Await it, or listen for its events. */
+  /** Sends one photo or group. Await it, or listen for its events. */
   run(photo: Photo): Run & Promise<Result>
   /** Sends many photos. Await it for a `Result` for each, in the same order, or listen for its events. */
   run(photos: Photo[]): Run & Promise<Result[]>
@@ -93,7 +106,7 @@ export interface Pipeline {
 /** The SDK. */
 export interface EyePop {
   /**
-   * Finds what the Pop asks for in one photo.
+   * Finds what the Pop asks for in one photo, or in one group of images.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    * @example const result = await eyepop.run('eyepop.person:latest', photo)

@@ -1,13 +1,16 @@
 import { aborted } from './abort.ts'
 import type { Context } from './context.ts'
+import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
 import type { Tries } from './retry.ts'
 import { withEvents } from './run-events.ts'
 import type { Connection } from './socket.ts'
-import type { Media, Run } from './types.ts'
+import type { Run } from './types.ts'
 
 const sourceId = 'source-1'
+
+type PlayableAddress = Extract<Playable, { kind: 'video' | 'livestream' }>
 
 export interface Player {
   connect(): Connection
@@ -16,12 +19,16 @@ export interface Player {
 
 export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
 
-export function runMedia(media: Media, retries: Retries, { connect, whenFinished }: Player): Run {
+export function runMedia(
+  { source, url, options }: PlayableAddress,
+  retries: Retries,
+  { connect, whenFinished }: Player,
+): Run {
   const stopping = new AbortController()
   let playback = newPlayback
 
   function receive(message: Message): boolean {
-    const step = onMessage(playback, message, media)
+    const step = onMessage(playback, message, source)
     playback = step.playback
     if (step.status) emit('status', step.status)
     if (step.result) emit('result', step.result)
@@ -37,7 +44,7 @@ export function runMedia(media: Media, retries: Retries, { connect, whenFinished
     })
     const started = Promise.withResolvers<void>()
     const ended = socket
-      .ask({ type: 'setSource', id: sourceId, url: media }, (message) => {
+      .ask({ ...options, type: 'setSource', id: sourceId, url }, (message) => {
         if (message.type === 'start') started.resolve()
         return receive(message)
       })

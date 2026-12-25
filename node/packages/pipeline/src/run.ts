@@ -25,5 +25,10 @@ function failedRun(source: Source | Source[], error: unknown): Started {
   const fail = () => {
     throw error
   }
-  return runPlayable(playableOf(source), { upload: async () => fail(), connect: fail, whenFinished: () => {} })
+  return runPlayable(playableOf(source), {
+    upload: async () => fail(),
+    openSender: fail,
+    connect: fail,
+    whenFinished: () => {},
+  })
 }

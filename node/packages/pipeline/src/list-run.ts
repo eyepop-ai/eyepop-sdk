@@ -26,7 +26,7 @@ export function runList(
   whenFinished: () => void,
 ): Run | (Run & Promise<Result[]>) {
   const stopping = new AbortController()
-  const canBeAwaited = sources.every((source) => playableOf(source).kind === 'photo')
+  const canBeAwaited = sources.every((source) => ['photo', 'group'].includes(playableOf(source).kind))
 
   function outcomeOf(source: Source): Promise<Outcome> {
     return new Promise((resolve, reject) => {
