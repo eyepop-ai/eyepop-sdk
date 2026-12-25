@@ -452,6 +452,36 @@ test('a video gives an error when it cannot reach EyePop within timeoutMs', asyn
   assert.deepEqual(finishes, ['connection_failed'])
 })
 
+test('a video EyePop never answers is tried again on a new connection after one try', async (t) => {
+  const wait = useFakeTime()
+  const { dependencies, sockets } = fakeServer()
+  record(t, createRun(dependencies)(ability, 'https://example.com/clip.mp4'))
+
+  await wait(179_000)
+  assert.equal(sockets.length, 1)
+  await wait(2000)
+
+  assert.deepEqual(
+    sockets.map((socket) => [socket.closed, socket.sent('setSource').length]),
+    [
+      [true, 1],
+      [false, 1],
+    ],
+  )
+})
+
+test('a video EyePop answered but never starts is tried again after one try', async (t) => {
+  const wait = useFakeTime()
+  const { dependencies, socket, sockets } = fakeServer()
+  record(t, createRun(dependencies)(ability, 'https://example.com/clip.mp4'))
+  await settle()
+  socket().says({ type: 'result', id })
+
+  await wait(181_000)
+
+  assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
+})
+
 test('a run stopped while its socket opens never sets its source', async () => {
   const { dependencies, socket } = fakeServer()
 
@@ -1055,6 +1085,19 @@ function withFiles(t: TestContext, media: Source, readFile?: Dependencies['readF
 }
 
 const bytesOfPath = async () => new Uint8Array([10, 20, 30])
+
+test('a video file is not tried again while it uploads, only one try after its upload ends', async (t) => {
+  const wait = useFakeTime()
+  const { socket, sockets } = await uploading(t)
+  socket().says(send)
+
+  await wait(181_000)
+  assert.equal(sockets.length, 1)
+  socket().says(moreCredit)
+  await wait(181_000)
+
+  assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
+})
 
 test('a path is read with readFile and uploaded', async (t) => {
   const { socket } = withFiles(t, 'clip.mp4', bytesOfPath)

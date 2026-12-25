@@ -1,5 +1,7 @@
 import { aborted } from './abort.ts'
 import type { Context } from './context.ts'
+import type { EyePopError } from './error.ts'
+import { within } from './http.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
@@ -22,13 +24,16 @@ export interface Player {
 
 export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
 
-function uploader(socket: Socket, file: Blob): (event: UploadEvent) => void {
+function uploader(socket: Socket, file: Blob, whenUploaded: () => void): (event: UploadEvent) => void {
   let upload = newUpload(file.size)
 
   function advance(event: UploadEvent) {
     const step = onUpload(upload, event)
     upload = step.upload
-    if (step.action?.type === 'uploaded') socket.send({ type: 'uploaded', id: sourceId })
+    if (step.action?.type === 'uploaded') {
+      socket.send({ type: 'uploaded', id: sourceId })
+      whenUploaded()
+    }
     if (step.action?.type === 'chunk') {
       socket.sendChunk(file.slice(step.action.from, step.action.to))
       advance({ type: 'chunkSent' })
@@ -62,7 +67,11 @@ export function runMedia(
     const socket = await connection.socket()
     if (stopping.signal.aborted) throw stopping.signal.reason
     const over = new AbortController()
-    const advanceUpload = typeof origin === 'string' ? () => {} : uploader(socket, origin)
+    const answered = Promise.withResolvers<void>()
+    const uploaded = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    if (typeof origin === 'string') uploaded.resolve()
+    const advanceUpload = typeof origin === 'string' ? () => {} : uploader(socket, origin, uploaded.resolve)
     stopping.signal.addEventListener(
       'abort',
       () => {
@@ -71,15 +80,22 @@ export function runMedia(
       },
       { signal: over.signal },
     )
-    const started = Promise.withResolvers<void>()
     const ended = socket
       .ask({ ...options, type: 'setSource', id: sourceId, ...originOf(origin) }, (message) => {
+        answered.resolve()
         if (message.type === 'start') started.resolve()
         if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advanceUpload(message)
         return receive(message)
       })
       .finally(() => over.abort())
-    await Promise.race([started.promise, ended])
+    const inOneTry = (work: Promise<unknown>) =>
+      within(connection.context, Promise.race([work, ended])).catch((error: EyePopError) => {
+        if (error.code === 'timed_out') socket.close()
+        throw error
+      })
+    await inOneTry(answered.promise)
+    await Promise.race([started.promise, uploaded.promise, ended])
+    await inOneTry(started.promise)
     return {
       ended: ended.catch((error) => {
         playback = onDrop(playback)
