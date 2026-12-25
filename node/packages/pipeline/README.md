@@ -28,8 +28,8 @@ Every run gives you a `result` like this one, for a photo, a video or a livestre
 }
 ```
 
-- `predictions` holds what the Pop found: several for a photo when the Pop asks for them, one per result for an address. `objects` is always a list, and is empty when nothing is found.
-- `computeUnits` is what was used, 0 when nothing was. For an address it is the total reported so far, which can lag behind, and `end` gives the total EyePop reported for the run.
+- `predictions` holds what the Pop found: several for a photo when the Pop asks for them, one per result for a video or a livestream. `objects` is always a list, and is empty when nothing is found.
+- `computeUnits` is what was used, 0 when nothing was. For a video or a livestream it is the total reported so far, which can lag behind, and `end` gives the total EyePop reported for the run.
 
 ## The Pop
 
@@ -91,7 +91,7 @@ Pass the file as `media`, and listen for each `result`. It is uploaded while it 
 eyepop.run('eyepop.person:latest', { media: file }).on('result', console.log)
 ```
 
-The `type` of the `File` or `Blob` is sent with it. In Node, `openAsBlob('clip.mp4', { type: 'video/mp4' })` from `node:fs` gives one.
+The `type` of the `File` or `Blob` is sent with it. Without one, it is sent as `video/*`. In Node, `openAsBlob('clip.mp4', { type: 'video/mp4' })` from `node:fs` gives one.
 
 ## Livestreams
 

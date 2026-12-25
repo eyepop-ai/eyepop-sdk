@@ -94,7 +94,7 @@ export interface Pipeline {
   run(photo: Photo): Run & Promise<Result>
   /** Sends many photos. Await it for a `Result` for each, in the same order, or listen for its events. */
   run(photos: Photo[]): Run & Promise<Result[]>
-  /** Plays a video, a livestream or a photo behind an address. Listen for its events. */
+  /** Plays a video file, or a video, a livestream or a photo behind an address. Listen for its events. */
   run(media: Media): Run
   /** Runs any mix of photos and addresses, such as several cameras. Listen for its events. */
   run(sources: Source[]): Run
@@ -121,7 +121,7 @@ export interface EyePop {
    */
   run(pop: string | Pop, photos: Photo[], config?: Config): Run & Promise<Result[]>
   /**
-   * Plays a video, a livestream or a photo behind an address, and closes the connection when it ends.
+   * Plays a video file, or a video, a livestream or a photo behind an address, and closes the connection when it ends.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    * @example eyepop.run('eyepop.person:latest', 'rtsp://front-door').on('result', console.log)
