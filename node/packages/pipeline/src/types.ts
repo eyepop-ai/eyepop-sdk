@@ -21,7 +21,7 @@ export type SourceOptions = Omit<SetSource, 'type' | 'id' | 'url' | 'upload' | '
 
 /**
  * A photo in memory: a `File`, a `Blob` or its bytes, alone or as `file` beside its options.
- * A `group` is several images, in memory or by address, looked at together to give one `Result`.
+ * A `group` is several images, in memory, by path or by address, looked at together to give one `Result`.
  */
 export type Photo =
   | Blob
@@ -31,9 +31,10 @@ export type Photo =
 
 /**
  * A video, a livestream or a photo behind an address, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`,
- * alone or as `media` beside its options. `media` can also be a video in memory, a `File` or a `Blob`. An `rtsp`,
- * `rtsps`, `rtmp` or `rtmps` address, or `live: true`, plays as a livestream, which reconnects when the connection
- * drops.
+ * or a file by its path, such as `'clip.mp4'`, alone or as `media` beside its options. A string without a scheme is a
+ * path, which is read and uploaded in Node and is an error in a browser. `media` can also be a video in memory, a
+ * `File` or a `Blob`. An `rtsp`, `rtsps`, `rtmp` or `rtmps` address, or `live: true`, plays as a livestream, which
+ * reconnects when the connection drops.
  */
 export type Media = string | ({ media: string | Blob } & SourceOptions)
 
@@ -89,19 +90,23 @@ export interface Run {
 
 /**
  * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, a single group has a
- * connection of its own, and the photos and groups of a list share one. Each address or video plays on a connection
- * of its own, which closes when its run ends, so many livestreams play at once and each reconnects or fails alone.
+ * connection of its own, and the photos and groups of a list share one. Each address, path or video plays on a
+ * connection of its own, which closes when its run ends, so many livestreams play at once and each reconnects or
+ * fails alone.
  */
 export interface Pipeline {
   /** Sends one photo or group. Await it, or listen for its events. */
   run(photo: Photo): Run & Promise<Result>
   /** Sends many photos. Await it for a `Result` for each, in the same order, or listen for its events. */
   run(photos: Photo[]): Run & Promise<Result[]>
-  /** Plays a video file, or a video, a livestream or a photo behind an address. Listen for its events. */
+  /** Plays a video file, or a video, a livestream or a photo behind a path or an address. Listen for its events. */
   run(media: Media): Run
-  /** Runs any mix of photos and addresses, such as several cameras. Listen for its events. */
+  /** Runs any mix of photos, paths and addresses, such as several cameras. Listen for its events. */
   run(sources: Source[]): Run
-  /** Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited. */
+  /**
+   * Runs a photo, a path or an address that is only known as a `Source`, such as `result.source`. A photo's run can be
+   * awaited.
+   */
   run(source: Source): Run | (Run & Promise<Result>)
   /** Ends every run in progress and its connection. The pipeline then refuses new runs. */
   close(): void
@@ -124,21 +129,23 @@ export interface EyePop {
    */
   run(pop: string | Pop, photos: Photo[], config?: Config): Run & Promise<Result[]>
   /**
-   * Plays a video file, or a video, a livestream or a photo behind an address, and closes the connection when it ends.
+   * Plays a video file, or a video, a livestream or a photo behind a path or an address, and closes the connection
+   * when it ends.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    * @example eyepop.run('eyepop.person:latest', 'rtsp://front-door').on('result', console.log)
    */
   run(pop: string | Pop, media: Media, config?: Config): Run
   /**
-   * Runs any mix of photos and addresses in one run, such as several cameras.
+   * Runs any mix of photos, paths and addresses in one run, such as several cameras.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    * @example eyepop.run('eyepop.person:latest', ['rtsp://front-door', 'rtsp://back-door']).on('result', console.log)
    */
   run(pop: string | Pop, sources: Source[], config?: Config): Run
   /**
-   * Runs a photo or an address that is only known as a `Source`, such as `result.source`. A photo's run can be awaited.
+   * Runs a photo, a path or an address that is only known as a `Source`, such as `result.source`. A photo's run can be
+   * awaited.
    *
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    */

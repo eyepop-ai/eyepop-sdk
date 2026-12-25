@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises'
 import { createTokenStore } from '../src/clients/compute-api.ts'
 import { createPipelines } from '../src/connect.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
-import type { Config, Result, Run, Source } from '../src/index.ts'
+import type { Config, EyePopError, Result, Run, Source } from '../src/index.ts'
 import { createPhotoSender } from '../src/photo-sender.ts'
 import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
@@ -991,4 +991,87 @@ test('a connection that drops before start sends the whole video file again', as
   socket(1).says(send)
 
   assert.deepEqual(await uploadTraffic(socket(1)), [[1, 10, 20, 30]])
+})
+
+function withFiles(t: TestContext, media: Source, readFile?: Dependencies['readFile']) {
+  const fake = fakeServer()
+  const run = createRun({ ...fake.dependencies, ...(readFile && { readFile }) })(ability, media)
+  return { ...fake, ...record(t, run), run }
+}
+
+const bytesOfPath = async () => new Uint8Array([10, 20, 30])
+
+test('a path is read with readFile and uploaded', async (t) => {
+  const { socket } = withFiles(t, 'clip.mp4', bytesOfPath)
+  await settle()
+
+  socket().says(send)
+
+  assert.deepEqual(socket().sent('setSource'), [{ type: 'setSource', id, upload: { contentType: 'video/mp4' } }])
+  assert.deepEqual(await uploadTraffic(socket()), [[1, 10, 20, 30], 'uploaded'])
+})
+
+const paths: [source: string, read: string, contentType: string][] = [
+  ['videos/CLIP.MOV', 'videos/CLIP.MOV', 'video/quicktime'],
+  ['file://clip.webm', 'clip.webm', 'video/webm'],
+  ['file:///videos/photo.jpg', '/videos/photo.jpg', 'image/jpeg'],
+  ['C:\\videos\\clip.mkv', 'C:\\videos\\clip.mkv', 'video/x-matroska'],
+  ['png', 'png', 'video/*'],
+]
+
+for (const [source, path, contentType] of paths) {
+  test(`${source} reads ${path} as ${contentType}`, async (t) => {
+    const read: string[] = []
+    const { socket } = withFiles(t, source, (asked) => {
+      read.push(asked)
+      return bytesOfPath()
+    })
+    await settle()
+
+    assert.deepEqual(read, [path])
+    assert.deepEqual(socket().sent('setSource'), [{ type: 'setSource', id, upload: { contentType } }])
+  })
+}
+
+test('a path where files cannot be read gives path_unsupported', async (t) => {
+  const { finishes } = withFiles(t, 'clip.mp4')
+  await settle()
+
+  assert.deepEqual(finishes, ['path_unsupported'])
+})
+
+test("a file that cannot be read gives file_unreadable with readFile's error", async (t) => {
+  const missing = new Error('ENOENT: no such file or directory')
+  const { run } = withFiles(t, 'clip.mp4', () => Promise.reject(missing))
+  const failed = Promise.withResolvers<unknown>()
+
+  run.on('error', failed.resolve)
+
+  const { code, message, cause } = (await failed.promise) as EyePopError
+  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing])
+})
+
+test('a run stopped while its file is read opens no socket', async (t) => {
+  const file = Promise.withResolvers<Uint8Array>()
+  const { run, sockets } = withFiles(t, 'clip.mp4', () => file.promise)
+
+  run.stop()
+  file.resolve(new Uint8Array([1]))
+  await settle()
+
+  assert.equal(sockets.length, 0)
+})
+
+test('a path in a group is read and uploaded as the type its extension names', async (t) => {
+  const address = 'https://example.com/photo.jpg'
+  const fake = withFiles(t, { group: ['side.png', address] }, bytesOfPath)
+
+  const one = await upload(fake, 0, 0)
+
+  assert.deepEqual(one.command, {
+    type: 'setSource',
+    id: one.command.id,
+    group: [{ upload: { contentType: 'image/png', bytes: 3 } }, { url: address }],
+  })
+  assert.deepEqual(fake.socket().uploaded, [[10, 20, 30]])
 })

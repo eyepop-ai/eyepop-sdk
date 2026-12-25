@@ -10,6 +10,7 @@ const messagesOfOwnCodes: Partial<Record<ErrorCode, string>> = {
   unexpected_answer: 'EyePop sent an answer that the SDK does not understand.',
   stopped: 'The run was stopped.',
   pipeline_closed: 'This pipeline is closed. Connect a new one.',
+  path_unsupported: 'Files cannot be read by path here. Pass a File, a Blob, the bytes or an address.',
   source_failed: 'EyePop could not process the source.',
 }
 
@@ -19,10 +20,12 @@ export class EyePopError extends Error {
   /** For programs, such as `'unauthorized'`. */
   readonly code: ErrorCode | (string & {})
 
-  /** @param cause What the server or `fetch` said. */
-  constructor(code: ErrorCode | (string & {}), cause?: unknown) {
+  /** @param cause What the server, `fetch` or `readFile` said. */
+  constructor(code: ErrorCode | (string & {}), cause?: unknown, message?: string) {
     const serverMessage = typeof cause === 'string' ? cause : undefined
-    super(serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, { cause })
+    super(message || serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, {
+      cause,
+    })
     this.code = code
   }
 }

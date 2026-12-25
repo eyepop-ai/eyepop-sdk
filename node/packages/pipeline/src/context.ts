@@ -23,9 +23,10 @@ export interface Settings {
   requestTimeoutMs: number
 }
 
-export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now' | 'random' | 'timers'>
+export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now' | 'random' | 'timers' | 'readFile'>
 
-export function createContext(config: Config, { fetch, WebSocket, env, now, random, timers }: Dependencies): Context {
+export function createContext(config: Config, dependencies: Dependencies): Context {
+  const { fetch, WebSocket, env, now, random, timers, readFile } = dependencies
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
   const timeoutMs = config.timeoutMs ?? defaultTimeoutMs
   return {
@@ -34,6 +35,7 @@ export function createContext(config: Config, { fetch, WebSocket, env, now, rand
     now,
     random,
     timers,
+    ...(readFile && { readFile }),
     credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
