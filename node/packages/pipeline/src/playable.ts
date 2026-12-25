@@ -7,7 +7,7 @@ interface Single {
   options: SourceOptions
 }
 
-interface Moving {
+interface PlayedMedia {
   source: Media
   media: string | Blob
   options: SourceOptions
@@ -18,14 +18,17 @@ export type PlayableFile = Single & { kind: 'photo'; file: Image }
 export type PlayablePhoto = PlayableFile | (Single & { kind: 'group'; members: (Image | string)[] })
 
 export type Playable =
-  PlayablePhoto | (Moving & { kind: 'video' }) | (Moving & { kind: 'livestream' }) | { kind: 'list'; sources: Source[] }
+  | PlayablePhoto
+  | (PlayedMedia & { kind: 'video' })
+  | (PlayedMedia & { kind: 'livestream' })
+  | { kind: 'list'; sources: Source[] }
 
 export function playableOf(source: Source | Source[]): Playable {
   if (Array.isArray(source)) return { kind: 'list', sources: source }
-  if (typeof source === 'string') return movingOf(source, source, {})
+  if (typeof source === 'string') return mediaOf(source, source, {})
   if ('media' in source) {
     const { media, ...options } = source
-    return movingOf(source, media, options)
+    return mediaOf(source, media, options)
   }
   if ('file' in source) {
     const { file, ...options } = source
@@ -42,7 +45,7 @@ export function blobPartOf(image: Image): Blob | Uint8Array<ArrayBuffer> {
   return ArrayBuffer.isView(image) ? new Uint8Array(image) : image
 }
 
-function movingOf(source: Media, media: string | Blob, options: SourceOptions): Playable {
+function mediaOf(source: Media, media: string | Blob, options: SourceOptions): Playable {
   const isLivestream = options.live === true || (typeof media === 'string' && /^(rtsp|rtmp)s?:/i.test(media))
   return { kind: isLivestream ? 'livestream' : 'video', source, media, options }
 }
