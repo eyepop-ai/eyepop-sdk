@@ -21,6 +21,7 @@ Version 5 is being written from the start, TypeScript first.
 - TypeScript: when EyePop is busy, fails at its end, or the network drops, the SDK tries again with random, growing waits: a photo or a video within `timeoutMs` (15 minutes by default), a livestream until it is stopped.
 - TypeScript: every run has a `status` event: `retrying` before each new try, and, for an address, a list or a group, what EyePop reports it waits for, such as a model that is still starting.
 - TypeScript: EyePop's warnings about an address, a video, a list of photos or a group, such as an output that drops events, come as a `status` with `state` `warning`, a `message` and `info`.
+- TypeScript: a livestream read too slowly gives a `status` with `state` `dropped` and the `count` of predictions EyePop left out.
 - TypeScript and Python: the `Pop` type describes every step of a Pop, such as `forward` and `tracking`, so an editor suggests the settings and a typo is an error.
 - TypeScript: an optional last argument takes an API key or a JWT, the account, the URLs and `timeoutMs`.
 - TypeScript: every failure at EyePop or on the network is an `EyePopError` with a `code`, a `message` and a `cause`. The `message` is EyePop's own, unchanged; the SDK writes one only for its own codes, such as `connection_failed`.

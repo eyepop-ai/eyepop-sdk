@@ -353,6 +353,17 @@ test("EyePop's warning becomes a status, and a result still follows", async (t) 
   assert.equal(results.length, 1)
 })
 
+test('a livestream read too slowly gives a dropped status with how many predictions EyePop left out', async (t) => {
+  const { socket, run } = await playing(t)
+  const statuses: unknown[] = []
+  run.on('status', (status) => statuses.push(status))
+
+  socket().says({ type: 'dropped', id, count: 4 })
+  await settle()
+
+  assert.deepEqual(statuses, [{ state: 'dropped', count: 4 }])
+})
+
 test('a livestream gives a retrying status before it reconnects', async (t) => {
   const wait = useFakeTime()
   const { socket, run } = await playing(t)

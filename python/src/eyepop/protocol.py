@@ -598,7 +598,7 @@ class ErrorMessage(TypedDict):
 class RunStatus(TypedDict):
     state: str
     """
-    `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. `warning`: EyePop tells of something that does not stop the run. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
+    `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left out predictions of a livestream that was read too slowly. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model.
     """
     message: NotRequired[str]
     """
@@ -619,6 +619,10 @@ class RunStatus(TypedDict):
     retryInMs: NotRequired[float]
     """
     For `retrying`: how long the SDK waits before the next try.
+    """
+    count: NotRequired[int]
+    """
+    For `dropped`: how many predictions EyePop left out.
     """
 
 

@@ -10,5 +10,6 @@ export function statusOf(message: Message): Status | undefined {
     const { type, id, ...warning } = message
     return { ...warning, state: 'warning' }
   }
+  if (message.type === 'dropped') return { state: 'dropped', count: message.count }
   return undefined
 }

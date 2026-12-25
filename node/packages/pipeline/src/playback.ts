@@ -37,7 +37,7 @@ const steps: Steps = {
     result: { source, predictions: [withObjects(prediction)], computeUnits: computeUnitsOf(playback) },
   }),
   start: ignore,
-  dropped: ignore,
+  dropped: told,
   result: ignore,
   send: ignore,
   credit: ignore,
