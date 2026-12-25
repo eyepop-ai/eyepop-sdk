@@ -698,7 +698,8 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const fake = fakeServer(server)
   const context = createContext(config, { ...fake.dependencies, random: () => 0.01 })
   const tokens = createTokenStore()
-  const sender = createPhotoSender(newConnection(context, tokens, { components: [] }))
+  const connection = newConnection(context, tokens, { components: [] })
+  const sender = createPhotoSender(connection)
   t.after(sender.close)
   const sendUntil = (file: Uint8Array, stop: AbortSignal) =>
     sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {}, onStatus: () => {} })

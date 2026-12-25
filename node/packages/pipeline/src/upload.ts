@@ -61,7 +61,8 @@ export function createUploader(
       whenUploaded()
     }
     if (step.action?.type === 'chunk') {
-      sendChunk(socket, file.slice(step.action.from, step.action.to))
+      const chunk = file.slice(step.action.from, step.action.to)
+      sendChunk(socket, chunk)
       advance({ type: 'chunkSent' })
     }
   }

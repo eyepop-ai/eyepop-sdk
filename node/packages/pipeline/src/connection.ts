@@ -41,10 +41,8 @@ async function opened({ context, tokens, pop, state }: Connection): Promise<Sock
     if (reason === 'credential_expired') state.expiredToken = token
   })
   try {
-    await within(
-      context,
-      ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
-    )
+    const popSet = ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result')
+    await within(context, popSet)
   } catch (error) {
     quit(socket)
     throw error

@@ -37,17 +37,22 @@ const uploadMember = (file: Blob, contentType: string): Member => ({
 })
 
 async function memberOf(member: Image | string, readFile: Context['readFile']): Promise<Member> {
-  if (typeof member !== 'string') return uploadMember(blobOf(member), contentType)
+  if (typeof member !== 'string') {
+    const blob = blobOf(member)
+    return uploadMember(blob, contentType)
+  }
   const path = pathOf(member)
   if (path === undefined) return { command: { url: member } }
   const file = await fileAt(path, readFile)
-  return uploadMember(file, file.type.startsWith('image/') ? file.type : contentType)
+  const type = file.type.startsWith('image/') ? file.type : contentType
+  return uploadMember(file, type)
 }
 
 async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {
   if (photo.kind === 'photo') return { origin: { upload: { contentType } }, media: blobOf(photo.file) }
 
-  const members = await Promise.all(photo.members.map((member) => memberOf(member, readFile)))
+  const reading = photo.members.map((member) => memberOf(member, readFile))
+  const members = await Promise.all(reading)
   const files = members.flatMap(({ file }) => file ?? [])
   return {
     origin: { group: members.map(({ command }) => command) },
@@ -81,11 +86,13 @@ export function createPhotoSender(connection: Connection): PhotoSender {
       media,
     )
     const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
-    const inOneTry = (work: Promise<unknown>) =>
-      within(connection.context, Promise.race([work, ended])).catch((error: EyePopError) => {
+    const inOneTry = (work: Promise<unknown>) => {
+      const workOrEnd = Promise.race([work, ended])
+      return within(connection.context, workOrEnd).catch((error: EyePopError) => {
         if (error.code === 'timed_out') stopSource()
         throw error
       })
+    }
     stop.addEventListener('abort', stopSource)
     try {
       await inOneTry(answered.promise)

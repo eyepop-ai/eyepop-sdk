@@ -27,7 +27,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
 
     async function upload(photo: PlayableFile, tries: Tries) {
       refuseWhenClosed()
-      return pipelineApi.uploadPhoto(popFrom(pop), photo, tries)
+      return pipelineApi.uploadPhoto(wholePop, photo, tries)
     }
 
     function openConnection() {
@@ -42,9 +42,13 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
     function run(source: Source): Run | (Run & Promise<Result>)
     function run(source: Source | Source[]): Started {
       const forget = () => runs.delete(started)
-      const started = runPlayable(playableOf(source), {
+      const playable = playableOf(source)
+      const started = runPlayable(playable, {
         upload: (photo, tries) => upload(photo, tries).finally(forget),
-        openSender: () => createPhotoSender(openConnection()),
+        openSender: () => {
+          const connection = openConnection()
+          return createPhotoSender(connection)
+        },
         connect: openConnection,
         whenFinished: forget,
       })

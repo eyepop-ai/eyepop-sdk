@@ -24,8 +24,11 @@ export interface Socket {
 
 export async function openSocket(context: Context, token: string): Promise<Socket> {
   const { WebSocket, pipelineUrl, timers } = context
+  const url = socketUrl(pipelineUrl)
+  const protocols = ['eyepop.v1', `eyepop.bearer.${token}`]
+  const webSocket = new WebSocket(url, protocols)
   const socket: Socket = {
-    webSocket: new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`]),
+    webSocket,
     timers,
     closed: Promise.withResolvers<string>(),
     state: { asked: new Map(), heard: true, unsentBefore: 0 },
@@ -40,7 +43,8 @@ export async function openSocket(context: Context, token: string): Promise<Socke
 
   const refused = socket.closed.promise.then(() => Promise.reject(socket.state.failedWith))
   try {
-    await within(context, Promise.race([opened.promise, refused]))
+    const openedOrRefused = Promise.race([opened.promise, refused])
+    await within(context, openedOrRefused)
   } catch (error) {
     end(socket)
     throw error
@@ -70,11 +74,13 @@ export function ask(
 }
 
 export function sendCommand({ webSocket }: Socket, command: Command, media?: Blob): void {
-  webSocket.send(media ? withMedia(command, media) : JSON.stringify(command))
+  const data = media ? withMedia(command, media) : JSON.stringify(command)
+  webSocket.send(data)
 }
 
 export function sendChunk({ webSocket }: Socket, bytes: Blob): void {
-  webSocket.send(new Blob([Uint8Array.of(chunkOfUpload), bytes]))
+  const chunk = new Blob([Uint8Array.of(chunkOfUpload), bytes])
+  webSocket.send(chunk)
 }
 
 export function quit(socket: Socket): void {
@@ -118,7 +124,8 @@ const chunkOfUpload = 1
 const combinedUpload = 2
 
 function withMedia(command: Command, media: Blob): Blob {
-  const header = new TextEncoder().encode(JSON.stringify(command))
+  const json = JSON.stringify(command)
+  const header = new TextEncoder().encode(json)
   const prefix = new DataView(new ArrayBuffer(5))
   prefix.setUint8(0, combinedUpload)
   prefix.setUint32(1, header.length)
