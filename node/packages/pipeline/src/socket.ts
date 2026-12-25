@@ -8,6 +8,7 @@ import type { Command, Message, Pop } from './protocol.generated.ts'
 export interface Socket {
   ask(command: Command, isLast: (message: Message) => boolean, media?: Blob): Promise<void>
   send(command: Command): void
+  sendChunk(bytes: Blob): void
   close(): void
   closed: Promise<string>
 }
@@ -69,6 +70,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   const opened = Promise.withResolvers<void>()
   const closed = Promise.withResolvers<string>()
   let heard = true
+  let unsentBefore = 0
   let heartbeat: ReturnType<typeof setInterval> | undefined
 
   webSocket.addEventListener('open', () => opened.resolve())
@@ -105,6 +107,10 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     webSocket.send(media ? withMedia(command, media) : JSON.stringify(command))
   }
 
+  function sendChunk(bytes: Blob) {
+    webSocket.send(new Blob([Uint8Array.of(chunkOfUpload), bytes]))
+  }
+
   function ask(command: Command, isLast: (message: Message) => boolean, media?: Blob): Promise<void> {
     const answered = new Promise<void>((resolve, reject) => {
       if (failedWith) return reject(failedWith)
@@ -126,9 +132,11 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
   // A connection can die without a close event, as when the wifi drops.
   function closeWhenSilent() {
-    if (!heard) return close()
+    const stillSending = webSocket.bufferedAmount < unsentBefore
+    if (!heard && !stillSending) return close()
     heard = false
     send({ type: 'ping', id: 'ping' })
+    unsentBefore = webSocket.bufferedAmount
   }
 
   const refused = closed.promise.then(() => Promise.reject(failedWith))
@@ -139,9 +147,10 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
     throw error
   }
   heartbeat = setInterval(closeWhenSilent, heartbeatMs)
-  return { ask, send, close: quit, closed: closed.promise }
+  return { ask, send, sendChunk, close: quit, closed: closed.promise }
 }
 
+const chunkOfUpload = 1
 const combinedUpload = 2
 
 function withMedia(command: Command, media: Blob): Blob {

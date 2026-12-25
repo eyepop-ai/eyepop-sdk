@@ -21,7 +21,9 @@ const createRun = (dependencies: Dependencies) => createRunWith(createConnect(de
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
+  bufferedAmount = 0
   uploaded: number[][] = []
+  traffic: (Command['type'] | Blob)[] = []
   closed = false
   readonly url: string
   readonly protocols: string[]
@@ -41,8 +43,11 @@ class FakeWebSocket extends EventTarget {
   }
 
   send(data: string | Blob) {
+    if (typeof data === 'string' && this.bufferedAmount > 0) this.bufferedAmount += data.length
     if (typeof data === 'string') return this.takes(data)
+    this.traffic.push(data)
     void data.bytes().then((bytes) => {
+      if (bytes[0] === 1) return
       const mediaAt = 5 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
       assert.equal(bytes[0], 2)
       this.uploaded.push([...bytes.subarray(mediaAt)])
@@ -51,7 +56,9 @@ class FakeWebSocket extends EventTarget {
   }
 
   takes(text: string) {
-    this.commands.push(JSON.parse(text))
+    const command: Command = JSON.parse(text)
+    this.commands.push(command)
+    this.traffic.push(command.type)
     this.dispatchEvent(new Event('command'))
   }
 
@@ -473,6 +480,19 @@ test('a connection that stops answering counts as dropped', async (t) => {
   assert.equal(sockets.length, 2)
 })
 
+test('a connection still sending an upload does not count as dropped', async (t) => {
+  const wait = useFakeTime()
+  const { sockets, socket } = await playing(t, { answersPings: false })
+
+  socket().bufferedAmount = 3_000_000
+  for (let tick = 0; tick < 3; tick++) {
+    socket().bufferedAmount -= 1
+    await wait(20_000)
+  }
+
+  assert.equal(sockets.length, 1)
+})
+
 test('an expired token is renewed for the next connection', async (t) => {
   const wait = useFakeTime()
   const { socket } = await playing(t)
@@ -892,4 +912,68 @@ test('stop closes the socket of each livestream in a list', async (t) => {
   await settle()
 
   assert.deepEqual([list.finishes, list.sockets.map(({ closed }) => closed)], [['end stopped'], [true, true]])
+})
+
+const clip = new Blob([new Uint8Array([10, 20, 30, 40, 50])], { type: 'video/mp4' })
+const send: Message = { type: 'send', id, credit: 3 }
+const moreCredit: Message = { type: 'credit', id, bytes: 10 }
+
+async function uploading(t: TestContext, media: Blob = clip) {
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, { media })
+  const recorded = record(t, run)
+  await settle()
+  return { ...fake, ...recorded, run }
+}
+
+function uploadTraffic({ traffic }: FakeWebSocket) {
+  const frames = traffic.slice(traffic.indexOf('setSource') + 1)
+  return Promise.all(frames.map(async (frame) => (typeof frame === 'string' ? frame : [...(await frame.bytes())])))
+}
+
+test('a video file is uploaded in chunks within the credit, then reported uploaded', async (t) => {
+  const { socket } = await uploading(t)
+  assert.deepEqual(socket().sent('setSource'), [{ type: 'setSource', id, upload: { contentType: 'video/mp4' } }])
+
+  socket().says(send)
+  assert.deepEqual(await uploadTraffic(socket()), [[1, 10, 20, 30]])
+  socket().says(moreCredit)
+
+  assert.deepEqual(await uploadTraffic(socket()), [[1, 10, 20, 30], [1, 40, 50], 'uploaded'])
+})
+
+test('a video file with no type is uploaded as video/*', async (t) => {
+  const { socket } = await uploading(t, new Blob([photo]))
+
+  assert.deepEqual(socket().sent('setSource'), [{ type: 'setSource', id, upload: { contentType: 'video/*' } }])
+})
+
+const endings: [string, (socket: FakeWebSocket, run: Run) => void][] = [
+  ['ends', (socket) => socket.says({ type: 'end', id, reason: 'eos' })],
+  ['is stopped', (_, run) => run.stop()],
+]
+
+for (const [ending, endSource] of endings) {
+  test(`no more of a video file is sent once its source ${ending}`, async (t) => {
+    const { socket, run } = await uploading(t)
+    socket().says(send)
+
+    endSource(socket(), run)
+    socket().says(moreCredit)
+    await settle()
+
+    assert.equal(socket().traffic.filter((frame) => typeof frame !== 'string').length, 1)
+  })
+}
+
+test('a connection that drops before start sends the whole video file again', async (t) => {
+  const wait = useFakeTime()
+  const { socket } = await uploading(t)
+  socket().says(send)
+
+  socket().drops()
+  await wait(1000)
+  socket(1).says(send)
+
+  assert.deepEqual(await uploadTraffic(socket(1)), [[1, 10, 20, 30]])
 })
