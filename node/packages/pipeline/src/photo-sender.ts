@@ -1,5 +1,5 @@
 import { blobPartOf } from './bytes.ts'
-import type { Connection } from './connection.ts'
+import { type Connection, closeConnection, socketOf } from './connection.ts'
 import type { Context } from './context.ts'
 import type { EyePopError } from './error.ts'
 import { fileAt, pathOf } from './local-file.ts'
@@ -9,6 +9,7 @@ import type { GroupMember, SetSource } from './protocol.generated.ts'
 import { retrying, type Tries, within } from './retry.ts'
 import { createRoom } from './room.ts'
 import { statusOf } from './server-status.ts'
+import { ask, sendCommand } from './socket.ts'
 import type { Result } from './types.ts'
 
 export interface PhotoSender {
@@ -60,13 +61,14 @@ export function createPhotoSender(connection: Connection): PhotoSender {
 
   async function sendOnce(photo: PlayablePhoto, { origin, media }: Upload, { stop, onStatus }: Tries): Promise<Result> {
     stop.throwIfAborted()
-    const socket = await connection.socket()
+    const socket = await socketOf(connection)
     stop.throwIfAborted()
     const id = `photo-${++sent}`
     let answer = noAnswer()
     const answered = Promise.withResolvers<void>()
     const started = Promise.withResolvers<void>()
-    const ended = socket.ask(
+    const ended = ask(
+      socket,
       { ...photo.options, ...origin, type: 'setSource', id },
       (message) => {
         answered.resolve()
@@ -78,7 +80,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
       },
       media,
     )
-    const stopSource = () => socket.send({ type: 'stopSource', id })
+    const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
     const inOneTry = (work: Promise<unknown>) =>
       within(connection.context, Promise.race([work, ended])).catch((error: EyePopError) => {
         if (error.code === 'timed_out') stopSource()
@@ -101,5 +103,5 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     return retrying(attempt, connection.context, tries)
   }
 
-  return { send, close: connection.close }
+  return { send, close: () => closeConnection(connection) }
 }

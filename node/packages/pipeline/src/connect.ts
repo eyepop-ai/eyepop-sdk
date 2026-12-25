@@ -1,6 +1,6 @@
 import type { TokenStore } from './clients/compute-api.ts'
 import { createPipelineApi } from './clients/pipeline-api.ts'
-import { createConnection } from './connection.ts'
+import { newConnection } from './connection.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { createPhotoSender } from './photo-sender.ts'
@@ -32,7 +32,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
 
     function openConnection() {
       refuseWhenClosed()
-      return createConnection(context, tokens, wholePop)
+      return newConnection(context, tokens, wholePop)
     }
 
     function run(photo: Photo): Run & Promise<Result>

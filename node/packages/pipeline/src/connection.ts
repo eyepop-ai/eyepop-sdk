@@ -3,56 +3,53 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 import type { Pop } from './protocol.generated.ts'
 import { within } from './retry.ts'
-import { openSocket, type Socket } from './socket.ts'
+import { ask, openSocket, quit, type Socket } from './socket.ts'
 
 export interface Connection {
-  context: Context
-  socket(): Promise<Socket>
-  close(): void
+  readonly context: Context
+  readonly tokens: TokenStore
+  readonly pop: Pop
+  readonly state: { socket?: Promise<Socket> | undefined; expiredToken?: string }
 }
 
-export function createConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
-  let current: Promise<Socket> | undefined
-  let expiredToken: string | undefined
-
-  async function open(): Promise<Socket> {
-    const token = await tokens.token(context, expiredToken)
-    if (token === expiredToken) throw new EyePopError('unauthorized')
-
-    const socket = await openSocket(context, token)
-    socket.closed.then((reason) => {
-      if (reason === 'credential_expired') expiredToken = token
-    })
-    try {
-      await within(
-        context,
-        socket.ask({ type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
-      )
-    } catch (error) {
-      socket.close()
-      throw error
-    }
-    return socket
-  }
-
-  function socket(): Promise<Socket> {
-    if (current) return current
-    const opening = open()
-    const forget = () => {
-      if (current === opening) current = undefined
-    }
-    opening.then(({ closed }) => closed.then(forget), forget)
-    current = opening
-    return opening
-  }
-
-  const alreadyReportedToItsRun = () => {}
-
-  return {
-    context,
-    socket,
-    close: () => {
-      current?.then(({ close }) => close(), alreadyReportedToItsRun)
-    },
-  }
+export function newConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
+  return { context, tokens, pop, state: {} }
 }
+
+export function socketOf(connection: Connection): Promise<Socket> {
+  const { state } = connection
+  if (state.socket) return state.socket
+  const opening = opened(connection)
+  const forget = () => {
+    if (state.socket === opening) state.socket = undefined
+  }
+  opening.then(({ closed }) => closed.promise.then(forget), forget)
+  state.socket = opening
+  return opening
+}
+
+export function closeConnection({ state }: Connection): void {
+  state.socket?.then(quit, alreadyReportedToItsRun)
+}
+
+async function opened({ context, tokens, pop, state }: Connection): Promise<Socket> {
+  const token = await tokens.token(context, state.expiredToken)
+  if (token === state.expiredToken) throw new EyePopError('unauthorized')
+
+  const socket = await openSocket(context, token)
+  socket.closed.promise.then((reason) => {
+    if (reason === 'credential_expired') state.expiredToken = token
+  })
+  try {
+    await within(
+      context,
+      ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
+    )
+  } catch (error) {
+    quit(socket)
+    throw error
+  }
+  return socket
+}
+
+const alreadyReportedToItsRun = () => {}
