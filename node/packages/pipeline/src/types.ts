@@ -56,7 +56,7 @@ export interface Status
   extends WithOwnFieldTypes<
     RunStatus,
     {
-      state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | 'warning' | (string & {})
+      state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | 'warning' | 'dropped' | (string & {})
       error: EyePopError
     }
   > {}
