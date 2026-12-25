@@ -70,6 +70,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   const opened = Promise.withResolvers<void>()
   const closed = Promise.withResolvers<string>()
   let heard = true
+  let unsentBefore = 0
   let heartbeat: ReturnType<typeof setInterval> | undefined
 
   webSocket.addEventListener('open', () => opened.resolve())
@@ -131,7 +132,10 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
   // A connection can die without a close event, as when the wifi drops.
   function closeWhenSilent() {
-    if (!heard) return close()
+    const unsent = webSocket.bufferedAmount
+    const stillSending = unsent < unsentBefore
+    unsentBefore = unsent
+    if (!heard && !stillSending) return close()
     heard = false
     send({ type: 'ping', id: 'ping' })
   }

@@ -21,6 +21,7 @@ const createRun = (dependencies: Dependencies) => createRunWith(createConnect(de
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
+  bufferedAmount = 0
   uploaded: number[][] = []
   traffic: (Command['type'] | Blob)[] = []
   closed = false
@@ -476,6 +477,18 @@ test('a connection that stops answering counts as dropped', async (t) => {
   await wait(42_000)
 
   assert.equal(sockets.length, 2)
+})
+
+test('a connection still sending an upload does not count as dropped', async (t) => {
+  const wait = useFakeTime()
+  const { sockets, socket } = await playing(t, { answersPings: false })
+
+  for (const unsent of [3_000_000, 2_000_000, 1_000_000]) {
+    socket().bufferedAmount = unsent
+    await wait(20_000)
+  }
+
+  assert.equal(sockets.length, 1)
 })
 
 test('an expired token is renewed for the next connection', async (t) => {
