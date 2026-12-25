@@ -3,10 +3,13 @@ import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createTokenStore } from '../src/clients/compute-api.ts'
 import { createPipelines } from '../src/connect.ts'
-import type { Dependencies } from '../src/context.ts'
+import { createContext, type Dependencies } from '../src/context.ts'
 import type { Config, Result, Run } from '../src/index.ts'
+import { createPhotoSender } from '../src/photo-sender.ts'
+import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
 import { createRun as createRunWith } from '../src/run.ts'
+import { createConnection } from '../src/socket.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'
@@ -18,6 +21,7 @@ const createRun = (dependencies: Dependencies) => createRunWith(createConnect(de
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
+  uploaded: number[][] = []
   closed = false
   readonly url: string
   readonly protocols: string[]
@@ -36,7 +40,17 @@ class FakeWebSocket extends EventTarget {
     queueMicrotask(() => (unreachable?.() ? this.drops() : this.dispatchEvent(new Event('open'))))
   }
 
-  send(text: string) {
+  send(data: string | Blob) {
+    if (typeof data === 'string') return this.takes(data)
+    void data.bytes().then((bytes) => {
+      const mediaAt = 5 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
+      assert.equal(bytes[0], 2)
+      this.uploaded.push([...bytes.subarray(mediaAt)])
+      this.takes(new TextDecoder().decode(bytes.subarray(5, mediaAt)))
+    })
+  }
+
+  takes(text: string) {
     this.commands.push(JSON.parse(text))
     this.dispatchEvent(new Event('command'))
   }
@@ -142,6 +156,11 @@ test('opens a socket with its token, then sets the Pop and the source', async (t
     { type: 'setPop', id: 'pop', pop: { components: [{ type: 'inference', ability }] } },
     { type: 'setSource', id, url: camera },
   ])
+})
+
+test('an ability name without a tag gets :latest', () => {
+  assert.deepEqual(popFrom('eyepop.person'), { components: [{ type: 'inference', ability: 'eyepop.person:latest' }] })
+  assert.deepEqual(popFrom('eyepop.person:2'), { components: [{ type: 'inference', ability: 'eyepop.person:2' }] })
 })
 
 test('gives a result for each prediction, with the compute units so far', async (t) => {
@@ -551,4 +570,159 @@ test('a pipeline takes a photo too', async () => {
   const { predictions } = await createConnect({ ...dependencies, fetch })(ability).run(photo)
 
   assert.deepEqual([predictions, sockets.length], [[{ objects: [person] }], 0])
+})
+
+async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, nth: number) {
+  for (let turns = 0; turns < 100; turns++) {
+    const socket = server.sockets[onSocket]
+    const command = socket?.sent('setSource')[nth]
+    if (socket && command) {
+      const says = (message: object) => socket.says({ ...message, id: command.id } as Message)
+      return {
+        command,
+        takes: () => says({ type: 'result' }),
+        starts: () => says({ type: 'start' }),
+        sees: (classLabel: string) => says({ type: 'prediction', prediction: { objects: [{ classLabel }] } }),
+        ends: (reason = 'eos') => says({ type: 'end', reason, milliComputeUnits: 1000 }),
+        refused: (error: string) => says({ type: 'error', error, message: error }),
+      }
+    }
+    await settle()
+  }
+  assert.fail(`socket ${onSocket} never got upload ${nth}`)
+}
+
+function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
+  const fake = fakeServer(server)
+  const context = createContext(config, { ...fake.dependencies, random: () => 0.01 })
+  const tokens = createTokenStore()
+  const sender = createPhotoSender(createConnection(context, tokens, { components: [] }))
+  t.after(sender.close)
+  const sendUntil = (photo: Uint8Array, stop: AbortSignal) => sender.send(photo, { stop, onRetry: () => {} })
+  return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
+}
+
+const labelsOf = async (results: Promise<Result>[]) =>
+  (await Promise.all(results)).map(({ predictions }) =>
+    predictions.flatMap(({ objects }) => objects.map(({ classLabel }) => classLabel)),
+  )
+
+const numbered = (count: number) => Array.from({ length: count }, (_, number) => new Uint8Array([number]))
+
+async function uploads(list: ReturnType<typeof fakeServer>, count: number) {
+  for (let nth = 0; nth < count; nth++) await upload(list, 0, nth)
+  await settle()
+  await settle()
+  return list.socket().sent('setSource').length
+}
+
+async function endAll(list: ReturnType<typeof fakeServer>, count: number) {
+  for (let nth = 0; nth < count; nth++) (await upload(list, 0, nth)).ends()
+}
+
+test('every photo of a list goes on one socket without waiting for another to end', async (t) => {
+  const list = photoSender(t)
+  const results = numbered(17).map(list.send)
+
+  const sentBeforeAnEnd = await uploads(list, 17)
+  const two = await upload(list, 0, 1)
+  two.sees('two')
+  two.ends()
+  const one = await upload(list, 0, 0)
+  one.sees('one')
+  one.ends()
+  await endAll(list, 17)
+
+  const answers = await labelsOf(results)
+  assert.deepEqual(answers.slice(0, 2), [['one'], ['two']])
+  assert.deepEqual([sentBeforeAnEnd, list.sockets.length], [17, 1])
+  assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, upload: { contentType: 'image/*' } })
+})
+
+test('a stopped photo stops its source on the server', async (t) => {
+  const list = photoSender(t)
+  const stopping = new AbortController()
+  const stopped = list.sendUntil(new Uint8Array([0]), stopping.signal)
+  const one = await upload(list, 0, 0)
+
+  stopping.abort()
+  await settle()
+  const stopSources = list.socket().sent('stopSource')
+  one.ends('stopped')
+  await stopped
+
+  assert.deepEqual(stopSources, [{ type: 'stopSource', id: one.command.id }])
+})
+
+test('each photo that ends lets one photo refused with queue_full be sent again', async (t) => {
+  const list = photoSender(t)
+  const results = numbered(3).map(list.send)
+  const one = await upload(list, 0, 0)
+
+  ;(await upload(list, 0, 1)).refused('queue_full')
+  ;(await upload(list, 0, 2)).refused('queue_full')
+  const sentBeforeAnEnd = await uploads(list, 3)
+  one.ends()
+  const sentAfterOneEnd = await uploads(list, 4)
+  await endAll(list, 5)
+
+  assert.equal((await Promise.all(results)).length, 3)
+  assert.deepEqual(
+    [sentBeforeAnEnd, sentAfterOneEnd, list.socket().uploaded.slice(3), list.sockets.length],
+    [3, 4, [[1], [2]], 1],
+  )
+})
+
+test('a held photo still gets its turn when the last photo on the socket is refused for good', async (t) => {
+  useFakeTime()
+  const list = photoSender(t, {}, { timeoutMs: 5 })
+  const [held, refused] = numbered(2).map(list.send)
+  const givenUp = assert.rejects(refused as Promise<Result>, { code: 'queue_full' })
+
+  ;(await upload(list, 0, 0)).refused('queue_full')
+  ;(await upload(list, 0, 1)).refused('queue_full')
+  ;(await upload(list, 0, 2)).ends()
+
+  await givenUp
+  assert.deepEqual([(await held)?.computeUnits, list.socket().uploaded], [1, [[0], [1], [0]]])
+})
+
+test('a broken socket resends only the photos with no end, without their partial predictions', async (t) => {
+  const wait = useFakeTime()
+  const list = photoSender(t)
+  const results = numbered(2).map(list.send)
+
+  const one = await upload(list, 0, 0)
+  one.sees('one')
+  one.ends()
+  const two = await upload(list, 0, 1)
+  two.sees('partial')
+  list.socket().drops()
+  await wait(1000)
+  const resent = await upload(list, 1, 0)
+  resent.sees('whole')
+  resent.ends()
+
+  assert.deepEqual(await labelsOf(results), [['one'], ['whole']])
+  assert.deepEqual(list.socket(1).uploaded, [[1]])
+})
+
+test('a photo is stopped and sent again when it does not end within one try of its start', async (t) => {
+  const wait = useFakeTime()
+  const list = photoSender(t)
+  const results = numbered(2).map(list.send)
+  const one = await upload(list, 0, 0)
+  await upload(list, 0, 1)
+
+  await wait(200_000)
+  const stoppedUnstarted = list.socket().sent('stopSource').length
+  one.starts()
+  await wait(181_000)
+  await endAll(list, 3)
+
+  assert.equal((await Promise.all(results)).length, 2)
+  assert.deepEqual(
+    [stoppedUnstarted, list.socket().sent('stopSource'), list.socket().uploaded],
+    [0, [{ type: 'stopSource', id: one.command.id }], [[0], [1], [0]]],
+  )
 })
