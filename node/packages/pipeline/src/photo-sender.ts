@@ -1,14 +1,14 @@
+import { blobPartOf } from './bytes.ts'
+import type { Connection } from './connection.ts'
 import type { Context } from './context.ts'
 import type { EyePopError } from './error.ts'
-import { within } from './http.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
-import { blobPartOf, type Image, type PlayablePhoto } from './playable.ts'
+import type { Image, PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
-import { retrying, type Tries } from './retry.ts'
+import { retrying, type Tries, within } from './retry.ts'
 import { createRoom } from './room.ts'
 import { statusOf } from './server-status.ts'
-import type { Connection } from './socket.ts'
 import type { Result } from './types.ts'
 
 export interface PhotoSender {

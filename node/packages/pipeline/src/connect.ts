@@ -1,5 +1,6 @@
 import type { TokenStore } from './clients/compute-api.ts'
 import { createPipelineApi } from './clients/pipeline-api.ts'
+import { createConnection } from './connection.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { createPhotoSender } from './photo-sender.ts'
@@ -8,7 +9,6 @@ import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import type { Tries } from './retry.ts'
 import { runPlayable, type Started } from './run-kinds.ts'
-import { createConnection } from './socket.ts'
 import type { Config, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
 export type OpenPipeline = (pop: string | Pop, config?: Config) => Pipeline

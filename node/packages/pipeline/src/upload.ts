@@ -1,4 +1,5 @@
 import type { Credit, Send } from './protocol.generated.ts'
+import type { Socket } from './socket.ts'
 
 export interface Upload {
   readonly size: number
@@ -42,4 +43,28 @@ function nextStep(upload: Upload): Step {
     upload: { ...upload, sent: sent + bytes, credit: credit - bytes },
     action: { type: 'chunk', from: sent, to: sent + bytes },
   }
+}
+
+export function createUploader(
+  socket: Socket,
+  id: string,
+  file: Blob,
+  whenUploaded: () => void,
+): (event: UploadEvent) => void {
+  let upload = newUpload(file.size)
+
+  function advance(event: UploadEvent) {
+    const step = onUpload(upload, event)
+    upload = step.upload
+    if (step.action?.type === 'uploaded') {
+      socket.send({ type: 'uploaded', id })
+      whenUploaded()
+    }
+    if (step.action?.type === 'chunk') {
+      socket.sendChunk(file.slice(step.action.from, step.action.to))
+      advance({ type: 'chunkSent' })
+    }
+  }
+
+  return advance
 }

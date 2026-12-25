@@ -1,16 +1,15 @@
 import { aborted } from './abort.ts'
+import type { Connection } from './connection.ts'
 import type { Context } from './context.ts'
 import type { EyePopError } from './error.ts'
-import { within } from './http.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
-import type { Tries } from './retry.ts'
+import { type Tries, within } from './retry.ts'
 import { withEvents } from './run-events.ts'
-import type { Connection, Socket } from './socket.ts'
 import type { Run } from './types.ts'
-import { newUpload, onUpload, type UploadEvent } from './upload.ts'
+import { createUploader } from './upload.ts'
 
 const sourceId = 'source-1'
 const untypedVideo = 'video/*'
@@ -23,25 +22,6 @@ export interface Player {
 }
 
 export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
-
-function uploader(socket: Socket, file: Blob, whenUploaded: () => void): (event: UploadEvent) => void {
-  let upload = newUpload(file.size)
-
-  function advance(event: UploadEvent) {
-    const step = onUpload(upload, event)
-    upload = step.upload
-    if (step.action?.type === 'uploaded') {
-      socket.send({ type: 'uploaded', id: sourceId })
-      whenUploaded()
-    }
-    if (step.action?.type === 'chunk') {
-      socket.sendChunk(file.slice(step.action.from, step.action.to))
-      advance({ type: 'chunkSent' })
-    }
-  }
-
-  return advance
-}
 
 function originOf(media: string | Blob) {
   return typeof media === 'string' ? { url: media } : { upload: { contentType: media.type || untypedVideo } }
@@ -71,7 +51,8 @@ export function runMedia(
     const uploaded = Promise.withResolvers<void>()
     const started = Promise.withResolvers<void>()
     if (typeof origin === 'string') uploaded.resolve()
-    const advanceUpload = typeof origin === 'string' ? () => {} : uploader(socket, origin, uploaded.resolve)
+    const advanceUpload =
+      typeof origin === 'string' ? () => {} : createUploader(socket, sourceId, origin, uploaded.resolve)
     stopping.signal.addEventListener(
       'abort',
       () => {
