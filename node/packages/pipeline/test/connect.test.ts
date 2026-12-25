@@ -852,11 +852,23 @@ test('a photo that does not end within one try is stopped and sent again', async
   )
 })
 
-test('a photo waiting for EyePop to start it is never stopped', async (t) => {
+test('a photo EyePop never answers is stopped after one try', async (t) => {
+  const wait = useFakeTime()
+  const list = photoSender(t)
+  void list.send(new Uint8Array([0]))
+  const one = await upload(list, 0, 0)
+
+  await wait(181_000)
+
+  assert.deepEqual(list.socket().sent('stopSource'), [{ type: 'stopSource', id: one.command.id }])
+})
+
+test('a photo EyePop took is never stopped while it waits to start', async (t) => {
   const wait = useFakeTime()
   const list = photoSender(t)
   const result = list.send(new Uint8Array([0]))
   const one = await upload(list, 0, 0)
+  one.takes()
 
   await wait(181_000)
   assert.deepEqual(list.socket().sent('stopSource'), [])
@@ -882,6 +894,7 @@ test('a list sends its photos on one socket, and await gives a result for each i
   two.takes()
   two.sees('two')
   two.ends()
+  await settle()
   one.sees('one')
   one.ends()
   const results = await list.run
