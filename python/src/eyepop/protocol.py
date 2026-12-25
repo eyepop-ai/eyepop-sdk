@@ -671,6 +671,8 @@ type ErrorCode = Literal[
     'unexpected_answer',
     'stopped',
     'pipeline_closed',
+    'path_unsupported',
+    'file_unreadable',
     'invalid_request',
     'invalid_pop',
     'unsupported_pop',

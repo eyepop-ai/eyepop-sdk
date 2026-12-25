@@ -1,5 +1,7 @@
+import type { Context } from './context.ts'
 import type { EyePopError } from './error.ts'
 import { within } from './http.ts'
+import { fileAt, pathOf } from './local-file.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
 import { blobPartOf, type Image, type PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
@@ -14,40 +16,55 @@ export interface PhotoSender {
 }
 
 interface Upload {
-  command: SetSource
+  origin: Pick<SetSource, 'upload' | 'group'>
   media?: Blob | undefined
+}
+
+interface Member {
+  command: GroupMember
+  file?: Blob
 }
 
 const contentType = 'image/*'
 
 const blobOf = (image: Image) => new Blob([blobPartOf(image)])
 
-function uploadOf(photo: PlayablePhoto, id: string): Upload {
-  const command = { ...photo.options, type: 'setSource' as const, id }
-  if (photo.kind === 'photo') return { command: { ...command, upload: { contentType } }, media: blobOf(photo.file) }
+const uploadMember = (file: Blob, contentType: string): Member => ({
+  command: { upload: { contentType, bytes: file.size } },
+  file,
+})
 
-  const members = photo.members.map((member) => (typeof member === 'string' ? member : blobOf(member)))
-  const group = members.map(
-    (member): GroupMember =>
-      typeof member === 'string' ? { url: member } : { upload: { contentType, bytes: member.size } },
-  )
-  const files = members.filter((member) => typeof member !== 'string')
-  return { command: { ...command, group }, media: files.length ? new Blob(files) : undefined }
+async function memberOf(member: Image | string, readFile: Context['readFile']): Promise<Member> {
+  if (typeof member !== 'string') return uploadMember(blobOf(member), contentType)
+  const path = pathOf(member)
+  if (path === undefined) return { command: { url: member } }
+  const file = await fileAt(path, readFile)
+  return uploadMember(file, file.type.startsWith('image/') ? file.type : contentType)
+}
+
+async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {
+  if (photo.kind === 'photo') return { origin: { upload: { contentType } }, media: blobOf(photo.file) }
+
+  const members = await Promise.all(photo.members.map((member) => memberOf(member, readFile)))
+  const files = members.flatMap(({ file }) => file ?? [])
+  return {
+    origin: { group: members.map(({ command }) => command) },
+    media: files.length ? new Blob(files) : undefined,
+  }
 }
 
 export function createPhotoSender(connection: Connection): PhotoSender {
   const room = createRoom()
   let sent = 0
 
-  async function sendOnce(photo: PlayablePhoto, stop: AbortSignal): Promise<Result> {
+  async function sendOnce(photo: PlayablePhoto, { origin, media }: Upload, stop: AbortSignal): Promise<Result> {
     stop.throwIfAborted()
     const socket = await connection.socket()
     stop.throwIfAborted()
     const id = `photo-${++sent}`
     let answer = noAnswer()
-    const { command, media } = uploadOf(photo, id)
     const ended = socket.ask(
-      command,
+      { ...photo.options, ...origin, type: 'setSource', id },
       (message) => {
         answer = collect(answer, message)
         return message.type === 'end'
@@ -67,8 +84,9 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     return resultOf(photo.source, answer)
   }
 
-  function send(photo: PlayablePhoto, tries: Tries): Promise<Result> {
-    const attempt = () => room.sendWhenRoom(() => sendOnce(photo, tries.stop))
+  async function send(photo: PlayablePhoto, tries: Tries): Promise<Result> {
+    const upload = await uploadOf(photo, connection.context.readFile)
+    const attempt = () => room.sendWhenRoom(() => sendOnce(photo, upload, tries.stop))
     return retrying(attempt, connection.context, tries)
   }
 

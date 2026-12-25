@@ -60,11 +60,11 @@ A name is always read as `ability`. To use an ability by its UUID, write a whole
 const pop: Pop = { components: [{ type: 'inference', abilityUuid: '<the ability UUID>' }] }
 ```
 
-The second is what to look at. A photo is a `File`, a `Blob` or its bytes. A video is an address, or `{ media: file }` for a `File` or a `Blob`.
+The second is what to look at. A photo is a `File`, a `Blob` or its bytes. A video is a path or an address, or `{ media: file }` for a `File` or a `Blob`.
 
 ## Options and groups
 
-To set something on a source, pass an object: `file` for a photo, `media` for a video or an address. The options go to EyePop unchanged:
+To set something on a source, pass an object: `file` for a photo, `media` for a video, a path or an address. The options go to EyePop unchanged:
 
 ```ts
 const roi = { type: 'rectangle' as const, x: 0, y: 0, width: 640, height: 480 }
@@ -75,23 +75,31 @@ eyepop.run('eyepop.person:latest', { media: 'rtsp://front-door', fps: '5/1' }).o
 
 A single photo takes `params`, `roi`, `camera`, `outputs` and `events`, and EyePop refuses the others. `live: true` plays an address as a livestream, such as HLS over `https`.
 
-A `group` is several images looked at together, with one `result`. Each is a `File`, a `Blob`, bytes or an address:
+A `group` is several images looked at together, with one `result`. Each is a `File`, a `Blob`, bytes, a path or an address:
 
 ```ts
 const result = await eyepop.run('eyepop.person:latest', { group: [front, back, 'https://example.com/side.jpg'] })
 ```
 
-The images you pass in memory can be up to 32 MiB together.
+The images you pass in memory or by path can be up to 32 MiB together.
 
 ## Video files
 
-Pass the file as `media`, and listen for each `result`. It is uploaded while it plays:
+In Node, pass the path of the file, and listen for each `result`. It is read into memory, then uploaded while it plays:
+
+```ts
+eyepop.run('eyepop.person:latest', 'clip.mp4').on('result', console.log)
+```
+
+A string with no scheme in front, such as `https:` or `rtsp:`, is a path, read from the working directory. `file://` is taken off first. The type comes from the extension of an image or a common video, and is `video/*` for any other. A path to a photo works the same way. A browser cannot read a path, and gives an `EyePopError`.
+
+A `File` or a `Blob` goes as `media`:
 
 ```ts
 eyepop.run('eyepop.person:latest', { media: file }).on('result', console.log)
 ```
 
-The `type` of the `File` or `Blob` is sent with it. Without one, it is sent as `video/*`. In Node, `openAsBlob('clip.mp4', { type: 'video/mp4' })` from `node:fs` gives one.
+Its `type` is sent with it. Without one, it is sent as `video/*`.
 
 ## Livestreams
 
@@ -184,4 +192,4 @@ try {
 
 When EyePop is busy, fails at its end, or the network drops, the SDK tries again for you, after random waits that grow up to 30 seconds. A photo or a video gives you the last error once `timeoutMs` is used up; a livestream keeps trying until you stop it. A refusal of the request itself, such as `unauthorized` or `invalid_pop`, is not tried again, and nor is a video that has started. A photo whose connection drops while EyePop answers can be counted twice.
 
-`message` is for people, `code` is for programs, such as `unauthorized` or `ability_unavailable`, and `cause` is what the server or `fetch` said.
+`message` is for people, `code` is for programs, such as `unauthorized` or `ability_unavailable`, and `cause` is what the server, `fetch` or `readFile` said.

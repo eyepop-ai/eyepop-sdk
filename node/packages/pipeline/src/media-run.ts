@@ -1,5 +1,6 @@
 import { aborted } from './abort.ts'
 import type { Context } from './context.ts'
+import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
@@ -57,11 +58,11 @@ export function runMedia(
     return message.type === 'end'
   }
 
-  async function start(connection: Connection): Promise<{ ended: Promise<void> }> {
+  async function start(connection: Connection, origin: string | Blob): Promise<{ ended: Promise<void> }> {
     const socket = await connection.socket()
     if (stopping.signal.aborted) throw stopping.signal.reason
     const over = new AbortController()
-    const advanceUpload = typeof media === 'string' ? () => {} : uploader(socket, media)
+    const advanceUpload = typeof origin === 'string' ? () => {} : uploader(socket, origin)
     stopping.signal.addEventListener(
       'abort',
       () => {
@@ -72,7 +73,7 @@ export function runMedia(
     )
     const started = Promise.withResolvers<void>()
     const ended = socket
-      .ask({ ...options, type: 'setSource', id: sourceId, ...originOf(media) }, (message) => {
+      .ask({ ...options, type: 'setSource', id: sourceId, ...originOf(origin) }, (message) => {
         if (message.type === 'start') started.resolve()
         if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advanceUpload(message)
         return receive(message)
@@ -94,7 +95,10 @@ export function runMedia(
       stop: stopping.signal,
       onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
     }
-    return retries(() => start(connection), connection.context, tries)
+    const path = typeof media === 'string' ? pathOf(media) : undefined
+    const origin = path === undefined ? media : await fileAt(path, connection.context.readFile)
+    stopping.signal.throwIfAborted()
+    return retries(() => start(connection, origin), connection.context, tries)
   }
 
   const { on, emit } = withEvents(async (): Promise<void> => {
