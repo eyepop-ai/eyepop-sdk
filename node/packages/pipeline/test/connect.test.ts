@@ -6,6 +6,7 @@ import { createPipelines } from '../src/connect.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
 import type { Config, Result, Run } from '../src/index.ts'
 import { createPhotoSender } from '../src/photo-sender.ts'
+import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
 import { createRun as createRunWith } from '../src/run.ts'
 import { createConnection } from '../src/socket.ts'
@@ -155,6 +156,11 @@ test('opens a socket with its token, then sets the Pop and the source', async (t
     { type: 'setPop', id: 'pop', pop: { components: [{ type: 'inference', ability }] } },
     { type: 'setSource', id, url: camera },
   ])
+})
+
+test('an ability name without a tag gets :latest', () => {
+  assert.deepEqual(popFrom('eyepop.person'), { components: [{ type: 'inference', ability: 'eyepop.person:latest' }] })
+  assert.deepEqual(popFrom('eyepop.person:2'), { components: [{ type: 'inference', ability: 'eyepop.person:2' }] })
 })
 
 test('gives a result for each prediction, with the compute units so far', async (t) => {
