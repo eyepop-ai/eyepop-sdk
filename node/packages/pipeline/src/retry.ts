@@ -1,5 +1,5 @@
 import { firstWaitUpToMs, longestWaitMs } from './constants.ts'
-import type { Context } from './context.ts'
+import type { Context, Timers } from './context.ts'
 import { type ErrorCode, EyePopError } from './error.ts'
 import { AskedToWait } from './http.ts'
 
@@ -10,7 +10,7 @@ export interface Tries {
 
 export async function retrying<Value>(
   attempt: () => Promise<Value>,
-  { now, random, timeoutMs }: Pick<Context, 'now' | 'random' | 'timeoutMs'>,
+  { now, random, timeoutMs, timers }: Pick<Context, 'now' | 'random' | 'timeoutMs' | 'timers'>,
   { stop, onRetry }: Tries,
 ): Promise<Value> {
   const giveUpAt = now() + timeoutMs
@@ -23,7 +23,7 @@ export async function retrying<Value>(
       const waitMs = Math.max(randomWait(failures, random), askedMs)
       if (now() + waitMs > giveUpAt) throw error
       onRetry(error, waitMs)
-      await sleep(waitMs, stop)
+      await sleep(timers, waitMs, stop)
       if (stop.aborted) throw error
     }
   }
@@ -52,15 +52,15 @@ const temporaryCodes: string[] = [
   'dataset_unavailable',
 ] satisfies ErrorCode[]
 
-async function sleep(milliseconds: number, stop: AbortSignal): Promise<void> {
+async function sleep(timers: Timers, milliseconds: number, stop: AbortSignal): Promise<void> {
   if (stop.aborted) return
   return new Promise((resolve) => {
     const wake = () => {
-      clearTimeout(timer)
+      timers.clearTimeout(timer)
       stop.removeEventListener('abort', wake)
       resolve()
     }
-    const timer = setTimeout(wake, milliseconds)
+    const timer = timers.setTimeout(wake, milliseconds)
     stop.addEventListener('abort', wake, { once: true })
   })
 }

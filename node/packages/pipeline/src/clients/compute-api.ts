@@ -36,9 +36,9 @@ export function createTokenStore(): TokenStore {
     return next
   }
 
-  async function waitFor(key: string, exchange: Exchange, { requestTimeoutMs }: Context): Promise<Token> {
+  async function waitFor(key: string, exchange: Exchange, context: Context): Promise<Token> {
     try {
-      return await within(requestTimeoutMs, exchange.token)
+      return await within(context, exchange.token)
     } catch (error) {
       if (exchanges.get(key) === exchange) exchanges.delete(key)
       throw error

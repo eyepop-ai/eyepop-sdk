@@ -33,7 +33,7 @@ export function createConnection(context: Context, tokens: TokenStore, pop: Pop)
     })
     try {
       await within(
-        context.requestTimeoutMs,
+        context,
         socket.ask({ type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
       )
     } catch (error) {
@@ -63,7 +63,8 @@ export function createConnection(context: Context, tokens: TokenStore, pop: Pop)
   }
 }
 
-async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context, token: string): Promise<Socket> {
+async function openSocket(context: Context, token: string): Promise<Socket> {
+  const { WebSocket, pipelineUrl, timers } = context
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
   const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()
   let failedWith: EyePopError | undefined
@@ -96,7 +97,7 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
   }
 
   function close(reason = '', error = new EyePopError('connection_failed', reason)) {
-    clearInterval(heartbeat)
+    timers.clearInterval(heartbeat)
     failedWith ??= error
     for (const { fail } of pending.values()) fail(failedWith)
     closed.resolve(reason)
@@ -140,12 +141,12 @@ async function openSocket({ WebSocket, pipelineUrl, requestTimeoutMs }: Context,
 
   const refused = closed.promise.then(() => Promise.reject(failedWith))
   try {
-    await within(requestTimeoutMs, Promise.race([opened.promise, refused]))
+    await within(context, Promise.race([opened.promise, refused]))
   } catch (error) {
     close()
     throw error
   }
-  heartbeat = setInterval(closeWhenSilent, heartbeatMs)
+  heartbeat = timers.setInterval(closeWhenSilent, heartbeatMs)
   return { ask, send, sendChunk, close: quit, closed: closed.promise }
 }
 

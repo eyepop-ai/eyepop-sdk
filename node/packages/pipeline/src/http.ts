@@ -19,12 +19,15 @@ function headersOrUnauthorized(bearer: string): Headers {
   }
 }
 
-export async function within<Value>(timeoutMs: number, work: Promise<Value>): Promise<Value> {
+export async function within<Value>(
+  { timers, requestTimeoutMs }: Pick<Context, 'timers' | 'requestTimeoutMs'>,
+  work: Promise<Value>,
+): Promise<Value> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new EyePopError('timed_out')), timeoutMs)
+    timer = timers.setTimeout(() => reject(new EyePopError('timed_out')), requestTimeoutMs)
   })
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+  return Promise.race([work, timeout]).finally(() => timers.clearTimeout(timer))
 }
 
 function throwLost(cause: unknown): never {

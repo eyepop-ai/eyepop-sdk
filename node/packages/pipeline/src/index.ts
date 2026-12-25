@@ -1,20 +1,21 @@
-import { createTokenStore } from './clients/compute-api.ts'
-import { createPipelines } from './connect.ts'
-import { createRun } from './run.ts'
+import { createEyePop } from './eyepop.ts'
 import type { EyePop } from './types.ts'
 
-declare const __VERSION__: string
-
-const dependencies = { fetch, WebSocket, env: globalThis.process?.env ?? {}, now: Date.now, random: Math.random }
-const open = createPipelines(dependencies, createTokenStore())
-
-/** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
-export const eyepop: EyePop = {
-  run: createRun(open),
-  connect: open,
-  version: () => __VERSION__,
+const dependencies = {
+  fetch,
+  WebSocket,
+  env: globalThis.process?.env ?? {},
+  now: Date.now,
+  random: Math.random,
+  timers: {
+    setTimeout: setTimeout.bind(globalThis),
+    clearTimeout: clearTimeout.bind(globalThis),
+    setInterval: setInterval.bind(globalThis),
+    clearInterval: clearInterval.bind(globalThis),
+  },
 }
 
-export { type ErrorCode, EyePopError } from './error.ts'
-export type { Pop, PredictedObject } from './protocol.generated.ts'
-export type * from './types.ts'
+/** EyePop: find things in photos, videos and livestreams. Start with `eyepop.run` or `eyepop.connect`. */
+export const eyepop: EyePop = createEyePop(dependencies)
+
+export * from './public-api.ts'
