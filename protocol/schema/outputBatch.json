@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/outputBatch.json",
+  "title": "outputBatch",
+  "description": "Sends events as JSON arrays instead of one for each request.",
+  "type": "object",
+  "properties": {
+    "maxEvents": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "The most events in one request." },
+    "maxDelay": { "type": "string", "description": "The longest an event waits for its batch to fill, such as `'5s'`. 1 second by default, 1 minute at most." }
+  },
+  "required": ["maxEvents"],
+  "additionalProperties": false
+}

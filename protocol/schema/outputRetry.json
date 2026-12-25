@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/outputRetry.json",
+  "title": "outputRetry",
+  "description": "How a delivery that fails is tried again.",
+  "type": "object",
+  "properties": {
+    "initialBackoff": { "type": "string", "description": "The first wait before trying again, such as `'1s'`, which is the default." },
+    "maxBackoff": { "type": "string", "description": "The longest wait between tries. 60 seconds by default, and not less than `initialBackoff`." },
+    "giveUpAfter": { "type": "string", "description": "How long after the first try an event is dropped. 10 minutes by default, 1 hour at most." }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/dataset.json",
+  "title": "dataset",
+  "description": "The dataset that keeps a source's recording and predictions.",
+  "type": "object",
+  "properties": {
+    "uuid": { "type": "string", "description": "The dataset's UUID." },
+    "annotate": { "type": "boolean", "description": "Attaches the predictions to the recording as its annotation. True by default." },
+    "popName": { "type": "string", "description": "Labels the annotation `pop:<popName>`. At most 128 bytes: a letter or digit first, then letters, digits, `.`, `_`, `+` and `-`. A short hash of the Pop by default." },
+    "streamId": { "type": "string", "description": "Your own stable id for the camera or stream, to group its runs. At most 255 characters, no control characters." },
+    "streamName": { "type": "string", "description": "The stream's name. At most 255 characters, no control characters, and only with `streamId`." }
+  },
+  "required": ["uuid"],
+  "additionalProperties": false
+}

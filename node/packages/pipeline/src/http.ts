@@ -1,5 +1,5 @@
 import type { Context } from './context.ts'
-import { EyePopError } from './error.ts'
+import { type ErrorCode, EyePopError } from './error.ts'
 
 export async function post(
   { fetch, requestTimeoutMs }: Context,
@@ -68,7 +68,7 @@ function refusalIn(text: string): { pipelineApiCode?: string; message: string } 
   }
 }
 
-const statusCodes: Record<number, string> = {
+const statusCodes: Record<number, ErrorCode> = {
   400: 'account_required',
   401: 'unauthorized',
   403: 'forbidden',

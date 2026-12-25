@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/targetResolution.json",
+  "title": "targetResolution",
+  "description": "A box that frames are scaled down to fit inside. The aspect ratio is kept, nothing is scaled up, and a scaled frame has square pixels and even sides.",
+  "type": "object",
+  "properties": {
+    "width": { "type": "integer", "minimum": 64, "maximum": 16384, "description": "Width of the box in pixels." },
+    "height": { "type": "integer", "minimum": 64, "maximum": 16384, "description": "Height of the box in pixels." }
+  },
+  "required": ["width", "height"],
+  "additionalProperties": false
+}

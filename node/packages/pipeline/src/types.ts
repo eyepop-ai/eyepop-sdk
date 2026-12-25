@@ -17,7 +17,7 @@ type WithOwnFieldTypes<Generated, Own> = {
 }
 
 /** What can be set on a source, such as `roi` or `params`. It is sent to EyePop unchanged. */
-export type SourceOptions = Omit<SetSource, 'type' | 'id' | 'url' | 'upload' | 'assetUuid' | 'group' | 'whip'>
+export type SourceOptions = Omit<SetSource, 'type' | 'id' | 'url' | 'upload' | 'assetUuid' | 'group'>
 
 /**
  * A photo in memory: a `File`, a `Blob` or its bytes, alone or as `file` beside its options.

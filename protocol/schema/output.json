@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/output.json",
+  "title": "output",
+  "description": "Where a source's results go, besides to you.",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "Names the output in warnings. Each output of a source needs its own." },
+    "type": { "const": "webhook" },
+    "enabled": { "type": "boolean", "description": "False turns the output off. True by default." },
+    "events": { "type": "array", "items": { "enum": ["prediction.made", "prediction.tracked", "prediction.selected", "stream.status_changed"] }, "description": "What the output takes. `stream.status_changed` is the source's start and end. All but `prediction.tracked` by default. Name only one of `prediction.made` and `prediction.tracked`." },
+    "format": { "enum": ["full", "envelopeOnly", "contentOnly"], "description": "How much of each event is sent. `full` by default." },
+    "queue": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "How many events wait for delivery before the oldest is dropped. 0 or left out means 1000." },
+    "webhook": { "$ref": "webhook.json", "description": "Where the events are sent." },
+    "batch": { "$ref": "outputBatch.json", "description": "Sends several events in one request." },
+    "retry": { "$ref": "outputRetry.json", "description": "How a failed delivery is tried again." }
+  },
+  "required": ["name", "type", "webhook"],
+  "additionalProperties": false
+}

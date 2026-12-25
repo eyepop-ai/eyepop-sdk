@@ -54,7 +54,46 @@ export type PredictedKeyPoint = Point & {
 /**
  * What every SDK gives to and takes from an app. None of it is sent on the socket.
  */
-export type SdkType = RunResult | RunStatus | RunEnd | Config;
+export type SdkType = RunResult | RunStatus | RunEnd | Config | ErrorCode;
+/**
+ * The codes a program can act on. The server may add others, so `EyePopError.code` takes any string too.
+ */
+export type ErrorCode =
+  | "missing_api_key"
+  | "unauthorized"
+  | "forbidden"
+  | "account_required"
+  | "rate_limited"
+  | "connection_failed"
+  | "timed_out"
+  | "unexpected_answer"
+  | "stopped"
+  | "pipeline_closed"
+  | "invalid_request"
+  | "invalid_pop"
+  | "unsupported_pop"
+  | "ability_unavailable"
+  | "origin_not_allowed"
+  | "no_caller"
+  | "too_large"
+  | "unsupported_media_type"
+  | "not_a_single_image"
+  | "source_failed"
+  | "source_timeout"
+  | "upload_stalled"
+  | "asset_not_found"
+  | "asset_not_ready"
+  | "asset_unsupported"
+  | "asset_unavailable"
+  | "dataset_refused"
+  | "dataset_unavailable"
+  | "live_source_open"
+  | "queue_full"
+  | "overloaded"
+  | "shutting_down"
+  | "pipeline_start_failed"
+  | "pipeline_stopped"
+  | "internal_error";
 
 export interface SetPop {
   type: "setPop";
@@ -672,6 +711,72 @@ export interface SetSource {
   camera?: Camera;
   live?: boolean;
   mode?: "queue" | "preempt";
+  /**
+   * For a live upload only: says that the media is sent as it is captured. A live upload is not paced without `paced`, so this changes nothing. Not with `paced`.
+   */
+  realTime?: boolean;
+  /**
+   * For a live upload of a recorded file only: plays it at its own speed instead of as fast as it is sent.
+   */
+  paced?: boolean;
+  /**
+   * For an upload only: `buffer` takes in the whole video before it plays, so that it can seek in it, and `stream` plays it as it arrives. A video that is not live is buffered by default. A live upload cannot be buffered.
+   */
+  videoMode?: "buffer" | "stream";
+  targetResolution?: TargetResolution;
+  /**
+   * Runs the Pop only while something moves. A group does not take it, or any other motion option.
+   */
+  motionDetect?: boolean;
+  /**
+   * How little of a grid cell has to change for it to count as moved. Higher reacts to smaller changes. 0.75 by default, or what the Pop sets.
+   */
+  motionSensitivity?: number;
+  /**
+   * The share of grid cells that must move for the scene to count as moving. 0.01 by default, or what the Pop sets.
+   */
+  motionThreshold?: number;
+  /**
+   * Seconds without movement before the motion counts as over. 1 by default, or what the Pop sets.
+   */
+  motionGap?: number;
+  /**
+   * Grid cells across the frame for motion detection. 10 by default, or what the Pop sets.
+   */
+  motionGridX?: number;
+  /**
+   * Grid cells down the frame for motion detection. 10 by default, or what the Pop sets.
+   */
+  motionGridY?: number;
+  /**
+   * Webhooks that get the source's results while it lasts.
+   */
+  outputs?: Output[];
+  /**
+   * The predictions sent back to you. All by default. Name only one of `prediction.made` and `prediction.tracked`. A photo or group must take `prediction.made`.
+   */
+  events?: ("prediction.made" | "prediction.tracked" | "prediction.selected")[];
+  dataset?: Dataset;
+  /**
+   * Records the source and keeps the recording's last this many seconds.
+   */
+  mediaCacheSeconds?: number;
+  /**
+   * Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends keyframes too rarely.
+   */
+  mediaCacheReencode?: boolean;
+  /**
+   * Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either `mediaCacheSeconds` or `dataset`.
+   */
+  mediaCacheMotionOnly?: boolean;
+  /**
+   * Seconds before motion began from which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+   */
+  motionPreRoll?: number;
+  /**
+   * Seconds after motion is over through which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+   */
+  motionPostRoll?: number;
 }
 export interface SetSourceUpload {
   contentType: string;
@@ -700,6 +805,122 @@ export interface ComponentParams {
   values: {
     [k: string]: unknown;
   };
+}
+/**
+ * Scales the video or image down to fit inside this box before inference.
+ */
+export interface TargetResolution {
+  /**
+   * Width of the box in pixels.
+   */
+  width: number;
+  /**
+   * Height of the box in pixels.
+   */
+  height: number;
+}
+/**
+ * Where a source's results go, besides to you.
+ */
+export interface Output {
+  /**
+   * Names the output in warnings. Each output of a source needs its own.
+   */
+  name: string;
+  type: "webhook";
+  /**
+   * False turns the output off. True by default.
+   */
+  enabled?: boolean;
+  /**
+   * What the output takes. `stream.status_changed` is the source's start and end. All but `prediction.tracked` by default. Name only one of `prediction.made` and `prediction.tracked`.
+   */
+  events?: ("prediction.made" | "prediction.tracked" | "prediction.selected" | "stream.status_changed")[];
+  /**
+   * How much of each event is sent. `full` by default.
+   */
+  format?: "full" | "envelopeOnly" | "contentOnly";
+  /**
+   * How many events wait for delivery before the oldest is dropped. 0 or left out means 1000.
+   */
+  queue?: number;
+  webhook: Webhook;
+  batch?: OutputBatch;
+  retry?: OutputRetry;
+}
+/**
+ * Where the events are sent.
+ */
+export interface Webhook {
+  /**
+   * The `http` or `https` address that events are sent to.
+   */
+  url: string;
+  /**
+   * How long one request may take, such as `'10s'`.
+   */
+  timeout?: string;
+  /**
+   * Headers sent with each request, such as `Authorization`.
+   */
+  headers?: {
+    [k: string]: string;
+  };
+}
+/**
+ * Sends several events in one request.
+ */
+export interface OutputBatch {
+  /**
+   * The most events in one request.
+   */
+  maxEvents: number;
+  /**
+   * The longest an event waits for its batch to fill, such as `'5s'`. 1 second by default, 1 minute at most.
+   */
+  maxDelay?: string;
+}
+/**
+ * How a failed delivery is tried again.
+ */
+export interface OutputRetry {
+  /**
+   * The first wait before trying again, such as `'1s'`, which is the default.
+   */
+  initialBackoff?: string;
+  /**
+   * The longest wait between tries. 60 seconds by default, and not less than `initialBackoff`.
+   */
+  maxBackoff?: string;
+  /**
+   * How long after the first try an event is dropped. 10 minutes by default, 1 hour at most.
+   */
+  giveUpAfter?: string;
+}
+/**
+ * Keeps the recording and its predictions in a dataset. It records for 3600 seconds unless `mediaCacheSeconds` says otherwise, which then must be at least 600.
+ */
+export interface Dataset {
+  /**
+   * The dataset's UUID.
+   */
+  uuid: string;
+  /**
+   * Attaches the predictions to the recording as its annotation. True by default.
+   */
+  annotate?: boolean;
+  /**
+   * Labels the annotation `pop:<popName>`. At most 128 bytes: a letter or digit first, then letters, digits, `.`, `_`, `+` and `-`. A short hash of the Pop by default.
+   */
+  popName?: string;
+  /**
+   * Your own stable id for the camera or stream, to group its runs. At most 255 characters, no control characters.
+   */
+  streamId?: string;
+  /**
+   * The stream's name. At most 255 characters, no control characters, and only with `streamId`.
+   */
+  streamName?: string;
 }
 export interface Uploaded {
   type: "uploaded";

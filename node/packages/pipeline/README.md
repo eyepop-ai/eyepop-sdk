@@ -73,7 +73,7 @@ await eyepop.run('eyepop.person:latest', { file: photo, roi })
 eyepop.run('eyepop.person:latest', { media: 'rtsp://front-door', fps: '5/1' }).on('result', console.log)
 ```
 
-A single photo takes `params`, `roi` and `camera`, and EyePop refuses the others. `live: true` plays an address as a livestream, such as HLS over `https`.
+A single photo takes `params`, `roi`, `camera`, `outputs` and `events`, and EyePop refuses the others. `live: true` plays an address as a livestream, such as HLS over `https`.
 
 A `group` is several images looked at together, with one `result`. Each is a `File`, a `Blob`, bytes or an address:
 

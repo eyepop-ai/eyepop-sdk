@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/webhook.json",
+  "title": "webhook",
+  "description": "Where a webhook output sends its events.",
+  "type": "object",
+  "properties": {
+    "url": { "type": "string", "description": "The `http` or `https` address that events are sent to." },
+    "timeout": { "type": "string", "description": "How long one request may take, such as `'10s'`." },
+    "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Headers sent with each request, such as `Authorization`." }
+  },
+  "required": ["url"],
+  "additionalProperties": false
+}

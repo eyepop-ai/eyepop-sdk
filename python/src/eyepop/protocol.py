@@ -192,6 +192,81 @@ class ComponentParams(TypedDict):
     """
 
 
+class TargetResolution(TypedDict):
+    width: int
+    """
+    Width of the box in pixels.
+    """
+    height: int
+    """
+    Height of the box in pixels.
+    """
+
+
+class Webhook(TypedDict):
+    url: str
+    """
+    The `http` or `https` address that events are sent to.
+    """
+    timeout: NotRequired[str]
+    """
+    How long one request may take, such as `'10s'`.
+    """
+    headers: NotRequired[dict[str, str]]
+    """
+    Headers sent with each request, such as `Authorization`.
+    """
+
+
+class OutputBatch(TypedDict):
+    maxEvents: int
+    """
+    The most events in one request.
+    """
+    maxDelay: NotRequired[str]
+    """
+    The longest an event waits for its batch to fill, such as `'5s'`. 1 second by default, 1 minute at most.
+    """
+
+
+class OutputRetry(TypedDict):
+    initialBackoff: NotRequired[str]
+    """
+    The first wait before trying again, such as `'1s'`, which is the default.
+    """
+    maxBackoff: NotRequired[str]
+    """
+    The longest wait between tries. 60 seconds by default, and not less than `initialBackoff`.
+    """
+    giveUpAfter: NotRequired[str]
+    """
+    How long after the first try an event is dropped. 10 minutes by default, 1 hour at most.
+    """
+
+
+class Dataset(TypedDict):
+    uuid: str
+    """
+    The dataset's UUID.
+    """
+    annotate: NotRequired[bool]
+    """
+    Attaches the predictions to the recording as its annotation. True by default.
+    """
+    popName: NotRequired[str]
+    """
+    Labels the annotation `pop:<popName>`. At most 128 bytes: a letter or digit first, then letters, digits, `.`, `_`, `+` and `-`. A short hash of the Pop by default.
+    """
+    streamId: NotRequired[str]
+    """
+    Your own stable id for the camera or stream, to group its runs. At most 255 characters, no control characters.
+    """
+    streamName: NotRequired[str]
+    """
+    The stream's name. At most 255 characters, no control characters, and only with `streamId`.
+    """
+
+
 class Uploaded(TypedDict):
     type: Literal['uploaded']
     id: str
@@ -565,6 +640,48 @@ class Config(TypedDict):
     """
 
 
+type ErrorCode = Literal[
+    'missing_api_key',
+    'unauthorized',
+    'forbidden',
+    'account_required',
+    'rate_limited',
+    'connection_failed',
+    'timed_out',
+    'unexpected_answer',
+    'stopped',
+    'pipeline_closed',
+    'invalid_request',
+    'invalid_pop',
+    'unsupported_pop',
+    'ability_unavailable',
+    'origin_not_allowed',
+    'no_caller',
+    'too_large',
+    'unsupported_media_type',
+    'not_a_single_image',
+    'source_failed',
+    'source_timeout',
+    'upload_stalled',
+    'asset_not_found',
+    'asset_not_ready',
+    'asset_unsupported',
+    'asset_unavailable',
+    'dataset_refused',
+    'dataset_unavailable',
+    'live_source_open',
+    'queue_full',
+    'overloaded',
+    'shutting_down',
+    'pipeline_start_failed',
+    'pipeline_stopped',
+    'internal_error',
+]
+"""
+The codes a program can act on. The server may add others, so `EyePopError.code` takes any string too.
+"""
+
+
 class PopForwardOperator(TypedDict):
     type: NotRequired[
         Literal['full', 'crop', 'crop_with_full_fallback', 'select_crop', 'select_full']
@@ -601,6 +718,51 @@ class RoiContour(TypedDict):
 
 class GroupMemberUpload(TypedDict):
     upload: GroupMemberUploadUpload
+
+
+class Output(TypedDict):
+    name: str
+    """
+    Names the output in warnings. Each output of a source needs its own.
+    """
+    type: Literal['webhook']
+    enabled: NotRequired[bool]
+    """
+    False turns the output off. True by default.
+    """
+    events: NotRequired[
+        list[
+            Literal[
+                'prediction.made',
+                'prediction.tracked',
+                'prediction.selected',
+                'stream.status_changed',
+            ]
+        ]
+    ]
+    """
+    What the output takes. `stream.status_changed` is the source's start and end. All but `prediction.tracked` by default. Name only one of `prediction.made` and `prediction.tracked`.
+    """
+    format: NotRequired[Literal['full', 'envelopeOnly', 'contentOnly']]
+    """
+    How much of each event is sent. `full` by default.
+    """
+    queue: NotRequired[int]
+    """
+    How many events wait for delivery before the oldest is dropped. 0 or left out means 1000.
+    """
+    webhook: Webhook
+    """
+    Where the events are sent.
+    """
+    batch: NotRequired[OutputBatch]
+    """
+    Sends several events in one request.
+    """
+    retry: NotRequired[OutputRetry]
+    """
+    How a failed delivery is tried again.
+    """
 
 
 class PredictedKeyPoints(TypedDict):
@@ -771,6 +933,80 @@ class SetSource(TypedDict):
     camera: NotRequired[Camera]
     live: NotRequired[bool]
     mode: NotRequired[Literal['queue', 'preempt']]
+    realTime: NotRequired[bool]
+    """
+    For a live upload only: says that the media is sent as it is captured. A live upload is not paced without `paced`, so this changes nothing. Not with `paced`.
+    """
+    paced: NotRequired[bool]
+    """
+    For a live upload of a recorded file only: plays it at its own speed instead of as fast as it is sent.
+    """
+    videoMode: NotRequired[Literal['buffer', 'stream']]
+    """
+    For an upload only: `buffer` takes in the whole video before it plays, so that it can seek in it, and `stream` plays it as it arrives. A video that is not live is buffered by default. A live upload cannot be buffered.
+    """
+    targetResolution: NotRequired[TargetResolution]
+    """
+    Scales the video or image down to fit inside this box before inference.
+    """
+    motionDetect: NotRequired[bool]
+    """
+    Runs the Pop only while something moves. A group does not take it, or any other motion option.
+    """
+    motionSensitivity: NotRequired[float]
+    """
+    How little of a grid cell has to change for it to count as moved. Higher reacts to smaller changes. 0.75 by default, or what the Pop sets.
+    """
+    motionThreshold: NotRequired[float]
+    """
+    The share of grid cells that must move for the scene to count as moving. 0.01 by default, or what the Pop sets.
+    """
+    motionGap: NotRequired[int]
+    """
+    Seconds without movement before the motion counts as over. 1 by default, or what the Pop sets.
+    """
+    motionGridX: NotRequired[int]
+    """
+    Grid cells across the frame for motion detection. 10 by default, or what the Pop sets.
+    """
+    motionGridY: NotRequired[int]
+    """
+    Grid cells down the frame for motion detection. 10 by default, or what the Pop sets.
+    """
+    outputs: NotRequired[list[Output]]
+    """
+    Webhooks that get the source's results while it lasts.
+    """
+    events: NotRequired[
+        list[Literal['prediction.made', 'prediction.tracked', 'prediction.selected']]
+    ]
+    """
+    The predictions sent back to you. All by default. Name only one of `prediction.made` and `prediction.tracked`. A photo or group must take `prediction.made`.
+    """
+    dataset: NotRequired[Dataset]
+    """
+    Keeps the recording and its predictions in a dataset. It records for 3600 seconds unless `mediaCacheSeconds` says otherwise, which then must be at least 600.
+    """
+    mediaCacheSeconds: NotRequired[int]
+    """
+    Records the source and keeps the recording's last this many seconds.
+    """
+    mediaCacheReencode: NotRequired[bool]
+    """
+    Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends keyframes too rarely.
+    """
+    mediaCacheMotionOnly: NotRequired[bool]
+    """
+    Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either `mediaCacheSeconds` or `dataset`.
+    """
+    motionPreRoll: NotRequired[float]
+    """
+    Seconds before motion began from which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+    """
+    motionPostRoll: NotRequired[float]
+    """
+    Seconds after motion is over through which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+    """
 
 
 class Prediction(TypedDict):
@@ -881,7 +1117,7 @@ class PredictionMessage(TypedDict):
     prediction: Prediction
 
 
-type SdkType = RunResult | RunStatus | RunEnd | Config
+type SdkType = RunResult | RunStatus | RunEnd | Config | ErrorCode
 """
 What every SDK gives to and takes from an app. None of it is sent on the socket.
 """
