@@ -113,7 +113,7 @@ A photo or a group has the same events, and you can also `await` it, because it 
 - An `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream. An `http` or `https` address plays as a video, even a livestream such as HLS, so it does not reconnect, unless you pass `live: true`.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.reason` is `eos`, `stopped` or `preempted`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
-- `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For `media`, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
+- `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For `media`, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. EyePop's warnings, such as an output that drops events, come as `state` `warning` with its `message` and `info`. A `status` never ends the run.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It keeps trying until you stop it. A video that had started gives an `error` at once, because it would play from the beginning again.
 
 ## Lists

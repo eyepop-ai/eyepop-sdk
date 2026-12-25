@@ -28,6 +28,9 @@
       "$ref": "statusMessage.json"
     },
     {
+      "$ref": "warningMessage.json"
+    },
+    {
       "$ref": "endMessage.json"
     },
     {

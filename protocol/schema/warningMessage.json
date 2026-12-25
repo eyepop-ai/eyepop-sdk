@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/warningMessage.json",
+  "title": "warningMessage",
+  "description": "Something about a source that does not stop it, such as an output that drops events or a livestream that loses frames.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "warning" },
+    "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
+    "message": { "type": "string", "description": "The warning, in words for people." },
+    "info": { "type": "object", "additionalProperties": true, "description": "What the warning is about, such as its code and what was measured." }
+  },
+  "required": ["type", "id"]
+}

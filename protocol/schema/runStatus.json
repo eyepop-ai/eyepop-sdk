@@ -2,16 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/runStatus.json",
   "title": "runStatus",
-  "description": "What a run waits for.",
+  "description": "What a run waits for, or a warning about it.",
   "type": "object",
   "properties": {
     "state": {
       "type": "string",
-      "description": "`retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model."
+      "description": "`retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`. `warning`: EyePop tells of something that does not stop the run. Every other state comes from EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for its model."
     },
     "message": {
       "type": "string",
       "description": "EyePop's words for the state, when it sent some."
+    },
+    "info": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "For `warning`: what the warning is about, as EyePop sent it, such as its code and what was measured."
     },
     "ability": {
       "type": "string",

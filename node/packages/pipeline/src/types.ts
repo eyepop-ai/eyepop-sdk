@@ -50,11 +50,14 @@ export interface Prediction extends Omit<FramePrediction, 'objects'> {
 export interface Result
   extends WithOwnFieldTypes<RunResult, { source: Source; predictions: Prediction[]; error?: EyePopError }> {}
 
-/** What a run waits for. */
+/** What a run waits for, or a warning about it. */
 export interface Status
   extends WithOwnFieldTypes<
     RunStatus,
-    { state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | (string & {}); error: EyePopError }
+    {
+      state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | 'warning' | (string & {})
+      error: EyePopError
+    }
   > {}
 
 /** The events of a run, by name. */
@@ -69,7 +72,7 @@ export interface RunEvents {
   end: RunEnd
   /** The run failed. It ends with either one `end` or one `error`, never both. */
   error: EyePopError
-  /** What the run waits for, so an app can show it. It never ends the run. */
+  /** What the run waits for, or a warning, so an app can show it. It never ends the run. */
   status: Status
 }
 
