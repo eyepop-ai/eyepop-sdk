@@ -112,6 +112,18 @@ test("a login's JWT is exchanged, and wins over the API key in the environment",
   assert.deepEqual(await credentialsSentFor(jwt), [`Bearer ${jwt}`, 'Bearer token'])
 })
 
+test('EYEPOP_JWT wins over EYEPOP_API_KEY', async () => {
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
+  const { fetch, requests } = fakeServer({})
+
+  await createRun({ fetch, env: { ...env, EYEPOP_JWT: jwt } })(ability, photo)
+
+  assert.deepEqual(
+    requests.map(({ headers }) => headers.get('Authorization')),
+    [`Bearer ${jwt}`],
+  )
+})
+
 test('a JWT that already names an account is sent as it is', async () => {
   const encodesToDashAndUnderscore = '>>>???>>>???'
   const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account', name: encodesToDashAndUnderscore })

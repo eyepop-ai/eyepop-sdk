@@ -36,7 +36,7 @@ export function createContext(config: Config, dependencies: Dependencies): Conte
     random,
     timers,
     ...(readFile && { readFile }),
-    credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_API_KEY),
+    credential: usableCredential(config.jwt ?? config.apiKey ?? env.EYEPOP_JWT ?? env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
     authUrl: config.authUrl || env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)],

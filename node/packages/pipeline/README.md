@@ -58,7 +58,7 @@ The optional last argument overrides the environment:
 | Setting       | Environment variable  | Default                      |
 | ------------- | --------------------- | ---------------------------- |
 | `apiKey`      | `EYEPOP_API_KEY`      |                              |
-| `jwt`         |                       |                              |
+| `jwt`         | `EYEPOP_JWT`          |                              |
 | `accountUuid` | `EYEPOP_ACCOUNT_UUID` | the key's account            |
 | `pipelineUrl` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai` |
 | `timeoutMs`   |                       | 900000                       |
