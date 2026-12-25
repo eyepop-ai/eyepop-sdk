@@ -41,10 +41,6 @@ export function playableOf(source: Source | Source[]): Playable {
   return { kind: 'photo', source, file: source, options: {} }
 }
 
-export function blobPartOf(image: Image): Blob | Uint8Array<ArrayBuffer> {
-  return ArrayBuffer.isView(image) ? new Uint8Array(image) : image
-}
-
 function mediaOf(source: Media, media: string | Blob, options: SourceOptions): Playable {
   const isLivestream = options.live === true || (typeof media === 'string' && /^(rtsp|rtmp)s?:/i.test(media))
   return { kind: isLivestream ? 'livestream' : 'video', source, media, options }

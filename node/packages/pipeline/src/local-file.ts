@@ -1,6 +1,6 @@
+import { blobPartOf } from './bytes.ts'
 import type { Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
-import { blobPartOf } from './playable.ts'
 
 const contentTypes: ReadonlyMap<string, string> = new Map([
   ['jpg', 'image/jpeg'],

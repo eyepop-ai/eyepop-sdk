@@ -1,9 +1,8 @@
-import type { TokenStore } from './clients/compute-api.ts'
 import { heartbeatMs, paths } from './constants.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
-import { within } from './http.ts'
-import type { Command, Message, Pop } from './protocol.generated.ts'
+import type { Command, Message } from './protocol.generated.ts'
+import { within } from './retry.ts'
 
 export interface Socket {
   ask(command: Command, isLast: (message: Message) => boolean, media?: Blob): Promise<void>
@@ -13,57 +12,7 @@ export interface Socket {
   closed: Promise<string>
 }
 
-export interface Connection {
-  context: Context
-  socket(): Promise<Socket>
-  close(): void
-}
-
-export function createConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
-  let current: Promise<Socket> | undefined
-  let expiredToken: string | undefined
-
-  async function open(): Promise<Socket> {
-    const token = await tokens.token(context, expiredToken)
-    if (token === expiredToken) throw new EyePopError('unauthorized')
-
-    const socket = await openSocket(context, token)
-    socket.closed.then((reason) => {
-      if (reason === 'credential_expired') expiredToken = token
-    })
-    try {
-      await within(
-        context,
-        socket.ask({ type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result'),
-      )
-    } catch (error) {
-      socket.close()
-      throw error
-    }
-    return socket
-  }
-
-  function socket(): Promise<Socket> {
-    if (current) return current
-    const opening = open()
-    const forget = () => {
-      if (current === opening) current = undefined
-    }
-    opening.then(({ closed }) => closed.then(forget), forget)
-    current = opening
-    return opening
-  }
-
-  return {
-    context,
-    socket,
-    close: () => {
-      current?.then(({ close }) => close()).catch(() => {})
-    },
-  }
-}
-
-async function openSocket(context: Context, token: string): Promise<Socket> {
+export async function openSocket(context: Context, token: string): Promise<Socket> {
   const { WebSocket, pipelineUrl, timers } = context
   const webSocket = new WebSocket(socketUrl(pipelineUrl), ['eyepop.v1', `eyepop.bearer.${token}`])
   const pending = new Map<string, { receive: (message: Message) => void; fail: (error: EyePopError) => void }>()

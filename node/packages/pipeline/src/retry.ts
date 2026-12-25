@@ -1,13 +1,34 @@
 import { firstWaitUpToMs, longestWaitMs } from './constants.ts'
 import type { Context, Timers } from './context.ts'
 import { type ErrorCode, EyePopError } from './error.ts'
-import { AskedToWait } from './http.ts'
 import type { Status } from './types.ts'
 
 export interface Tries {
   stop: AbortSignal
   onRetry(error: EyePopError, retryInMs: number): void
   onStatus(status: Status): void
+}
+
+export class AskedToWait extends Error {
+  readonly error: EyePopError
+  readonly waitMs: number
+
+  constructor(error: EyePopError, waitMs: number) {
+    super(error.message)
+    this.error = error
+    this.waitMs = waitMs
+  }
+}
+
+export async function within<Value>(
+  { timers, requestTimeoutMs }: Pick<Context, 'timers' | 'requestTimeoutMs'>,
+  work: Promise<Value>,
+): Promise<Value> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = timers.setTimeout(() => reject(new EyePopError('timed_out')), requestTimeoutMs)
+  })
+  return Promise.race([work, timeout]).finally(() => timers.clearTimeout(timer))
 }
 
 export async function retrying<Value>(

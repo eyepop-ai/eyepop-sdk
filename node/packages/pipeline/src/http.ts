@@ -1,5 +1,6 @@
 import type { Context } from './context.ts'
 import { type ErrorCode, EyePopError } from './error.ts'
+import { AskedToWait } from './retry.ts'
 
 export async function post(
   { fetch, requestTimeoutMs }: Context,
@@ -19,17 +20,6 @@ function headersOrUnauthorized(bearer: string): Headers {
   }
 }
 
-export async function within<Value>(
-  { timers, requestTimeoutMs }: Pick<Context, 'timers' | 'requestTimeoutMs'>,
-  work: Promise<Value>,
-): Promise<Value> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = timers.setTimeout(() => reject(new EyePopError('timed_out')), requestTimeoutMs)
-  })
-  return Promise.race([work, timeout]).finally(() => timers.clearTimeout(timer))
-}
-
 function throwLost(cause: unknown): never {
   const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
   throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', cause)
@@ -41,17 +31,6 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
     return JSON.parse(text) ?? {}
   } catch (cause) {
     throw new EyePopError('unexpected_answer', cause)
-  }
-}
-
-export class AskedToWait extends Error {
-  readonly error: EyePopError
-  readonly waitMs: number
-
-  constructor(error: EyePopError, waitMs: number) {
-    super(error.message)
-    this.error = error
-    this.waitMs = waitMs
   }
 }
 
