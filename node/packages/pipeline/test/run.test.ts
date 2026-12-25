@@ -236,6 +236,17 @@ test('a refused API key throws unauthorized', async () => {
   })
 })
 
+test("the compute API's rate limit is tried again", async () => {
+  let exchanges = 0
+  const rateLimited = Response.json({ error: 'rate limit exceeded', message: 'too many requests' }, { status: 429 })
+  const exchange = () => (++exchanges === 1 ? rateLimited : Response.json({ access_token: 'token', expires_in: 3600 }))
+  const { fetch } = fakeServer({ exchange })
+
+  await createRun({ fetch, env, random: () => 0 })(ability, photo)
+
+  assert.equal(exchanges, 2)
+})
+
 test('a plain text refusal from the pipeline API still has a code', async () => {
   const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
 
@@ -572,8 +583,13 @@ test('a photo is sent again only after a failure at EyePop, too many requests or
       throw new TypeError('fetch failed')
     },
   ]
-  const lasting = [refusalWith(422, 'invalid_pop'), refusalWith(413, 'too_large')]
+  const lasting = [
+    refusalWith(422, 'invalid_pop'),
+    refusalWith(413, 'too_large'),
+    refusalWith(413, 'Request too large'),
+    () => new Response('not found', { status: 404 }),
+  ]
 
   assert.deepEqual(await Promise.all(temporary.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2, 2])
-  assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1])
+  assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1, 1, 1])
 })
