@@ -19,13 +19,13 @@ export function newConnection(context: Context, tokens: TokenStore, pop: Pop): C
 export function socketOf(connection: Connection): Promise<Socket> {
   const { state } = connection
   if (state.socket) return state.socket
-  const opening = opened(connection)
-  const forget = () => {
-    if (state.socket === opening) state.socket = undefined
+  const socketOpening = opened(connection)
+  const forgetClosedSocket = () => {
+    if (state.socket === socketOpening) state.socket = undefined
   }
-  opening.then(({ closed }) => closed.promise.then(forget), forget)
-  state.socket = opening
-  return opening
+  socketOpening.then(({ closed }) => closed.promise.then(forgetClosedSocket), forgetClosedSocket)
+  state.socket = socketOpening
+  return socketOpening
 }
 
 export function closeConnection({ state }: Connection): void {
@@ -41,8 +41,8 @@ async function opened({ context, tokens, pop, state }: Connection): Promise<Sock
     if (reason === 'credential_expired') state.expiredToken = token
   })
   try {
-    const popSet = ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result')
-    await within(context, popSet)
+    const popAnswered = ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result')
+    await within(context, popAnswered)
   } catch (error) {
     quit(socket)
     throw error

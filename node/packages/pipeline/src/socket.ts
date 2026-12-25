@@ -24,9 +24,9 @@ export interface Socket {
 
 export async function openSocket(context: Context, token: string): Promise<Socket> {
   const { WebSocket, pipelineUrl, timers } = context
-  const url = socketUrl(pipelineUrl)
-  const protocols = ['eyepop.v1', `eyepop.bearer.${token}`]
-  const webSocket = new WebSocket(url, protocols)
+  const pipelineSocketUrl = socketUrl(pipelineUrl)
+  const subprotocols = ['eyepop.v1', `eyepop.bearer.${token}`]
+  const webSocket = new WebSocket(pipelineSocketUrl, subprotocols)
   const socket: Socket = {
     webSocket,
     timers,
@@ -41,10 +41,10 @@ export async function openSocket(context: Context, token: string): Promise<Socke
     receive(socket, data)
   })
 
-  const refused = socket.closed.promise.then(() => Promise.reject(socket.state.failedWith))
+  const closedBeforeOpen = socket.closed.promise.then(() => Promise.reject(socket.state.failedWith))
   try {
-    const openedOrRefused = Promise.race([opened.promise, refused])
-    await within(context, openedOrRefused)
+    const openedOrClosed = Promise.race([opened.promise, closedBeforeOpen])
+    await within(context, openedOrClosed)
   } catch (error) {
     end(socket)
     throw error
@@ -60,27 +60,27 @@ export function ask(
   media?: Blob,
 ): Promise<void> {
   const { asked, failedWith } = socket.state
-  const answered = new Promise<void>((resolve, reject) => {
+  const lastAnswer = new Promise<void>((resolve, reject) => {
     if (failedWith) return reject(failedWith)
-    const receive = (message: Message) => {
+    const receiveAnswer = (message: Message) => {
       const failure = failureIn(message)
       if (failure) reject(failure)
       else if (isLast(message)) resolve()
     }
-    asked.set(command.id, { receive, fail: reject })
+    asked.set(command.id, { receive: receiveAnswer, fail: reject })
     sendCommand(socket, command, media)
   })
-  return answered.finally(() => asked.delete(command.id))
+  return lastAnswer.finally(() => asked.delete(command.id))
 }
 
 export function sendCommand({ webSocket }: Socket, command: Command, media?: Blob): void {
-  const data = media ? withMedia(command, media) : JSON.stringify(command)
-  webSocket.send(data)
+  const outgoingMessage = media ? withMedia(command, media) : JSON.stringify(command)
+  webSocket.send(outgoingMessage)
 }
 
 export function sendChunk({ webSocket }: Socket, bytes: Blob): void {
-  const chunk = new Blob([Uint8Array.of(chunkOfUpload), bytes])
-  webSocket.send(chunk)
+  const uploadChunkMessage = new Blob([Uint8Array.of(chunkOfUpload), bytes])
+  webSocket.send(uploadChunkMessage)
 }
 
 export function quit(socket: Socket): void {
@@ -88,9 +88,9 @@ export function quit(socket: Socket): void {
   end(socket)
 }
 
-function receive(socket: Socket, data: string): void {
+function receive(socket: Socket, messageText: string): void {
   try {
-    const message = parsed(data)
+    const message = parsed(messageText)
     if (!message) end(socket, '', new EyePopError('unexpected_answer'))
     else if ('id' in message && message.id) socket.state.asked.get(message.id)?.receive(message)
     else if (message.type === 'error') end(socket, message.error, failureIn(message))
@@ -124,12 +124,12 @@ const chunkOfUpload = 1
 const combinedUpload = 2
 
 function withMedia(command: Command, media: Blob): Blob {
-  const json = JSON.stringify(command)
-  const header = new TextEncoder().encode(json)
-  const prefix = new DataView(new ArrayBuffer(5))
-  prefix.setUint8(0, combinedUpload)
-  prefix.setUint32(1, header.length)
-  return new Blob([prefix.buffer, header, media])
+  const commandJson = JSON.stringify(command)
+  const commandHeader = new TextEncoder().encode(commandJson)
+  const framePrefix = new DataView(new ArrayBuffer(5))
+  framePrefix.setUint8(0, combinedUpload)
+  framePrefix.setUint32(1, commandHeader.length)
+  return new Blob([framePrefix.buffer, commandHeader, media])
 }
 
 function parsed(data: string): Message | undefined {

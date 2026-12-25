@@ -62,26 +62,26 @@ export function runMedia(
       },
       { signal: over.signal },
     )
-    const sourceOrigin = originOf(origin)
-    const setSource: Command = { ...options, type: 'setSource', id: sourceId, ...sourceOrigin }
-    const ended = ask(socket, setSource, (message) => {
+    const urlOrUpload = originOf(origin)
+    const setSourceCommand: Command = { ...options, type: 'setSource', id: sourceId, ...urlOrUpload }
+    const sourceEnded = ask(socket, setSourceCommand, (message) => {
       answered.resolve()
       if (message.type === 'start') started.resolve()
       if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advanceUpload(message)
       return receive(message)
     }).finally(() => over.abort())
     const inOneTry = (work: Promise<unknown>) => {
-      const workOrEnd = Promise.race([work, ended])
-      return within(connection.context, workOrEnd).catch((error: EyePopError) => {
+      const workOrSourceEnd = Promise.race([work, sourceEnded])
+      return within(connection.context, workOrSourceEnd).catch((error: EyePopError) => {
         if (error.code === 'timed_out') quit(socket)
         throw error
       })
     }
     await inOneTry(answered.promise)
-    await Promise.race([started.promise, uploaded.promise, ended])
+    await Promise.race([started.promise, uploaded.promise, sourceEnded])
     await inOneTry(started.promise)
     return {
-      ended: ended.catch((error) => {
+      ended: sourceEnded.catch((error) => {
         playback = onDrop(playback)
         throw error
       }),
@@ -104,15 +104,15 @@ export function runMedia(
 
   const { on, emit } = withEvents(async (): Promise<void> => {
     try {
-      const played = play()
-      const stopped = aborted(stopping.signal)
-      await Promise.race([played, stopped])
+      const playing = play()
+      const stoppedByUser = aborted(stopping.signal)
+      await Promise.race([playing, stoppedByUser])
     } finally {
       stopping.abort()
       whenFinished()
     }
-    const end = endOf(playback)
-    emit('end', end)
+    const runEnd = endOf(playback)
+    emit('end', runEnd)
   })
 
   function stop() {

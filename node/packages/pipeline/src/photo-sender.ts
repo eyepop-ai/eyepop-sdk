@@ -38,21 +38,21 @@ const uploadMember = (file: Blob, contentType: string): Member => ({
 
 async function memberOf(member: Image | string, readFile: Context['readFile']): Promise<Member> {
   if (typeof member !== 'string') {
-    const blob = blobOf(member)
-    return uploadMember(blob, contentType)
+    const memberBlob = blobOf(member)
+    return uploadMember(memberBlob, contentType)
   }
   const path = pathOf(member)
   if (path === undefined) return { command: { url: member } }
   const file = await fileAt(path, readFile)
-  const type = file.type.startsWith('image/') ? file.type : contentType
-  return uploadMember(file, type)
+  const memberContentType = file.type.startsWith('image/') ? file.type : contentType
+  return uploadMember(file, memberContentType)
 }
 
 async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {
   if (photo.kind === 'photo') return { origin: { upload: { contentType } }, media: blobOf(photo.file) }
 
-  const reading = photo.members.map((member) => memberOf(member, readFile))
-  const members = await Promise.all(reading)
+  const membersBeingRead = photo.members.map((member) => memberOf(member, readFile))
+  const members = await Promise.all(membersBeingRead)
   const files = members.flatMap(({ file }) => file ?? [])
   return {
     origin: { group: members.map(({ command }) => command) },
@@ -72,7 +72,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     let answer = noAnswer()
     const answered = Promise.withResolvers<void>()
     const started = Promise.withResolvers<void>()
-    const ended = ask(
+    const photoEnded = ask(
       socket,
       { ...photo.options, ...origin, type: 'setSource', id },
       (message) => {
@@ -87,8 +87,8 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     )
     const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
     const inOneTry = (work: Promise<unknown>) => {
-      const workOrEnd = Promise.race([work, ended])
-      return within(connection.context, workOrEnd).catch((error: EyePopError) => {
+      const workOrPhotoEnd = Promise.race([work, photoEnded])
+      return within(connection.context, workOrPhotoEnd).catch((error: EyePopError) => {
         if (error.code === 'timed_out') stopSource()
         throw error
       })
@@ -96,8 +96,8 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     stop.addEventListener('abort', stopSource)
     try {
       await inOneTry(answered.promise)
-      await Promise.race([started.promise, ended])
-      await inOneTry(ended)
+      await Promise.race([started.promise, photoEnded])
+      await inOneTry(photoEnded)
     } finally {
       stop.removeEventListener('abort', stopSource)
     }
