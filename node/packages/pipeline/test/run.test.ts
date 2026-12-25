@@ -63,6 +63,17 @@ test('uploads the photo with its Pop', async () => {
   assert.deepEqual(await image.bytes(), photo)
 })
 
+test('the options of a photo go with its Pop', async () => {
+  const { fetch, requests } = fakeServer({})
+  const roi = { type: 'rectangle' as const, x: 1, y: 2, width: 3, height: 4 }
+
+  await createRun({ fetch, env })(ability, { file: photo, roi })
+
+  const form = await requests[1]?.formData()
+  const pop = { components: [{ type: 'inference', ability }] }
+  assert.deepEqual(await new Response(form?.get('request')).json(), { pop, roi })
+})
+
 test('takes a Blob and a full Pop as they are', async () => {
   const { fetch, requests } = fakeServer({})
   const pop = { components: [{ type: 'inference' as const, ability, params: { threshold: 0.5 } }] }

@@ -177,6 +177,30 @@ test('gives a result for each prediction, with the compute units so far', async 
   ])
 })
 
+test('the options of an address go with its source', async (t) => {
+  const fake = fakeServer()
+  record(t, createRun(fake.dependencies)(ability, { media: camera, fps: '5/1' }))
+  await settle()
+
+  assert.deepEqual(fake.socket().sent('setSource'), [{ type: 'setSource', id, url: camera, fps: '5/1' }])
+})
+
+test('an https address with live: true reconnects as a livestream does', async (t) => {
+  const wait = useFakeTime()
+  const fake = fakeServer()
+  const { finishes } = record(
+    t,
+    createRun(fake.dependencies)(ability, { media: 'https://example.com/live.m3u8', live: true }),
+  )
+  await settle()
+  fake.socket().says(start)
+
+  fake.socket().drops()
+  await wait(1000)
+
+  assert.deepEqual([fake.socket(1).sent('setSource').length, finishes], [1, []])
+})
+
 test('a message of a type the SDK does not know is ignored', async (t) => {
   const { socket, results } = await playing(t)
 
@@ -597,7 +621,8 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const tokens = createTokenStore()
   const sender = createPhotoSender(createConnection(context, tokens, { components: [] }))
   t.after(sender.close)
-  const sendUntil = (photo: Uint8Array, stop: AbortSignal) => sender.send(photo, { stop, onRetry: () => {} })
+  const sendUntil = (file: Uint8Array, stop: AbortSignal) =>
+    sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {} })
   return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
 }
 
@@ -637,6 +662,47 @@ test('every photo of a list goes on one socket without waiting for another to en
   assert.deepEqual(answers.slice(0, 2), [['one'], ['two']])
   assert.deepEqual([sentBeforeAnEnd, list.sockets.length], [17, 1])
   assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, upload: { contentType: 'image/*' } })
+})
+
+test('the options of a photo in a list go with its source', async (t) => {
+  const params = [{ componentId: 1, values: { prompt: 'a dog' } }]
+  const list = runList(t, [{ file: photo, params }])
+
+  const { command } = await upload(list, 0, 0)
+
+  assert.deepEqual(command, {
+    type: 'setSource',
+    id: command.id,
+    params,
+    upload: { contentType: 'image/*' },
+  })
+})
+
+test('a group is one source with its images in order, and gives one result', async (t) => {
+  const address = 'https://example.com/photo.jpg'
+  const group = { group: [new Uint8Array([1, 2]), address, new Blob([new Uint8Array([3])])] }
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, group)
+  const { results } = record(t, run)
+
+  const one = await upload(fake, 0, 0)
+  one.sees('both')
+  one.ends()
+  const result = await run
+  await settle()
+
+  assert.deepEqual(one.command, {
+    type: 'setSource',
+    id: one.command.id,
+    group: [
+      { upload: { contentType: 'image/*', bytes: 2 } },
+      { url: address },
+      { upload: { contentType: 'image/*', bytes: 1 } },
+    ],
+  })
+  assert.deepEqual(fake.socket().uploaded, [[1, 2, 3]])
+  assert.equal(result.source, group)
+  assert.deepEqual([results, fake.socket().closed], [[result], true])
 })
 
 test('a stopped photo stops its source on the server', async (t) => {

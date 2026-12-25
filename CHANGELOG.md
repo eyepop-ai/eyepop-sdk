@@ -8,6 +8,8 @@ Version 5 is being written from the start, TypeScript first.
 
 ### Added
 
+- TypeScript: a source can be an object with options that go to EyePop unchanged, such as `{ file, roi }` or `{ media, fps }`. `live: true` plays an address as a livestream.
+- TypeScript: `{ group: [...] }` looks at several images together and gives one result.
 - TypeScript: `eyepop.run(pop, photo)` looks at one photo, in a browser or in Node, and gives back every prediction and the compute units used. You can `await` it or listen to its events.
 - TypeScript: `eyepop.run(pop, address)` follows a livestream, or a photo or video behind a link, with `result`, `end` and `error` events and `stop()`. `end` gives a `reason`: `eos`, `stopped` or `preempted`. A livestream reconnects when the connection drops.
 - TypeScript: an ability name without a tag gets `:latest`, so `eyepop.person` runs `eyepop.person:latest`.
