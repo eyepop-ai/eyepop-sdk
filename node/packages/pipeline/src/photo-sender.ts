@@ -64,9 +64,11 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     stop.throwIfAborted()
     const id = `photo-${++sent}`
     let answer = noAnswer()
+    const started = Promise.withResolvers<void>()
     const ended = socket.ask(
       { ...photo.options, ...origin, type: 'setSource', id },
       (message) => {
+        if (message.type === 'start') started.resolve()
         answer = collect(answer, message)
         const status = statusOf(message)
         if (status) onStatus(status)
@@ -77,6 +79,7 @@ export function createPhotoSender(connection: Connection): PhotoSender {
     const stopSource = () => socket.send({ type: 'stopSource', id })
     stop.addEventListener('abort', stopSource)
     try {
+      await Promise.race([started.promise, ended])
       await within(connection.context, ended).catch((error: EyePopError) => {
         if (error.code === 'timed_out') stopSource()
         throw error
