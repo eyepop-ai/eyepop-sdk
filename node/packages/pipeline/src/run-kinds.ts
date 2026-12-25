@@ -2,12 +2,12 @@ import { runList } from './list-run.ts'
 import { type Player, type Retries, runMedia } from './media-run.ts'
 import { runPhoto } from './photo-run.ts'
 import type { PhotoSender } from './photo-sender.ts'
-import { type Playable, type PlayablePhoto, playableOf } from './playable.ts'
+import { type Playable, type PlayableFile, playableOf } from './playable.ts'
 import { retrying, type Tries } from './retry.ts'
 import type { Result, Run } from './types.ts'
 
 export interface Means extends Player {
-  upload(photo: Extract<PlayablePhoto, { kind: 'photo' }>, tries: Tries): Promise<Result>
+  upload(photo: PlayableFile, tries: Tries): Promise<Result>
   openSender(): PhotoSender
 }
 

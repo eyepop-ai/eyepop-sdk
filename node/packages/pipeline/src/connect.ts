@@ -3,7 +3,7 @@ import { createPipelineApi } from './clients/pipeline-api.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { createPhotoSender } from './photo-sender.ts'
-import { type PlayablePhoto, playableOf } from './playable.ts'
+import { type PlayableFile, playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import type { Tries } from './retry.ts'
@@ -25,7 +25,7 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
       if (closed) throw new EyePopError('pipeline_closed')
     }
 
-    async function upload(photo: Extract<PlayablePhoto, { kind: 'photo' }>, tries: Tries) {
+    async function upload(photo: PlayableFile, tries: Tries) {
       refuseWhenClosed()
       return pipelineApi.uploadPhoto(popFrom(pop), photo, tries)
     }

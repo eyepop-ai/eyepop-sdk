@@ -13,8 +13,9 @@ interface Address {
   options: SourceOptions
 }
 
-export type PlayablePhoto =
-  (Single & { kind: 'photo'; file: Image }) | (Single & { kind: 'group'; members: (Image | string)[] })
+export type PlayableFile = Single & { kind: 'photo'; file: Image }
+
+export type PlayablePhoto = PlayableFile | (Single & { kind: 'group'; members: (Image | string)[] })
 
 export type Playable =
   | PlayablePhoto

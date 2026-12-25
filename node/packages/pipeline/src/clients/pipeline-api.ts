@@ -2,17 +2,15 @@ import { paths } from '../constants.ts'
 import type { Context } from '../context.ts'
 import { EyePopError } from '../error.ts'
 import { answerOf, post, refusalOf } from '../http.ts'
-import { blobPartOf, type PlayablePhoto } from '../playable.ts'
+import { blobPartOf, type PlayableFile } from '../playable.ts'
 import { withObjects } from '../prediction.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
 import type { Result } from '../types.ts'
 import type { TokenStore } from './compute-api.ts'
 
-type SinglePhoto = Extract<PlayablePhoto, { kind: 'photo' }>
-
 export interface PipelineApi {
-  uploadPhoto(pop: Pop, photo: SinglePhoto, tries: Tries): Promise<Result>
+  uploadPhoto(pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result>
 }
 
 export function createPipelineApi(context: Context, tokens: TokenStore): PipelineApi {
@@ -30,7 +28,7 @@ export function createPipelineApi(context: Context, tokens: TokenStore): Pipelin
     return answerOf<UploadAnswer>(response)
   }
 
-  async function uploadPhoto(pop: Pop, photo: SinglePhoto, tries: Tries): Promise<Result> {
+  async function uploadPhoto(pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
     const form = photoForm(pop, photo)
     const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, tries)
     if (!Array.isArray(predictions)) throw new EyePopError('unexpected_answer')
@@ -40,7 +38,7 @@ export function createPipelineApi(context: Context, tokens: TokenStore): Pipelin
   return { uploadPhoto }
 }
 
-function photoForm(pop: Pop, { file, options }: SinglePhoto): FormData {
+function photoForm(pop: Pop, { file, options }: PlayableFile): FormData {
   const form = new FormData()
   form.append('request', new Blob([JSON.stringify({ ...options, pop })], { type: 'application/json' }))
   form.append('image', new Blob([blobPartOf(file)], { type: 'image/*' }))
