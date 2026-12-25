@@ -642,13 +642,16 @@ test('every photo of a list goes on one socket without waiting for another to en
 test('a stopped photo stops its source on the server', async (t) => {
   const list = photoSender(t)
   const stopping = new AbortController()
-  list.sendUntil(new Uint8Array([0]), stopping.signal).catch(() => {})
+  const stopped = list.sendUntil(new Uint8Array([0]), stopping.signal)
   const one = await upload(list, 0, 0)
 
   stopping.abort()
   await settle()
+  const stopSources = list.socket().sent('stopSource')
+  one.ends('stopped')
+  await stopped
 
-  assert.deepEqual(list.socket().sent('stopSource'), [{ type: 'stopSource', id: one.command.id }])
+  assert.deepEqual(stopSources, [{ type: 'stopSource', id: one.command.id }])
 })
 
 test('each photo that ends lets one photo refused with queue_full be sent again', async (t) => {
