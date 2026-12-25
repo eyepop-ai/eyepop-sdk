@@ -660,7 +660,7 @@ class Config(TypedDict):
     """
     timeoutMs: NotRequired[float]
     """
-    How long the SDK keeps trying a photo or the start of a video before it gives the last error. 15 minutes by default. A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter.
+    How long the SDK keeps trying a photo or the start of a video before it gives the last error. 15 minutes by default. A livestream keeps trying until it is stopped. One try takes at most 3 minutes, or `timeoutMs` if that is shorter, not counting the time a photo of a list waits in line.
     """
 
 
