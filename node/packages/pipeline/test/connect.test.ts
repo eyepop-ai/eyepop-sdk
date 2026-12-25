@@ -43,6 +43,7 @@ class FakeWebSocket extends EventTarget {
   }
 
   send(data: string | Blob) {
+    if (typeof data === 'string' && this.bufferedAmount > 0) this.bufferedAmount += data.length
     if (typeof data === 'string') return this.takes(data)
     this.traffic.push(data)
     void data.bytes().then((bytes) => {
@@ -483,8 +484,9 @@ test('a connection still sending an upload does not count as dropped', async (t)
   const wait = useFakeTime()
   const { sockets, socket } = await playing(t, { answersPings: false })
 
-  for (const unsent of [3_000_000, 2_000_000, 1_000_000]) {
-    socket().bufferedAmount = unsent
+  socket().bufferedAmount = 3_000_000
+  for (let tick = 0; tick < 3; tick++) {
+    socket().bufferedAmount -= 1
     await wait(20_000)
   }
 
