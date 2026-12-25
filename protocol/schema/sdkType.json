@@ -15,6 +15,9 @@
     },
     {
       "$ref": "config.json"
+    },
+    {
+      "$ref": "errorCode.json"
     }
   ]
 }

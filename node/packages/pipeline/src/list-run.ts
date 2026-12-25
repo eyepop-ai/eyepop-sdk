@@ -1,4 +1,4 @@
-import { EyePopError } from './error.ts'
+import { type ErrorCode, EyePopError } from './error.ts'
 import { playableOf } from './playable.ts'
 import { handled, withEvents } from './run-events.ts'
 import type { Result, Run, Source } from './types.ts'
@@ -8,7 +8,7 @@ interface Outcome {
   computeUnits: number
 }
 
-const codesThatFailEveryItem = [
+const codesThatFailEveryItem: string[] = [
   'missing_api_key',
   'pipeline_closed',
   'unauthorized',
@@ -18,7 +18,7 @@ const codesThatFailEveryItem = [
   'invalid_pop',
   'unsupported_pop',
   'ability_unavailable',
-]
+] satisfies ErrorCode[]
 
 export function runList(
   sources: Source[],

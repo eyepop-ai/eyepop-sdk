@@ -25,6 +25,8 @@ Version 5 is being written from the start, TypeScript first.
 - TypeScript: an example web page that finds the people in front of your webcam or in a photo you pick, and shows the JSON.
 - TypeScript: every exported type and function has documentation that an editor shows on hover.
 - TypeScript: `EyePopError.code` lists the known codes, such as `'unauthorized'`, so an editor suggests them. A code it does not list still fits.
+- TypeScript and Python: the `setSource` type has more of EyePop's source options, such as `motionDetect`, `outputs` and `dataset`.
+- TypeScript and Python: `ErrorCode` is generated from the protocol, and also lists EyePop's codes for assets, datasets, stalled uploads and tokens without a user.
 
 ### Changed
 

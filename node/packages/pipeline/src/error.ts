@@ -1,32 +1,6 @@
-/** The codes a program can act on. The server may add others, so `EyePopError.code` takes any string too. */
-export type ErrorCode =
-  | 'missing_api_key'
-  | 'unauthorized'
-  | 'forbidden'
-  | 'account_required'
-  | 'rate_limited'
-  | 'connection_failed'
-  | 'timed_out'
-  | 'unexpected_answer'
-  | 'stopped'
-  | 'pipeline_closed'
-  | 'invalid_request'
-  | 'invalid_pop'
-  | 'unsupported_pop'
-  | 'ability_unavailable'
-  | 'origin_not_allowed'
-  | 'too_large'
-  | 'unsupported_media_type'
-  | 'not_a_single_image'
-  | 'source_failed'
-  | 'source_timeout'
-  | 'live_source_open'
-  | 'queue_full'
-  | 'overloaded'
-  | 'shutting_down'
-  | 'pipeline_start_failed'
-  | 'pipeline_stopped'
-  | 'internal_error'
+import type { ErrorCode } from './protocol.generated.ts'
+
+export type { ErrorCode }
 
 const messagesOfOwnCodes: Partial<Record<ErrorCode, string>> = {
   missing_api_key: 'Set EYEPOP_API_KEY, or pass an apiKey or a jwt.',

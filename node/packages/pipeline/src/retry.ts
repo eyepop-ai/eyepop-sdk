@@ -1,6 +1,6 @@
 import { firstWaitUpToMs, longestWaitMs } from './constants.ts'
 import type { Context } from './context.ts'
-import { EyePopError } from './error.ts'
+import { type ErrorCode, EyePopError } from './error.ts'
 import { AskedToWait } from './http.ts'
 
 export interface Tries {
@@ -37,7 +37,7 @@ function randomWait(failures: number, random: () => number): number {
   return random() * Math.min(firstWaitUpToMs * 2 ** failures, longestWaitMs)
 }
 
-const temporaryCodes = [
+const temporaryCodes: string[] = [
   'connection_failed',
   'timed_out',
   'rate_limited',
@@ -50,7 +50,7 @@ const temporaryCodes = [
   'source_timeout',
   'asset_unavailable',
   'dataset_unavailable',
-]
+] satisfies ErrorCode[]
 
 async function sleep(milliseconds: number, stop: AbortSignal): Promise<void> {
   if (stop.aborted) return
