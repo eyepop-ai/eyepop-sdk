@@ -57,7 +57,7 @@ export class AskedToWait extends Error {
 
 export async function refusalOf(response: Response): Promise<Error> {
   const { pipelineApiCode, message } = refusalIn(await response.text().catch(throwLost))
-  const error = new EyePopError(pipelineApiCode ?? statusCodes[response.status] ?? 'internal_error', message)
+  const error = new EyePopError(pipelineApiCode ?? codeOf(response.status), message)
   const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
@@ -73,6 +73,9 @@ function refusalIn(text: string): { pipelineApiCode?: string; message: string } 
 }
 
 const isCode = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value)
+
+const codeOf = (status: number): ErrorCode =>
+  statusCodes[status] ?? (status < 500 ? 'invalid_request' : 'internal_error')
 
 const statusCodes: Record<number, ErrorCode> = {
   400: 'account_required',

@@ -583,8 +583,13 @@ test('a photo is sent again only after a failure at EyePop, too many requests or
       throw new TypeError('fetch failed')
     },
   ]
-  const lasting = [refusalWith(422, 'invalid_pop'), refusalWith(413, 'too_large')]
+  const lasting = [
+    refusalWith(422, 'invalid_pop'),
+    refusalWith(413, 'too_large'),
+    refusalWith(413, 'Request too large'),
+    () => new Response('not found', { status: 404 }),
+  ]
 
   assert.deepEqual(await Promise.all(temporary.map(timesSent)), [2, 2, 2, 2, 2, 2, 2, 2, 2])
-  assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1])
+  assert.deepEqual(await Promise.all(lasting.map(timesSent)), [1, 1, 1, 1])
 })
