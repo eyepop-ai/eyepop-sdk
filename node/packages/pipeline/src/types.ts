@@ -20,7 +20,7 @@ export type Photo = Blob | Uint8Array
 
 /**
  * The address of a video, a livestream or a photo, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`.
- * The server works out what it is.
+ * Only an `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream, which reconnects when the connection drops.
  */
 export type Media = string
 
@@ -67,7 +67,7 @@ export interface RunEvents {
  */
 export interface Run {
   on<Event extends keyof RunEvents>(event: Event, callback: (value: RunEvents[Event]) => void): this
-  /** Stops the run. It then gives one `end`, and no more results. An awaited photo run throws `stopped`. */
+  /** Stops the run. It then gives one `end`, and no more results. An awaited run of a photo or a list of photos throws `stopped`. */
   stop(): void
 }
 

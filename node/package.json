@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "browser": "vite examples/browser --mode test --open"
+    "browser": "vite examples/browser --open"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

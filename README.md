@@ -14,10 +14,12 @@ Client SDKs for the EyePop pipeline API. Version 5 is being written from the sta
 
 ## Example
 
-A web page that finds the people in front of your webcam or in a photo you pick, with the TypeScript SDK. It needs Node 24 or later and an EyePop API key:
+A web page that finds the people in front of your webcam or in a photo you pick, with the TypeScript SDK. It needs Node 24 or later and an EyePop API key. The page asks for the key, and fills it in when a `.env.local` file at the root of the repository sets `EYEPOP_API_KEY`:
 
 ```sh
 cd node
 npm install
 npm run browser
 ```
+
+The page can take an API key because it runs only on your own machine. A page you publish passes a JWT, never an API key.

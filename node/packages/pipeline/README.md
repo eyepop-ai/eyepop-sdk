@@ -1,6 +1,6 @@
 # EyePop for TypeScript
 
-Find things in photos and livestreams, from a browser or Node 24 or later. Not released yet.
+Find things in photos, videos and livestreams, from a browser or Node 24 or later. Not released yet.
 
 Set `EYEPOP_API_KEY`, then:
 
@@ -76,9 +76,10 @@ const run = eyepop
 run.stop()
 ```
 
-A photo has the same events, and it is the only one you can also `await`, because it has one result.
+A photo has the same events, and you can also `await` it, because it has one result. So can a list of photos: see [Lists](#lists).
 
 - EyePop opens the address, so it must be reachable from the internet. It can start with `rtsp`, `rtsps`, `rtmp`, `rtmps`, `http` or `https`. A link to a photo or a video works the same way.
+- Only an `rtsp`, `rtsps`, `rtmp` or `rtmps` address plays as a livestream. An `http` or `https` address plays as a video, even a livestream such as HLS, so it does not reconnect.
 - A run finishes with one `end` or one `error`, never both. `stop()` gives `end`. `total.reason` is `eos`, `stopped` or `preempted`. `total.computeUnits` is what EyePop reported for the run, or so far when you stop it. The `computeUnits` of each result can lag behind it.
 - An `error` that nobody listens for is thrown.
 - `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For an address, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
@@ -94,7 +95,7 @@ const results = await eyepop.run('eyepop.person:latest', photos)
 for (const result of results) console.log(result.source, result.error ?? result.predictions)
 ```
 
-A photo that fails gives a `result` with its `error`, and the others carry on. The run as a whole fails only when nothing in the list could work, such as with a refused API key.
+A photo that fails gives a `result` with its `error`, and the others carry on. The run as a whole fails only when nothing in the list could work, such as with a refused API key. After `stop()`, an awaited list throws `stopped`.
 
 A list can also hold addresses, such as several cameras. That run cannot be awaited, so listen for its events. `stop()` stops everything, and `end` comes when every item has ended.
 
