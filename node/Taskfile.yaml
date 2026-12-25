@@ -32,7 +32,7 @@ tasks:
       - npm run typecheck --workspaces
 
   test:
-    desc: Run every test. The integration tests need a key in ../.env.test
+    desc: Run every test. The integration tests need a key in ../.env.local
     deps: [install]
     cmds:
       - npm test --workspaces
