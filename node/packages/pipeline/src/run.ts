@@ -1,16 +1,18 @@
 import type { OpenPipeline } from './connect.ts'
 import { playableOf } from './playable.ts'
 import type { Pop } from './protocol.generated.ts'
-import { runPlayable } from './run-kinds.ts'
+import { runPlayable, type Started } from './run-kinds.ts'
 import type { Config, EyePop, Media, Photo, Result, Run, Source } from './types.ts'
 
 export function createRun(open: OpenPipeline): EyePop['run'] {
   function run(pop: string | Pop, photo: Photo, config?: Config): Run & Promise<Result>
+  function run(pop: string | Pop, photos: Photo[], config?: Config): Run & Promise<Result[]>
   function run(pop: string | Pop, media: Media, config?: Config): Run
+  function run(pop: string | Pop, sources: Source[], config?: Config): Run
   function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>)
-  function run(pop: string | Pop, source: Source, config?: Config): Run | (Run & Promise<Result>) {
+  function run(pop: string | Pop, source: Source | Source[], config?: Config): Started {
     try {
-      return open(pop, config).run(source)
+      return open(pop, config).run(source as Source)
     } catch (error) {
       return failedRun(source, error)
     }
@@ -19,7 +21,7 @@ export function createRun(open: OpenPipeline): EyePop['run'] {
   return run
 }
 
-function failedRun(source: Source, error: unknown): Run | (Run & Promise<Result>) {
+function failedRun(source: Source | Source[], error: unknown): Started {
   const fail = () => {
     throw error
   }

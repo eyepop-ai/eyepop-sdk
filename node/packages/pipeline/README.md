@@ -84,6 +84,20 @@ A photo has the same events, and it is the only one you can also `await`, becaus
 - `status` tells you what the run waits for, so you can show it. `state` is `retrying` before the SDK tries again, with the `error` and `retryInMs`. For an address, EyePop can also report what it waits for, such as `warming` while a model starts, with its own `message` and the `ability`. A `status` never ends the run.
 - When the connection to EyePop drops, a livestream reconnects and carries on. It keeps trying until you stop it. A video that had started gives an `error` at once, because it would play from the beginning again.
 
+## Lists
+
+Pass a list to run many photos in one run. `await` gives a `result` for each, in the same order:
+
+```ts
+const results = await eyepop.run('eyepop.person:latest', photos)
+
+for (const result of results) console.log(result.source, result.error ?? result.predictions)
+```
+
+A photo that fails gives a `result` with its `error`, and the others carry on. The run as a whole fails only when nothing in the list could work, such as with a refused API key.
+
+A list can also hold addresses, such as several cameras. That run cannot be awaited, so listen for its events. `stop()` stops everything, and `end` comes when every item has ended.
+
 ## A pipeline to keep
 
 `connect` gives you a pipeline to keep. It takes the same settings as `run`:
@@ -97,7 +111,7 @@ pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.pr
 pipeline.close()
 ```
 
-Each photo is its own request. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
+Each single photo is its own request, and the photos of a list share one connection. Each address plays on a connection of its own, which closes when its run ends, so you can run many livestreams at once, and each reconnects or fails alone. `close()` ends what is still running.
 
 ## In a browser
 

@@ -866,6 +866,10 @@ class RunResult(TypedDict):
     """
     The compute units used. For an address, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run.
     """
+    error: NotRequired[Any]
+    """
+    Why an item of a list failed. Only in a list, on an item that failed.
+    """
 
 
 class PredictionMessage(TypedDict):
