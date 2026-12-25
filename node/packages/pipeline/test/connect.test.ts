@@ -598,8 +598,8 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const tokens = createTokenStore()
   const sender = createPhotoSender(createConnection(context, tokens, { components: [] }))
   t.after(sender.close)
-  const tries = { stop: new AbortController().signal, onRetry: () => {} }
-  return { ...fake, send: (photo: Uint8Array) => sender.send(photo, tries) }
+  const sendUntil = (photo: Uint8Array, stop: AbortSignal) => sender.send(photo, { stop, onRetry: () => {} })
+  return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
 }
 
 const labelsOf = async (results: Promise<Result>[]) =>
@@ -637,6 +637,18 @@ test('every photo of a list goes on one socket without waiting for another to en
   assert.deepEqual(answers.slice(0, 2), [['one'], ['two']])
   assert.deepEqual([sentBeforeAnEnd, list.sockets.length], [17, 1])
   assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, upload: { contentType: 'image/*' } })
+})
+
+test('a stopped photo stops its source on the server', async (t) => {
+  const list = photoSender(t)
+  const stopping = new AbortController()
+  list.sendUntil(new Uint8Array([0]), stopping.signal).catch(() => {})
+  const one = await upload(list, 0, 0)
+
+  stopping.abort()
+  await settle()
+
+  assert.deepEqual(list.socket().sent('stopSource'), [{ type: 'stopSource', id: one.command.id }])
 })
 
 test('each photo that ends lets one photo refused with queue_full be sent again', async (t) => {

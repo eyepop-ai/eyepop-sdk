@@ -31,11 +31,17 @@ export function createPhotoSender(connection: Connection): PhotoSender {
       },
       new Blob([ArrayBuffer.isView(photo) ? new Uint8Array(photo) : photo]),
     )
-    await Promise.race([started.promise, ended])
-    await within(connection.context.requestTimeoutMs, ended).catch((error: EyePopError) => {
-      if (error.code === 'timed_out') socket.send({ type: 'stopSource', id })
-      throw error
-    })
+    const stopSource = () => socket.send({ type: 'stopSource', id })
+    stop.addEventListener('abort', stopSource)
+    try {
+      await Promise.race([started.promise, ended])
+      await within(connection.context.requestTimeoutMs, ended).catch((error: EyePopError) => {
+        if (error.code === 'timed_out') stopSource()
+        throw error
+      })
+    } finally {
+      stop.removeEventListener('abort', stopSource)
+    }
     return resultOf(photo, answer)
   }
 
