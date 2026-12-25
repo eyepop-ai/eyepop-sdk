@@ -65,11 +65,14 @@ export async function refusalOf(response: Response): Promise<Error> {
 function refusalIn(text: string): { pipelineApiCode?: string; message: string } {
   try {
     const { error, message } = JSON.parse(text)
-    return typeof error === 'string' ? { pipelineApiCode: error, message } : { message: error?.message ?? text }
+    if (isCode(error)) return { pipelineApiCode: error, message }
+    return { message: message ?? error?.message ?? text }
   } catch {
     return { message: text }
   }
 }
+
+const isCode = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value)
 
 const statusCodes: Record<number, ErrorCode> = {
   400: 'account_required',
