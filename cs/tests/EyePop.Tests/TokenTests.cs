@@ -68,6 +68,19 @@ public class TokenTests
     }
 
     [Fact]
+    public async Task A_renewed_token_that_is_refused_too_is_not_sent_by_the_next_run()
+    {
+        eyePop.AnswerPhoto = (photo, _) => Task.FromResult(
+            photo.Bearer == "token-3" ? FakeEyePop.Predictions() : FakeEyePop.Json("{}", HttpStatusCode.Unauthorized));
+        var client = eyePop.Client();
+
+        await Assert.ThrowsAsync<EyePopException>(() => RunPhotoAsync(client));
+        await RunPhotoAsync(client);
+
+        Assert.Equal(["token-1", "token-2", "token-3"], eyePop.Photos.Select(photo => photo.Bearer));
+    }
+
+    [Fact]
     public async Task A_401_whose_body_cannot_be_read_still_renews_the_token()
     {
         eyePop.AnswerPhoto = (photo, _) => Task.FromResult(photo.Bearer == "token-1"

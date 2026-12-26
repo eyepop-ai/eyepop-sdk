@@ -18,6 +18,8 @@ internal sealed class PipelineApi(Uri pipelineUrl, HttpClient httpClient, TokenS
             tokenStore.Refuse(token);
             var renewedToken = await tokenStore.TokenAsync(cancellationToken).ConfigureAwait(false);
             answer = await PostFormAsync(renewedToken, request, image, cancellationToken).ConfigureAwait(false);
+            if (answer.Status == HttpStatusCode.Unauthorized)
+                tokenStore.Refuse(renewedToken);
         }
         return answer.Read<PhotoAnswer>();
     }

@@ -23,6 +23,14 @@ public class EyePopClient
     {
     }
 
+    /// <summary>For a mock in tests, such as one from Moq or NSubstitute. A client made this way cannot run anything.</summary>
+    protected EyePopClient()
+    {
+        dependencies = null!;
+        pipelineApi = null!;
+        Settings = null!;
+    }
+
     internal EyePopClient(EyePopOptions? options, Dependencies dependencies)
     {
         this.dependencies = dependencies;
@@ -37,7 +45,7 @@ public class EyePopClient
     /// <param name="progress">Told what the run waits for.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">EyePop or the network failed.</exception>
-    public Task<Result> RunAsync(Pop pop, byte[] photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    public virtual Task<Result> RunAsync(Pop pop, byte[] photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
         var photoInMemory = Photo.FromBytes(photo);
         return SendPhotoAsync(pop, photoInMemory, photo, progress, cancellationToken);
@@ -49,7 +57,7 @@ public class EyePopClient
     /// <param name="progress">Told what the run waits for.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">EyePop or the network failed.</exception>
-    public async Task<Result> RunAsync(Pop pop, Stream photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    public virtual async Task<Result> RunAsync(Pop pop, Stream photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
         var bytes = await ReadToEndAsync(photo, cancellationToken).ConfigureAwait(false);
         var photoInMemory = Photo.FromBytes(bytes);
@@ -62,7 +70,7 @@ public class EyePopClient
     /// <param name="progress">Told what the run waits for.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">EyePop or the network failed, or the file could not be read.</exception>
-    public Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default) =>
+    public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default) =>
         SendPhotoAsync(pop, photo, photo, progress, cancellationToken);
 
     private async Task<Result> SendPhotoAsync(
