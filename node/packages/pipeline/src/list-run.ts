@@ -1,6 +1,6 @@
 import { type ErrorCode, EyePopError } from './error.ts'
 import { playableOf } from './playable.ts'
-import { emit, type Listeners, listenerFor, newListeners, reported } from './run-events.ts'
+import { emit, handled, type Listeners, listenerFor, newListeners, reported } from './run-events.ts'
 import type { Result, Run, Source } from './types.ts'
 
 interface ListRun {
@@ -46,7 +46,10 @@ export function runList(
   const listing = listed(listRun)
   const finished = reported(listRun.listeners, listing)
   const on = listenerFor(listRun.listeners, finished)
-  const stop = () => listRun.stopping.abort()
+  const stop = () => {
+    if (canBeAwaited) handled(finished)
+    listRun.stopping.abort()
+  }
   return canBeAwaited ? Object.assign(finished, { on, stop }) : { on, stop }
 }
 
