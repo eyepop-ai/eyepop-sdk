@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
-import { createTokenStore } from '../src/clients/compute-api.ts'
-import { createPipelines } from '../src/connect.ts'
+import { type Client, newClient } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
-import { createRun as createRunWith } from '../src/run.ts'
+import { createEyePop } from '../src/eyepop.ts'
+import { runOnce } from '../src/run.ts'
+import type { Config } from '../src/types.ts'
 
 const ability = 'eyepop.person:latest'
 const photo = new Uint8Array([1, 2, 3])
@@ -17,8 +18,11 @@ type Faked = Pick<Dependencies, 'fetch' | 'env'> & Partial<Dependencies>
 // The longest first wait is a second, so a shorter timeoutMs gives up without waiting.
 function createRun(dependencies: Faked) {
   const faked = { WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis, ...dependencies }
-  return createRunWith(createPipelines(faked, createTokenStore()))
+  return createEyePop(faked).run
 }
+
+const runWith = (client: Client) => (pop: string, source: Uint8Array, config?: Config) =>
+  runOnce(client, pop, source, config)
 
 const noRetry = { timeoutMs: 500 }
 
@@ -343,51 +347,51 @@ test('photos sent together share one exchange', async () => {
 test('a run then a connect with the same key exchange once', async () => {
   const { fetch, requests } = fakeServer({})
   const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
-  const open = createPipelines(dependencies, createTokenStore())
+  const eyepop = createEyePop(dependencies)
 
-  await createRunWith(open)(ability, photo)
-  await open(ability).run(photo)
+  await eyepop.run(ability, photo)
+  await eyepop.connect(ability).run(photo)
 
   assert.equal(exchangesIn(requests), 1)
 })
 
 test('the store keeps nothing for a JWT that names an account', async () => {
   const { fetch } = fakeServer({})
-  const tokens = createTokenStore()
   const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
+  const client = newClient(dependencies)
   const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
 
-  await createRunWith(createPipelines(dependencies, tokens))(ability, photo, { jwt })
+  await runWith(client)(ability, photo, { jwt })
 
-  assert.equal(tokens.size, 0)
+  assert.equal(client.tokens.state.exchanges.size, 0)
 })
 
 test('the store drops a token that is due for renewal', async () => {
   const { fetch } = fakeServer({})
-  const tokens = createTokenStore()
   let time = 0
   const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
-  const run = createRunWith(createPipelines(dependencies, tokens))
+  const client = newClient(dependencies)
+  const run = runWith(client)
   await run(ability, photo)
 
   time = 3600_000
   await run(ability, photo, { apiKey: 'other' })
 
-  assert.equal(tokens.size, 1)
+  assert.equal(client.tokens.state.exchanges.size, 1)
 })
 
 test('a JWT that names an account also drops tokens due for renewal', async () => {
   const { fetch } = fakeServer({})
-  const tokens = createTokenStore()
   let time = 0
   const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
-  const run = createRunWith(createPipelines(dependencies, tokens))
+  const client = newClient(dependencies)
+  const run = runWith(client)
   await run(ability, photo)
 
   time = 3600_000
   await run(ability, photo, { jwt: jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' }) })
 
-  assert.equal(tokens.size, 0)
+  assert.equal(client.tokens.state.exchanges.size, 0)
 })
 
 test('another API key, account or auth URL never gets the token of the first', async () => {
@@ -575,6 +579,18 @@ test('a stopped photo is not sent again', async () => {
   await passTime(2000)
 
   assert.deepEqual(sentAt, [0])
+})
+
+test('a photo stopped and never awaited leaves no unhandled rejection', async (t) => {
+  const unhandled = mock.fn()
+  process.on('unhandledRejection', unhandled)
+  t.after(() => process.off('unhandledRejection', unhandled))
+  const { fetch } = fakeServer({})
+
+  createRun({ fetch, env })(ability, photo).stop()
+  await sleep(10)
+
+  assert.equal(unhandled.mock.callCount(), 0)
 })
 
 test('a busy token exchange is tried again', async () => {

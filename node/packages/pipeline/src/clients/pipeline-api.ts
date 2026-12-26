@@ -8,41 +8,49 @@ import { withObjects } from '../prediction.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
 import type { Result } from '../types.ts'
-import type { TokenStore } from './compute-api.ts'
+import { type TokenStore, tokenFor } from './compute-api.ts'
 
 export interface PipelineApi {
-  uploadPhoto(pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result>
+  readonly context: Context
+  readonly tokens: TokenStore
+  readonly url: URL
 }
 
-export function createPipelineApi(context: Context, tokens: TokenStore): PipelineApi {
+export function newPipelineApi(context: Context, tokens: TokenStore): PipelineApi {
   const url = new URL(paths.pipeline, context.pipelineUrl)
+  return { context, tokens, url }
+}
 
-  async function send(form: FormData): Promise<Response> {
-    const token = await tokens.token(context)
-    const response = await post(context, url, token, form)
-    return response.status === 401 ? post(context, url, await tokens.token(context, token), form) : response
-  }
+export async function uploadPhoto(api: PipelineApi, pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
+  const form = photoForm(pop, photo)
+  const uploadOnce = () => uploadedOnce(api, form)
+  const { predictions, milliComputeUnits = 0 } = await retrying(uploadOnce, api.context, tries)
+  if (!Array.isArray(predictions)) throw new EyePopError('unexpected_answer')
+  return { source: photo.source, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
+}
 
-  async function uploadOnce(form: FormData): Promise<Partial<UploadAnswer>> {
-    const response = await send(form)
-    if (!response.ok) throw await refusalOf(response)
-    return answerOf<UploadAnswer>(response)
-  }
+async function uploadedOnce(api: PipelineApi, form: FormData): Promise<Partial<UploadAnswer>> {
+  const response = await sent(api, form)
+  if (!response.ok) throw await refusalOf(response)
+  return answerOf<UploadAnswer>(response)
+}
 
-  async function uploadPhoto(pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
-    const form = photoForm(pop, photo)
-    const { predictions, milliComputeUnits = 0 } = await retrying(() => uploadOnce(form), context, tries)
-    if (!Array.isArray(predictions)) throw new EyePopError('unexpected_answer')
-    return { source: photo.source, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
-  }
-
-  return { uploadPhoto }
+async function sent({ context, tokens, url }: PipelineApi, form: FormData): Promise<Response> {
+  const token = await tokenFor(tokens, context)
+  const response = await post(context, url, token, form)
+  if (response.status !== 401) return response
+  const renewedToken = await tokenFor(tokens, context, token)
+  return post(context, url, renewedToken, form)
 }
 
 function photoForm(pop: Pop, { file, options }: PlayableFile): FormData {
+  const request = JSON.stringify({ ...options, pop })
+  const requestBlob = new Blob([request], { type: 'application/json' })
+  const imageBytes = blobPartOf(file)
+  const imageBlob = new Blob([imageBytes], { type: 'image/*' })
   const form = new FormData()
-  form.append('request', new Blob([JSON.stringify({ ...options, pop })], { type: 'application/json' }))
-  form.append('image', new Blob([blobPartOf(file)], { type: 'image/*' }))
+  form.append('request', requestBlob)
+  form.append('image', imageBlob)
   return form
 }
 

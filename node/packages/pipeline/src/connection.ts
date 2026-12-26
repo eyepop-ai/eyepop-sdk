@@ -1,4 +1,4 @@
-import type { TokenStore } from './clients/compute-api.ts'
+import { type TokenStore, tokenFor } from './clients/compute-api.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 import type { Pop } from './protocol.generated.ts'
@@ -33,7 +33,7 @@ export function closeConnection({ state }: Connection): void {
 }
 
 async function opened({ context, tokens, pop, state }: Connection): Promise<Socket> {
-  const token = await tokens.token(context, state.expiredToken)
+  const token = await tokenFor(tokens, context, state.expiredToken)
   if (token === state.expiredToken) throw new EyePopError('unauthorized')
 
   const socket = await openSocket(context, token)

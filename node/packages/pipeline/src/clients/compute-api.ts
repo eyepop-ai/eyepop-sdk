@@ -15,60 +15,55 @@ interface Exchange {
 }
 
 export interface TokenStore {
-  token(context: Context, refused?: string): Promise<string>
-  readonly size: number
+  readonly state: { readonly exchanges: Map<string, Exchange> }
 }
 
-export function createTokenStore(): TokenStore {
-  const exchanges = new Map<string, Exchange>()
+export function newTokenStore(): TokenStore {
+  return { state: { exchanges: new Map() } }
+}
 
-  function exchangeUnlessReplaced(key: string, context: Context, stale?: Exchange): Exchange {
-    const current = exchanges.get(key)
-    if (current && current !== stale) return current
+export async function tokenFor(store: TokenStore, context: Context, refused?: string): Promise<string> {
+  const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
+  dropExpiredExcept(store, key, context.now())
+  if (namesAnAccount(context.credential)) return context.credential
 
-    const next: Exchange = { token: exchangeCredential({ ...context, requestTimeoutMs }), renewAt: Infinity }
-    next.token.then(
-      ({ renewAt }) => {
-        next.renewAt = renewAt
-      },
-      () => {},
-    )
-    exchanges.set(key, next)
-    return next
-  }
+  const held = exchangeUnlessReplaced(store, key, context)
+  const { value, renewAt } = await waitFor(store, key, held, context)
+  if (value !== refused && context.now() < renewAt) return value
 
-  async function waitFor(key: string, exchange: Exchange, context: Context): Promise<Token> {
-    try {
-      return await within(context, exchange.token)
-    } catch (error) {
-      if (exchanges.get(key) === exchange) exchanges.delete(key)
-      throw error
-    }
-  }
+  const renewed = exchangeUnlessReplaced(store, key, context, held)
+  const renewedToken = await waitFor(store, key, renewed, context)
+  return renewedToken.value
+}
 
-  function dropExpiredExcept(keyInUse: string, now: number) {
-    for (const [key, { renewAt }] of exchanges) {
-      if (key !== keyInUse && renewAt <= now) exchanges.delete(key)
-    }
-  }
+function exchangeUnlessReplaced({ state }: TokenStore, key: string, context: Context, stale?: Exchange): Exchange {
+  const current = state.exchanges.get(key)
+  if (current && current !== stale) return current
 
-  async function token(context: Context, refused?: string): Promise<string> {
-    const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
-    dropExpiredExcept(key, context.now())
-    if (namesAnAccount(context.credential)) return context.credential
-
-    const held = exchangeUnlessReplaced(key, context)
-    const { value, renewAt } = await waitFor(key, held, context)
-    if (value !== refused && context.now() < renewAt) return value
-
-    return (await waitFor(key, exchangeUnlessReplaced(key, context, held), context)).value
-  }
-
-  return {
-    token,
-    get size() {
-      return exchanges.size
+  const exchangeContext = { ...context, requestTimeoutMs }
+  const next: Exchange = { token: exchangeCredential(exchangeContext), renewAt: Infinity }
+  next.token.then(
+    ({ renewAt }) => {
+      next.renewAt = renewAt
     },
+    () => {},
+  )
+  state.exchanges.set(key, next)
+  return next
+}
+
+async function waitFor({ state }: TokenStore, key: string, exchange: Exchange, context: Context): Promise<Token> {
+  try {
+    return await within(context, exchange.token)
+  } catch (error) {
+    if (state.exchanges.get(key) === exchange) state.exchanges.delete(key)
+    throw error
+  }
+}
+
+function dropExpiredExcept({ state }: TokenStore, keyInUse: string, now: number) {
+  for (const [key, { renewAt }] of state.exchanges) {
+    if (key !== keyInUse && renewAt <= now) state.exchanges.delete(key)
   }
 }
 
@@ -87,8 +82,11 @@ async function exchangeCredential(context: Context): Promise<Token> {
 
 function namesAnAccount(credential: string): boolean {
   const payload = credential.split('.')[1] ?? ''
+  const payloadBase64 = payload.replaceAll('-', '+').replaceAll('_', '/')
   try {
-    return Boolean(JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')))[accountClaim])
+    const payloadJson = atob(payloadBase64)
+    const claims = JSON.parse(payloadJson)
+    return Boolean(claims[accountClaim])
   } catch {
     return false
   }

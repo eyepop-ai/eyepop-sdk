@@ -9,6 +9,7 @@ reviews:
       instructions: |
         - Keep comments minimal: public API doc comments, linter directives, and non-obvious constraints only.
         - Keep values immutable, avoid global mutable state, and avoid speculative abstractions or unused code.
+        - A stateful thing is a plain record of its dependencies plus one `state` field, and top-level functions over the record change that `state`. That is the intended design, not argument mutation. Everything outside `state` stays immutable.
         - Never log or echo API keys, tokens, or credentials in errors or URLs.
 
 chat:
