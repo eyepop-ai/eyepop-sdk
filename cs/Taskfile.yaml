@@ -53,7 +53,7 @@ tasks:
       - TAG="{{.TAG}}" scripts/publish.sh
 
   verify:
-    desc: Reference the published package from a scratch app and assert Sdk.Version() == TAG's version
+    desc: Reference the published package from a scratch app and assert EyePopClient.Version == TAG's version
     requires: { vars: [TAG] }
     cmds:
       - TAG="{{.TAG}}" scripts/verify.sh
