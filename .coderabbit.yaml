@@ -4,6 +4,11 @@ inheritance: true
 reviews:
   auto_review:
     auto_incremental_review: true
+  path_filters:
+    - "**"
+    - "!**/{bin,obj,tmp,dist,target,node_modules,vendor,.venv}/**"
+    - "!**/*.{snap,min.js}"
+    - "!**/package-lock.json"
   path_instructions:
     - path: "**"
       instructions: |
