@@ -21,7 +21,7 @@ cat >verify.csproj <<XML
   </ItemGroup>
 </Project>
 XML
-echo 'Console.WriteLine(EyePop.Sdk.Version());' >Program.cs
+echo 'Console.WriteLine(EyePop.EyePopClient.Version);' >Program.cs
 
 export NUGET_PACKAGES="$scratch/packages"
 
