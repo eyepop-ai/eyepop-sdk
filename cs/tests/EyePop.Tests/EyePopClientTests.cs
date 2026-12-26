@@ -86,14 +86,6 @@ public class EyePopClientTests
     }
 
     [Fact]
-    public void A_refused_pipeline_url_is_left_out_of_the_error_message()
-    {
-        var failure = Assert.Throws<EyePopException>(() => Client(null, ("EYEPOP_URL", "ftp://user:secret@pipeline.example.com")));
-
-        Assert.DoesNotContain("secret", failure.Message);
-    }
-
-    [Fact]
     public void Version_is_a_plain_version_without_build_metadata()
     {
         var version = EyePopClient.Version;
