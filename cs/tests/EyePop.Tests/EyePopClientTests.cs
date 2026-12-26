@@ -7,7 +7,8 @@ public class EyePopClientTests
     private static EyePopClient Client(EyePopOptions? options, params (string Name, string Value)[] environment)
     {
         var variables = environment.ToDictionary(variable => variable.Name, variable => variable.Value);
-        return new EyePopClient(options, variables.GetValueOrDefault);
+        var dependencies = Dependencies.Real(httpClient: null) with { ReadEnvironment = variables.GetValueOrDefault };
+        return new EyePopClient(options, dependencies);
     }
 
     [Theory]

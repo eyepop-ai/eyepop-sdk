@@ -5,6 +5,9 @@ namespace EyePop;
 /// <summary>The EyePop SDK. Make one, share it between threads and keep it for as long as the app runs.</summary>
 public class EyePopClient
 {
+    private readonly Dependencies dependencies;
+    private readonly PipelineApi pipelineApi;
+
     /// <summary>The package's release version, such as <c>5.0.0-dev.3</c>, without the commit suffix the build appends.</summary>
     public static string Version =>
         typeof(EyePopClient).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
@@ -13,11 +16,94 @@ public class EyePopClient
     internal Settings Settings { get; }
 
     /// <summary>Takes what <paramref name="options"/> leaves unset from the environment, such as <c>EYEPOP_API_KEY</c>, then from the defaults.</summary>
-    public EyePopClient(EyePopOptions? options = null)
-        : this(options, Environment.GetEnvironmentVariable)
+    /// <param name="options">The settings.</param>
+    /// <param name="httpClient">Sends the requests. It stays yours to dispose. Without one, all clients share one.</param>
+    public EyePopClient(EyePopOptions? options = null, HttpClient? httpClient = null)
+        : this(options, Dependencies.Real(httpClient))
     {
     }
 
-    internal EyePopClient(EyePopOptions? options, Func<string, string?> readEnvironment) =>
-        Settings = Settings.From(options ?? new EyePopOptions(), readEnvironment);
+    /// <summary>For a mock in tests, such as one from Moq or NSubstitute. A client made this way cannot run anything.</summary>
+    protected EyePopClient()
+    {
+        dependencies = null!;
+        pipelineApi = null!;
+        Settings = null!;
+    }
+
+    internal EyePopClient(EyePopOptions? options, Dependencies dependencies)
+    {
+        this.dependencies = dependencies;
+        Settings = Settings.From(options ?? new EyePopOptions(), dependencies.ReadEnvironment);
+        var tokenStore = new TokenStore(Settings, dependencies.HttpClient, dependencies.TimeProvider);
+        pipelineApi = new PipelineApi(Settings.PipelineUrl, dependencies.HttpClient, tokenStore);
+    }
+
+    /// <summary>Finds what the Pop asks for in one photo.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="photo">The bytes of the photo, such as a JPEG.</param>
+    /// <param name="progress">Told what the run waits for.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">EyePop or the network failed.</exception>
+    public virtual Task<Result> RunAsync(Pop pop, byte[] photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var photoInMemory = Photo.FromBytes(photo);
+        return SendPhotoAsync(pop, photoInMemory, photo, progress, cancellationToken);
+    }
+
+    /// <summary>Finds what the Pop asks for in one photo.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="photo">Read to its end before the photo is sent. It stays yours to dispose.</param>
+    /// <param name="progress">Told what the run waits for.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">EyePop or the network failed.</exception>
+    public virtual async Task<Result> RunAsync(Pop pop, Stream photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var bytes = await ReadToEndAsync(photo, cancellationToken).ConfigureAwait(false);
+        var photoInMemory = Photo.FromBytes(bytes);
+        return await SendPhotoAsync(pop, photoInMemory, photo, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Finds what the Pop asks for in one photo.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="photo">The photo and its options.</param>
+    /// <param name="progress">Told what the run waits for.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">EyePop or the network failed, or the file could not be read.</exception>
+    public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default) =>
+        SendPhotoAsync(pop, photo, photo, progress, cancellationToken);
+
+    private async Task<Result> SendPhotoAsync(
+        Pop pop, Photo photo, object source, IProgress<Status>? progress, CancellationToken cancellationToken)
+    {
+        var image = photo.Bytes ?? await ReadFileAsync(photo.Path!, cancellationToken).ConfigureAwait(false);
+        var request = PhotoRequest.Json(pop, photo);
+        var answer = await Retry.RunAsync(
+            tryCancellation => pipelineApi.PostPhotoAsync(request, image, tryCancellation),
+            Settings.Timeout,
+            dependencies,
+            progress,
+            cancellationToken).ConfigureAwait(false);
+        return answer.ToResult(source);
+    }
+
+    private async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var file = dependencies.OpenFile(path);
+            return await ReadToEndAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new EyePopException(ErrorCode.FileUnreadable, innerException: failure);
+        }
+    }
+
+    private static async Task<byte[]> ReadToEndAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return buffer.ToArray();
+    }
 }

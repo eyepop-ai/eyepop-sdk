@@ -13,9 +13,10 @@ tasks:
       - dotnet build EyePop.slnx -c Release
 
   test:
-    desc: Run the unit tests
+    desc: Run every test. The integration tests need a key in ../.env.local
+    dotenv: ['../.env.local']
     cmds:
-      - dotnet test EyePop.slnx -c Release
+      - dotnet test --solution EyePop.slnx -c Release --timeout 5m
 
   lint:
     desc: Fail if dotnet format would change anything

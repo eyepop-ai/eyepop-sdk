@@ -1,0 +1,78 @@
+namespace EyePop;
+
+internal static class Retry
+{
+    private static readonly TimeSpan LongestTry = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan FirstWaitUpTo = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+
+    public static async Task<T> RunAsync<T>(
+        Func<CancellationToken, Task<T>> attempt,
+        TimeSpan timeout,
+        Dependencies dependencies,
+        IProgress<Status>? progress,
+        CancellationToken cancellationToken)
+    {
+        var timeProvider = dependencies.TimeProvider;
+        var startedAt = timeProvider.GetTimestamp();
+        for (var failures = 0; ; failures++)
+        {
+            try
+            {
+                return await TryOnceAsync(attempt, timeout, timeProvider, cancellationToken).ConfigureAwait(false);
+            }
+            catch (EyePopException failure) when (IsTemporary(failure.Code))
+            {
+                var share = dependencies.Random.NextDouble();
+                var wait = WaitBeforeNextTry(failures, share, failure.RetryAfter);
+                if (timeProvider.GetElapsedTime(startedAt) + wait > timeout)
+                    throw;
+
+                var retrying = new Status { State = StatusState.Retrying, Error = failure, RetryIn = wait };
+                progress?.Report(retrying);
+                await Task.Delay(wait, timeProvider, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    public static async Task<T> TryOnceAsync<T>(
+        Func<CancellationToken, Task<T>> attempt,
+        TimeSpan timeout,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var tryTimeout = timeout < LongestTry ? timeout : LongestTry;
+        using var deadline = new CancellationTokenSource(tryTimeout, timeProvider);
+        using var tryCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+        try
+        {
+            return await attempt(tryCancellation.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException failure) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new EyePopException(ErrorCode.TimedOut, innerException: failure);
+        }
+    }
+
+    private static TimeSpan WaitBeforeNextTry(int failures, double share, TimeSpan retryAfter)
+    {
+        var doubled = FirstWaitUpTo.TotalSeconds * Math.Pow(2, failures);
+        var upTo = Math.Min(doubled, LongestWait.TotalSeconds);
+        var randomWait = TimeSpan.FromSeconds(share * upTo);
+        return randomWait > retryAfter ? randomWait : retryAfter;
+    }
+
+    private static bool IsTemporary(string code) => code is
+        ErrorCode.ConnectionFailed or
+        ErrorCode.TimedOut or
+        ErrorCode.RateLimited or
+        ErrorCode.QueueFull or
+        ErrorCode.InternalError or
+        ErrorCode.Overloaded or
+        ErrorCode.ShuttingDown or
+        ErrorCode.PipelineStartFailed or
+        ErrorCode.PipelineStopped or
+        ErrorCode.SourceTimeout or
+        ErrorCode.AssetUnavailable or
+        ErrorCode.DatasetUnavailable;
+}
