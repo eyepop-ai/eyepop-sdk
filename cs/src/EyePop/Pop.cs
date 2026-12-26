@@ -6,7 +6,7 @@ namespace EyePop;
 /// <summary>What the pipeline runs: its components, and settings for the whole pipeline.</summary>
 public sealed record Pop
 {
-    /// <summary>The components to run.</summary>
+    /// <summary>The first components to run. Each names the next ones in its <see cref="PopComponent.Forward"/>.</summary>
     [JsonPropertyName("components")] public required IReadOnlyList<PopComponent> Components { get; init; }
     /// <summary>A JSONata expression applied to the result.</summary>
     [JsonPropertyName("postTransform")] public string? PostTransform { get; init; }
@@ -25,7 +25,7 @@ public sealed record Pop
 [JsonDerivedType(typeof(ComponentFinderComponent), "component_finder")]
 public abstract record PopComponent
 {
-    /// <summary>Unique within the Pop.</summary>
+    /// <summary>Unique within the Pop; <see cref="ComponentParams"/> names it. The pipeline numbers the components that leave it out.</summary>
     [JsonPropertyName("id")] public long? Id { get; init; }
     /// <summary>What happens next with what the component found.</summary>
     [JsonPropertyName("forward")] public PopForward? Forward { get; init; }
@@ -40,7 +40,7 @@ public sealed record InferenceComponent : PopComponent
     [JsonPropertyName("abilityUuid")] public string? AbilityUuid { get; init; }
     /// <summary>Parameters for the ability, such as <c>prompts</c>.</summary>
     [JsonPropertyName("params")] public JsonObject? Params { get; init; }
-    /// <summary>Points also carry world coordinates.</summary>
+    /// <summary>Points also carry world coordinates. Needs <see cref="Pop.DepthMap"/>.</summary>
     [JsonPropertyName("toWorld")] public bool? ToWorld { get; init; }
     /// <summary>Leaves the predictions out of the result.</summary>
     [JsonPropertyName("hidden")] public bool? Hidden { get; init; }
@@ -50,7 +50,7 @@ public sealed record InferenceComponent : PopComponent
     [JsonPropertyName("confidenceThreshold")] public double? ConfidenceThreshold { get; init; }
     /// <summary>Drops objects smaller than this fraction of the frame.</summary>
     [JsonPropertyName("objectAreaThreshold")] public double? ObjectAreaThreshold { get; init; }
-    /// <summary>Keeps only this many predictions.</summary>
+    /// <summary>Keeps only this many predictions, the most confident ones.</summary>
     [JsonPropertyName("topK")] public long? TopK { get; init; }
     /// <summary>Keeps only this many classes per prediction.</summary>
     [JsonPropertyName("topKClasses")] public long? TopKClasses { get; init; }
@@ -58,13 +58,13 @@ public sealed record InferenceComponent : PopComponent
     [JsonPropertyName("multiClass")] public bool? MultiClass { get; init; }
     /// <summary>Keeps only these class labels.</summary>
     [JsonPropertyName("classes")] public IReadOnlyList<string>? Classes { get; init; }
-    /// <summary>What to run the ability for.</summary>
+    /// <summary>What to run the ability for. Usually unset, and the ability decides.</summary>
     [JsonPropertyName("inferenceTypes")] public IReadOnlyList<InferenceType>? InferenceTypes { get; init; }
     /// <summary>Video frames a second to look at, as a fraction such as <c>3/2</c>.</summary>
     [JsonPropertyName("targetFps")] public string? TargetFps { get; init; }
     /// <summary>The length of each chunk of video.</summary>
     [JsonPropertyName("videoChunkLengthSeconds")] public double? VideoChunkLengthSeconds { get; init; }
-    /// <summary>The share of a chunk the next one repeats, below 0.5.</summary>
+    /// <summary>The share of a chunk the next one repeats, below 0.5 and billed again. Negative leaves a gap.</summary>
     [JsonPropertyName("videoChunkOverlap")] public double? VideoChunkOverlap { get; init; }
 }
 
@@ -72,36 +72,36 @@ public sealed record InferenceComponent : PopComponent
 [JsonConverter(typeof(JsonStringEnumConverter<InferenceType>))]
 public enum InferenceType
 {
-    /// <summary><c>image_classification</c>.</summary>
+    /// <summary>Labels the whole image.</summary>
     [JsonStringEnumMemberName("image_classification")] ImageClassification,
-    /// <summary><c>object_detection</c>.</summary>
+    /// <summary>Finds objects and their boxes.</summary>
     [JsonStringEnumMemberName("object_detection")] ObjectDetection,
-    /// <summary><c>key_points</c>.</summary>
+    /// <summary>Finds key points, such as the joints of a body.</summary>
     [JsonStringEnumMemberName("key_points")] KeyPoints,
-    /// <summary><c>ocr</c>.</summary>
+    /// <summary>Reads text.</summary>
     [JsonStringEnumMemberName("ocr")] Ocr,
-    /// <summary><c>mesh</c>.</summary>
+    /// <summary>Finds a mesh of points, such as of a face.</summary>
     [JsonStringEnumMemberName("mesh")] Mesh,
-    /// <summary><c>feature_vector</c>.</summary>
+    /// <summary>Describes an image or object as a vector of numbers.</summary>
     [JsonStringEnumMemberName("feature_vector")] FeatureVector,
-    /// <summary><c>semantic_segmentation</c>.</summary>
+    /// <summary>Labels each pixel with a class.</summary>
     [JsonStringEnumMemberName("semantic_segmentation")] SemanticSegmentation,
-    /// <summary><c>segmentation</c>.</summary>
+    /// <summary>Masks each object.</summary>
     [JsonStringEnumMemberName("segmentation")] Segmentation,
-    /// <summary><c>raw</c>.</summary>
+    /// <summary>The ability's undecoded output tensors.</summary>
     [JsonStringEnumMemberName("raw")] Raw,
 }
 
 /// <summary>Gives each object a track id that stays the same from frame to frame.</summary>
 public sealed record TrackingComponent : PopComponent
 {
-    /// <summary>Points also carry world coordinates.</summary>
+    /// <summary>Points also carry world coordinates. Needs <see cref="Pop.DepthMap"/>.</summary>
     [JsonPropertyName("toWorld")] public bool? ToWorld { get; init; }
-    /// <summary>The tracker to use.</summary>
+    /// <summary>Each tracker refuses the other's settings. Unset, the settings decide.</summary>
     [JsonPropertyName("tracker")] public Tracker? Tracker { get; init; }
-    /// <summary>BoT-SORT: settings for one kind of scene.</summary>
+    /// <summary>BoT-SORT: all settings for one kind of scene. A setting you set yourself wins.</summary>
     [JsonPropertyName("trackerMode")] public TrackerMode? TrackerMode { get; init; }
-    /// <summary>The ability that recognises an object by its looks, by name.</summary>
+    /// <summary>The ability that recognises an object by its looks, by name. Set at most one of this and <see cref="ReidModelUuid"/>.</summary>
     [JsonPropertyName("reidModel")] public string? ReidModel { get; init; }
     /// <summary>The same ability, by UUID.</summary>
     [JsonPropertyName("reidModelUuid")] public string? ReidModelUuid { get; init; }
@@ -159,21 +159,21 @@ public sealed record TrackingComponent : PopComponent
     [JsonPropertyName("newTrackThreshold")] public double? NewTrackThreshold { get; init; }
     /// <summary>BoT-SORT: the loosest match for a confident object, as 1 minus the overlap.</summary>
     [JsonPropertyName("matchThreshold")] public double? MatchThreshold { get; init; }
-    /// <summary>BoT-SORT: the loosest match for an uncertain object.</summary>
+    /// <summary>BoT-SORT: the loosest match for an uncertain object, as 1 minus the overlap.</summary>
     [JsonPropertyName("secondMatchThreshold")] public double? SecondMatchThreshold { get; init; }
     /// <summary>BoT-SORT: the loosest match that confirms a track seen on one frame.</summary>
     [JsonPropertyName("unconfirmedMatchThreshold")] public double? UnconfirmedMatchThreshold { get; init; }
     /// <summary>BoT-SORT: confidence counts in the first match.</summary>
     [JsonPropertyName("fuseFirstAssociate")] public bool? FuseFirstAssociate { get; init; }
-    /// <summary>BoT-SORT: looks count in a match. Needs a reid model.</summary>
+    /// <summary>BoT-SORT: looks count in a match. Needs <see cref="ReidModel"/> or <see cref="ReidModelUuid"/>.</summary>
     [JsonPropertyName("useEmbeddings")] public bool? UseEmbeddings { get; init; }
-    /// <summary>BoT-SORT: looks count only for a pair this near.</summary>
+    /// <summary>BoT-SORT: looks count only for a pair whose 1 minus the overlap is at most this.</summary>
     [JsonPropertyName("proximityThreshold")] public double? ProximityThreshold { get; init; }
     /// <summary>BoT-SORT: looks count only for a pair that differs by at most this.</summary>
     [JsonPropertyName("appearanceThreshold")] public double? AppearanceThreshold { get; init; }
-    /// <summary>BoT-SORT: how much looks count when a track is confirmed.</summary>
+    /// <summary>BoT-SORT: how much looks count when a track is confirmed, above 0.</summary>
     [JsonPropertyName("unconfirmedEmbeddingScale")] public double? UnconfirmedEmbeddingScale { get; init; }
-    /// <summary>BoT-SORT: an object has a track id from the first frame.</summary>
+    /// <summary>BoT-SORT: an object has a track id from the first frame, not the second.</summary>
     [JsonPropertyName("outputUnconfirmed")] public bool? OutputUnconfirmed { get; init; }
 }
 
@@ -181,9 +181,9 @@ public sealed record TrackingComponent : PopComponent
 [JsonConverter(typeof(JsonStringEnumConverter<Tracker>))]
 public enum Tracker
 {
-    /// <summary><c>deepsort</c>.</summary>
+    /// <summary>DeepSORT. Refuses the BoT-SORT settings.</summary>
     [JsonStringEnumMemberName("deepsort")] DeepSort,
-    /// <summary><c>botsort</c>.</summary>
+    /// <summary>BoT-SORT. Refuses the DeepSORT settings.</summary>
     [JsonStringEnumMemberName("botsort")] BotSort,
 }
 
@@ -191,9 +191,9 @@ public enum Tracker
 [JsonConverter(typeof(JsonStringEnumConverter<TrackerMode>))]
 public enum TrackerMode
 {
-    /// <summary><c>small_or_crowded</c>.</summary>
+    /// <summary>Many or small objects, such as crowds or traffic seen from afar.</summary>
     [JsonStringEnumMemberName("small_or_crowded")] SmallOrCrowded,
-    /// <summary><c>large_and_sparse</c>.</summary>
+    /// <summary>A few large objects, such as vehicles close to the camera.</summary>
     [JsonStringEnumMemberName("large_and_sparse")] LargeAndSparse,
 }
 
@@ -201,11 +201,11 @@ public enum TrackerMode
 [JsonConverter(typeof(JsonStringEnumConverter<MotionModel>))]
 public enum MotionModel
 {
-    /// <summary><c>random_walk</c>.</summary>
+    /// <summary>Position only, without velocity.</summary>
     [JsonStringEnumMemberName("random_walk")] RandomWalk,
-    /// <summary><c>constant_velocity</c>.</summary>
+    /// <summary>Position and velocity.</summary>
     [JsonStringEnumMemberName("constant_velocity")] ConstantVelocity,
-    /// <summary><c>constant_acceleration</c>.</summary>
+    /// <summary>Position, velocity and acceleration.</summary>
     [JsonStringEnumMemberName("constant_acceleration")] ConstantAcceleration,
 }
 
@@ -215,9 +215,9 @@ public sealed record ForwardComponent : PopComponent;
 /// <summary>Turns segmentation masks into contours.</summary>
 public sealed record ContourFinderComponent : PopComponent
 {
-    /// <summary>The shape to fit.</summary>
+    /// <summary>The shape to fit, <see cref="EyePop.ContourType.Polygon"/> by default.</summary>
     [JsonPropertyName("contourType")] public ContourType? ContourType { get; init; }
-    /// <summary>Drops contours smaller than this fraction of the source.</summary>
+    /// <summary>Drops contours smaller than this fraction of the source. Only <see cref="EyePop.ContourType.Polygon"/> and <see cref="EyePop.ContourType.AllPixels"/> use it.</summary>
     [JsonPropertyName("areaThreshold")] public double? AreaThreshold { get; init; }
 }
 
@@ -225,26 +225,26 @@ public sealed record ContourFinderComponent : PopComponent
 [JsonConverter(typeof(JsonStringEnumConverter<ContourType>))]
 public enum ContourType
 {
-    /// <summary><c>all_pixels</c>.</summary>
+    /// <summary>The mask's outlines and holes, with every edge pixel.</summary>
     [JsonStringEnumMemberName("all_pixels")] AllPixels,
-    /// <summary><c>polygon</c>.</summary>
+    /// <summary>The mask's outlines and holes, simplified to polygons.</summary>
     [JsonStringEnumMemberName("polygon")] Polygon,
-    /// <summary><c>convex_hull</c>.</summary>
+    /// <summary>The convex hull of the mask.</summary>
     [JsonStringEnumMemberName("convex_hull")] ConvexHull,
-    /// <summary><c>hough_circles</c>.</summary>
+    /// <summary>Circles that a Hough transform finds in the mask.</summary>
     [JsonStringEnumMemberName("hough_circles")] HoughCircles,
-    /// <summary><c>circle</c>.</summary>
+    /// <summary>The smallest circle around the mask.</summary>
     [JsonStringEnumMemberName("circle")] Circle,
-    /// <summary><c>triangle</c>.</summary>
+    /// <summary>The smallest triangle around the mask.</summary>
     [JsonStringEnumMemberName("triangle")] Triangle,
-    /// <summary><c>rectangle</c>.</summary>
+    /// <summary>The smallest rectangle around the mask, at any angle.</summary>
     [JsonStringEnumMemberName("rectangle")] Rectangle,
 }
 
 /// <summary>Splits segmentation masks into the separate objects in them.</summary>
 public sealed record ComponentFinderComponent : PopComponent
 {
-    /// <summary>The class label for each object found.</summary>
+    /// <summary>The class label for each object found, by default that of the object it came from.</summary>
     [JsonPropertyName("componentClassLabel")] public string? ComponentClassLabel { get; init; }
     /// <summary>How much to shrink the mask before the split, from 0 to 1.</summary>
     [JsonPropertyName("erode")] public double? Erode { get; init; }
@@ -266,7 +266,7 @@ public sealed record PopForward
 /// <summary>What to pass on to the next components.</summary>
 public sealed record PopForwardOperator
 {
-    /// <summary>The kind of operator.</summary>
+    /// <summary>Passes on objects or whole frames, all or each track's best. The select types need <see cref="Select"/>.</summary>
     [JsonPropertyName("type")] public PopForwardOperatorType? Type { get; init; }
     /// <summary>Passes on only these class labels.</summary>
     [JsonPropertyName("includeClasses")] public IReadOnlyList<string>? IncludeClasses { get; init; }
@@ -280,22 +280,22 @@ public sealed record PopForwardOperator
 [JsonConverter(typeof(JsonStringEnumConverter<PopForwardOperatorType>))]
 public enum PopForwardOperatorType
 {
-    /// <summary><c>full</c>.</summary>
+    /// <summary>Passes the whole frame.</summary>
     [JsonStringEnumMemberName("full")] Full,
-    /// <summary><c>crop</c>.</summary>
+    /// <summary>Passes each object, cut out of the frame.</summary>
     [JsonStringEnumMemberName("crop")] Crop,
-    /// <summary><c>crop_with_full_fallback</c>.</summary>
+    /// <summary>Like <see cref="Crop"/>, but passes the whole frame when there is no object.</summary>
     [JsonStringEnumMemberName("crop_with_full_fallback")] CropWithFullFallback,
-    /// <summary><c>select_crop</c>.</summary>
+    /// <summary>Passes each track's best frame, cut to the object. Only a tracking component can use it.</summary>
     [JsonStringEnumMemberName("select_crop")] SelectCrop,
-    /// <summary><c>select_full</c>.</summary>
+    /// <summary>Passes each track's best frame, whole. Only a tracking component can use it.</summary>
     [JsonStringEnumMemberName("select_full")] SelectFull,
 }
 
 /// <summary>How to cut objects out of the frame.</summary>
 public sealed record PopCrop
 {
-    /// <summary>How many objects of a frame to pass on.</summary>
+    /// <summary>How many objects of a frame to pass on, 16 by default. Not for <see cref="PopForwardOperatorType.SelectCrop"/>.</summary>
     [JsonPropertyName("maxItems")] public long? MaxItems { get; init; }
     /// <summary>How much to grow each box before the cut.</summary>
     [JsonPropertyName("boxPadding")] public double? BoxPadding { get; init; }
@@ -306,22 +306,22 @@ public sealed record PopCrop
 /// <summary>How to pick the best frame of each track.</summary>
 public sealed record PopSelect
 {
-    /// <summary><c>most_relevant</c>.</summary>
-    [JsonPropertyName("mode")] public string? Mode { get; init; }
-    /// <summary>The ability that scores each object, by name.</summary>
+    /// <summary>How the best frame is picked. <c>most_relevant</c> is the only way.</summary>
+    [JsonPropertyName("mode")] public string Mode => "most_relevant";
+    /// <summary>The ability that scores each object on every frame, by name. Set at most one of this and <see cref="RelevancyModelUuid"/>.</summary>
     [JsonPropertyName("relevancyModel")] public string? RelevancyModel { get; init; }
     /// <summary>The same ability, by UUID.</summary>
     [JsonPropertyName("relevancyModelUuid")] public string? RelevancyModelUuid { get; init; }
     /// <summary>Tracks shorter than this are never picked.</summary>
     [JsonPropertyName("minTrackLengthSeconds")] public double? MinTrackLengthSeconds { get; init; }
-    /// <summary>Picks a frame this often while the track lasts.</summary>
+    /// <summary>Picks a frame this often while the track lasts, instead of once at its end.</summary>
     [JsonPropertyName("intervalSeconds")] public double? IntervalSeconds { get; init; }
 }
 
 /// <summary>The depth ability whose map feeds world coordinates.</summary>
 public sealed record PopDepthMap
 {
-    /// <summary>The ability's name or alias.</summary>
+    /// <summary>The ability's name or alias. Set exactly one of this and <see cref="AbilityUuid"/>.</summary>
     [JsonPropertyName("ability")] public string? Ability { get; init; }
     /// <summary>The ability's UUID.</summary>
     [JsonPropertyName("abilityUuid")] public string? AbilityUuid { get; init; }
@@ -334,7 +334,7 @@ public sealed record SourceDefaults
 {
     /// <summary>Camera calibration.</summary>
     [JsonPropertyName("camera")] public Camera? Camera { get; init; }
-    /// <summary>How often a video is processed, as a fraction such as <c>1/2</c>.</summary>
+    /// <summary>How often a video is processed: <c>1/2</c> is one frame every two seconds. Unset, every frame.</summary>
     [JsonPropertyName("fps")] public string? Fps { get; init; }
     /// <summary>The region that crops every frame.</summary>
     [JsonPropertyName("roi")] public Roi? Roi { get; init; }

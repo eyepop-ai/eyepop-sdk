@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace EyePop;
 
-// An interface, so that SetSource can inherit the options a user sets.
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(SetPop), "setPop")]
 [JsonDerivedType(typeof(Ping), "ping")]
@@ -37,7 +36,6 @@ internal sealed record SetSourceUpload
     [JsonPropertyName("contentType")] public required string ContentType { get; init; }
 }
 
-// The members carry no type tag: each is written with its own properties only.
 [JsonDerivedType(typeof(GroupMemberUrl))]
 [JsonDerivedType(typeof(GroupMemberUpload))]
 internal abstract record GroupMember;

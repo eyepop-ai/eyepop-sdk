@@ -73,7 +73,8 @@ public class WireTests
         const string wire = """
             {"components":[{"type":"inference","ability":"eyepop.person:latest","id":1,"forward":{
               "operator":{"type":"crop","crop":{"maxItems":8}},
-              "targets":[{"type":"tracking","tracker":"botsort","maxAgeSeconds":2.5,"forward":{"targets":[{"type":"forward"}]}}]}}]}
+              "targets":[{"type":"tracking","tracker":"botsort","maxAgeSeconds":2.5,"forward":{
+                "operator":{"type":"select_crop","select":{"mode":"most_relevant"}},"targets":[{"type":"forward"}]}}]}}]}
             """;
         var pop = new Pop
         {
@@ -92,7 +93,11 @@ public class WireTests
                             {
                                 Tracker = Tracker.BotSort,
                                 MaxAgeSeconds = 2.5,
-                                Forward = new PopForward { Targets = [new ForwardComponent()] },
+                                Forward = new PopForward
+                                {
+                                    Operator = new PopForwardOperator { Type = PopForwardOperatorType.SelectCrop, Select = new PopSelect() },
+                                    Targets = [new ForwardComponent()],
+                                },
                             },
                         ],
                     },
