@@ -42,6 +42,7 @@ internal sealed record Credit : Message
 internal sealed record StartMessage : Message
 {
     [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("mediaId")] public string? MediaId { get; init; }
 }
 
 internal sealed record PredictionMessage : Message
@@ -83,6 +84,7 @@ internal sealed record EndMessage : Message
     [JsonPropertyName("reason")] public string Reason { get; init; } = "";
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("milliComputeUnits")] public long? MilliComputeUnits { get; init; }
+    [JsonPropertyName("droppedFrames")] public long? DroppedFrames { get; init; }
 }
 
 internal sealed record Done : Message;
