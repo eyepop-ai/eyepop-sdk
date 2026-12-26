@@ -28,6 +28,8 @@ export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now
 export function createContext(config: Config, dependencies: Dependencies): Context {
   const { fetch, WebSocket, env, now, random, timers, readFile } = dependencies
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
+  if (!isWebAddress(pipelineUrl))
+    throw new EyePopError('invalid_request', `pipelineUrl is not an http or https URL: ${pipelineUrl}`)
   const timeoutMs = config.timeoutMs ?? defaultTimeoutMs
   return {
     fetch,
@@ -49,6 +51,11 @@ function usableCredential(value: string | undefined): string {
   const credential = value?.trim()
   if (!credential) throw new EyePopError('missing_api_key')
   return credential
+}
+
+function isWebAddress(address: string): boolean {
+  const url = URL.parse(address)
+  return url?.protocol === 'http:' || url?.protocol === 'https:'
 }
 
 function environmentOf(pipelineUrl: string): keyof typeof authUrls {

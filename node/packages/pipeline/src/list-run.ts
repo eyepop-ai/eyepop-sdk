@@ -39,13 +39,22 @@ export function runList(
           latest = result
           emit('result', result)
         })
-        .on('end', ({ computeUnits }) => resolve({ result: latest, computeUnits }))
+        .on('end', ({ computeUnits, reason }) => {
+          if (reason === 'preempted' && !latest) {
+            const preemptedBeforeAnyResult = new EyePopError('stopped')
+            fail(preemptedBeforeAnyResult, computeUnits)
+          } else resolve({ result: latest, computeUnits })
+        })
         .on('error', (error) => {
           if (codesThatFailEveryItem.includes(error.code)) return reject(error)
-          const failed: Result = { source, predictions: [], computeUnits: latest?.computeUnits ?? 0, error }
-          emit('result', failed)
-          resolve({ result: failed, computeUnits: failed.computeUnits })
+          fail(error, latest?.computeUnits ?? 0)
         })
+
+      function fail(error: EyePopError, computeUnits: number) {
+        const failed: Result = { source, predictions: [], computeUnits, error }
+        emit('result', failed)
+        resolve({ result: failed, computeUnits })
+      }
     })
   }
 

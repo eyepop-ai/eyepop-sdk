@@ -226,6 +226,33 @@ test('no API key and no JWT throws missing_api_key', async () => {
   await assert.rejects(createRun({ fetch, env: {} })(ability, photo), { code: 'missing_api_key' })
 })
 
+test('a pipeline address that is not a URL throws invalid_request', async () => {
+  const { fetch } = fakeServer({})
+
+  await assert.rejects(createRun({ fetch, env: { ...env, EYEPOP_URL: 'pipeline.eyepop.ai' } })(ability, photo), {
+    code: 'invalid_request',
+  })
+})
+
+test('a pipeline address with a port and no scheme throws invalid_request', async () => {
+  const { fetch } = fakeServer({})
+
+  await assert.rejects(createRun({ fetch, env: { ...env, EYEPOP_URL: 'localhost:8080' } })(ability, photo), {
+    code: 'invalid_request',
+  })
+})
+
+test('a list with a pipeline address that is not a URL fails as a whole', async () => {
+  const { fetch } = fakeServer({})
+
+  await assert.rejects(
+    createRun({ fetch, env: { ...env, EYEPOP_URL: 'pipeline.eyepop.ai' } })(ability, [photo, photo]),
+    {
+      code: 'invalid_request',
+    },
+  )
+})
+
 test('a refused API key throws unauthorized', async () => {
   const error = { code: 'AUTH_001', message: 'Authentication failed' }
   const { fetch } = fakeServer({ exchange: Response.json({ error }, { status: 401 }) })

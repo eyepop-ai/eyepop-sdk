@@ -1,4 +1,5 @@
 import type { OpenPipeline } from './connect.ts'
+import { runList } from './list-run.ts'
 import { playableOf } from './playable.ts'
 import type { Pop } from './protocol.generated.ts'
 import { runPlayable, type Started } from './run-kinds.ts'
@@ -25,9 +26,11 @@ function failedRun(source: Source | Source[], error: unknown): Started {
   const fail = () => {
     throw error
   }
+  if (Array.isArray(source)) return runList(source, fail, () => {})
   return runPlayable(playableOf(source), {
     upload: async () => fail(),
     openSender: fail,
+    closeSender: () => {},
     connect: fail,
     whenFinished: () => {},
   })

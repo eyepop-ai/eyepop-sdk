@@ -1,20 +1,25 @@
 import { blobPartOf } from './bytes.ts'
 import { type Connection, closeConnection, socketOf } from './connection.ts'
 import type { Context } from './context.ts'
-import type { EyePopError } from './error.ts'
+import { EyePopError } from './error.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
 import type { Image, PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
 import { retrying, type Tries, within } from './retry.ts'
-import { createRoom } from './room.ts'
+import { newRoom, type Room, sendWhenRoom } from './room.ts'
 import { statusOf } from './server-status.ts'
 import { ask, sendCommand } from './socket.ts'
 import type { Result } from './types.ts'
 
 export interface PhotoSender {
-  send(photo: PlayablePhoto, tries: Tries): Promise<Result>
-  close(): void
+  readonly connection: Connection
+  readonly room: Room
+  readonly state: { photosSent: number }
+}
+
+export interface PhotoTries extends Tries {
+  onPreempted(computeUnits: number): void
 }
 
 interface Upload {
@@ -60,55 +65,69 @@ async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Pr
   }
 }
 
-export function createPhotoSender(connection: Connection): PhotoSender {
-  const room = createRoom()
-  let sent = 0
+export function newPhotoSender(connection: Connection): PhotoSender {
+  const room = newRoom()
+  return { connection, room, state: { photosSent: 0 } }
+}
 
-  async function sendOnce(photo: PlayablePhoto, { origin, media }: Upload, { stop, onStatus }: Tries): Promise<Result> {
-    stop.throwIfAborted()
-    const socket = await socketOf(connection)
-    stop.throwIfAborted()
-    const id = `photo-${++sent}`
-    let answer = noAnswer()
-    const answered = Promise.withResolvers<void>()
-    const started = Promise.withResolvers<void>()
-    const photoEnded = ask(
-      socket,
-      { ...photo.options, ...origin, type: 'setSource', id },
-      (message) => {
-        answered.resolve()
-        if (message.type === 'start') started.resolve()
-        answer = collect(answer, message)
-        const status = statusOf(message)
-        if (status) onStatus(status)
-        return message.type === 'end'
-      },
-      media,
-    )
-    const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
-    const inOneTry = (work: Promise<unknown>) => {
-      const workOrPhotoEnd = Promise.race([work, photoEnded])
-      return within(connection.context, workOrPhotoEnd).catch((error: EyePopError) => {
-        if (error.code === 'timed_out') stopSource()
-        throw error
-      })
-    }
-    stop.addEventListener('abort', stopSource)
-    try {
-      await inOneTry(answered.promise)
-      await Promise.race([started.promise, photoEnded])
-      await inOneTry(photoEnded)
-    } finally {
-      stop.removeEventListener('abort', stopSource)
-    }
-    return resultOf(photo.source, answer)
+export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: PhotoTries): Promise<Result> {
+  const { connection, room } = sender
+  const upload = await uploadOf(photo, connection.context.readFile)
+  const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, upload, tries))
+  return retrying(attempt, connection.context, tries)
+}
+
+export function closePhotoSender({ connection }: PhotoSender): void {
+  closeConnection(connection)
+}
+
+async function sendOnce(
+  sender: PhotoSender,
+  photo: PlayablePhoto,
+  { origin, media }: Upload,
+  { stop, onStatus, onPreempted }: PhotoTries,
+): Promise<Result> {
+  const { connection, state } = sender
+  stop.throwIfAborted()
+  const socket = await socketOf(connection)
+  stop.throwIfAborted()
+  state.photosSent++
+  const id = `photo-${state.photosSent}`
+  let answer = noAnswer()
+  const answered = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<void>()
+  const photoEnded = ask(
+    socket,
+    { ...photo.options, ...origin, type: 'setSource', id },
+    (message) => {
+      answered.resolve()
+      if (message.type === 'start') started.resolve()
+      answer = collect(answer, message)
+      const status = statusOf(message)
+      if (status) onStatus(status)
+      return message.type === 'end'
+    },
+    media,
+  )
+  const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
+  const inOneTry = (work: Promise<unknown>) => {
+    const workOrPhotoEnd = Promise.race([work, photoEnded])
+    return within(connection.context, workOrPhotoEnd).catch((error: EyePopError) => {
+      if (error.code === 'timed_out') stopSource()
+      throw error
+    })
   }
-
-  async function send(photo: PlayablePhoto, tries: Tries): Promise<Result> {
-    const upload = await uploadOf(photo, connection.context.readFile)
-    const attempt = () => room.sendWhenRoom(() => sendOnce(photo, upload, tries))
-    return retrying(attempt, connection.context, tries)
+  stop.addEventListener('abort', stopSource)
+  try {
+    await inOneTry(answered.promise)
+    await Promise.race([started.promise, photoEnded])
+    await inOneTry(photoEnded)
+  } finally {
+    stop.removeEventListener('abort', stopSource)
   }
-
-  return { send, close: () => closeConnection(connection) }
+  const result = resultOf(photo.source, answer)
+  if (answer.endReason === 'preempted') onPreempted(result.computeUnits)
+  const endedEarly = answer.endReason === 'stopped' || answer.endReason === 'preempted'
+  if (endedEarly) throw new EyePopError('stopped')
+  return result
 }
