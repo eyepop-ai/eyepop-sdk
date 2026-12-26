@@ -1,16 +1,16 @@
 import { aborted } from './abort.ts'
 import { type Connection, closeConnection, socketOf } from './connection.ts'
 import type { Context } from './context.ts'
-import type { EyePopError } from './error.ts'
+import { EyePopError } from './error.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop, type Playback } from './playback.ts'
-import type { Command, Message } from './protocol.generated.ts'
-import { type Tries, within } from './retry.ts'
+import type { Message } from './protocol.generated.ts'
+import type { Tries } from './retry.ts'
 import { emit, type Listeners, listenerFor, newListeners, reported } from './run-events.ts'
-import { ask, quit, sendCommand } from './socket.ts'
+import { quit } from './socket.ts'
+import { playSource, type SourcePlay } from './source-play.ts'
 import type { Run } from './types.ts'
-import { advanceUpload, newUploader, type UploadEvent } from './upload.ts'
 
 const sourceId = 'source-1'
 const untypedVideo = 'video/*'
@@ -51,12 +51,11 @@ function originOf(media: string | Blob) {
   return typeof media === 'string' ? { url: media } : { upload: { contentType: media.type || untypedVideo } }
 }
 
-function receive({ media, listeners, state }: MediaRun, message: Message): boolean {
+function receive({ media, listeners, state }: MediaRun, message: Message): void {
   const step = onMessage(state.playback, message, media.source)
   state.playback = step.playback
   if (step.status) emit(listeners, 'status', step.status)
   if (step.result) emit(listeners, 'result', step.result)
-  return message.type === 'end'
 }
 
 async function start(
@@ -65,49 +64,26 @@ async function start(
   origin: string | Blob,
 ): Promise<{ ended: Promise<void> }> {
   const { media, state } = mediaRun
-  const { stopping } = state
   const socket = await socketOf(connection)
-  if (stopping.signal.aborted) throw stopping.signal.reason
-  const over = new AbortController()
-  const answered = Promise.withResolvers<void>()
-  const uploaded = Promise.withResolvers<void>()
-  const started = Promise.withResolvers<void>()
-  if (typeof origin === 'string') uploaded.resolve()
-  const uploader = typeof origin === 'string' ? undefined : newUploader(socket, sourceId, origin, uploaded.resolve)
-  const advance = (event: UploadEvent) => {
-    if (uploader) advanceUpload(uploader, event)
-  }
-  stopping.signal.addEventListener(
-    'abort',
-    () => {
-      advance({ type: 'stopped' })
-      sendCommand(socket, { type: 'stopSource', id: sourceId })
-    },
-    { signal: over.signal },
-  )
   const urlOrUpload = originOf(origin)
-  const setSourceCommand: Command = { ...media.options, type: 'setSource', id: sourceId, ...urlOrUpload }
-  const sourceEnded = ask(socket, setSourceCommand, (message) => {
-    answered.resolve()
-    if (message.type === 'start') started.resolve()
-    if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advance(message)
-    return receive(mediaRun, message)
-  }).finally(() => over.abort())
-  const inOneTry = (work: Promise<unknown>) => {
-    const workOrSourceEnd = Promise.race([work, sourceEnded])
-    return within(connection.context, workOrSourceEnd).catch((error: EyePopError) => {
-      if (error.code === 'timed_out') quit(socket)
-      throw error
-    })
+  const play: SourcePlay = {
+    kind: 'media',
+    socket,
+    setSource: { ...media.options, type: 'setSource', id: sourceId, ...urlOrUpload },
+    file: typeof origin === 'string' ? undefined : origin,
+    onMessage: (message) => receive(mediaRun, message),
   }
-  await inOneTry(answered.promise)
-  await Promise.race([started.promise, uploaded.promise, sourceEnded])
-  await inOneTry(started.promise)
-  return {
-    ended: sourceEnded.catch((error) => {
-      state.playback = onDrop(state.playback)
-      throw error
-    }),
+  try {
+    const { ended } = await playSource(play, connection.context, state.stopping.signal)
+    return {
+      ended: ended.catch((error) => {
+        state.playback = onDrop(state.playback)
+        throw error
+      }),
+    }
+  } catch (error) {
+    if (error instanceof EyePopError && error.code === 'timed_out') quit(socket)
+    throw error
   }
 }
 

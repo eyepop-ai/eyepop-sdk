@@ -1,6 +1,5 @@
-import { type TokenStore, tokenFor } from './clients/compute-api.ts'
+import { refuseToken, type TokenStore, tokenFor } from './clients/compute-api.ts'
 import type { Context } from './context.ts'
-import { EyePopError } from './error.ts'
 import type { Pop } from './protocol.generated.ts'
 import { within } from './retry.ts'
 import { ask, openSocket, quit, type Socket } from './socket.ts'
@@ -9,7 +8,7 @@ export interface Connection {
   readonly context: Context
   readonly tokens: TokenStore
   readonly pop: Pop
-  readonly state: { socket?: Promise<Socket> | undefined; expiredToken?: string }
+  readonly state: { socket?: Promise<Socket> | undefined }
 }
 
 export function newConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
@@ -32,13 +31,11 @@ export function closeConnection({ state }: Connection): void {
   state.socket?.then(quit, alreadyReportedToItsRun)
 }
 
-async function opened({ context, tokens, pop, state }: Connection): Promise<Socket> {
-  const token = await tokenFor(tokens, context, state.expiredToken)
-  if (token === state.expiredToken) throw new EyePopError('unauthorized')
-
+async function opened({ context, tokens, pop }: Connection): Promise<Socket> {
+  const token = await tokenFor(tokens, context)
   const socket = await openSocket(context, token)
   socket.closed.promise.then((reason) => {
-    if (reason === 'credential_expired') state.expiredToken = token
+    if (reason === 'credential_expired') refuseToken(tokens, context, token)
   })
   try {
     const popAnswered = ask(socket, { type: 'setPop', id: 'pop', pop }, ({ type }) => type === 'result')

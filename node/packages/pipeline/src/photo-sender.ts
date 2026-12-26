@@ -6,10 +6,10 @@ import { fileAt, pathOf } from './local-file.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
 import type { Image, PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
-import { retrying, type Tries, within } from './retry.ts'
+import { retrying, type Tries } from './retry.ts'
 import { newRoom, type Room, sendWhenRoom } from './room.ts'
 import { statusOf } from './server-status.ts'
-import { ask, sendCommand } from './socket.ts'
+import { playSource, type SourcePlay } from './source-play.ts'
 import type { Result } from './types.ts'
 
 export interface PhotoSender {
@@ -90,41 +90,20 @@ async function sendOnce(
   const { connection, state } = sender
   stop.throwIfAborted()
   const socket = await socketOf(connection)
-  stop.throwIfAborted()
   state.photosSent++
-  const id = `photo-${state.photosSent}`
   let answer = noAnswer()
-  const answered = Promise.withResolvers<void>()
-  const started = Promise.withResolvers<void>()
-  const photoEnded = ask(
+  const play: SourcePlay = {
+    kind: 'photo',
     socket,
-    { ...photo.options, ...origin, type: 'setSource', id },
-    (message) => {
-      answered.resolve()
-      if (message.type === 'start') started.resolve()
+    setSource: { ...photo.options, ...origin, type: 'setSource', id: `photo-${state.photosSent}` },
+    file: media,
+    onMessage: (message) => {
       answer = collect(answer, message)
       const status = statusOf(message)
       if (status) onStatus(status)
-      return message.type === 'end'
     },
-    media,
-  )
-  const stopSource = () => sendCommand(socket, { type: 'stopSource', id })
-  const inOneTry = (work: Promise<unknown>) => {
-    const workOrPhotoEnd = Promise.race([work, photoEnded])
-    return within(connection.context, workOrPhotoEnd).catch((error: EyePopError) => {
-      if (error.code === 'timed_out') stopSource()
-      throw error
-    })
   }
-  stop.addEventListener('abort', stopSource)
-  try {
-    await inOneTry(answered.promise)
-    await Promise.race([started.promise, photoEnded])
-    await inOneTry(photoEnded)
-  } finally {
-    stop.removeEventListener('abort', stopSource)
-  }
+  await playSource(play, connection.context, stop)
   const result = resultOf(photo.source, answer)
   if (answer.endReason === 'preempted') onPreempted(result.computeUnits)
   const endedEarly = answer.endReason === 'stopped' || answer.endReason === 'preempted'

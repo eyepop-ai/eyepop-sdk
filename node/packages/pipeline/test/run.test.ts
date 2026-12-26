@@ -498,11 +498,23 @@ test('photos sent together share the renewal of a refused token', async () => {
 })
 
 test('a photo refused with a new token is not sent a third time', async () => {
-  const { fetch, requests } = fakeServer({ upload: new Response('expired', { status: 401 }) })
+  const { fetch, requests } = fakeServer({
+    exchange: numberedTokens(3600),
+    upload: new Response('expired', { status: 401 }),
+  })
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized' })
 
   assert.equal(requests.length - exchangesIn(requests), 2)
+})
+
+test('a refused JWT that names an account is sent once', async () => {
+  const { fetch, requests } = fakeServer({ upload: new Response('expired', { status: 401 }) })
+  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo, { jwt }), { code: 'unauthorized' })
+
+  assert.equal(requests.length, 1)
 })
 
 const busy = () => new Response('busy', { status: 503 })
