@@ -79,7 +79,8 @@ export function sendCommand({ webSocket }: Socket, command: Command, media?: Blo
 }
 
 export function sendChunk({ webSocket }: Socket, bytes: Blob): void {
-  const uploadChunkMessage = new Blob([Uint8Array.of(chunkOfUpload), bytes])
+  const chunkMarker = Uint8Array.of(chunkOfUpload)
+  const uploadChunkMessage = new Blob([chunkMarker, bytes])
   webSocket.send(uploadChunkMessage)
 }
 
@@ -91,11 +92,19 @@ export function quit(socket: Socket): void {
 function receive(socket: Socket, messageText: string): void {
   try {
     const message = parsed(messageText)
-    if (!message) end(socket, '', new EyePopError('unexpected_answer'))
-    else if ('id' in message && message.id) socket.state.asked.get(message.id)?.receive(message)
-    else if (message.type === 'error') end(socket, message.error, failureIn(message))
+    if (!message) {
+      const unreadableMessage = new EyePopError('unexpected_answer')
+      end(socket, '', unreadableMessage)
+    } else if ('id' in message && message.id) {
+      const askedFor = socket.state.asked.get(message.id)
+      askedFor?.receive(message)
+    } else if (message.type === 'error') {
+      const serverError = failureIn(message)
+      end(socket, message.error, serverError)
+    }
   } catch (thrown) {
-    end(socket, '', new EyePopError('unexpected_answer', thrown))
+    const handlerFailure = new EyePopError('unexpected_answer', thrown)
+    end(socket, '', handlerFailure)
   }
 }
 
@@ -126,7 +135,8 @@ const combinedUpload = 2
 function withMedia(command: Command, media: Blob): Blob {
   const commandJson = JSON.stringify(command)
   const commandHeader = new TextEncoder().encode(commandJson)
-  const framePrefix = new DataView(new ArrayBuffer(5))
+  const framePrefixBytes = new ArrayBuffer(5)
+  const framePrefix = new DataView(framePrefixBytes)
   framePrefix.setUint8(0, combinedUpload)
   framePrefix.setUint32(1, commandHeader.length)
   return new Blob([framePrefix.buffer, commandHeader, media])
