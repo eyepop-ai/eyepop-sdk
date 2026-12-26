@@ -8,11 +8,13 @@ internal sealed record SentRequest(Uri Url, string? Bearer, string[] Parts, stri
 
 internal sealed class FakeEyePop : HttpMessageHandler
 {
-    private int exchanges;
+    private readonly Lock gate = new();
+    private readonly List<SentRequest> exchanges = [];
+    private readonly List<SentRequest> photos = [];
 
-    public List<SentRequest> Exchanges { get; } = [];
+    public IReadOnlyList<SentRequest> Exchanges => Snapshot(exchanges);
 
-    public List<SentRequest> Photos { get; } = [];
+    public IReadOnlyList<SentRequest> Photos => Snapshot(photos);
 
     public FakeTimeProvider Time { get; } = new();
 
@@ -39,6 +41,16 @@ internal sealed class FakeEyePop : HttpMessageHandler
         return new EyePopClient(options, dependencies);
     }
 
+    public async Task<T> PassTimeUntilDoneAsync<T>(Task<T> run)
+    {
+        while (!run.IsCompleted)
+        {
+            Time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+        return await run;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -48,11 +60,25 @@ internal sealed class FakeEyePop : HttpMessageHandler
         var sent = new SentRequest(request.RequestUri!, request.Headers.Authorization?.Parameter, parts, body);
         if (request.RequestUri!.AbsolutePath == "/v1/auth/authenticate")
         {
-            Exchanges.Add(sent);
-            var token = $"token-{++exchanges}";
+            var token = $"token-{Record(exchanges, sent)}";
             return await (AnswerExchange?.Invoke(cancellationToken) ?? Task.FromResult(Token(token)));
         }
-        Photos.Add(sent);
+        Record(photos, sent);
         return await AnswerPhoto(sent, cancellationToken);
+    }
+
+    private int Record(List<SentRequest> requests, SentRequest sent)
+    {
+        lock (gate)
+        {
+            requests.Add(sent);
+            return requests.Count;
+        }
+    }
+
+    private SentRequest[] Snapshot(List<SentRequest> requests)
+    {
+        lock (gate)
+            return [.. requests];
     }
 }

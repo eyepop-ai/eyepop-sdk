@@ -36,16 +36,16 @@ public class RunPhotoTests
     public async Task A_temporary_failure_is_retried_no_sooner_than_retry_after_and_reported()
     {
         eyePop.AnswerPhoto = (_, _) => Task.FromResult(eyePop.Photos.Count == 1 ? Overloaded(20) : FakeEyePop.Predictions());
-        var statuses = new List<Status>();
+        var reports = new Reports();
         var stream = new MemoryStream("pixels"u8.ToArray());
 
-        var run = eyePop.Client().RunAsync("eyepop.person", stream, new Reports(statuses), TestCancellation);
+        var run = eyePop.Client().RunAsync("eyepop.person", stream, reports, TestCancellation);
+        await reports.FirstStatus.WaitAsync(TestCancellation);
         eyePop.Time.Advance(TimeSpan.FromSeconds(19));
         Assert.Single(eyePop.Photos);
-        eyePop.Time.Advance(TimeSpan.FromSeconds(1));
-        var result = await run;
+        var result = await eyePop.PassTimeUntilDoneAsync(run);
 
-        var status = Assert.Single(statuses);
+        var status = Assert.Single(reports.Statuses);
         Assert.Equal(
             (StatusState.Retrying, ErrorCode.Overloaded, TimeSpan.FromSeconds(20)),
             (status.State, status.Error!.Code, status.RetryIn));
@@ -57,13 +57,13 @@ public class RunPhotoTests
     public async Task A_refusal_of_the_request_is_not_retried()
     {
         eyePop.AnswerPhoto = (_, _) => Task.FromResult(FakeEyePop.Json("""{"error":"invalid_pop"}""", HttpStatusCode.BadRequest));
-        var statuses = new List<Status>();
+        var reports = new Reports();
 
         var failure = await Assert.ThrowsAsync<EyePopException>(
-            () => eyePop.Client().RunAsync("eyepop.person", [1], new Reports(statuses), TestCancellation));
+            () => eyePop.Client().RunAsync("eyepop.person", [1], reports, TestCancellation));
 
         Assert.Equal(ErrorCode.InvalidPop, failure.Code);
-        Assert.Empty(statuses);
+        Assert.Empty(reports.Statuses);
     }
 
     [Fact]
@@ -119,10 +119,5 @@ public class RunPhotoTests
 
         Assert.Equal(ErrorCode.FileUnreadable, failure.Code);
         Assert.Empty(eyePop.Exchanges);
-    }
-
-    private sealed class Reports(List<Status> statuses) : IProgress<Status>
-    {
-        public void Report(Status value) => statuses.Add(value);
     }
 }

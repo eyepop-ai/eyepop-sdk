@@ -68,6 +68,42 @@ public class TokenTests
     }
 
     [Fact]
+    public async Task A_401_whose_body_cannot_be_read_still_renews_the_token()
+    {
+        eyePop.AnswerPhoto = (photo, _) => Task.FromResult(photo.Bearer == "token-1"
+            ? new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new UnreadableContent() }
+            : FakeEyePop.Predictions());
+
+        await eyePop.PassTimeUntilDoneAsync(RunPhotoAsync(eyePop.Client()));
+
+        Assert.Equal(["token-1", "token-2"], eyePop.Photos.Select(photo => photo.Bearer));
+    }
+
+    [Fact]
+    public async Task A_late_refusal_of_an_older_token_does_not_bring_back_a_newer_refused_one()
+    {
+        var lateAnswer = new TaskCompletionSource<HttpResponseMessage>();
+        var refusal = () => FakeEyePop.Json("{}", HttpStatusCode.Unauthorized);
+        eyePop.AnswerExchange = _ => Task.FromResult(FakeEyePop.Token(eyePop.Exchanges.Count == 1 ? "older" : "newer"));
+        eyePop.AnswerPhoto = (_, _) => eyePop.Photos.Count switch
+        {
+            1 => lateAnswer.Task,
+            3 => Task.FromResult(FakeEyePop.Predictions()),
+            _ => Task.FromResult(refusal()),
+        };
+        var client = eyePop.Client();
+
+        var lateRun = RunPhotoAsync(client);
+        await RunPhotoAsync(client);
+        await Assert.ThrowsAsync<EyePopException>(() => RunPhotoAsync(client));
+        lateAnswer.SetResult(refusal());
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => lateRun);
+
+        Assert.Equal(ErrorCode.Unauthorized, failure.Code);
+        Assert.Equal(["older", "older", "newer", "newer"], eyePop.Photos.Select(photo => photo.Bearer));
+    }
+
+    [Fact]
     public async Task A_jwt_that_names_an_account_is_sent_without_an_exchange()
     {
         var claims = Base64Url.EncodeToString(Encoding.UTF8.GetBytes("""{"https://ident.eyepop.ai/account-uuid":"account"}"""));
@@ -85,11 +121,24 @@ public class TokenTests
         eyePop.AnswerExchange = _ => throw new HttpRequestException();
         var client = eyePop.Client();
 
-        var run = RunPhotoAsync(client);
+        var reports = new Reports();
+
+        var run = client.RunAsync("eyepop.person", [1], reports, TestCancellation);
+        await reports.FirstStatus.WaitAsync(TestCancellation);
         eyePop.AnswerExchange = null;
-        eyePop.Time.Advance(TimeSpan.FromSeconds(1));
-        await run;
+        await eyePop.PassTimeUntilDoneAsync(run);
 
         Assert.Equal(2, eyePop.Exchanges.Count);
+    }
+
+    private sealed class UnreadableContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new IOException();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 }

@@ -8,7 +8,7 @@ internal sealed class TokenStore(Settings settings, HttpClient httpClient, TimeP
 
     private readonly Lock gate = new();
     private Task<Token>? exchange;
-    private string? refused;
+    private readonly HashSet<string> refused = [];
 
     public async Task<string> TokenAsync(CancellationToken cancellationToken)
     {
@@ -29,13 +29,13 @@ internal sealed class TokenStore(Settings settings, HttpClient httpClient, TimeP
     public void Refuse(string token)
     {
         lock (gate)
-            refused = token;
+            refused.Add(token);
     }
 
     private bool IsRefused(string token)
     {
         lock (gate)
-            return token == refused;
+            return refused.Contains(token);
     }
 
     private string UnlessRefused(string token) =>
