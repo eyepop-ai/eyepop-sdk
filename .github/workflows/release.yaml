@@ -90,7 +90,8 @@ jobs:
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
 
-  # Nothing is published until every SDK of the release has built.
+  # Nothing is published until every SDK of the release has built. A skipped build skips every job below it
+  # unless that job checks its needs itself, so built and the publish jobs do.
   built:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs: [verify-tag, node, python, go, rust, cs]
@@ -104,7 +105,7 @@ jobs:
   # PyPI does not support trusted publishing from a reusable workflow, so the publish jobs are here;
   # C# is the exception, see _release-cs.yaml.
   publish-node:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'node')
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'node') }}
     needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -126,7 +127,7 @@ jobs:
       - run: scripts/verify.sh
 
   publish-python:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'python')
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'python') }}
     needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -149,7 +150,7 @@ jobs:
       - run: scripts/verify.sh
 
   publish-go:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'go')
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'go') }}
     needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -171,7 +172,7 @@ jobs:
       - run: scripts/verify.sh
 
   publish-rust:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'rust')
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'rust') }}
     needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -200,7 +201,7 @@ jobs:
       - run: scripts/verify.sh
 
   publish-cs:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'cs')
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'cs') }}
     needs: [verify-tag, built]
     permissions:
       contents: read
