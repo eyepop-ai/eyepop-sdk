@@ -38,7 +38,7 @@ export function createContext(config: Config, dependencies: Dependencies): Conte
     random,
     timers,
     ...(readFile && { readFile }),
-    credential: usableCredential(config.jwt ?? config.apiKey ?? (env.EYEPOP_JWT?.trim() || env.EYEPOP_API_KEY)),
+    credential: firstSet(config.jwt, config.apiKey, env.EYEPOP_JWT, env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
     authUrl: config.authUrl || env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)],
@@ -47,8 +47,8 @@ export function createContext(config: Config, dependencies: Dependencies): Conte
   }
 }
 
-function usableCredential(value: string | undefined): string {
-  const credential = value?.trim()
+function firstSet(...credentials: (string | undefined)[]): string {
+  const credential = credentials.map((value) => value?.trim()).find(Boolean)
   if (!credential) throw new EyePopError('missing_api_key')
   return credential
 }
