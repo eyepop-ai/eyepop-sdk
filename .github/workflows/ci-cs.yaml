@@ -26,6 +26,6 @@ jobs:
       - run: |
           dotnet format EyePop.slnx --verify-no-changes
           dotnet build EyePop.slnx -c Release -warnaserror
-          dotnet test EyePop.slnx -c Release
+          dotnet test --solution EyePop.slnx -c Release --timeout 5m
       - name: Release dry-run
         run: TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

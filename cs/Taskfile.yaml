@@ -15,7 +15,7 @@ tasks:
   test:
     desc: Run the unit tests
     cmds:
-      - dotnet test EyePop.slnx -c Release
+      - dotnet test --solution EyePop.slnx -c Release --timeout 5m
 
   lint:
     desc: Fail if dotnet format would change anything
