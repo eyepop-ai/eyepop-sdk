@@ -14,7 +14,7 @@ public class IntegrationTests
     }
 
     [Fact(Timeout = 60_000)]
-    public async Task Finds_the_nine_people_in_a_photo()
+    public async Task Finds_the_nine_people_in_a_photo_by_a_new_inference()
     {
         var photo = await PeoplePhotoAsync();
         var client = new EyePopClient();
@@ -22,6 +22,7 @@ public class IntegrationTests
         var result = await client.RunAsync(Ability, photo, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(9, result.Predictions[0].Objects.Count);
+        Assert.True(result.ComputeUnits > 0);
     }
 
     [Fact(Timeout = 60_000)]
