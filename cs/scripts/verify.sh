@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 
 version=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" nuget)
 frameworks=$(dotnet msbuild src/EyePop/EyePop.csproj -getProperty:TargetFrameworks)
+: "${frameworks:?set TargetFrameworks in Directory.Build.props}"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
