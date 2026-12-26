@@ -1,5 +1,5 @@
 name: Set up cs
-description: .NET 11 SDK and .NET 10 runtime for the C# SDK. Run after checkout.
+description: .NET 11 SDK from global.json, plus .NET 10 for the net10.0 build and tests. Run after checkout.
 runs:
   using: composite
   steps:
