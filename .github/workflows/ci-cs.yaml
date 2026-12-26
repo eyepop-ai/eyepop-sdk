@@ -24,8 +24,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-cs
       - run: |
-          dotnet format EyePop.sln --verify-no-changes
-          dotnet build EyePop.sln -c Release -warnaserror
-          dotnet test EyePop.sln -c Release
+          dotnet format EyePop.slnx --verify-no-changes
+          dotnet build EyePop.slnx -c Release -warnaserror
+          dotnet test EyePop.slnx -c Release
       - name: Release dry-run
         run: TAG="$RELEASE_TAG" scripts/publish.sh --dry-run

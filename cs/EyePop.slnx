@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/EyePop/EyePop.csproj" />
+  <Project Path="tests/EyePop.Tests/EyePop.Tests.csproj" />
+</Solution>
