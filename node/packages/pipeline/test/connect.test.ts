@@ -990,6 +990,21 @@ test('a Pop that no item could use fails the whole list with one error', async (
   assert.deepEqual([list.results, list.finishes], [[], ['ability_unavailable']])
 })
 
+test('a group in a list leaves the socket of the list open for its other photos', async (t) => {
+  const [first, second] = twoPhotos()
+  const list = runList(t, [{ group: [first] }, second])
+
+  const sentSources = [await upload(list, 0, 0), await upload(list, 0, 1)]
+  const group = sentSources.find(({ command }) => 'group' in command)
+  const photo = sentSources.find((sent) => sent !== group)
+  group?.ends()
+  await new Promise((afterGroupEnds) => setTimeout(afterGroupEnds, 10))
+
+  assert.equal(list.socket().closed, false)
+  photo?.ends()
+  await list.run
+})
+
 test('a list ends only after every item has ended', async (t) => {
   const [first] = twoPhotos()
   const list = runList(t, [first, camera])

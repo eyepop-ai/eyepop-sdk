@@ -48,7 +48,10 @@ const kinds: Kinds = {
       return shared
     }
     const item: Means = {
-      upload: (photo, tries) => sendPhoto(sharedSender(), photo, tries),
+      upload: async (photo, tries) => {
+        const sender = sharedSender()
+        return sendPhoto(sender, photo, tries)
+      },
       openSender: sharedSender,
       closeSender: () => {},
       connect,
