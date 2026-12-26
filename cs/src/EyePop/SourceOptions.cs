@@ -17,7 +17,7 @@ public record SourceOptions
     /// <summary>Overrides whether the source is live, as an RTSP or RTMP URL is by default. A slow client loses live predictions.</summary>
     [JsonPropertyName("live")] public bool? Live { get; init; }
     /// <summary>Whether the source waits its turn or takes over.</summary>
-    [JsonPropertyName("mode")] public Mode? Mode { get; init; }
+    [JsonPropertyName("mode")] public SourceMode? Mode { get; init; }
     /// <summary>For a live upload: the media is sent as it is captured. Changes nothing, and is not allowed with <see cref="Paced"/>.</summary>
     [JsonPropertyName("realTime")] public bool? RealTime { get; init; }
     /// <summary>For a live upload of a recorded file: plays it at its own speed.</summary>
@@ -57,8 +57,8 @@ public record SourceOptions
 }
 
 /// <summary>What a source does when another is playing.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<Mode>))]
-public enum Mode
+[JsonConverter(typeof(JsonStringEnumConverter<SourceMode>))]
+public enum SourceMode
 {
     /// <summary>Plays after the sources set before it. The default. Refused for a live source while another is open.</summary>
     [JsonStringEnumMemberName("queue")] Queue,

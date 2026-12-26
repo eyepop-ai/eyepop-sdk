@@ -67,6 +67,16 @@ public class WireTests
         Assert.Equal("evicted", Assert.IsType<EndMessage>(message).Reason);
     }
 
+    [Theory]
+    [InlineData("eyepop.person", "eyepop.person:latest")]
+    [InlineData("eyepop.person:1.2", "eyepop.person:1.2")]
+    public void An_ability_name_is_a_pop_that_runs_it_at_latest_unless_versioned(string name, string ability)
+    {
+        Pop pop = name;
+
+        Assert.Equal(ability, Assert.IsType<InferenceComponent>(Assert.Single(pop.Components)).Ability);
+    }
+
     [Fact]
     public void A_pop_is_written_as_the_schema_has_it_and_reads_back()
     {
@@ -153,7 +163,7 @@ public class WireTests
         Assert.Equal(
             """["full","crop","crop_with_full_fallback","select_crop","select_full"]""",
             Write<PopForwardOperatorType>());
-        Assert.Equal("""["queue","preempt"]""", Write<Mode>());
+        Assert.Equal("""["queue","preempt"]""", Write<SourceMode>());
         Assert.Equal("""["buffer","stream"]""", Write<VideoMode>());
         Assert.Equal("""["prediction.made","prediction.tracked","prediction.selected"]""", Write<SourceEvent>());
         Assert.Equal(
