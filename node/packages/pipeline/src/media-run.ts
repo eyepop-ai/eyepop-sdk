@@ -1,13 +1,14 @@
 import { aborted } from './abort.ts'
-import type { Connection } from './connection.ts'
+import { type Connection, closeConnection, socketOf } from './connection.ts'
 import type { Context } from './context.ts'
 import type { EyePopError } from './error.ts'
 import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop } from './playback.ts'
-import type { Message } from './protocol.generated.ts'
+import type { Command, Message } from './protocol.generated.ts'
 import { type Tries, within } from './retry.ts'
 import { withEvents } from './run-events.ts'
+import { ask, quit, sendCommand } from './socket.ts'
 import type { Run } from './types.ts'
 import { createUploader } from './upload.ts'
 
@@ -44,7 +45,7 @@ export function runMedia(
   }
 
   async function start(connection: Connection, origin: string | Blob): Promise<{ ended: Promise<void> }> {
-    const socket = await connection.socket()
+    const socket = await socketOf(connection)
     if (stopping.signal.aborted) throw stopping.signal.reason
     const over = new AbortController()
     const answered = Promise.withResolvers<void>()
@@ -57,28 +58,30 @@ export function runMedia(
       'abort',
       () => {
         advanceUpload({ type: 'stopped' })
-        socket.send({ type: 'stopSource', id: sourceId })
+        sendCommand(socket, { type: 'stopSource', id: sourceId })
       },
       { signal: over.signal },
     )
-    const ended = socket
-      .ask({ ...options, type: 'setSource', id: sourceId, ...originOf(origin) }, (message) => {
-        answered.resolve()
-        if (message.type === 'start') started.resolve()
-        if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advanceUpload(message)
-        return receive(message)
-      })
-      .finally(() => over.abort())
-    const inOneTry = (work: Promise<unknown>) =>
-      within(connection.context, Promise.race([work, ended])).catch((error: EyePopError) => {
-        if (error.code === 'timed_out') socket.close()
+    const urlOrUpload = originOf(origin)
+    const setSourceCommand: Command = { ...options, type: 'setSource', id: sourceId, ...urlOrUpload }
+    const sourceEnded = ask(socket, setSourceCommand, (message) => {
+      answered.resolve()
+      if (message.type === 'start') started.resolve()
+      if (message.type === 'send' || message.type === 'credit' || message.type === 'end') advanceUpload(message)
+      return receive(message)
+    }).finally(() => over.abort())
+    const inOneTry = (work: Promise<unknown>) => {
+      const workOrSourceEnd = Promise.race([work, sourceEnded])
+      return within(connection.context, workOrSourceEnd).catch((error: EyePopError) => {
+        if (error.code === 'timed_out') quit(socket)
         throw error
       })
+    }
     await inOneTry(answered.promise)
-    await Promise.race([started.promise, uploaded.promise, ended])
+    await Promise.race([started.promise, uploaded.promise, sourceEnded])
     await inOneTry(started.promise)
     return {
-      ended: ended.catch((error) => {
+      ended: sourceEnded.catch((error) => {
         playback = onDrop(playback)
         throw error
       }),
@@ -87,7 +90,7 @@ export function runMedia(
 
   async function play(): Promise<void> {
     const connection = connect()
-    stopping.signal.addEventListener('abort', connection.close, { once: true })
+    stopping.signal.addEventListener('abort', () => closeConnection(connection), { once: true })
     const tries: Tries = {
       stop: stopping.signal,
       onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
@@ -101,12 +104,15 @@ export function runMedia(
 
   const { on, emit } = withEvents(async (): Promise<void> => {
     try {
-      await Promise.race([play(), aborted(stopping.signal)])
+      const playing = play()
+      const stoppedByUser = aborted(stopping.signal)
+      await Promise.race([playing, stoppedByUser])
     } finally {
       stopping.abort()
       whenFinished()
     }
-    emit('end', endOf(playback))
+    const runEnd = endOf(playback)
+    emit('end', runEnd)
   })
 
   function stop() {

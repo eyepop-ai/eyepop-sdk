@@ -3,7 +3,7 @@ import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createTokenStore } from '../src/clients/compute-api.ts'
 import { createPipelines } from '../src/connect.ts'
-import { createConnection } from '../src/connection.ts'
+import { newConnection } from '../src/connection.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
 import type { Config, EyePopError, Result, Run, Source } from '../src/index.ts'
 import { createPhotoSender } from '../src/photo-sender.ts'
@@ -698,7 +698,8 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const fake = fakeServer(server)
   const context = createContext(config, { ...fake.dependencies, random: () => 0.01 })
   const tokens = createTokenStore()
-  const sender = createPhotoSender(createConnection(context, tokens, { components: [] }))
+  const connection = newConnection(context, tokens, { components: [] })
+  const sender = createPhotoSender(connection)
   t.after(sender.close)
   const sendUntil = (file: Uint8Array, stop: AbortSignal) =>
     sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {}, onStatus: () => {} })

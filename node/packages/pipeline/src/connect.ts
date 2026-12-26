@@ -1,6 +1,6 @@
 import type { TokenStore } from './clients/compute-api.ts'
 import { createPipelineApi } from './clients/pipeline-api.ts'
-import { createConnection } from './connection.ts'
+import { newConnection } from './connection.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
 import { createPhotoSender } from './photo-sender.ts'
@@ -27,12 +27,12 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
 
     async function upload(photo: PlayableFile, tries: Tries) {
       refuseWhenClosed()
-      return pipelineApi.uploadPhoto(popFrom(pop), photo, tries)
+      return pipelineApi.uploadPhoto(wholePop, photo, tries)
     }
 
     function openConnection() {
       refuseWhenClosed()
-      return createConnection(context, tokens, wholePop)
+      return newConnection(context, tokens, wholePop)
     }
 
     function run(photo: Photo): Run & Promise<Result>
@@ -42,9 +42,13 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
     function run(source: Source): Run | (Run & Promise<Result>)
     function run(source: Source | Source[]): Started {
       const forget = () => runs.delete(started)
-      const started = runPlayable(playableOf(source), {
+      const playable = playableOf(source)
+      const started = runPlayable(playable, {
         upload: (photo, tries) => upload(photo, tries).finally(forget),
-        openSender: () => createPhotoSender(openConnection()),
+        openSender: () => {
+          const connection = openConnection()
+          return createPhotoSender(connection)
+        },
         connect: openConnection,
         whenFinished: forget,
       })
