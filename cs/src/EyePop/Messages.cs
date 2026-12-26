@@ -22,65 +22,65 @@ internal record Message;
 
 internal sealed record ResultMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
 }
 
 internal sealed record Send : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("credit")] public required long CreditBytes { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("credit")] public long CreditBytes { get; init; }
     [JsonPropertyName("member")] public long? Member { get; init; }
 }
 
 internal sealed record Credit : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("bytes")] public required long Bytes { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("bytes")] public long Bytes { get; init; }
     [JsonPropertyName("member")] public long? Member { get; init; }
 }
 
 internal sealed record StartMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
 }
 
 internal sealed record PredictionMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("prediction")] public required Prediction Prediction { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("prediction")] public Prediction Prediction { get; init; } = new();
 }
 
 internal sealed record DroppedMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("count")] public required long Count { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("count")] public long Count { get; init; }
 }
 
 internal sealed record UsageMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("milliComputeUnits")] public required long MilliComputeUnits { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("milliComputeUnits")] public long MilliComputeUnits { get; init; }
 }
 
 internal sealed record StatusMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("state")] public required string State { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("state")] public string State { get; init; } = "";
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("ability")] public string? Ability { get; init; }
 }
 
 internal sealed record WarningMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("info")] public JsonObject? Info { get; init; }
 }
 
 internal sealed record EndMessage : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
-    [JsonPropertyName("reason")] public required string Reason { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("reason")] public string Reason { get; init; } = "";
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("milliComputeUnits")] public long? MilliComputeUnits { get; init; }
 }
@@ -89,12 +89,12 @@ internal sealed record Done : Message;
 
 internal sealed record Pong : Message
 {
-    [JsonPropertyName("id")] public required string Id { get; init; }
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
 }
 
 internal sealed record ErrorMessage : Message
 {
     [JsonPropertyName("id")] public string? Id { get; init; }
-    [JsonPropertyName("error")] public required string Error { get; init; }
-    [JsonPropertyName("message")] public required string Message { get; init; }
+    [JsonPropertyName("error")] public string Error { get; init; } = "";
+    [JsonPropertyName("message")] public string Message { get; init; } = "";
 }

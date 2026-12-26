@@ -11,10 +11,12 @@ public class WireTests
     [InlineData(typeof(ResultMessage), """{"type":"result","id":"pop","contentType":"text/vnd.graphviz"}""")]
     [InlineData(typeof(Send), """{"type":"send","id":"photo-1","credit":1048576,"member":1}""")]
     [InlineData(typeof(Credit), """{"type":"credit","id":"photo-1","bytes":65536}""")]
+    [InlineData(typeof(Credit), """{"type":"credit","id":"photo-1"}""")]
     [InlineData(typeof(StartMessage), """{"type":"start","id":"source"}""")]
     [InlineData(typeof(PredictionMessage), """{"type":"prediction","id":"source","prediction":{"source_width":1920}}""")]
     [InlineData(typeof(DroppedMessage), """{"type":"dropped","id":"source","count":3}""")]
     [InlineData(typeof(UsageMessage), """{"type":"usage","id":"source","milliComputeUnits":1200}""")]
+    [InlineData(typeof(UsageMessage), """{"type":"usage","id":"source"}""")]
     [InlineData(typeof(StatusMessage), """{"type":"status","id":"source","state":"warming","message":"the model is loading"}""")]
     [InlineData(typeof(WarningMessage), """{"type":"warning","id":"source","message":"dropped 3 events","info":{"code":"x"}}""")]
     [InlineData(typeof(EndMessage), """{"type":"end","id":"source","reason":"eos","milliComputeUnits":2500}""")]
@@ -41,6 +43,16 @@ public class WireTests
         Assert.True(Assert.Single(prediction.TrackEvents!).IsEnded);
         Assert.Equal(("person", 7L), (person.ClassLabel, person.TrackId));
         Assert.Equal(("nose", 1.5), (nose.ClassLabel, nose.X));
+    }
+
+    [Fact]
+    public void A_prediction_keeps_members_it_does_not_know()
+    {
+        var message = Decode("""{"type":"prediction","id":"source","prediction":{"embeddings":[0.25],"objects":[{"features":{"age":31}}]}}""");
+
+        var prediction = Assert.IsType<PredictionMessage>(message).Prediction;
+        Assert.Equal(0.25, prediction.AdditionalProperties!["embeddings"]![0]!.GetValue<double>());
+        Assert.Equal(31, Assert.Single(prediction.Objects).AdditionalProperties!["features"]!["age"]!.GetValue<int>());
     }
 
     [Fact]

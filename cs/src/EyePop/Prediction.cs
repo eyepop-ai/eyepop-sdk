@@ -36,7 +36,7 @@ public sealed record Prediction
     [JsonPropertyName("texts")] public IReadOnlyList<PredictedText>? Texts { get; init; }
     /// <summary>Groups of key points.</summary>
     [JsonPropertyName("keyPoints")] public IReadOnlyList<PredictedKeyPoints>? KeyPoints { get; init; }
-    /// <summary>Meshes.</summary>
+    /// <summary>3D meshes found in the frame.</summary>
     [JsonPropertyName("meshes")] public IReadOnlyList<PredictedMesh>? Meshes { get; init; }
     /// <summary>The depth map.</summary>
     [JsonPropertyName("depth")] public Depth? Depth { get; init; }
@@ -46,6 +46,8 @@ public sealed record Prediction
     [JsonPropertyName("details")] public IReadOnlyList<JsonObject>? Details { get; init; }
     /// <summary>Tracks that started or ended at this frame.</summary>
     [JsonPropertyName("track_events")] public IReadOnlyList<TrackEvent>? TrackEvents { get; init; }
+    /// <summary>Members this version does not know, such as raw output, features and embeddings, as the server sent them.</summary>
+    [JsonExtensionData] public JsonObject? AdditionalProperties { get; init; }
 }
 
 /// <summary>An object found in a frame, with its bounding box.</summary>
@@ -85,10 +87,12 @@ public sealed record PredictedObject
     [JsonPropertyName("texts")] public IReadOnlyList<PredictedText>? Texts { get; init; }
     /// <summary>Groups of key points.</summary>
     [JsonPropertyName("keyPoints")] public IReadOnlyList<PredictedKeyPoints>? KeyPoints { get; init; }
-    /// <summary>Meshes.</summary>
+    /// <summary>3D meshes of the object.</summary>
     [JsonPropertyName("meshes")] public IReadOnlyList<PredictedMesh>? Meshes { get; init; }
     /// <summary>Further results of the abilities, as raw JSON.</summary>
     [JsonPropertyName("details")] public IReadOnlyList<JsonObject>? Details { get; init; }
+    /// <summary>Members this version does not know, as the server sent them.</summary>
+    [JsonExtensionData] public JsonObject? AdditionalProperties { get; init; }
 }
 
 /// <summary>A point. World coordinates are in metres.</summary>
