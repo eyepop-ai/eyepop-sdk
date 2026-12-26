@@ -1,11 +1,11 @@
 import { aborted } from './abort.ts'
 import { EyePopError } from './error.ts'
-import type { Tries } from './retry.ts'
+import type { PhotoTries } from './photo-sender.ts'
 import { handled, withEvents } from './run-events.ts'
 import type { Result, Run } from './types.ts'
 
 export function runPhoto(
-  upload: (tries: Tries) => Promise<Result>,
+  upload: (tries: PhotoTries) => Promise<Result>,
   whenOver: () => void = () => {},
 ): Run & Promise<Result> {
   const stopping = new AbortController()
@@ -17,6 +17,10 @@ export function runPhoto(
           stop: stopping.signal,
           onRetry: (error, retryInMs) => emit('status', { state: 'retrying', error, retryInMs }),
           onStatus: (status) => emit('status', status),
+          onPreempted: (computeUnits) => {
+            emit('end', { computeUnits, reason: 'preempted' })
+            handled(finished)
+          },
         }),
         aborted(stopping.signal).then(() => Promise.reject(stopping.signal.reason)),
       ])

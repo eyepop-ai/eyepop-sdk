@@ -18,6 +18,10 @@ export interface PhotoSender {
   readonly state: { photosSent: number }
 }
 
+export interface PhotoTries extends Tries {
+  onPreempted(computeUnits: number): void
+}
+
 interface Upload {
   origin: Pick<SetSource, 'upload' | 'group'>
   media?: Blob | undefined
@@ -66,7 +70,7 @@ export function newPhotoSender(connection: Connection): PhotoSender {
   return { connection, room, state: { photosSent: 0 } }
 }
 
-export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: Tries): Promise<Result> {
+export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: PhotoTries): Promise<Result> {
   const { connection, room } = sender
   const upload = await uploadOf(photo, connection.context.readFile)
   const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, upload, tries))
@@ -81,7 +85,7 @@ async function sendOnce(
   sender: PhotoSender,
   photo: PlayablePhoto,
   { origin, media }: Upload,
-  { stop, onStatus }: Tries,
+  { stop, onStatus, onPreempted }: PhotoTries,
 ): Promise<Result> {
   const { connection, state } = sender
   stop.throwIfAborted()
@@ -121,7 +125,9 @@ async function sendOnce(
   } finally {
     stop.removeEventListener('abort', stopSource)
   }
+  const result = resultOf(photo.source, answer)
+  if (answer.endReason === 'preempted') onPreempted(result.computeUnits)
   const endedEarly = answer.endReason === 'stopped' || answer.endReason === 'preempted'
   if (endedEarly) throw new EyePopError('stopped')
-  return resultOf(photo.source, answer)
+  return result
 }

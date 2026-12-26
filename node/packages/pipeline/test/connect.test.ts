@@ -704,7 +704,7 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   t.after(() => closePhotoSender(sender))
   const sendUntil = (file: Uint8Array, stop: AbortSignal) => {
     const photo: PlayablePhoto = { kind: 'photo', source: file, file, options: {} }
-    const tries = { stop, onRetry: () => {}, onStatus: () => {} }
+    const tries = { stop, onRetry: () => {}, onStatus: () => {}, onPreempted: () => {} }
     return sendPhoto(sender, photo, tries)
   }
   return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
@@ -819,14 +819,32 @@ test('a stopped photo stops its source on the server', async (t) => {
   assert.deepEqual(stopSources, [{ type: 'stopSource', id: one.command.id }])
 })
 
-test('a photo EyePop ends preempted fails as stopped', async (t) => {
-  const list = photoSender(t)
-  const preempted = list.send(new Uint8Array([0]))
+test('a group EyePop ends preempted gives end preempted, and its await throws stopped', async (t) => {
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, { group: [new Uint8Array([1])] })
+  const { finishes } = record(t, run)
+  const group = await upload(fake, 0, 0)
+
+  group.ends('preempted')
+
+  await assert.rejects(run, { code: 'stopped' })
+  assert.deepEqual(finishes, ['end preempted'])
+})
+
+test('a list photo EyePop ends preempted gives a result with the error stopped', async (t) => {
+  const [first, second] = twoPhotos()
+  const list = runList(t, [first, second])
   const one = await upload(list, 0, 0)
+  const two = await upload(list, 0, 1)
 
   one.ends('preempted')
+  two.ends()
+  const results = await list.run
 
-  await assert.rejects(preempted, { code: 'stopped' })
+  assert.deepEqual(
+    results.map(({ error }) => error?.code),
+    ['stopped', undefined],
+  )
 })
 
 test('each photo that ends lets one photo refused with queue_full be sent again', async (t) => {
