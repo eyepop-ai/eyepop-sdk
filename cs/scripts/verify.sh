@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" nuget)
-framework=$(dotnet msbuild src/EyePop/EyePop.csproj -getProperty:TargetFramework)
+framework=net10.0
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
