@@ -66,4 +66,112 @@ public class WireTests
 
         Assert.Equal("evicted", Assert.IsType<EndMessage>(message).Reason);
     }
+
+    [Theory]
+    [InlineData("eyepop.person", "eyepop.person:latest")]
+    [InlineData("eyepop.person:1.2", "eyepop.person:1.2")]
+    public void An_ability_name_is_a_pop_that_runs_it_at_latest_unless_versioned(string name, string ability)
+    {
+        Pop pop = name;
+
+        Assert.Equal(ability, Assert.IsType<InferenceComponent>(Assert.Single(pop.Components)).Ability);
+    }
+
+    [Fact]
+    public void A_pop_is_written_as_the_schema_has_it_and_reads_back()
+    {
+        const string wire = """
+            {"components":[{"type":"inference","ability":"eyepop.person:latest","id":1,"forward":{
+              "operator":{"type":"crop","crop":{"maxItems":8}},
+              "targets":[{"type":"tracking","tracker":"botsort","maxAgeSeconds":2.5,"forward":{
+                "operator":{"type":"select_crop","select":{"mode":"most_relevant"}},"targets":[{"type":"forward"}]}}]}}]}
+            """;
+        var pop = new Pop
+        {
+            Components =
+            [
+                new InferenceComponent
+                {
+                    Id = 1,
+                    Ability = "eyepop.person:latest",
+                    Forward = new PopForward
+                    {
+                        Operator = new PopForwardOperator { Type = PopForwardOperatorType.Crop, Crop = new PopCrop { MaxItems = 8 } },
+                        Targets =
+                        [
+                            new TrackingComponent
+                            {
+                                Tracker = Tracker.BotSort,
+                                MaxAgeSeconds = 2.5,
+                                Forward = new PopForward
+                                {
+                                    Operator = new PopForwardOperator { Type = PopForwardOperatorType.SelectCrop, Select = new PopSelect() },
+                                    Targets = [new ForwardComponent()],
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+        };
+
+        var written = JsonSerializer.Serialize(pop, Json.Options);
+        var readBack = JsonSerializer.Deserialize<Pop>(wire, Json.Options);
+
+        AssertSameJson(wire, written);
+        AssertSameJson(wire, JsonSerializer.Serialize(readBack, Json.Options));
+    }
+
+    [Fact]
+    public void A_set_source_command_is_written_flat_with_its_options_and_group_members()
+    {
+        ICommand command = new SetSource
+        {
+            Id = "photo-1",
+            Roi = new RoiRectangle { X = 1, Y = 2, Width = 3, Height = 4 },
+            Group =
+            [
+                new GroupMemberUrl { Url = "https://example.com/a.jpg" },
+                new GroupMemberUpload { Upload = new GroupMemberUploadUpload { ContentType = "image/jpeg" } },
+            ],
+        };
+
+        var written = JsonSerializer.Serialize(command, Json.Options);
+
+        AssertSameJson(
+            """
+            {"type":"setSource","id":"photo-1","roi":{"type":"rectangle","x":1,"y":2,"width":3,"height":4},
+             "group":[{"url":"https://example.com/a.jpg"},{"upload":{"contentType":"image/jpeg"}}]}
+            """,
+            written);
+    }
+
+    [Fact]
+    public void Every_enum_member_is_written_as_its_schema_string()
+    {
+        static string Write<T>() where T : struct, Enum => JsonSerializer.Serialize(Enum.GetValues<T>(), Json.Options);
+
+        Assert.Equal(
+            """["image_classification","object_detection","key_points","ocr","mesh","feature_vector","semantic_segmentation","segmentation","raw"]""",
+            Write<InferenceType>());
+        Assert.Equal("""["deepsort","botsort"]""", Write<Tracker>());
+        Assert.Equal("""["small_or_crowded","large_and_sparse"]""", Write<TrackerMode>());
+        Assert.Equal("""["random_walk","constant_velocity","constant_acceleration"]""", Write<MotionModel>());
+        Assert.Equal(
+            """["all_pixels","polygon","convex_hull","hough_circles","circle","triangle","rectangle"]""",
+            Write<ContourType>());
+        Assert.Equal(
+            """["full","crop","crop_with_full_fallback","select_crop","select_full"]""",
+            Write<PopForwardOperatorType>());
+        Assert.Equal("""["queue","preempt"]""", Write<SourceMode>());
+        Assert.Equal("""["buffer","stream"]""", Write<VideoMode>());
+        Assert.Equal("""["prediction.made","prediction.tracked","prediction.selected"]""", Write<SourceEvent>());
+        Assert.Equal(
+            """["prediction.made","prediction.tracked","prediction.selected","stream.status_changed"]""",
+            Write<OutputEvent>());
+        Assert.Equal("""["full","envelopeOnly","contentOnly"]""", Write<OutputFormat>());
+    }
+
+    private static void AssertSameJson(string expected, string actual) =>
+        Assert.True(JsonElement.DeepEquals(JsonElement.Parse(expected), JsonElement.Parse(actual)), actual);
 }
