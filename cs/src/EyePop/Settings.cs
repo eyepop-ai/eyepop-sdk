@@ -38,18 +38,18 @@ internal sealed record Settings(string? Credential, string? AccountUuid, Uri Pip
         var text = FirstSet(readEnvironment(name));
         if (text is null)
             return null;
-        return Uri.TryCreate(text, UriKind.Absolute, out var url) ? WebAddress(url, name) : throw NotAWebAddress(name, text);
+        return Uri.TryCreate(text, UriKind.Absolute, out var url) ? WebAddress(url, name) : throw NotAWebAddress(name);
     }
 
     private static Uri? WebAddress(Uri? url, string name) => url switch
     {
         null => null,
         { IsAbsoluteUri: true, Scheme: "http" or "https" } => url,
-        _ => throw NotAWebAddress(name, url.OriginalString),
+        _ => throw NotAWebAddress(name),
     };
 
-    private static EyePopException NotAWebAddress(string name, string value) =>
-        new(ErrorCode.InvalidRequest, $"{name} must be an http or https address, not \"{value}\".");
+    private static EyePopException NotAWebAddress(string name) =>
+        new(ErrorCode.InvalidRequest, $"{name} must be an http or https address.");
 
     private static Uri AuthUrlMatching(Uri pipelineUrl) =>
         pipelineUrl.Host.EndsWith(".eyepop.xyz", StringComparison.OrdinalIgnoreCase) ? StagingAuthUrl : ProductionAuthUrl;
