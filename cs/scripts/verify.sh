@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(../scripts/version.sh "${TAG:?set TAG, e.g. v5.0.0}" nuget)
-framework=$(dotnet msbuild src/EyePop/EyePop.csproj -getProperty:TargetFramework)
+frameworks=$(dotnet msbuild src/EyePop/EyePop.csproj -getProperty:TargetFrameworks)
+: "${frameworks:?set TargetFrameworks in Directory.Build.props}"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -12,7 +13,7 @@ cat >verify.csproj <<XML
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>$framework</TargetFramework>
+    <TargetFrameworks>$frameworks</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
@@ -37,6 +38,8 @@ for attempt in $(seq "$attempts"); do
   sleep 20
 done
 
-got=$(dotnet run --no-restore)
-[ "$got" = "$version" ] || { echo "got $got, want $version" >&2; exit 1; }
-echo "ok EyePop.Sdk $got"
+for framework in ${frameworks//;/ }; do
+  got=$(dotnet run -f "$framework" --no-restore)
+  [ "$got" = "$version" ] || { echo "$framework: got $got, want $version" >&2; exit 1; }
+  echo "ok EyePop.Sdk $got on $framework"
+done

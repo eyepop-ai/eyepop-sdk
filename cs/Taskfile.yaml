@@ -8,24 +8,24 @@ tasks:
       - task --list-all
 
   build:
-    desc: Build EyePop.sln (Release)
+    desc: Build EyePop.slnx (Release)
     cmds:
-      - dotnet build EyePop.sln -c Release
+      - dotnet build EyePop.slnx -c Release
 
   test:
     desc: Run the unit tests
     cmds:
-      - dotnet test EyePop.sln -c Release
+      - dotnet test EyePop.slnx -c Release
 
   lint:
     desc: Fail if dotnet format would change anything
     cmds:
-      - dotnet format EyePop.sln --verify-no-changes
+      - dotnet format EyePop.slnx --verify-no-changes
 
   typecheck:
     desc: Build with warnings as errors
     cmds:
-      - dotnet build EyePop.sln -c Release -warnaserror
+      - dotnet build EyePop.slnx -c Release -warnaserror
 
   check:
     desc: The CI gate. lint, typecheck, test
