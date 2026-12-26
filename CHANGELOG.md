@@ -20,5 +20,4 @@ Version 5 is a new SDK for the EyePop pipeline API, TypeScript first.
 
 ### Removed
 
-- **Breaking, C#:** the API of 4.0.0-pre.1.
 - **Breaking, Go and Rust:** the generated types.
