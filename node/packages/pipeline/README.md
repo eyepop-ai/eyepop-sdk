@@ -2,6 +2,12 @@
 
 Find things in photos, videos and livestreams, in Node 24 or later or in a browser. Not released yet.
 
+## Install
+
+```sh
+npm install @eyepop.ai/pipeline
+```
+
 ## A photo
 
 Set `EYEPOP_API_KEY`, then:
@@ -14,20 +20,43 @@ const result = await eyepop.run('eyepop.person:latest', await readFile('photo.jp
 console.log(result.predictions)
 ```
 
-The first argument is an ability name or a whole `Pop`. The second is what to look at.
+The first argument is an ability name or a whole `Pop`. The second is what to look at: a `File`, a `Blob` or bytes.
+
+Every run gives each answer as a `Result`, the same shape for every source:
+
+```js
+{
+  source: photo, // what you passed in
+  predictions: [
+    {
+      seconds: 0,
+      source_width: 1400,
+      source_height: 872,
+      objects: [{ classLabel: 'person', confidence: 0.94, x: 20.8, y: 226.9, width: 215.7, height: 631.9 }],
+    },
+  ],
+  computeUnits: 0.001,
+}
+```
+
+`objects` is always a list, empty when nothing was found.
 
 ## A video or a livestream
 
-Pass a path or an address, and listen for each result:
+Pass a path, such as `'clip.mp4'`, or an address, such as `'rtsp://front-door'` or `'https://example.com/clip.mp4'`, and listen for each result:
 
 ```ts
 const run = eyepop
   .run('eyepop.person:latest', 'rtsp://front-door')
   .on('result', (result) => console.log(result.predictions))
+  .on('end', (end) => console.log(end.reason, end.computeUnits))
   .on('error', (error) => console.error(error.message))
 
+// later
 run.stop()
 ```
+
+A run ends with one `end` or one `error`, never both. A livestream plays until `stop()`, and reconnects by itself when the connection drops.
 
 ## Many photos
 
@@ -35,13 +64,41 @@ run.stop()
 const results = await eyepop.run('eyepop.person:latest', [photo1, photo2])
 ```
 
+Results come in the same order. A photo that failed has its `error` on its `Result`, and costs the others nothing.
+
+## A whole Pop
+
+```ts
+import { eyepop, type Pop } from '@eyepop.ai/pipeline'
+
+const pop: Pop = {
+  components: [
+    {
+      type: 'inference',
+      ability: 'eyepop.person:latest',
+      forward: {
+        operator: { type: 'crop' },
+        targets: [{ type: 'inference', ability: 'eyepop.person.2d-body-points:latest' }],
+      },
+    },
+  ],
+}
+
+const result = await eyepop.run(pop, photo)
+```
+
+This finds each person, crops them and finds the points of their body.
+
 ## A pipeline to keep
 
 ```ts
 const pipeline = eyepop.connect('eyepop.person:latest')
 const result = await pipeline.run(photo)
+pipeline.run('rtsp://front-door').on('result', (result) => console.log(result.predictions))
 pipeline.close()
 ```
+
+`close()` stops every run of the pipeline.
 
 ## In a browser
 
@@ -55,13 +112,16 @@ await eyepop.run('eyepop.person:latest', file, { jwt })
 
 The optional last argument overrides the environment:
 
-| Setting       | Environment variable  | Default                      |
-| ------------- | --------------------- | ---------------------------- |
-| `apiKey`      | `EYEPOP_API_KEY`      |                              |
-| `jwt`         | `EYEPOP_JWT`          |                              |
-| `accountUuid` | `EYEPOP_ACCOUNT_UUID` | the key's account            |
-| `pipelineUrl` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai` |
-| `timeoutMs`   |                       | 900000                       |
+| Setting       | Environment variable  | Default                               |
+| ------------- | --------------------- | ------------------------------------- |
+| `apiKey`      | `EYEPOP_API_KEY`      |                                       |
+| `jwt`         | `EYEPOP_JWT`          |                                       |
+| `accountUuid` | `EYEPOP_ACCOUNT_UUID` | the key's account                     |
+| `pipelineUrl` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`          |
+| `authUrl`     | `EYEPOP_AUTH_URL`     | picked from `pipelineUrl`             |
+| `timeoutMs`   |                       | 900000, how long the SDK keeps trying |
+
+A `jwt` wins over an `apiKey`.
 
 ## Errors
 
