@@ -8,5 +8,6 @@
     "componentId": { "type": "integer", "description": "The id of the inference component the values are for." },
     "values": { "type": "object", "additionalProperties": true, "description": "The parameter values, as a JSON object." }
   },
-  "required": ["componentId", "values"]
+  "required": ["componentId", "values"],
+  "additionalProperties": false
 }
