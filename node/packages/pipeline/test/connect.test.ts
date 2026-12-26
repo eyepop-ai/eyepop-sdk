@@ -572,6 +572,24 @@ test('an expired JWT that cannot be renewed gives unauthorized', async (t) => {
   assert.deepEqual(finishes, ['unauthorized'])
 })
 
+test('an expired JWT gives unauthorized even when another key is used before it reconnects', async (t) => {
+  const wait = useFakeTime()
+  const claims = Buffer.from(JSON.stringify({ 'https://ident.eyepop.ai/account-uuid': 'account' }))
+  const jwt = `header.${claims.toString('base64url')}.signature`
+  const { dependencies, socket } = fakeServer()
+  const eyepop = createEyePop(dependencies)
+  const { finishes } = record(t, eyepop.run(ability, camera, { jwt }))
+  await settle()
+  socket().says(start)
+
+  socket().drops('credential_expired')
+  await settle()
+  record(t, eyepop.run(ability, 'rtsp://back-door', { apiKey: 'other' }))
+  await wait(1000)
+
+  assert.deepEqual(finishes, ['unauthorized'])
+})
+
 test('two livestreams on one pipeline play on, and reconnect, each on its own socket', async (t) => {
   const wait = useFakeTime()
   const { dependencies, sockets, socket } = fakeServer()
@@ -914,6 +932,27 @@ test('a photo that does not end within one try is stopped and sent again', async
     [list.socket().sent('stopSource'), list.socket().uploaded],
     [[{ type: 'stopSource', id: one.command.id }], [[0], [0]]],
   )
+})
+
+test('a photo stopped after a try that timed out stops only the try in progress', async (t) => {
+  const wait = useFakeTime()
+  const list = photoSender(t)
+  const stopping = new AbortController()
+  const stopped = list.sendUntil(new Uint8Array([0]), stopping.signal)
+  const one = await upload(list, 0, 0)
+  await wait(181_000)
+  const two = await upload(list, 0, 1)
+
+  stopping.abort()
+  await settle()
+  two.ends('stopped')
+  await assert.rejects(stopped, { code: 'stopped' })
+
+  const stoppedIds = list
+    .socket()
+    .sent('stopSource')
+    .map(({ id }) => id)
+  assert.deepEqual(stoppedIds, [one.command.id, two.command.id])
 })
 
 test('a photo EyePop never answers is stopped after one try', async (t) => {

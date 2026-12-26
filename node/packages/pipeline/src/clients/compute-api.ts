@@ -15,17 +15,18 @@ interface Exchange {
 }
 
 export interface TokenStore {
-  readonly state: { readonly exchanges: Map<string, Exchange> }
+  readonly state: { readonly exchanges: Map<string, Exchange>; readonly refused: Map<string, string> }
 }
 
 export function newTokenStore(): TokenStore {
-  return { state: { exchanges: new Map() } }
+  return { state: { exchanges: new Map(), refused: new Map() } }
 }
 
-export async function tokenFor(store: TokenStore, context: Context, refused?: string): Promise<string> {
-  const key = JSON.stringify([context.credential, context.accountUuid, context.authUrl])
+export async function tokenFor(store: TokenStore, context: Context): Promise<string> {
+  const key = keyOf(context)
   dropExpiredExcept(store, key, context.now())
-  if (namesAnAccount(context.credential)) return context.credential
+  const refused = store.state.refused.get(key)
+  if (namesAnAccount(context.credential)) return unlessRefused(context.credential, refused)
 
   const held = exchangeUnlessReplaced(store, key, context)
   const { value, renewAt } = await waitFor(store, key, held, context)
@@ -33,7 +34,20 @@ export async function tokenFor(store: TokenStore, context: Context, refused?: st
 
   const renewed = exchangeUnlessReplaced(store, key, context, held)
   const renewedToken = await waitFor(store, key, renewed, context)
-  return renewedToken.value
+  return unlessRefused(renewedToken.value, refused)
+}
+
+export function refuseToken({ state }: TokenStore, context: Context, token: string): void {
+  state.refused.set(keyOf(context), token)
+}
+
+function keyOf({ credential, accountUuid, authUrl }: Context): string {
+  return JSON.stringify([credential, accountUuid, authUrl])
+}
+
+function unlessRefused(token: string, refused: string | undefined): string {
+  if (token === refused) throw new EyePopError('unauthorized')
+  return token
 }
 
 function exchangeUnlessReplaced({ state }: TokenStore, key: string, context: Context, stale?: Exchange): Exchange {
@@ -63,7 +77,9 @@ async function waitFor({ state }: TokenStore, key: string, exchange: Exchange, c
 
 function dropExpiredExcept({ state }: TokenStore, keyInUse: string, now: number) {
   for (const [key, { renewAt }] of state.exchanges) {
-    if (key !== keyInUse && renewAt <= now) state.exchanges.delete(key)
+    if (key === keyInUse || renewAt > now) continue
+    state.exchanges.delete(key)
+    state.refused.delete(key)
   }
 }
 

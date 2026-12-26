@@ -8,7 +8,7 @@ import { withObjects } from '../prediction.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
 import type { Result } from '../types.ts'
-import { type TokenStore, tokenFor } from './compute-api.ts'
+import { refuseToken, type TokenStore, tokenFor } from './compute-api.ts'
 
 export interface PipelineApi {
   readonly context: Context
@@ -39,7 +39,8 @@ async function sent({ context, tokens, url }: PipelineApi, form: FormData): Prom
   const token = await tokenFor(tokens, context)
   const response = await post(context, url, token, form)
   if (response.status !== 401) return response
-  const renewedToken = await tokenFor(tokens, context, token)
+  refuseToken(tokens, context, token)
+  const renewedToken = await tokenFor(tokens, context)
   return post(context, url, renewedToken, form)
 }
 
