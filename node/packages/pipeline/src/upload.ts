@@ -45,27 +45,30 @@ function nextStep(upload: Upload): Step {
   }
 }
 
-export function createUploader(
-  socket: Socket,
-  id: string,
-  file: Blob,
-  whenUploaded: () => void,
-): (event: UploadEvent) => void {
-  let upload = newUpload(file.size)
+export interface Uploader {
+  readonly socket: Socket
+  readonly id: string
+  readonly file: Blob
+  readonly whenUploaded: () => void
+  readonly state: { upload: Upload }
+}
 
-  function advance(event: UploadEvent) {
-    const step = onUpload(upload, event)
-    upload = step.upload
-    if (step.action?.type === 'uploaded') {
-      sendCommand(socket, { type: 'uploaded', id })
-      whenUploaded()
-    }
-    if (step.action?.type === 'chunk') {
-      const fileSlice = file.slice(step.action.from, step.action.to)
-      sendChunk(socket, fileSlice)
-      advance({ type: 'chunkSent' })
-    }
+export function newUploader(socket: Socket, id: string, file: Blob, whenUploaded: () => void): Uploader {
+  const upload = newUpload(file.size)
+  return { socket, id, file, whenUploaded, state: { upload } }
+}
+
+export function advanceUpload(uploader: Uploader, event: UploadEvent): void {
+  const { socket, id, file, whenUploaded, state } = uploader
+  const step = onUpload(state.upload, event)
+  state.upload = step.upload
+  if (step.action?.type === 'uploaded') {
+    sendCommand(socket, { type: 'uploaded', id })
+    whenUploaded()
   }
-
-  return advance
+  if (step.action?.type === 'chunk') {
+    const fileSlice = file.slice(step.action.from, step.action.to)
+    sendChunk(socket, fileSlice)
+    advanceUpload(uploader, { type: 'chunkSent' })
+  }
 }

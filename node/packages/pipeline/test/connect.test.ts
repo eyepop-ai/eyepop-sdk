@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict'
 import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
-import { createTokenStore } from '../src/clients/compute-api.ts'
-import { createPipelines } from '../src/connect.ts'
+import { newTokenStore } from '../src/clients/compute-api.ts'
 import { newConnection } from '../src/connection.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
+import { createEyePop } from '../src/eyepop.ts'
 import type { Config, EyePopError, Result, Run, Source } from '../src/index.ts'
 import { closePhotoSender, newPhotoSender, sendPhoto } from '../src/photo-sender.ts'
 import type { PlayablePhoto } from '../src/playable.ts'
 import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
-import { createRun as createRunWith } from '../src/run.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'
 const photo = new Uint8Array([1])
 const person = { classLabel: 'person' }
 
-const createConnect = (dependencies: Dependencies) => createPipelines(dependencies, createTokenStore())
-const createRun = (dependencies: Dependencies) => createRunWith(createConnect(dependencies))
+const createConnect = (dependencies: Dependencies) => createEyePop(dependencies).connect
+const createRun = (dependencies: Dependencies) => createEyePop(dependencies).run
 
 class FakeWebSocket extends EventTarget {
   commands: Command[] = []
@@ -698,7 +697,7 @@ async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, n
 function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const fake = fakeServer(server)
   const context = createContext(config, { ...fake.dependencies, random: () => 0.01 })
-  const tokens = createTokenStore()
+  const tokens = newTokenStore()
   const connection = newConnection(context, tokens, { components: [] })
   const sender = newPhotoSender(connection)
   t.after(() => closePhotoSender(sender))

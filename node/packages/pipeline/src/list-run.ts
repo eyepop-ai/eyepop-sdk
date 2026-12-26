@@ -1,7 +1,16 @@
 import { type ErrorCode, EyePopError } from './error.ts'
 import { playableOf } from './playable.ts'
-import { handled, withEvents } from './run-events.ts'
+import { emit, type Listeners, listenerFor, newListeners, reported } from './run-events.ts'
 import type { Result, Run, Source } from './types.ts'
+
+interface ListRun {
+  readonly sources: Source[]
+  readonly start: (source: Source) => Run
+  readonly whenFinished: () => void
+  readonly canBeAwaited: boolean
+  readonly stopping: AbortController
+  readonly listeners: Listeners
+}
 
 interface Outcome {
   result: Result | undefined
@@ -25,56 +34,63 @@ export function runList(
   start: (source: Source) => Run,
   whenFinished: () => void,
 ): Run | (Run & Promise<Result[]>) {
-  const stopping = new AbortController()
   const canBeAwaited = sources.every((source) => ['photo', 'group'].includes(playableOf(source).kind))
-
-  function outcomeOf(source: Source): Promise<Outcome> {
-    return new Promise((resolve, reject) => {
-      let latest: Result | undefined
-      const item = start(source)
-      stopping.signal.addEventListener('abort', () => item.stop())
-      item
-        .on('status', (status) => emit('status', status))
-        .on('result', (result) => {
-          latest = result
-          emit('result', result)
-        })
-        .on('end', ({ computeUnits, reason }) => {
-          if (reason === 'preempted' && !latest) {
-            const preemptedBeforeAnyResult = new EyePopError('stopped')
-            fail(preemptedBeforeAnyResult, computeUnits)
-          } else resolve({ result: latest, computeUnits })
-        })
-        .on('error', (error) => {
-          if (codesThatFailEveryItem.includes(error.code)) return reject(error)
-          fail(error, latest?.computeUnits ?? 0)
-        })
-
-      function fail(error: EyePopError, computeUnits: number) {
-        const failed: Result = { source, predictions: [], computeUnits, error }
-        emit('result', failed)
-        resolve({ result: failed, computeUnits })
-      }
-    })
+  const listRun: ListRun = {
+    sources,
+    start,
+    whenFinished,
+    canBeAwaited,
+    stopping: new AbortController(),
+    listeners: newListeners(),
   }
+  const listing = listed(listRun)
+  const finished = reported(listRun.listeners, listing)
+  const on = listenerFor(listRun.listeners, finished)
+  const stop = () => listRun.stopping.abort()
+  return canBeAwaited ? Object.assign(finished, { on, stop }) : { on, stop }
+}
 
-  const { finished, on, emit } = withEvents(async (): Promise<Result[]> => {
-    try {
-      const outcomes = await Promise.all(sources.map(outcomeOf))
-      const computeUnits = outcomes.reduce((sum, outcome) => sum + outcome.computeUnits, 0)
-      emit('end', { computeUnits, reason: stopping.signal.aborted ? 'stopped' : 'eos' })
-      if (stopping.signal.aborted && canBeAwaited) throw new EyePopError('stopped')
-      return outcomes.flatMap(({ result }) => result ?? [])
-    } finally {
-      stopping.abort()
-      whenFinished()
+async function listed(listRun: ListRun): Promise<Result[]> {
+  const { sources, whenFinished, canBeAwaited, stopping, listeners } = listRun
+  try {
+    const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
+    const outcomes = await Promise.all(outcomesComing)
+    const computeUnits = outcomes.reduce((sum, outcome) => sum + outcome.computeUnits, 0)
+    emit(listeners, 'end', { computeUnits, reason: stopping.signal.aborted ? 'stopped' : 'eos' })
+    if (stopping.signal.aborted && canBeAwaited) throw new EyePopError('stopped')
+    return outcomes.flatMap(({ result }) => result ?? [])
+  } finally {
+    stopping.abort()
+    whenFinished()
+  }
+}
+
+function outcomeOf({ start, stopping, listeners }: ListRun, source: Source): Promise<Outcome> {
+  return new Promise((resolve, reject) => {
+    let latest: Result | undefined
+    const item = start(source)
+    stopping.signal.addEventListener('abort', () => item.stop())
+    item
+      .on('status', (status) => emit(listeners, 'status', status))
+      .on('result', (result) => {
+        latest = result
+        emit(listeners, 'result', result)
+      })
+      .on('end', ({ computeUnits, reason }) => {
+        if (reason === 'preempted' && !latest) {
+          const preemptedBeforeAnyResult = new EyePopError('stopped')
+          fail(preemptedBeforeAnyResult, computeUnits)
+        } else resolve({ result: latest, computeUnits })
+      })
+      .on('error', (error) => {
+        if (codesThatFailEveryItem.includes(error.code)) return reject(error)
+        fail(error, latest?.computeUnits ?? 0)
+      })
+
+    function fail(error: EyePopError, computeUnits: number) {
+      const failed: Result = { source, predictions: [], computeUnits, error }
+      emit(listeners, 'result', failed)
+      resolve({ result: failed, computeUnits })
     }
   })
-
-  function stop() {
-    if (canBeAwaited) handled(finished)
-    stopping.abort()
-  }
-
-  return canBeAwaited ? Object.assign(finished, { on, stop }) : { on, stop }
 }

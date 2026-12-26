@@ -1,40 +1,42 @@
 import type { RunEvents } from './types.ts'
 
-type Emit = <Event extends keyof RunEvents>(event: Event, value: RunEvents[Event]) => void
+type On = <Self, Event extends keyof RunEvents>(
+  this: Self,
+  event: Event,
+  callback: (value: RunEvents[Event]) => void,
+) => Self
 type Callbacks = { [Event in keyof RunEvents]: ((value: RunEvents[Event]) => void)[] }
 
-export interface Events<Value> {
-  finished: Promise<Value>
-  on<Self, Event extends keyof RunEvents>(this: Self, event: Event, callback: (value: RunEvents[Event]) => void): Self
-  emit: Emit
+export interface Listeners {
+  readonly state: { over: boolean; readonly callbacks: Callbacks }
 }
 
-export function withEvents<Value>(work: () => Promise<Value>): Events<Value> {
-  const callbacks: Callbacks = { result: [], end: [], error: [], status: [] }
-  let over = false
+export function newListeners(): Listeners {
+  return { state: { over: false, callbacks: { result: [], end: [], error: [], status: [] } } }
+}
 
-  const emit: Emit = (event, value) => {
-    if (over) return
-    over = event === 'end' || event === 'error'
-    for (const callback of callbacks[event]) callOutsideTheRun(callback, value)
-  }
+export function emit<Event extends keyof RunEvents>({ state }: Listeners, event: Event, value: RunEvents[Event]): void {
+  if (state.over) return
+  state.over = event === 'end' || event === 'error'
+  for (const callback of state.callbacks[event]) callOutsideTheRun(callback, value)
+}
 
-  const finished = work().catch((error) => {
-    emit('error', error)
+export function reported<Value>(listeners: Listeners, work: Promise<Value>): Promise<Value> {
+  const finished: Promise<Value> = work.catch((error) => {
+    const alreadyEnded = listeners.state.over
+    emit(listeners, 'error', error)
+    if (alreadyEnded) handled(finished)
     throw error
   })
+  return finished
+}
 
-  function on<Self, Event extends keyof RunEvents>(
-    this: Self,
-    event: Event,
-    callback: (value: RunEvents[Event]) => void,
-  ): Self {
-    callbacks[event].push(callback)
+export function listenerFor(listeners: Listeners, finished: Promise<unknown>): On {
+  return function on(event, callback) {
+    listeners.state.callbacks[event].push(callback)
     if (event === 'error') handled(finished)
     return this
   }
-
-  return { finished, on, emit }
 }
 
 function callOutsideTheRun<Value>(callback: (value: Value) => void, value: Value): void {

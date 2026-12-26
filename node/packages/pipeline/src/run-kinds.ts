@@ -4,7 +4,7 @@ import { runPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
 import { type Playable, type PlayableFile, playableOf } from './playable.ts'
 import { retrying } from './retry.ts'
-import type { Result, Run } from './types.ts'
+import type { Result, Run, Source } from './types.ts'
 
 export interface Means extends Player {
   upload(photo: PlayableFile, tries: PhotoTries): Promise<Result>
@@ -27,14 +27,11 @@ const wholeRun: Retries = (start, context, tries) =>
 const kinds: Kinds = {
   photo: (photo, { upload }) => runPhoto((tries) => upload(photo, tries)),
   group: (group, { openSender, closeSender, whenFinished }) => {
-    let sender: PhotoSender | undefined
+    const sender = openSender()
     return runPhoto(
-      async (tries) => {
-        sender = openSender()
-        return sendPhoto(sender, group, tries)
-      },
+      (tries) => sendPhoto(sender, group, tries),
       () => {
-        if (sender) closeSender(sender)
+        closeSender(sender)
         whenFinished()
       },
     )
@@ -42,26 +39,22 @@ const kinds: Kinds = {
   video: (video, means) => runMedia(video, untilStarted, means),
   livestream: (livestream, means) => runMedia(livestream, wholeRun, means),
   list: ({ sources }, { openSender, closeSender, connect, whenFinished }) => {
-    let shared: PhotoSender | undefined
-    const sharedSender = () => {
-      shared ??= openSender()
-      return shared
-    }
+    const sharedSender = openSender()
     const item: Means = {
-      upload: async (photo, tries) => {
-        const sender = sharedSender()
-        return sendPhoto(sender, photo, tries)
-      },
-      openSender: sharedSender,
+      upload: (photo, tries) => sendPhoto(sharedSender, photo, tries),
+      openSender: () => sharedSender,
       closeSender: () => {},
       connect,
       whenFinished: () => {},
     }
     return runList(
       sources,
-      (source) => runPlayable(playableOf(source), item),
+      (source) => {
+        const playable = playableOf(source)
+        return runPlayable(playable, item)
+      },
       () => {
-        if (shared) closeSender(shared)
+        closeSender(sharedSender)
         whenFinished()
       },
     )
@@ -70,4 +63,16 @@ const kinds: Kinds = {
 
 export function runPlayable(playable: Playable, means: Means): Started {
   return (kinds[playable.kind] as Start<Playable>)(playable, means)
+}
+
+export function failedRun(source: Source | Source[], error: unknown): Started {
+  const fail = () => {
+    throw error
+  }
+  if (Array.isArray(source)) return runList(source, fail, () => {})
+  const playable = playableOf(source)
+  if (playable.kind === 'video' || playable.kind === 'livestream') {
+    return runMedia(playable, untilStarted, { connect: fail, whenFinished: () => {} })
+  }
+  return runPhoto(async () => fail())
 }
