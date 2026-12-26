@@ -77,10 +77,9 @@ async function waitFor({ state }: TokenStore, key: string, exchange: Exchange, c
 
 function dropExpiredExcept({ state }: TokenStore, keyInUse: string, now: number) {
   for (const [key, { renewAt }] of state.exchanges) {
-    if (key !== keyInUse && renewAt <= now) state.exchanges.delete(key)
-  }
-  for (const key of state.refused.keys()) {
-    if (key !== keyInUse && !state.exchanges.has(key)) state.refused.delete(key)
+    if (key === keyInUse || renewAt > now) continue
+    state.exchanges.delete(key)
+    state.refused.delete(key)
   }
 }
 

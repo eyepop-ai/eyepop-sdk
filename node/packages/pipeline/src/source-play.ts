@@ -59,13 +59,18 @@ export async function playSource(
       throw error
     })
   }
-  await inOneTry(answered.promise)
-  if (kind === 'photo') {
-    await Promise.race([started.promise, ended])
-    await inOneTry(ended)
-  } else {
-    await Promise.race([started.promise, uploaded.promise, ended])
-    await inOneTry(started.promise)
+  try {
+    await inOneTry(answered.promise)
+    if (kind === 'photo') {
+      await Promise.race([started.promise, ended])
+      await inOneTry(ended)
+    } else {
+      await Promise.race([started.promise, uploaded.promise, ended])
+      await inOneTry(started.promise)
+    }
+  } catch (error) {
+    sourceOver.abort()
+    throw error
   }
   return { ended }
 }
