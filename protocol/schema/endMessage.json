@@ -18,7 +18,8 @@
       }
     },
     "message": { "type": "string", "description": "Text for the reason, when the pipeline gives one." },
-    "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units the source's remote calls used in all. Absent when none." }
+    "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units the source's remote calls used in all. Absent when none." },
+    "droppedFrames": { "type": "integer", "minimum": 0, "description": "Frames the pipeline dropped of a live source to keep up, 0 included. Absent for a source that is not live." }
   },
   "required": ["type", "id", "reason"]
 }

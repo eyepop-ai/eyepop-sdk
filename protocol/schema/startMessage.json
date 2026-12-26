@@ -6,7 +6,8 @@
   "type": "object",
   "properties": {
     "type": { "const": "start" },
-    "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." }
+    "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
+    "mediaId": { "type": "string", "minLength": 1, "description": "On a source that records to the media cache: the id that reads the recording back." }
   },
   "required": ["type", "id"]
 }

@@ -973,6 +973,10 @@ export interface StartMessage {
    * The id of the source the message belongs to.
    */
   id: string;
+  /**
+   * On a source that records to the media cache: the id that reads the recording back.
+   */
+  mediaId?: string;
 }
 /**
  * A prediction for one processed frame of the source.
@@ -1438,6 +1442,10 @@ export interface EndMessage {
    * Milli compute units the source's remote calls used in all. Absent when none.
    */
   milliComputeUnits?: number;
+  /**
+   * Frames the pipeline dropped of a live source to keep up, 0 included. Absent for a source that is not live.
+   */
+  droppedFrames?: number;
 }
 export interface Done {
   type: "done";

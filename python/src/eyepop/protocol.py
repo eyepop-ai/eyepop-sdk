@@ -315,6 +315,10 @@ class StartMessage(TypedDict):
     """
     The id of the source the message belongs to.
     """
+    mediaId: NotRequired[str]
+    """
+    On a source that records to the media cache: the id that reads the recording back.
+    """
 
 
 class Point(TypedDict):
@@ -576,6 +580,10 @@ class EndMessage(TypedDict):
     milliComputeUnits: NotRequired[int]
     """
     Milli compute units the source's remote calls used in all. Absent when none.
+    """
+    droppedFrames: NotRequired[int]
+    """
+    Frames the pipeline dropped of a live source to keep up, 0 included. Absent for a source that is not live.
     """
 
 
