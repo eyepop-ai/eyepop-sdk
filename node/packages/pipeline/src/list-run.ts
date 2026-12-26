@@ -8,8 +8,8 @@ interface ListRun {
   readonly start: (source: Source) => Run
   readonly whenFinished: () => void
   readonly canBeAwaited: boolean
-  readonly stopping: AbortController
   readonly listeners: Listeners
+  readonly state: { readonly stopping: AbortController }
 }
 
 interface Outcome {
@@ -40,21 +40,19 @@ export function runList(
     start,
     whenFinished,
     canBeAwaited,
-    stopping: new AbortController(),
     listeners: newListeners(),
+    state: { stopping: new AbortController() },
   }
   const listing = listed(listRun)
   const finished = reported(listRun.listeners, listing)
   const on = listenerFor(listRun.listeners, finished)
-  const stop = () => {
-    if (canBeAwaited) handled(finished)
-    listRun.stopping.abort()
-  }
+  const stop = () => stopList(listRun, finished)
   return canBeAwaited ? Object.assign(finished, { on, stop }) : { on, stop }
 }
 
 async function listed(listRun: ListRun): Promise<Result[]> {
-  const { sources, whenFinished, canBeAwaited, stopping, listeners } = listRun
+  const { sources, whenFinished, canBeAwaited, listeners, state } = listRun
+  const { stopping } = state
   try {
     const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
     const outcomes = await Promise.all(outcomesComing)
@@ -68,11 +66,11 @@ async function listed(listRun: ListRun): Promise<Result[]> {
   }
 }
 
-function outcomeOf({ start, stopping, listeners }: ListRun, source: Source): Promise<Outcome> {
+function outcomeOf({ start, listeners, state }: ListRun, source: Source): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     let latest: Result | undefined
     const item = start(source)
-    stopping.signal.addEventListener('abort', () => item.stop())
+    state.stopping.signal.addEventListener('abort', () => item.stop())
     item
       .on('status', (status) => emit(listeners, 'status', status))
       .on('result', (result) => {
@@ -96,4 +94,9 @@ function outcomeOf({ start, stopping, listeners }: ListRun, source: Source): Pro
       resolve({ result: failed, computeUnits })
     }
   })
+}
+
+function stopList({ canBeAwaited, state }: ListRun, finished: Promise<Result[]>): void {
+  if (canBeAwaited) handled(finished)
+  state.stopping.abort()
 }

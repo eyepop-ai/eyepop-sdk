@@ -7,15 +7,20 @@ import type { Result, Run } from './types.ts'
 interface PhotoRun {
   readonly upload: (tries: PhotoTries) => Promise<Result>
   readonly whenOver: () => void
-  readonly stopping: AbortController
   readonly listeners: Listeners
+  readonly state: { readonly stopping: AbortController }
 }
 
 export function runPhoto(
   upload: (tries: PhotoTries) => Promise<Result>,
   whenOver: () => void = () => {},
 ): Run & Promise<Result> {
-  const photoRun: PhotoRun = { upload, whenOver, stopping: new AbortController(), listeners: newListeners() }
+  const photoRun: PhotoRun = {
+    upload,
+    whenOver,
+    listeners: newListeners(),
+    state: { stopping: new AbortController() },
+  }
   const uploading = uploaded(photoRun)
   const finished = reported(photoRun.listeners, uploading)
   const on = listenerFor(photoRun.listeners, finished)
@@ -23,7 +28,8 @@ export function runPhoto(
   return Object.assign(finished, { on, stop })
 }
 
-async function uploaded({ upload, whenOver, stopping, listeners }: PhotoRun): Promise<Result> {
+async function uploaded({ upload, whenOver, listeners, state }: PhotoRun): Promise<Result> {
+  const { stopping } = state
   const tries: PhotoTries = {
     stop: stopping.signal,
     onRetry: (error, retryInMs) => emit(listeners, 'status', { state: 'retrying', error, retryInMs }),
@@ -42,8 +48,8 @@ async function uploaded({ upload, whenOver, stopping, listeners }: PhotoRun): Pr
   }
 }
 
-function stopPhoto({ stopping, listeners }: PhotoRun): void {
+function stopPhoto({ listeners, state }: PhotoRun): void {
   emit(listeners, 'end', { computeUnits: 0, reason: 'stopped' })
   const stopped = new EyePopError('stopped')
-  stopping.abort(stopped)
+  state.stopping.abort(stopped)
 }

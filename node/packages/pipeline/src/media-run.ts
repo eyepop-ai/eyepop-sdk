@@ -28,9 +28,8 @@ interface MediaRun {
   readonly media: PlayableMedia
   readonly retries: Retries
   readonly player: Player
-  readonly stopping: AbortController
   readonly listeners: Listeners
-  readonly state: { playback: Playback }
+  readonly state: { playback: Playback; readonly stopping: AbortController }
 }
 
 export function runMedia(media: PlayableMedia, retries: Retries, player: Player): Run {
@@ -38,9 +37,8 @@ export function runMedia(media: PlayableMedia, retries: Retries, player: Player)
     media,
     retries,
     player,
-    stopping: new AbortController(),
     listeners: newListeners(),
-    state: { playback: newPlayback },
+    state: { playback: newPlayback, stopping: new AbortController() },
   }
   const playing = played(mediaRun)
   const finished = reported(mediaRun.listeners, playing)
@@ -66,7 +64,8 @@ async function start(
   connection: Connection,
   origin: string | Blob,
 ): Promise<{ ended: Promise<void> }> {
-  const { media, stopping, state } = mediaRun
+  const { media, state } = mediaRun
+  const { stopping } = state
   const socket = await socketOf(connection)
   if (stopping.signal.aborted) throw stopping.signal.reason
   const over = new AbortController()
@@ -113,7 +112,8 @@ async function start(
 }
 
 async function play(mediaRun: MediaRun): Promise<void> {
-  const { media, retries, player, stopping, listeners } = mediaRun
+  const { media, retries, player, listeners, state } = mediaRun
+  const { stopping } = state
   const connection = player.connect()
   stopping.signal.addEventListener('abort', () => closeConnection(connection), { once: true })
   const tries: Tries = {
@@ -128,7 +128,8 @@ async function play(mediaRun: MediaRun): Promise<void> {
 }
 
 async function played(mediaRun: MediaRun): Promise<void> {
-  const { player, stopping, listeners, state } = mediaRun
+  const { player, listeners, state } = mediaRun
+  const { stopping } = state
   try {
     const playing = play(mediaRun)
     const stoppedByUser = aborted(stopping.signal)
@@ -141,8 +142,8 @@ async function played(mediaRun: MediaRun): Promise<void> {
   emit(listeners, 'end', runEnd)
 }
 
-function stopMedia({ stopping, state }: MediaRun): void {
-  if (stopping.signal.aborted) return
+function stopMedia({ state }: MediaRun): void {
+  if (state.stopping.signal.aborted) return
   state.playback = onStop(state.playback)
-  stopping.abort()
+  state.stopping.abort()
 }
