@@ -23,7 +23,8 @@ if [ "$dry_run" = true ]; then
 fi
 
 head=$(git rev-parse HEAD)
-remote=$(git ls-remote origin "refs/tags/$go_tag" | cut -f1)
+# An annotated tag also lists its commit as ^{}, which sorts last.
+remote=$(git ls-remote origin "refs/tags/$go_tag" "refs/tags/$go_tag^{}" | tail -1 | cut -f1)
 if [ -n "$remote" ]; then
   [ "$remote" = "$head" ] || { echo "$go_tag on origin is $remote, not HEAD $head" >&2; exit 1; }
   echo "$go_tag is already on origin, skipping the push"

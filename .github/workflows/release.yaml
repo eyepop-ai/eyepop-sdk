@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build and dry-run, e.g. v5.0.0-dev.1. Never publishes, only a published GitHub release does.
+        description: Release tag to build and dry-run, e.g. cs/v5.0.0-dev.1 or v5.0.0-pre.1. Never publishes, only a published GitHub release does.
         type: string
         required: true
 
@@ -23,6 +23,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.release.outputs.tag }}
+      languages: ${{ steps.release.outputs.languages }}
       publish: ${{ steps.release.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,15 +33,21 @@ jobs:
         name: Validate tag for every ecosystem
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          # The languages a release publishes. Add node, python or rust once its registry trusts this workflow.
+          # The languages a release may publish. Add node, python or rust once its registry trusts this workflow.
           PUBLISH: go cs
         run: |
-          scripts/verify-tag.sh "$TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          verified=$(scripts/verify-tag.sh "$TAG")
+          echo "$verified" | tee -a "$GITHUB_OUTPUT"
+          languages=$(sed -n 's/^languages=//p' <<<"$verified")
+          publish=
+          for language in $PUBLISH; do
+            if [[ " $languages " == *" $language "* ]]; then publish+=" $language"; fi
+          done
+          echo "publish=$publish" | tee -a "$GITHUB_OUTPUT"
 
   node:
     needs: verify-tag
+    if: contains(needs.verify-tag.outputs.languages, 'node')
     permissions:
       contents: read
     uses: ./.github/workflows/_release-node.yaml
@@ -49,6 +56,7 @@ jobs:
 
   python:
     needs: verify-tag
+    if: contains(needs.verify-tag.outputs.languages, 'python')
     permissions:
       contents: read
     uses: ./.github/workflows/_release-python.yaml
@@ -57,6 +65,7 @@ jobs:
 
   go:
     needs: verify-tag
+    if: contains(needs.verify-tag.outputs.languages, 'go')
     permissions:
       contents: read
     uses: ./.github/workflows/_release-go.yaml
@@ -65,6 +74,7 @@ jobs:
 
   rust:
     needs: verify-tag
+    if: contains(needs.verify-tag.outputs.languages, 'rust')
     permissions:
       contents: read
     uses: ./.github/workflows/_release-rust.yaml
@@ -73,17 +83,30 @@ jobs:
 
   cs:
     needs: verify-tag
+    if: contains(needs.verify-tag.outputs.languages, 'cs')
     permissions:
       contents: read
     uses: ./.github/workflows/_build-cs.yaml
     with:
       tag: ${{ needs.verify-tag.outputs.tag }}
 
-  # Nothing is published until every SDK has built. PyPI does not support trusted publishing from a reusable workflow,
-  # so the publish jobs are here; C# is the exception, see _release-cs.yaml.
-  publish-node:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'node')
+  # Nothing is published until every SDK of the release has built. A skipped build skips every job below it
+  # unless that job checks its needs itself, so built and the publish jobs do.
+  built:
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs: [verify-tag, node, python, go, rust, cs]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "built $LANGUAGES"
+        env:
+          LANGUAGES: ${{ needs.verify-tag.outputs.languages }}
+
+  # PyPI does not support trusted publishing from a reusable workflow, so the publish jobs are here;
+  # C# is the exception, see _release-cs.yaml.
+  publish-node:
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'node') }}
+    needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -104,8 +127,8 @@ jobs:
       - run: scripts/verify.sh
 
   publish-python:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'python')
-    needs: [verify-tag, node, python, go, rust, cs]
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'python') }}
+    needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -127,8 +150,8 @@ jobs:
       - run: scripts/verify.sh
 
   publish-go:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'go')
-    needs: [verify-tag, node, python, go, rust, cs]
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'go') }}
+    needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -149,8 +172,8 @@ jobs:
       - run: scripts/verify.sh
 
   publish-rust:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'rust')
-    needs: [verify-tag, node, python, go, rust, cs]
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'rust') }}
+    needs: [verify-tag, built]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -178,8 +201,8 @@ jobs:
       - run: scripts/verify.sh
 
   publish-cs:
-    if: github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'cs')
-    needs: [verify-tag, node, python, go, rust, cs]
+    if: ${{ !cancelled() && needs.built.result == 'success' && github.event_name == 'release' && contains(needs.verify-tag.outputs.publish, 'cs') }}
+    needs: [verify-tag, built]
     permissions:
       contents: read
       id-token: write # NuGet trusted publishing
@@ -196,6 +219,7 @@ jobs:
       - go
       - rust
       - cs
+      - built
       - publish-node
       - publish-python
       - publish-go

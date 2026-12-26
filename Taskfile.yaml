@@ -37,9 +37,10 @@ tasks:
       - task: lint:workflows
 
   test:scripts:
-    desc: Self-check the tag-to-version mapping
+    desc: Self-check release tag parsing and the tag-to-version mapping
     cmds:
       - scripts/version.test.sh
+      - scripts/verify-tag.test.sh
 
   lint:scripts:
     desc: shellcheck every shell script
