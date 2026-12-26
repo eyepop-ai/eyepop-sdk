@@ -1,7 +1,7 @@
 import { runList } from './list-run.ts'
 import { type Player, type Retries, runMedia } from './media-run.ts'
 import { runPhoto } from './photo-run.ts'
-import type { PhotoSender } from './photo-sender.ts'
+import { type PhotoSender, sendPhoto } from './photo-sender.ts'
 import { type Playable, type PlayableFile, playableOf } from './playable.ts'
 import { retrying, type Tries } from './retry.ts'
 import type { Result, Run } from './types.ts'
@@ -9,6 +9,7 @@ import type { Result, Run } from './types.ts'
 export interface Means extends Player {
   upload(photo: PlayableFile, tries: Tries): Promise<Result>
   openSender(): PhotoSender
+  closeSender(sender: PhotoSender): void
 }
 
 export type Started = Run | (Run & Promise<Result>) | (Run & Promise<Result[]>)
@@ -25,30 +26,31 @@ const wholeRun: Retries = (start, context, tries) =>
 
 const kinds: Kinds = {
   photo: (photo, { upload }) => runPhoto((tries) => upload(photo, tries)),
-  group: (group, { openSender, whenFinished }) => {
+  group: (group, { openSender, closeSender, whenFinished }) => {
     let sender: PhotoSender | undefined
     return runPhoto(
       async (tries) => {
         sender = openSender()
-        return sender.send(group, tries)
+        return sendPhoto(sender, group, tries)
       },
       () => {
-        sender?.close()
+        if (sender) closeSender(sender)
         whenFinished()
       },
     )
   },
   video: (video, means) => runMedia(video, untilStarted, means),
   livestream: (livestream, means) => runMedia(livestream, wholeRun, means),
-  list: ({ sources }, { openSender, connect, whenFinished }) => {
+  list: ({ sources }, { openSender, closeSender, connect, whenFinished }) => {
     let shared: PhotoSender | undefined
-    const send: PhotoSender['send'] = async (photo, tries) => {
+    const sharedSender = () => {
       shared ??= openSender()
-      return shared.send(photo, tries)
+      return shared
     }
     const item: Means = {
-      upload: send,
-      openSender: () => ({ send, close: () => {} }),
+      upload: (photo, tries) => sendPhoto(sharedSender(), photo, tries),
+      openSender: sharedSender,
+      closeSender: () => {},
       connect,
       whenFinished: () => {},
     }
@@ -56,7 +58,7 @@ const kinds: Kinds = {
       sources,
       (source) => runPlayable(playableOf(source), item),
       () => {
-        shared?.close()
+        if (shared) closeSender(shared)
         whenFinished()
       },
     )

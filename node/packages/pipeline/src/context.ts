@@ -28,6 +28,7 @@ export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now
 export function createContext(config: Config, dependencies: Dependencies): Context {
   const { fetch, WebSocket, env, now, random, timers, readFile } = dependencies
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
+  if (!URL.canParse(pipelineUrl)) throw new EyePopError('invalid_request', `pipelineUrl is not a URL: ${pipelineUrl}`)
   const timeoutMs = config.timeoutMs ?? defaultTimeoutMs
   return {
     fetch,

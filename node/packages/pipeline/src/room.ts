@@ -1,31 +1,34 @@
 import { EyePopError } from './error.ts'
 
 export interface Room {
-  sendWhenRoom<Value>(send: () => Promise<Value>): Promise<Value>
+  readonly state: {
+    photosOnSocket: number
+    readonly waitingForRoom: (() => void)[]
+  }
 }
 
-export function createRoom(): Room {
-  const waiting: (() => void)[] = []
-  let onSocket = 0
+export function newRoom(): Room {
+  return { state: { photosOnSocket: 0, waitingForRoom: [] } }
+}
 
-  async function sendWhenRoom<Value>(send: () => Promise<Value>): Promise<Value> {
-    for (;;) {
-      let waits = false
-      onSocket++
-      try {
-        return await send()
-      } catch (error) {
-        waits = isQueueFull(error) && onSocket > 1
-        if (!waits) throw error
-      } finally {
-        onSocket--
-        if (!waits) waiting.shift()?.()
+export async function sendWhenRoom<Value>({ state }: Room, send: () => Promise<Value>): Promise<Value> {
+  for (;;) {
+    let waitsForRoom = false
+    state.photosOnSocket++
+    try {
+      return await send()
+    } catch (error) {
+      waitsForRoom = isQueueFull(error) && state.photosOnSocket > 1
+      if (!waitsForRoom) throw error
+    } finally {
+      state.photosOnSocket--
+      if (!waitsForRoom) {
+        const nextWaiting = state.waitingForRoom.shift()
+        nextWaiting?.()
       }
-      await new Promise<void>((oneOfOursFinished) => waiting.push(oneOfOursFinished))
     }
+    await new Promise<void>((oneOfOursFinished) => state.waitingForRoom.push(oneOfOursFinished))
   }
-
-  return { sendWhenRoom }
 }
 
 function isQueueFull(error: unknown): boolean {

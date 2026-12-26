@@ -6,7 +6,8 @@ import { createPipelines } from '../src/connect.ts'
 import { newConnection } from '../src/connection.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
 import type { Config, EyePopError, Result, Run, Source } from '../src/index.ts'
-import { createPhotoSender } from '../src/photo-sender.ts'
+import { closePhotoSender, newPhotoSender, sendPhoto } from '../src/photo-sender.ts'
+import type { PlayablePhoto } from '../src/playable.ts'
 import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
 import { createRun as createRunWith } from '../src/run.ts'
@@ -699,10 +700,13 @@ function photoSender(t: TestContext, server: Server = {}, config: Config = {}) {
   const context = createContext(config, { ...fake.dependencies, random: () => 0.01 })
   const tokens = createTokenStore()
   const connection = newConnection(context, tokens, { components: [] })
-  const sender = createPhotoSender(connection)
-  t.after(sender.close)
-  const sendUntil = (file: Uint8Array, stop: AbortSignal) =>
-    sender.send({ kind: 'photo', source: file, file, options: {} }, { stop, onRetry: () => {}, onStatus: () => {} })
+  const sender = newPhotoSender(connection)
+  t.after(() => closePhotoSender(sender))
+  const sendUntil = (file: Uint8Array, stop: AbortSignal) => {
+    const photo: PlayablePhoto = { kind: 'photo', source: file, file, options: {} }
+    const tries = { stop, onRetry: () => {}, onStatus: () => {} }
+    return sendPhoto(sender, photo, tries)
+  }
   return { ...fake, sendUntil, send: (photo: Uint8Array) => sendUntil(photo, new AbortController().signal) }
 }
 
@@ -810,9 +814,19 @@ test('a stopped photo stops its source on the server', async (t) => {
   await settle()
   const stopSources = list.socket().sent('stopSource')
   one.ends('stopped')
-  await stopped
+  await assert.rejects(stopped, { code: 'stopped' })
 
   assert.deepEqual(stopSources, [{ type: 'stopSource', id: one.command.id }])
+})
+
+test('a photo EyePop ends preempted fails as stopped', async (t) => {
+  const list = photoSender(t)
+  const preempted = list.send(new Uint8Array([0]))
+  const one = await upload(list, 0, 0)
+
+  one.ends('preempted')
+
+  await assert.rejects(preempted, { code: 'stopped' })
 })
 
 test('each photo that ends lets one photo refused with queue_full be sent again', async (t) => {

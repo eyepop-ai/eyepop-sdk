@@ -3,7 +3,7 @@ import { createPipelineApi } from './clients/pipeline-api.ts'
 import { newConnection } from './connection.ts'
 import { createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
-import { createPhotoSender } from './photo-sender.ts'
+import { closePhotoSender, newPhotoSender } from './photo-sender.ts'
 import { type PlayableFile, playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
@@ -47,8 +47,9 @@ export function createPipelines(dependencies: Dependencies, tokens: TokenStore):
         upload: (photo, tries) => upload(photo, tries).finally(forget),
         openSender: () => {
           const connection = openConnection()
-          return createPhotoSender(connection)
+          return newPhotoSender(connection)
         },
+        closeSender: closePhotoSender,
         connect: openConnection,
         whenFinished: forget,
       })

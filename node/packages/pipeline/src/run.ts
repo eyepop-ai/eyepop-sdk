@@ -28,6 +28,7 @@ function failedRun(source: Source | Source[], error: unknown): Started {
   return runPlayable(playableOf(source), {
     upload: async () => fail(),
     openSender: fail,
+    closeSender: () => {},
     connect: fail,
     whenFinished: () => {},
   })

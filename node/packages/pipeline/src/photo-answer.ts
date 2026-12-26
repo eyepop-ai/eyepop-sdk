@@ -5,7 +5,10 @@ import type { Photo, Prediction, Result } from './types.ts'
 export interface PhotoAnswer {
   readonly predictions: Prediction[]
   readonly milliComputeUnits: number
+  readonly endReason?: EndReason
 }
+
+type EndReason = Extract<Message, { type: 'end' }>['reason']
 
 type On<Heard extends Message> = (answer: PhotoAnswer, message: Heard) => PhotoAnswer
 type Collectors = { [Type in Message['type']]?: On<Extract<Message, { type: Type }>> }
@@ -23,7 +26,10 @@ const collectors: Collectors = {
     predictions: [...answer.predictions, withObjects(prediction)],
   }),
   usage: total,
-  end: total,
+  end: (answer, end) => {
+    const withTotal = total(answer, end)
+    return { ...withTotal, endReason: end.reason }
+  },
 }
 
 export function collect(answer: PhotoAnswer, message: Message): PhotoAnswer {
