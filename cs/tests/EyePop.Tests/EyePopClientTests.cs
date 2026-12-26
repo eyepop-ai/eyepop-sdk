@@ -40,8 +40,8 @@ public class EyePopClientTests
         var options = new EyePopOptions
         {
             AccountUuid = "account",
-            PipelineUrl = "https://pipeline.example.com",
-            AuthUrl = "https://auth.example.com",
+            PipelineUrl = new Uri("https://pipeline.example.com"),
+            AuthUrl = new Uri("https://auth.example.com"),
             Timeout = TimeSpan.FromSeconds(10),
         };
 
@@ -49,7 +49,7 @@ public class EyePopClientTests
             ("EYEPOP_ACCOUNT_UUID", "env-account"), ("EYEPOP_URL", "http://localhost:8080"), ("EYEPOP_AUTH_URL", "http://localhost:8081"));
 
         Assert.Equal(
-            new Settings(null, "account", "https://pipeline.example.com", "https://auth.example.com", TimeSpan.FromSeconds(10)),
+            new Settings(null, "account", new Uri("https://pipeline.example.com"), new Uri("https://auth.example.com"), TimeSpan.FromSeconds(10)),
             client.Settings);
     }
 
@@ -60,7 +60,7 @@ public class EyePopClientTests
             ("EYEPOP_ACCOUNT_UUID", "env-account"), ("EYEPOP_URL", "http://localhost:8080"), ("EYEPOP_AUTH_URL", "http://localhost:8081"));
 
         Assert.Equal(
-            new Settings(null, "env-account", "http://localhost:8080", "http://localhost:8081", TimeSpan.FromMinutes(15)),
+            new Settings(null, "env-account", new Uri("http://localhost:8080"), new Uri("http://localhost:8081"), TimeSpan.FromMinutes(15)),
             client.Settings);
     }
 
@@ -70,9 +70,19 @@ public class EyePopClientTests
     [InlineData("http://localhost:8080", "http://localhost:8080", "https://compute.eyepop.ai")]
     public void The_auth_url_follows_the_host_of_the_pipeline_url(string? given, string pipelineUrl, string authUrl)
     {
-        var client = Client(new EyePopOptions { PipelineUrl = given });
+        var client = Client(new EyePopOptions { PipelineUrl = given is null ? null : new Uri(given) });
 
-        Assert.Equal((pipelineUrl, authUrl), (client.Settings.PipelineUrl, client.Settings.AuthUrl));
+        Assert.Equal((new Uri(pipelineUrl), new Uri(authUrl)), (client.Settings.PipelineUrl, client.Settings.AuthUrl));
+    }
+
+    [Theory]
+    [InlineData("not a url")]
+    [InlineData("ftp://pipeline.example.com")]
+    public void A_pipeline_url_that_is_not_a_web_address_is_refused_as_invalid_request(string pipelineUrl)
+    {
+        var failure = Assert.Throws<EyePopException>(() => Client(null, ("EYEPOP_URL", pipelineUrl)));
+
+        Assert.Equal(ErrorCode.InvalidRequest, failure.Code);
     }
 
     [Fact]

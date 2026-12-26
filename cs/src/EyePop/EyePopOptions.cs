@@ -12,11 +12,11 @@ public sealed class EyePopOptions
     /// <summary>The account to use, when the key can use several. Defaults to <c>EYEPOP_ACCOUNT_UUID</c>.</summary>
     public string? AccountUuid { get; set; }
 
-    /// <summary>Defaults to <c>EYEPOP_URL</c>, then to production.</summary>
-    public string? PipelineUrl { get; set; }
+    /// <summary>An http or https address. Defaults to <c>EYEPOP_URL</c>, then to production.</summary>
+    public Uri? PipelineUrl { get; set; }
 
     /// <summary>Defaults to <c>EYEPOP_AUTH_URL</c>, then to the one that matches <see cref="PipelineUrl"/>.</summary>
-    public string? AuthUrl { get; set; }
+    public Uri? AuthUrl { get; set; }
 
     /// <summary>How long the SDK keeps trying a photo or the start of a video before it gives the last error. 15 minutes by default.</summary>
     public TimeSpan? Timeout { get; set; }
