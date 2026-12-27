@@ -234,7 +234,7 @@ internal sealed class PipelineSocket
             alreadyEnded = failure is not null;
         }
         string? id;
-        Message message;
+        Message? message;
         try
         {
             (id, message) = Read(messageBytes, messageType);
@@ -246,19 +246,22 @@ internal sealed class PipelineSocket
             return;
         }
 
+        if (message is not { } known)
+            return;
+
         if (!string.IsNullOrEmpty(id))
         {
             if (!alreadyEnded)
-                await DeliverAsync(id, message).ConfigureAwait(false);
+                await DeliverAsync(id, known).ConfigureAwait(false);
         }
-        else if (message.Error is { } error)
+        else if (known.Error is { } error)
         {
             var serverError = new EyePopException(error.Error, error.Message);
             End(serverError, error.Error);
         }
     }
 
-    private static (string? Id, Message Message) Read(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
+    private static (string? Id, Message? Message) Read(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
     {
         if (messageType != WebSocketMessageType.Text)
             throw new EyePopException(ErrorCode.UnexpectedAnswer);
@@ -270,10 +273,12 @@ internal sealed class PipelineSocket
         return (id, MessageIn(root));
     }
 
-    internal static Message MessageIn(JsonElement root)
+    internal static Message? MessageIn(JsonElement root)
     {
         var type = root.GetProperty("type").GetString();
-        return KnownMessageTypes.Contains(type) ? root.Deserialize<Message>(Json.Options) : default;
+        if (!KnownMessageTypes.Contains(type))
+            return null;
+        return root.Deserialize<Message>(Json.Options);
     }
 
     private async Task DeliverAsync(string id, Message message)

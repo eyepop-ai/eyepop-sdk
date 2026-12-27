@@ -27,11 +27,11 @@ public class WireTests
     }
 
     [Fact]
-    public void A_message_of_an_unknown_type_is_an_empty_message_the_socket_ignores()
+    public void A_message_of_an_unknown_type_is_skipped()
     {
         using var hologram = JsonDocument.Parse("""{"type":"hologram","id":"source","depth":3}""");
 
-        Assert.Equal(default, PipelineSocket.MessageIn(hologram.RootElement));
+        Assert.Null(PipelineSocket.MessageIn(hologram.RootElement));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class WireTests
     {
         using var message = JsonDocument.Parse(json);
 
-        Assert.NotEqual(default, PipelineSocket.MessageIn(message.RootElement));
+        Assert.NotNull(PipelineSocket.MessageIn(message.RootElement));
     }
 
     [Theory]
