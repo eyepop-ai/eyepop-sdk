@@ -1,0 +1,43 @@
+name: Publish docs
+
+# The docs site is one GitBook space, so each SDK's pages are mirrored into it under sdks/<language>.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/gitbook/**
+      - .github/workflows/publish-docs.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Mirror docs to the docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # This repository is public and eyepop-actions is private, so the action is checked out and run from a local path.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eyepop-ai/eyepop-actions
+          ref: v1
+          token: ${{ secrets.GH_TOKEN }}
+          path: .github/eyepop-actions
+          persist-credentials: false
+
+      - uses: ./.github/eyepop-actions/publish-docs
+        with:
+          sources: |
+            docs/gitbook/cs/:sdks/cs
+          token: ${{ secrets.GH_TOKEN }}
