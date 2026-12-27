@@ -77,9 +77,9 @@ public class EyePopClient
 
     /// <summary>Plays a video or a livestream while the loop over it runs.</summary>
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
-    /// <param name="source">The address of a video or a livestream, such as <c>rtsp://front-door</c>.</param>
+    /// <param name="source">The address of a video or a livestream, such as <c>rtsp://front-door</c>, or the path of a video file.</param>
     /// <param name="cancellationToken">Stops the run.</param>
-    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the source is a path.</exception>
+    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, string source, CancellationToken cancellationToken = default)
     {
         var media = Media.FromUrl(source);
@@ -90,7 +90,7 @@ public class EyePopClient
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
     /// <param name="media">The video or livestream and its options.</param>
     /// <param name="cancellationToken">Stops the run.</param>
-    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the address is a path.</exception>
+    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, Media media, CancellationToken cancellationToken = default) =>
         PlayMediaAsync(pop, media, media, cancellationToken);
 
@@ -127,7 +127,7 @@ public class EyePopClient
             using var file = dependencies.OpenFile(path);
             return await ReadToEndAsync(file, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception failure) when (LocalFile.IsUnreadable(failure))
         {
             throw new EyePopException(ErrorCode.FileUnreadable, innerException: failure);
         }

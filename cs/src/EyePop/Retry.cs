@@ -6,10 +6,24 @@ internal static class Retry
     private static readonly TimeSpan FirstWaitUpTo = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
-    public static async Task<T> RunAsync<T>(
+    public static Task<T> RunAsync<T>(
         Func<CancellationToken, Task<T>> attempt,
         TimeSpan timeout,
         Dependencies dependencies,
+        Func<Status, CancellationToken, ValueTask> reportRetryingAsync,
+        CancellationToken cancellationToken)
+    {
+        Func<CancellationToken, Task<T>> limitedAttempt =
+            runCancellation => TryOnceAsync(attempt, timeout, dependencies.TimeProvider, runCancellation);
+        return RunSelfTimedTriesAsync(
+            limitedAttempt, timeout, dependencies, () => true, reportRetryingAsync, cancellationToken);
+    }
+
+    public static async Task<T> RunSelfTimedTriesAsync<T>(
+        Func<CancellationToken, Task<T>> attempt,
+        TimeSpan timeout,
+        Dependencies dependencies,
+        Func<bool> canTryAgain,
         Func<Status, CancellationToken, ValueTask> reportRetryingAsync,
         CancellationToken cancellationToken)
     {
@@ -19,9 +33,9 @@ internal static class Retry
         {
             try
             {
-                return await TryOnceAsync(attempt, timeout, timeProvider, cancellationToken).ConfigureAwait(false);
+                return await attempt(cancellationToken).ConfigureAwait(false);
             }
-            catch (EyePopException failure) when (IsTemporary(failure.Code))
+            catch (EyePopException failure) when (IsTemporary(failure.Code) && canTryAgain())
             {
                 var share = dependencies.Random.NextDouble();
                 var wait = WaitBeforeNextTry(failures, share, failure.RetryAfter);
