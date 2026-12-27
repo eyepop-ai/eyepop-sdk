@@ -27,6 +27,14 @@ internal sealed record Ping : ICommand
 
 internal sealed record SetSource : SourceOptions, ICommand
 {
+    public SetSource()
+    {
+    }
+
+    public SetSource(SourceOptions options) : base(options)
+    {
+    }
+
     [JsonPropertyName("id")] public required string Id { get; init; }
     [JsonPropertyName("url")] public string? Url { get; init; }
     [JsonPropertyName("assetUuid")] public string? AssetUuid { get; init; }
