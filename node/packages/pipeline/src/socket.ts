@@ -103,12 +103,12 @@ function receive(socket: Socket, messageText: string): void {
       end(socket, message.error, serverError)
     }
   } catch (thrown) {
-    const handlerFailure = new EyePopError('unexpected_answer', thrown)
+    const handlerFailure = new EyePopError('unexpected_answer', undefined, thrown)
     end(socket, '', handlerFailure)
   }
 }
 
-function end(socket: Socket, reason = '', error = new EyePopError('connection_failed', reason)): void {
+function end(socket: Socket, reason = '', error = new EyePopError('connection_failed', reason, reason)): void {
   const { state, timers, closed, webSocket } = socket
   timers.clearInterval(state.heartbeat)
   state.failedWith ??= error
@@ -152,8 +152,10 @@ function parsed(data: string): Message | undefined {
 }
 
 function failureIn(message: Message): EyePopError | undefined {
-  if (message.type === 'error') return new EyePopError(message.error, message.message)
-  if (message.type === 'end' && message.reason === 'error') return new EyePopError('source_failed', message.message)
+  if (message.type === 'error') return new EyePopError(message.error, message.message, message.message)
+  if (message.type === 'end' && message.reason === 'error') {
+    return new EyePopError('source_failed', message.message, message.message)
+  }
 }
 
 function socketUrl(pipelineUrl: string): URL {

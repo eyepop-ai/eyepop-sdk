@@ -20,10 +20,15 @@ export class EyePopError extends Error {
   /** For programs, such as `'unauthorized'`. */
   readonly code: ErrorCode | (string & {})
 
-  /** @param cause What the server, `fetch` or `readFile` said. */
-  constructor(code: ErrorCode | (string & {}), cause?: unknown) {
-    const serverMessage = typeof cause === 'string' ? cause : undefined
-    super(serverMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`, { cause })
+  /**
+   * @param message What went wrong, such as the server's words. Without one, the SDK's own text for the code.
+   * @param cause What the server said, or the error that `fetch` or reading an answer threw.
+   */
+  constructor(code: ErrorCode | (string & {}), message?: string, cause?: unknown) {
+    const givenMessage = typeof message === 'string' ? message : undefined
+    const text = givenMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`
+    const options = cause === undefined ? undefined : { cause }
+    super(text, options)
     this.code = code
   }
 }

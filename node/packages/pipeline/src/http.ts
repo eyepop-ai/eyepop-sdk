@@ -22,7 +22,7 @@ function headersOrUnauthorized(bearer: string): Headers {
 
 function throwLost(cause: unknown): never {
   const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
-  throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', cause)
+  throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', undefined, cause)
 }
 
 export async function answerOf<Answer>(response: Response): Promise<Partial<Answer>> {
@@ -30,13 +30,14 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   try {
     return JSON.parse(text) ?? {}
   } catch (cause) {
-    throw new EyePopError('unexpected_answer', cause)
+    throw new EyePopError('unexpected_answer', undefined, cause)
   }
 }
 
 export async function refusalOf(response: Response): Promise<Error> {
   const { pipelineApiCode, message } = refusalIn(await response.text().catch(throwLost))
-  const error = new EyePopError(pipelineApiCode ?? codeOf(response.status), message)
+  const code = pipelineApiCode ?? codeOf(response.status)
+  const error = new EyePopError(code, message, message)
   const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
