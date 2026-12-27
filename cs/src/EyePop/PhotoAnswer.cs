@@ -14,7 +14,7 @@ internal sealed record PhotoAnswer
         message switch
         {
             { Prediction: { } prediction } => answer with { Predictions = [.. answer.Predictions!, prediction.Prediction] },
-            { Usage: { } usage } => answer with { MilliComputeUnits = usage.MilliComputeUnits },
+            { Usage: { } usage } => answer with { MilliComputeUnits = usage.MilliComputeUnits ?? 0 },
             { End: { } end } => answer with
             {
                 MilliComputeUnits = end.MilliComputeUnits ?? answer.MilliComputeUnits,

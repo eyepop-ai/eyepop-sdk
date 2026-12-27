@@ -1628,9 +1628,10 @@ public partial record CommandResult
 /// </summary>
 public partial record Send
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("credit")]
     [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
-    public required long Credit { get; init; }
+    public long? Credit { get; init; }
 
     [JsonPropertyName("id")]
     [JsonConverter(typeof(MinMaxLengthCheckConverter))]
@@ -1650,9 +1651,10 @@ public partial record Send
 /// </summary>
 public partial record Credit
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("bytes")]
     [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
-    public required long Bytes { get; init; }
+    public long? Bytes { get; init; }
 
     [JsonPropertyName("id")]
     [JsonConverter(typeof(MinMaxLengthCheckConverter))]
@@ -2421,9 +2423,10 @@ public partial record DroppedMessage
     /// <summary>
     /// The number of predictions dropped.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("count")]
     [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
-    public required long Count { get; init; }
+    public long? Count { get; init; }
 
     /// <summary>
     /// The id of the source the message belongs to.
@@ -2451,9 +2454,10 @@ public partial record UsageMessage
     /// <summary>
     /// Milli compute units used so far.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("milliComputeUnits")]
     [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
-    public required long MilliComputeUnits { get; init; }
+    public long? MilliComputeUnits { get; init; }
 
     [JsonPropertyName("type")]
     public required UsageMessageType Type { get; init; }
@@ -2601,8 +2605,9 @@ public partial record ErrorMessage
     [JsonConverter(typeof(MinMaxLengthCheckConverter))]
     public string? Id { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("message")]
-    public required string Message { get; init; }
+    public string? Message { get; init; }
 
     [JsonPropertyName("type")]
     public required ErrorMessageType Type { get; init; }

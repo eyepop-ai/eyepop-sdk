@@ -11,8 +11,8 @@ internal sealed record Upload(long Credit, bool Over)
 
         return uploadEvent switch
         {
-            Send send => NextStep(upload with { Credit = send.Credit }),
-            Credit credit => NextStep(upload with { Credit = upload.Credit + credit.Bytes }),
+            Send send => NextStep(upload with { Credit = send.Credit ?? 0 }),
+            Credit credit => NextStep(upload with { Credit = upload.Credit + (credit.Bytes ?? 0) }),
             ChunkSent chunkSent => NextStep(upload with { Credit = upload.Credit - chunkSent.Bytes }),
             StreamEnded => new UploadStep(upload with { Over = true }, new UploadedAction()),
             _ => new UploadStep(upload with { Over = true }),

@@ -27,11 +27,32 @@ public class WireTests
     }
 
     [Fact]
-    public void A_message_the_socket_cannot_decode_is_an_empty_message_it_ignores()
+    public void A_message_of_an_unknown_type_is_an_empty_message_the_socket_ignores()
     {
         using var hologram = JsonDocument.Parse("""{"type":"hologram","id":"source","depth":3}""");
 
         Assert.Equal(default, PipelineSocket.MessageIn(hologram.RootElement));
+    }
+
+    [Fact]
+    public void A_known_message_that_does_not_read_throws()
+    {
+        using var evicted = JsonDocument.Parse("""{"type":"end","id":"source","reason":"evicted"}""");
+
+        Assert.Throws<JsonException>(() => PipelineSocket.MessageIn(evicted.RootElement));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"send","id":"photo-1"}""")]
+    [InlineData("""{"type":"credit","id":"photo-1"}""")]
+    [InlineData("""{"type":"dropped","id":"source"}""")]
+    [InlineData("""{"type":"usage","id":"source"}""")]
+    [InlineData("""{"type":"error","error":"overloaded"}""")]
+    public void A_message_reads_when_the_server_leaves_out_its_zero_or_empty_values(string json)
+    {
+        using var message = JsonDocument.Parse(json);
+
+        Assert.NotEqual(default, PipelineSocket.MessageIn(message.RootElement));
     }
 
     [Theory]

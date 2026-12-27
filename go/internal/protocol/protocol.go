@@ -695,7 +695,7 @@ type CommandResult struct {
 
 // A chunked upload may send its bytes, up to `credit`.
 type Send struct {
-	Credit int64    `json:"credit"`
+	Credit *int64   `json:"credit,omitempty"`
 	ID     string   `json:"id"`
 	Member *int64   `json:"member,omitempty"`
 	Type   SendType `json:"type"`
@@ -703,7 +703,7 @@ type Send struct {
 
 // A chunked upload may send `bytes` more. Never dropped.
 type Credit struct {
-	Bytes  int64      `json:"bytes"`
+	Bytes  *int64     `json:"bytes,omitempty"`
 	ID     string     `json:"id"`
 	Member *int64     `json:"member,omitempty"`
 	Type   CreditType `json:"type"`
@@ -976,7 +976,7 @@ type TrackEvent struct {
 // Live sources only: the pipeline dropped predictions because the client read too slowly.
 type DroppedMessage struct {
 	// The number of predictions dropped.
-	Count int64 `json:"count"`
+	Count *int64 `json:"count,omitempty"`
 	// The id of the source the message belongs to.
 	ID   string             `json:"id"`
 	Type DroppedMessageType `json:"type"`
@@ -987,7 +987,7 @@ type UsageMessage struct {
 	// The id of the source the message belongs to.
 	ID string `json:"id"`
 	// Milli compute units used so far.
-	MilliComputeUnits int64            `json:"milliComputeUnits"`
+	MilliComputeUnits *int64           `json:"milliComputeUnits,omitempty"`
 	Type              UsageMessageType `json:"type"`
 }
 
@@ -1045,7 +1045,7 @@ type Pong struct {
 type ErrorMessage struct {
 	Error   string           `json:"error"`
 	ID      *string          `json:"id,omitempty"`
-	Message string           `json:"message"`
+	Message *string          `json:"message,omitempty"`
 	Type    ErrorMessageType `json:"type"`
 }
 

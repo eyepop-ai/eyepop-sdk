@@ -1234,7 +1234,8 @@ pub enum Message {
     /// A chunked upload may send `bytes` more. Never dropped.
     #[serde(rename = "credit")]
     Credit {
-        bytes: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bytes: Option<i64>,
 
         id: String,
 
@@ -1249,7 +1250,8 @@ pub enum Message {
     #[serde(rename = "dropped")]
     Dropped {
         /// The number of predictions dropped.
-        count: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        count: Option<i64>,
 
         /// The id of the source the message belongs to.
         id: String,
@@ -1286,7 +1288,8 @@ pub enum Message {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
 
-        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
     },
 
     #[serde(rename = "pong")]
@@ -1312,7 +1315,8 @@ pub enum Message {
     /// A chunked upload may send its bytes, up to `credit`.
     #[serde(rename = "send")]
     Send {
-        credit: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credit: Option<i64>,
 
         id: String,
 
@@ -1359,7 +1363,8 @@ pub enum Message {
         id: String,
 
         /// Milli compute units used so far.
-        milli_compute_units: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        milli_compute_units: Option<i64>,
     },
 
     /// Something about a source that does not stop it, such as an output that drops events or a

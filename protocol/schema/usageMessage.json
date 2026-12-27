@@ -9,5 +9,5 @@
     "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
     "milliComputeUnits": { "type": "integer", "minimum": 0, "description": "Milli compute units used so far." }
   },
-  "required": ["type", "id", "milliComputeUnits"]
+  "required": ["type", "id"]
 }

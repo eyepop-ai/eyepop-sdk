@@ -7,7 +7,7 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
     public static Step OnMessage(Playback playback, Message message, object source) =>
         message switch
         {
-            { Usage: { } usage } => new Step(Counted(playback, usage.MilliComputeUnits)),
+            { Usage: { } usage } => new Step(Counted(playback, usage.MilliComputeUnits ?? 0)),
             { End: { } end } => new Step(Ended(playback, end)),
             { Prediction: { } prediction } => new Step(playback, ResultOf(playback, prediction, source)),
             _ => new Step(playback, ServerStatus.StatusOf(message)),

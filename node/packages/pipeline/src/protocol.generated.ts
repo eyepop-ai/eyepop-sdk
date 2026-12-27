@@ -1125,7 +1125,7 @@ export interface CommandResult {
  * A chunked upload may send its bytes, up to `credit`.
  */
 export interface Send {
-    credit:  number;
+    credit?: number;
     id:      string;
     member?: number;
     type:    "send";
@@ -1136,7 +1136,7 @@ export interface Send {
  * A chunked upload may send `bytes` more. Never dropped.
  */
 export interface Credit {
-    bytes:   number;
+    bytes?:  number;
     id:      string;
     member?: number;
     type:    "credit";
@@ -1637,7 +1637,7 @@ export interface DroppedMessage {
     /**
      * The number of predictions dropped.
      */
-    count: number;
+    count?: number;
     /**
      * The id of the source the message belongs to.
      */
@@ -1657,8 +1657,8 @@ export interface UsageMessage {
     /**
      * Milli compute units used so far.
      */
-    milliComputeUnits: number;
-    type:              "usage";
+    milliComputeUnits?: number;
+    type:               "usage";
     [property: string]: unknown;
 }
 
@@ -1754,10 +1754,10 @@ export interface Pong {
 }
 
 export interface ErrorMessage {
-    error:   string;
-    id?:     string;
-    message: string;
-    type:    "error";
+    error:    string;
+    id?:      string;
+    message?: string;
+    type:     "error";
     [property: string]: unknown;
 }
 

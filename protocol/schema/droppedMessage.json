@@ -9,5 +9,5 @@
     "id": { "type": "string", "minLength": 1, "description": "The id of the source the message belongs to." },
     "count": { "type": "integer", "minimum": 0, "description": "The number of predictions dropped." }
   },
-  "required": ["type", "id", "count"]
+  "required": ["type", "id"]
 }

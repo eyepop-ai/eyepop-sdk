@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -15,6 +16,10 @@ internal sealed class PipelineSocket
     private const byte ChunkOfUpload = 1;
     private const byte CombinedUpload = 2;
     private const int CombinedPrefixBytes = 5;
+
+    // A message of a newer type is skipped, so a server that adds one breaks nobody. A known message that does not read ends the socket.
+    private static readonly FrozenSet<string?> KnownMessageTypes = FrozenSet.Create<string?>(
+        "result", "send", "credit", "start", "prediction", "dropped", "usage", "status", "warning", "end", "done", "pong", "error");
 
     private readonly WebSocket webSocket;
     private readonly Channel<OutgoingFrame> unsent = Channel.CreateBounded<OutgoingFrame>(FramesWaitingToBeSent);
@@ -267,14 +272,8 @@ internal sealed class PipelineSocket
 
     internal static Message MessageIn(JsonElement root)
     {
-        try
-        {
-            return root.Deserialize<Message>(Json.Options);
-        }
-        catch (JsonException)
-        {
-            return default;
-        }
+        var type = root.GetProperty("type").GetString();
+        return KnownMessageTypes.Contains(type) ? root.Deserialize<Message>(Json.Options) : default;
     }
 
     private async Task DeliverAsync(string id, Message message)
