@@ -87,6 +87,14 @@ internal sealed record EndMessage : Message, IUploadEvent
     [JsonPropertyName("droppedFrames")] public long? DroppedFrames { get; init; }
 }
 
+internal static class EndReason
+{
+    public const string Eos = "eos";
+    public const string Error = "error";
+    public const string Preempted = "preempted";
+    public const string Stopped = "stopped";
+}
+
 internal sealed record Done : Message;
 
 internal sealed record Pong : Message

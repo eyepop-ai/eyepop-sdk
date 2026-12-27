@@ -50,7 +50,8 @@ public class EyePopClient
     public virtual Task<Result> RunAsync(Pop pop, byte[] photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
         var photoInMemory = Photo.FromBytes(photo);
-        return SendPhotoAsync(pop, photoInMemory, photo, progress, cancellationToken);
+        var reportStatusAsync = ReportTo(progress);
+        return SendPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken);
     }
 
     /// <summary>Finds what the Pop asks for in one photo.</summary>
@@ -61,9 +62,10 @@ public class EyePopClient
     /// <exception cref="EyePopException">EyePop or the network failed.</exception>
     public virtual async Task<Result> RunAsync(Pop pop, Stream photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
-        var bytes = await ReadToEndAsync(photo, cancellationToken).ConfigureAwait(false);
+        var bytes = await LocalFile.ReadToEndAsync(photo, cancellationToken).ConfigureAwait(false);
         var photoInMemory = Photo.FromBytes(bytes);
-        return await SendPhotoAsync(pop, photoInMemory, photo, progress, cancellationToken).ConfigureAwait(false);
+        var reportStatusAsync = ReportTo(progress);
+        return await SendPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Finds what the Pop asks for in one photo.</summary>
@@ -72,8 +74,39 @@ public class EyePopClient
     /// <param name="progress">Told what the run waits for.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">EyePop or the network failed, or the file could not be read.</exception>
-    public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default) =>
-        SendPhotoAsync(pop, photo, photo, progress, cancellationToken);
+    public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var reportStatusAsync = ReportTo(progress);
+        return SendPhotoAsync(pop, photo, photo, reportStatusAsync, cancellationToken);
+    }
+
+    /// <summary>Finds what the Pop asks for in each of many photos.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="photos">The photos and their options.</param>
+    /// <param name="progress">Told what the run waits for.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <returns>One result for each photo, in the order of <paramref name="photos"/>. A photo that failed has an <see cref="Result.Error"/>.</returns>
+    /// <exception cref="EyePopException">No photo could work, such as with a refused key or a bad Pop.</exception>
+    public virtual async Task<IReadOnlyList<Result>> RunAsync(
+        Pop pop, IEnumerable<Photo> photos, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var connection = new Connection(Settings, dependencies, tokenStore, pop);
+        var photoSender = new PhotoSender(connection, Settings, dependencies);
+        var reportStatusAsync = ReportTo(progress);
+        var items = photos.Select(photo => (Func<CancellationToken, Task<Result>>)(itemCancellation =>
+        {
+            var sending = photoSender.SendAsync(photo, reportStatusAsync, itemCancellation);
+            return ListRun.PhotoItemAsync(photo, sending);
+        }));
+        try
+        {
+            return await ListRun.RunAllAsync(items, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = connection.CloseAsync();
+        }
+    }
 
     /// <summary>Plays a video or a livestream while the loop over it runs.</summary>
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
@@ -83,7 +116,7 @@ public class EyePopClient
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, string source, CancellationToken cancellationToken = default)
     {
         var media = Media.FromUrl(source);
-        return PlayMediaAsync(pop, media, source, cancellationToken);
+        return PlayMedia(pop, media, source, cancellationToken);
     }
 
     /// <summary>Plays a video or a livestream while the loop over it runs.</summary>
@@ -92,51 +125,133 @@ public class EyePopClient
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, Media media, CancellationToken cancellationToken = default) =>
-        PlayMediaAsync(pop, media, media, cancellationToken);
+        PlayMedia(pop, media, media, cancellationToken);
 
-    private IAsyncEnumerable<RunEvent> PlayMediaAsync(Pop pop, Media media, object source, CancellationToken cancellationToken)
+    /// <summary>Runs one photo while the loop over it runs.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="photo">The photo and its options.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
+    public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, Photo photo, CancellationToken cancellationToken = default)
     {
-        var connection = new Connection(Settings, dependencies, tokenStore, pop);
-        var mediaRun = new MediaRun(media, source, connection, Settings, dependencies);
-        return mediaRun.PlayAsync(cancellationToken);
+        var runStream = new RunStream(async (reportAsync, stop) =>
+        {
+            var result = await SendPhotoAsync(pop, photo, photo, reportAsync, stop).ConfigureAwait(false);
+            await reportAsync(result, stop).ConfigureAwait(false);
+            return new RunEnd { ComputeUnits = result.ComputeUnits, Reason = RunEndReason.Eos };
+        });
+        return runStream.PlayAsync(cancellationToken);
     }
 
-    private async Task<Result> SendPhotoAsync(
-        Pop pop, Photo photo, object source, IProgress<Status>? progress, CancellationToken cancellationToken)
+    /// <summary>Runs many sources at once while the loop over them runs. Each <see cref="Result.Source"/> tells them apart.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="sources">Any mix of photos, videos and livestreams. A source that failed gives a result with an <see cref="Result.Error"/>.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">Thrown by the loop: no source could work, such as with a refused key or a bad Pop.</exception>
+    public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, IEnumerable<Source> sources, CancellationToken cancellationToken = default)
     {
-        var image = photo.Bytes ?? await ReadFileAsync(photo.Path!, cancellationToken).ConfigureAwait(false);
-        var request = PhotoRequest.Json(pop, photo);
-        var reportRetryingAsync = (Status retrying, CancellationToken _) =>
+        Source[] listedSources = [.. sources];
+        var runStream = new RunStream((reportAsync, stop) => PlayListAsync(pop, listedSources, reportAsync, stop));
+        return runStream.PlayAsync(cancellationToken);
+    }
+
+    private IAsyncEnumerable<RunEvent> PlayMedia(Pop pop, Media media, object source, CancellationToken cancellationToken)
+    {
+        var runStream = new RunStream((reportAsync, stop) =>
         {
-            progress?.Report(retrying);
+            var mediaRun = NewMediaRun(pop, media, source, reportAsync);
+            return mediaRun.PlayToEndAsync(stop);
+        });
+        return runStream.PlayAsync(cancellationToken);
+    }
+
+    private MediaRun NewMediaRun(Pop pop, Media media, object source, Func<RunEvent, CancellationToken, ValueTask> reportAsync)
+    {
+        var connection = new Connection(Settings, dependencies, tokenStore, pop);
+        return new MediaRun(media, source, connection, Settings, dependencies, reportAsync);
+    }
+
+    private async Task<RunEnd> PlayListAsync(
+        Pop pop,
+        Source[] sources,
+        Func<RunEvent, CancellationToken, ValueTask> reportAsync,
+        CancellationToken cancellationToken)
+    {
+        var photoConnection = new Connection(Settings, dependencies, tokenStore, pop);
+        var photoSender = new PhotoSender(photoConnection, Settings, dependencies);
+
+        async Task<double> PlayPhotoAsync(Photo photo, CancellationToken itemCancellation)
+        {
+            var sending = photoSender.SendAsync(photo, reportAsync, itemCancellation);
+            var result = await ListRun.PhotoItemAsync(photo, sending).ConfigureAwait(false);
+            await reportAsync(result, itemCancellation).ConfigureAwait(false);
+            return result.ComputeUnits;
+        }
+
+        Task<double> PlayMediaItemAsync(Media media, CancellationToken itemCancellation) =>
+            ListRun.MediaItemAsync(
+                media,
+                reportItemAsync => NewMediaRun(pop, media, media, reportItemAsync).PlayToEndAsync(itemCancellation),
+                reportAsync,
+                itemCancellation);
+
+        var items = sources.Select(source => (Func<CancellationToken, Task<double>>)(itemCancellation =>
+            source is Photo photo
+                ? PlayPhotoAsync(photo, itemCancellation)
+                : PlayMediaItemAsync((Media)source, itemCancellation)));
+        try
+        {
+            var computeUnitsOfItems = await ListRun.RunAllAsync(items, cancellationToken).ConfigureAwait(false);
+            return new RunEnd { ComputeUnits = computeUnitsOfItems.Sum(), Reason = RunEndReason.Eos };
+        }
+        finally
+        {
+            _ = photoConnection.CloseAsync();
+        }
+    }
+
+    private static Func<Status, CancellationToken, ValueTask> ReportTo(IProgress<Status>? progress) =>
+        (status, _) =>
+        {
+            progress?.Report(status);
             return ValueTask.CompletedTask;
         };
+
+    private async Task<Result> SendPhotoAsync(
+        Pop pop,
+        Photo photo,
+        object source,
+        Func<Status, CancellationToken, ValueTask> reportStatusAsync,
+        CancellationToken cancellationToken)
+    {
+        if (!photo.IsOnePlainRequest)
+            return await SendOverOwnSocketAsync(pop, photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
+
+        var image = photo.Bytes
+            ?? await LocalFile.ReadAsync(photo.Path!, dependencies.OpenFile, cancellationToken).ConfigureAwait(false);
+        var request = PhotoRequest.Json(pop, photo);
         var answer = await Retry.RunAsync(
             tryCancellation => pipelineApi.PostPhotoAsync(request, image, tryCancellation),
             Settings.Timeout,
             dependencies,
-            reportRetryingAsync,
+            reportStatusAsync,
             cancellationToken).ConfigureAwait(false);
         return answer.ToResult(source);
     }
 
-    private async Task<byte[]> ReadFileAsync(string path, CancellationToken cancellationToken)
+    private async Task<Result> SendOverOwnSocketAsync(
+        Pop pop, Photo photo, Func<Status, CancellationToken, ValueTask> reportStatusAsync, CancellationToken cancellationToken)
     {
+        var connection = new Connection(Settings, dependencies, tokenStore, pop);
+        var photoSender = new PhotoSender(connection, Settings, dependencies);
         try
         {
-            using var file = dependencies.OpenFile(path);
-            return await ReadToEndAsync(file, cancellationToken).ConfigureAwait(false);
+            var result = await photoSender.SendAsync(photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
+            return result.Error is { } failure ? throw failure : result;
         }
-        catch (Exception failure) when (LocalFile.IsUnreadable(failure))
+        finally
         {
-            throw new EyePopException(ErrorCode.FileUnreadable, innerException: failure);
+            _ = connection.CloseAsync();
         }
-    }
-
-    private static async Task<byte[]> ReadToEndAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return buffer.ToArray();
     }
 }

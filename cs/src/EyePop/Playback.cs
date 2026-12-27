@@ -10,10 +10,7 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
             UsageMessage usage => new Step(Counted(playback, usage.MilliComputeUnits)),
             EndMessage end => new Step(Ended(playback, end)),
             PredictionMessage prediction => new Step(playback, ResultOf(playback, prediction, source)),
-            StatusMessage status => new Step(playback, new Status { State = status.State, Message = status.Message, Ability = status.Ability }),
-            WarningMessage warning => new Step(playback, new Status { State = StatusState.Warning, Message = warning.Message, Info = warning.Info }),
-            DroppedMessage dropped => new Step(playback, new Status { State = StatusState.Dropped, Count = dropped.Count }),
-            _ => new Step(playback),
+            _ => new Step(playback, ServerStatus.StatusOf(message)),
         };
 
     public static Playback OnDrop(Playback playback) =>
@@ -28,8 +25,8 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
         var counted = Counted(playback, end.MilliComputeUnits ?? playback.UnitsNow);
         var reason = end.Reason switch
         {
-            "eos" => RunEndReason.Eos,
-            "preempted" => RunEndReason.Preempted,
+            EndReason.Eos => RunEndReason.Eos,
+            EndReason.Preempted => RunEndReason.Preempted,
             _ => playback.Reason,
         };
         return counted with { Reason = reason };

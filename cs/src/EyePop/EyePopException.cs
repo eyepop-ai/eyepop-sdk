@@ -20,6 +20,7 @@ public class EyePopException : Exception
         ErrorCode.ConnectionFailed => "EyePop could not be reached, or the connection was lost.",
         ErrorCode.TimedOut => "EyePop did not answer in time.",
         ErrorCode.UnexpectedAnswer => "The SDK cannot read what EyePop sent.",
+        ErrorCode.Stopped => "The source was stopped before it finished.",
         ErrorCode.FileUnreadable => "The file could not be read.",
         _ => $"EyePop answered with {code}.",
     };

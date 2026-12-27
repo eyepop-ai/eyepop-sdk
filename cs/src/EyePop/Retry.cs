@@ -71,6 +71,24 @@ internal static class Retry
         }
     }
 
+    public static async Task FirstOfAsync(CancellationToken cancellationToken, params Task[] awaited)
+    {
+        var first = await Task.WhenAny(awaited).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await first.ConfigureAwait(false);
+    }
+
+    public static Task TryOnceFirstOfAsync(
+        TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken, params Task[] awaited) =>
+        TryOnceAsync(
+            async tryCancellation =>
+            {
+                await FirstOfAsync(tryCancellation, awaited).ConfigureAwait(false);
+                return true;
+            },
+            timeout,
+            timeProvider,
+            cancellationToken);
+
     private static TimeSpan WaitBeforeNextTry(int failures, double share, TimeSpan retryAfter)
     {
         var doubled = FirstWaitUpTo.TotalSeconds * Math.Pow(2, failures);

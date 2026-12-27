@@ -1,58 +1,29 @@
-using System.Runtime.CompilerServices;
-using System.Threading.Channels;
-
 namespace EyePop;
 
 internal sealed class MediaRun(
-    Media media, object source, Connection connection, Settings settings, Dependencies dependencies)
+    Media media,
+    object source,
+    Connection connection,
+    Settings settings,
+    Dependencies dependencies,
+    Func<RunEvent, CancellationToken, ValueTask> reportAsync)
 {
     private const string SourceId = "source-1";
-    private const int EventsWaitingToBeRead = 16;
 
-    private readonly Channel<RunEvent> events = Channel.CreateBounded<RunEvent>(EventsWaitingToBeRead);
     private readonly UploadedMedia? uploadedMedia = UploadedMedia.Of(media, dependencies.OpenFile);
     private Playback playback = Playback.New;
-    private int looped;
 
-    public async IAsyncEnumerable<RunEvent> PlayAsync([EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        if (Interlocked.Exchange(ref looped, 1) != 0)
-            throw new InvalidOperationException("A stream can be looped only once.");
-        cancellationToken.ThrowIfCancellationRequested();
-
-        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var playing = PlayToEndAsync(stopping.Token);
-        try
-        {
-            while (await events.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (events.Reader.TryRead(out var runEvent))
-                    yield return runEvent;
-            }
-        }
-        finally
-        {
-            await stopping.CancelAsync().ConfigureAwait(false);
-            await playing.ConfigureAwait(false);
-            _ = connection.CloseAsync();
-        }
-    }
-
-    private ValueTask ReportRetryingAsync(Status retrying, CancellationToken stop) => events.Writer.WriteAsync(retrying, stop);
-
-    private async Task PlayToEndAsync(CancellationToken stop)
+    public async Task<RunEnd> PlayToEndAsync(CancellationToken stop)
     {
         try
         {
             var playingSource = SourceAddress.IsLivestream(media) ? PlayLivestreamAsync(stop) : PlayVideoAsync(stop);
             await playingSource.ConfigureAwait(false);
-            var runEnd = Playback.EndOf(playback);
-            await events.Writer.WriteAsync(runEnd, stop).ConfigureAwait(false);
-            events.Writer.Complete();
+            return Playback.EndOf(playback);
         }
-        catch (Exception failure)
+        finally
         {
-            events.Writer.Complete(failure);
+            _ = connection.CloseAsync();
         }
     }
 
@@ -63,7 +34,7 @@ internal sealed class MediaRun(
             settings.Timeout,
             dependencies,
             CanTryAgain,
-            ReportRetryingAsync,
+            reportAsync,
             stop).ConfigureAwait(false);
         await EndAsync(startedSource).ConfigureAwait(false);
     }
@@ -79,7 +50,7 @@ internal sealed class MediaRun(
             TimeSpan.MaxValue,
             dependencies,
             CanTryAgain,
-            ReportRetryingAsync,
+            reportAsync,
             stop);
 
     private bool CanTryAgain() => uploadedMedia?.CanBeSentAgain ?? true;
@@ -105,7 +76,7 @@ internal sealed class MediaRun(
             try
             {
                 await InOneTryAsync(stop, answered.Task, ended).ConfigureAwait(false);
-                await FirstOfAsync(stop, started.Task, uploading, ended).ConfigureAwait(false);
+                await Retry.FirstOfAsync(stop, started.Task, uploading, ended).ConfigureAwait(false);
                 await InOneTryAsync(stop, started.Task, ended).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -145,22 +116,8 @@ internal sealed class MediaRun(
         await answersEnded.ConfigureAwait(false);
     }
 
-    private static async Task FirstOfAsync(CancellationToken cancellationToken, params Task[] awaited)
-    {
-        var first = await Task.WhenAny(awaited).WaitAsync(cancellationToken).ConfigureAwait(false);
-        await first.ConfigureAwait(false);
-    }
-
-    private Task<bool> InOneTryAsync(CancellationToken stop, params Task[] awaited) =>
-        Retry.TryOnceAsync(
-            async tryCancellation =>
-            {
-                await FirstOfAsync(tryCancellation, awaited).ConfigureAwait(false);
-                return true;
-            },
-            settings.Timeout,
-            dependencies.TimeProvider,
-            stop);
+    private Task InOneTryAsync(CancellationToken stop, params Task[] awaited) =>
+        Retry.TryOnceFirstOfAsync(settings.Timeout, dependencies.TimeProvider, stop, awaited);
 
     private static async Task EndAsync(StartedSource startedSource)
     {
@@ -189,7 +146,7 @@ internal sealed class MediaRun(
         var step = Playback.OnMessage(playback, message, source);
         playback = step.Playback;
         if (step.RunEvent is { } runEvent)
-            await events.Writer.WriteAsync(runEvent, askOver).ConfigureAwait(false);
+            await reportAsync(runEvent, askOver).ConfigureAwait(false);
         if (message is StartMessage)
             started.TrySetResult();
         return message is EndMessage;

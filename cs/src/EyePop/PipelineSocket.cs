@@ -358,7 +358,7 @@ internal sealed class PipelineSocket
     private static EyePopException? FailureIn(Message message) => message switch
     {
         ErrorMessage error => new EyePopException(error.Error, error.Message),
-        EndMessage { Reason: "error" } end => new EyePopException(ErrorCode.SourceFailed, end.Message),
+        EndMessage { Reason: EndReason.Error } end => new EyePopException(ErrorCode.SourceFailed, end.Message),
         _ => null,
     };
 

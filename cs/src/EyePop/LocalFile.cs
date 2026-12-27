@@ -43,6 +43,28 @@ internal static class LocalFile
         return Uri.TryCreate(fileAddress, UriKind.Absolute, out var parsed) ? parsed.LocalPath : source;
     }
 
+    public static async Task<byte[]> ReadAsync(
+        string writtenPath, Func<string, Stream> openFile, CancellationToken cancellationToken)
+    {
+        var path = PathOf(writtenPath);
+        try
+        {
+            using var file = openFile(path);
+            return await ReadToEndAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (IsUnreadable(failure))
+        {
+            throw new EyePopException(ErrorCode.FileUnreadable, innerException: failure);
+        }
+    }
+
+    public static async Task<byte[]> ReadToEndAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return buffer.ToArray();
+    }
+
     public static string ContentTypeOf(string path)
     {
         var extension = Path.GetExtension(path);
