@@ -19,7 +19,6 @@ type Callbacks = { [Event in keyof RunEvents]: ((value: RunEvents[Event]) => voi
 
 interface RunStream {
   readonly awaitable: boolean
-  readonly stopping: AbortController
   readonly state: { over: boolean; readonly callbacks: Callbacks }
 }
 
@@ -37,9 +36,12 @@ function started<Value>(play: Play<Value>, awaitable: boolean, pipelineClosing?:
   const stopping = new AbortController()
   const stopSignal = pipelineClosing ? AbortSignal.any([stopping.signal, pipelineClosing]) : stopping.signal
   const callbacks: Callbacks = { result: [], end: [], error: [], status: [] }
-  const runStream: RunStream = { awaitable, stopping, state: { over: false, callbacks } }
+  const runStream: RunStream = { awaitable, state: { over: false, callbacks } }
   const report: Report = (event, value) => emit(runStream, event, value)
   const playing = play(report, stopSignal)
+  const expectRejection = () => {
+    if (awaitable) handled(finished)
+  }
   const finished: Promise<Value> = playedToEnd(runStream, playing)
     .catch((error) => {
       const alreadyEnded = runStream.state.over
@@ -51,9 +53,6 @@ function started<Value>(play: Play<Value>, awaitable: boolean, pipelineClosing?:
       stopSignal.removeEventListener('abort', expectRejection)
       stopping.abort()
     })
-  const expectRejection = () => {
-    if (awaitable) handled(finished)
-  }
   stopSignal.addEventListener('abort', expectRejection, { once: true })
   const on: On = function (event, callback) {
     runStream.state.callbacks[event].push(callback)
