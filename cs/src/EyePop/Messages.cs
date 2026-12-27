@@ -25,14 +25,14 @@ internal sealed record ResultMessage : Message
     [JsonPropertyName("id")] public string Id { get; init; } = "";
 }
 
-internal sealed record Send : Message
+internal sealed record Send : Message, IUploadEvent
 {
     [JsonPropertyName("id")] public string Id { get; init; } = "";
     [JsonPropertyName("credit")] public long CreditBytes { get; init; }
     [JsonPropertyName("member")] public long? Member { get; init; }
 }
 
-internal sealed record Credit : Message
+internal sealed record Credit : Message, IUploadEvent
 {
     [JsonPropertyName("id")] public string Id { get; init; } = "";
     [JsonPropertyName("bytes")] public long Bytes { get; init; }
@@ -78,7 +78,7 @@ internal sealed record WarningMessage : Message
     [JsonPropertyName("info")] public JsonObject? Info { get; init; }
 }
 
-internal sealed record EndMessage : Message
+internal sealed record EndMessage : Message, IUploadEvent
 {
     [JsonPropertyName("id")] public string Id { get; init; } = "";
     [JsonPropertyName("reason")] public string Reason { get; init; } = "";

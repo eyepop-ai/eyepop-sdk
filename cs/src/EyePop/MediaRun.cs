@@ -10,6 +10,7 @@ internal sealed class MediaRun(
     private const int EventsWaitingToBeRead = 16;
 
     private readonly Channel<RunEvent> events = Channel.CreateBounded<RunEvent>(EventsWaitingToBeRead);
+    private readonly UploadedMedia? uploadedMedia = UploadedMedia.Of(media, dependencies.OpenFile);
     private Playback playback = Playback.New;
     private int looped;
 
@@ -18,8 +19,6 @@ internal sealed class MediaRun(
         if (Interlocked.Exchange(ref looped, 1) != 0)
             throw new InvalidOperationException("A stream can be looped only once.");
         cancellationToken.ThrowIfCancellationRequested();
-        if (SourceAddress.IsPath(media.Address))
-            throw new EyePopException(ErrorCode.PathUnsupported);
 
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var playing = PlayToEndAsync(stopping.Token);
@@ -59,60 +58,113 @@ internal sealed class MediaRun(
 
     private async Task PlayVideoAsync(CancellationToken stop)
     {
-        var startedSource = await Retry.RunAsync(
-            tryCancellation => StartAsync(tryCancellation, stop),
+        var startedSource = await Retry.RunUnlimitedTriesAsync(
+            StartAsync,
             settings.Timeout,
             dependencies,
+            CanTryAgain,
             ReportRetryingAsync,
             stop).ConfigureAwait(false);
         await EndAsync(startedSource).ConfigureAwait(false);
     }
 
     private Task<bool> PlayLivestreamAsync(CancellationToken stop) =>
-        Retry.RunAsync(
+        Retry.RunUnlimitedTriesAsync(
             async _ =>
             {
-                var startedSource = await Retry.TryOnceAsync(
-                    tryCancellation => StartAsync(tryCancellation, stop),
-                    settings.Timeout,
-                    dependencies.TimeProvider,
-                    stop).ConfigureAwait(false);
+                var startedSource = await StartAsync(stop).ConfigureAwait(false);
                 await EndAsync(startedSource).ConfigureAwait(false);
                 return true;
             },
             TimeSpan.MaxValue,
             dependencies,
+            CanTryAgain,
             ReportRetryingAsync,
             stop);
 
-    private async Task<StartedSource> StartAsync(CancellationToken tryCancellation, CancellationToken stop)
+    private bool CanTryAgain() => uploadedMedia?.CanBeSentAgain ?? true;
+
+    private async Task<StartedSource> StartAsync(CancellationToken stop)
     {
         playback = Playback.OnDrop(playback);
-        var socket = await connection.SocketAsync(tryCancellation).ConfigureAwait(false);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var setSource = new SetSource(media) { Id = SourceId, Url = media.Address };
-        var ended = socket.AskAsync(
-            setSource,
-            (message, askOver) => ReceiveAsync(message, started, askOver),
-            media: null,
-            stop);
+        var uploader = uploadedMedia is null ? null : new Uploader(uploadedMedia, SourceId);
         try
         {
-            var startedOrEnded = await Task.WhenAny(started.Task, ended).WaitAsync(tryCancellation).ConfigureAwait(false);
-            await startedOrEnded.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            StopSource(socket);
-            if (!stop.IsCancellationRequested)
+            var socket = await Retry.TryOnceAsync(
+                connection.SocketAsync, settings.Timeout, dependencies.TimeProvider, stop).ConfigureAwait(false);
+            var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var setSource = SetSourceCommand();
+            var answersEnded = socket.AskAsync(
+                setSource,
+                (message, askOver) => ReceiveAsync(message, uploader, answered, started, askOver),
+                media: null,
+                stop);
+            var uploading = uploader?.UploadAsync(socket) ?? Task.CompletedTask;
+            var ended = SourceEndedAsync(answersEnded, uploading);
+            try
+            {
+                await InOneTryAsync(stop, answered.Task, ended).ConfigureAwait(false);
+                await FirstOfAsync(stop, started.Task, uploading, ended).ConfigureAwait(false);
+                await InOneTryAsync(stop, started.Task, ended).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                StopSource(socket);
+                throw;
+            }
+            catch (EyePopException failure) when (failure.Code == ErrorCode.TimedOut)
+            {
+                StopSource(socket);
                 socket.Quit();
+                throw;
+            }
+            return new StartedSource(socket, ended, uploader);
+        }
+        catch
+        {
+            if (uploader is not null)
+                await uploader.DisposeAsync().ConfigureAwait(false);
             throw;
         }
-        return new StartedSource(socket, ended);
     }
+
+    private SetSource SetSourceCommand()
+    {
+        if (uploadedMedia is null)
+            return new SetSource(media) { Id = SourceId, Url = media.Address };
+
+        var upload = new SetSourceUpload { ContentType = uploadedMedia.ContentType };
+        return new SetSource(media) { Id = SourceId, Upload = upload };
+    }
+
+    private static async Task SourceEndedAsync(Task answersEnded, Task uploading)
+    {
+        var first = await Task.WhenAny(answersEnded, uploading).ConfigureAwait(false);
+        await first.ConfigureAwait(false);
+        await answersEnded.ConfigureAwait(false);
+    }
+
+    private static async Task FirstOfAsync(CancellationToken cancellationToken, params Task[] awaited)
+    {
+        var first = await Task.WhenAny(awaited).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await first.ConfigureAwait(false);
+    }
+
+    private Task<bool> InOneTryAsync(CancellationToken stop, params Task[] awaited) =>
+        Retry.TryOnceAsync(
+            async tryCancellation =>
+            {
+                await FirstOfAsync(tryCancellation, awaited).ConfigureAwait(false);
+                return true;
+            },
+            settings.Timeout,
+            dependencies.TimeProvider,
+            stop);
 
     private static async Task EndAsync(StartedSource startedSource)
     {
+        await using var uploader = startedSource.Uploader;
         try
         {
             await startedSource.Ended.ConfigureAwait(false);
@@ -124,8 +176,16 @@ internal sealed class MediaRun(
         }
     }
 
-    private async ValueTask<bool> ReceiveAsync(Message message, TaskCompletionSource started, CancellationToken askOver)
+    private async ValueTask<bool> ReceiveAsync(
+        Message message,
+        Uploader? uploader,
+        TaskCompletionSource answered,
+        TaskCompletionSource started,
+        CancellationToken askOver)
     {
+        answered.TrySetResult();
+        if (message is IUploadEvent uploadEvent)
+            uploader?.Advance(uploadEvent);
         var step = Playback.OnMessage(playback, message, source);
         playback = step.Playback;
         if (step.RunEvent is { } runEvent)
@@ -141,5 +201,5 @@ internal sealed class MediaRun(
         socket.SendIfThereIsRoom(stopSource);
     }
 
-    private sealed record StartedSource(PipelineSocket Socket, Task Ended);
+    private sealed record StartedSource(PipelineSocket Socket, Task Ended, Uploader? Uploader);
 }

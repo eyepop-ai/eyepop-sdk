@@ -4,7 +4,7 @@ using Xunit;
 
 namespace EyePop.Tests;
 
-public class StreamingTests
+public partial class StreamingTests
 {
     private const string Camera = "rtsp://front-door";
     private const string Video = "https://example.com/clip.mp4";
@@ -16,22 +16,31 @@ public class StreamingTests
 
     private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;
 
-    private EyePopClient Client(EyePopOptions? options = null)
+    private EyePopClient Client(EyePopOptions? options = null, Func<string, Stream>? openFile = null)
     {
-        var dependencies = eyePop.Dependencies() with { OpenWebSocket = pipeline.OpenAsync };
+        var dependencies = eyePop.Dependencies() with
+        {
+            OpenWebSocket = pipeline.OpenAsync,
+            OpenFile = openFile ?? (path => throw new FileNotFoundException(path)),
+        };
         return new EyePopClient(options, dependencies);
     }
 
     private async Task<FakeServerSocket> PassTimeUntilAnotherSocketAsync()
     {
         var opening = pipeline.NextSocketAsync();
+        await PassTimeUntilDoneAsync(opening, LongestFirstRetryWait);
+        return await opening.WaitAsync(RealTimeLimit, TestCancellation);
+    }
+
+    private async Task PassTimeUntilDoneAsync(Task awaited, TimeSpan atMost)
+    {
         var step = TimeSpan.FromMilliseconds(10);
-        for (var passed = TimeSpan.Zero; passed < LongestFirstRetryWait && !opening.IsCompleted; passed += step)
+        for (var passed = TimeSpan.Zero; passed < atMost && !awaited.IsCompleted; passed += step)
         {
             eyePop.Time.Advance(step);
             await Task.Delay(TimeSpan.FromMilliseconds(1), TestCancellation);
         }
-        return await opening.WaitAsync(RealTimeLimit, TestCancellation);
     }
 
     private static async Task<JsonNode> ReceiveSetSourceAsync(FakeServerSocket server)
@@ -265,18 +274,6 @@ public class StreamingTests
         await server.CloseAsync("going_away");
 
         Assert.Equal(ErrorCode.ConnectionFailed, await FailureCodeAsync(run));
-    }
-
-    [Theory]
-    [InlineData("clip.mp4")]
-    [InlineData(@"C:\videos\clip.mov")]
-    [InlineData("file:///videos/clip.mov")]
-    public async Task A_path_is_refused_before_anything_is_sent(string path)
-    {
-        await using var run = Client().RunStreamingAsync("eyepop.person:latest", path, TestCancellation).GetAsyncEnumerator(TestCancellation);
-
-        Assert.Equal(ErrorCode.PathUnsupported, await FailureCodeAsync(run));
-        Assert.False(pipeline.OpenedAnother);
     }
 
     [Theory]
