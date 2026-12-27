@@ -95,19 +95,8 @@ A pipeline has the same `RunAsync` and `RunStreamingAsync`. Disposing it stops e
 `EyePopOptions` overrides the environment:
 
 ```csharp
-var eyepop = new EyePopClient(new EyePopOptions { Jwt = jwt, Timeout = TimeSpan.FromMinutes(1) });
+var eyepop = new EyePopClient(new EyePopOptions { ApiKey = apiKey });
 ```
-
-| Setting       | Environment variable  | Default                                   |
-| ------------- | --------------------- | ----------------------------------------- |
-| `ApiKey`      | `EYEPOP_API_KEY`      |                                           |
-| `Jwt`         | `EYEPOP_JWT`          |                                           |
-| `AccountUuid` | `EYEPOP_ACCOUNT_UUID` | the key's account                         |
-| `PipelineUrl` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`              |
-| `AuthUrl`     | `EYEPOP_AUTH_URL`     | picked from `PipelineUrl`                 |
-| `Timeout`     |                       | 15 minutes, how long the SDK keeps trying |
-
-A `Jwt` wins over an `ApiKey`.
 
 ## Errors
 

@@ -5,7 +5,7 @@
     <!-- Placeholder: the release tag is the only version source, tasks pass -p:Version=. -->
     <Version>0.0.0</Version>
     <Authors>EyePop</Authors>
-    <Description>.NET client for the EyePop pipeline API. Pre-release.</Description>
+    <Description>.NET client for the EyePop pipeline API.</Description>
     <PackageTags>eyepop;computer-vision;sdk</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/eyepop-ai/eyepop-sdk</PackageProjectUrl>
