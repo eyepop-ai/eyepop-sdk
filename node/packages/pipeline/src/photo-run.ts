@@ -18,7 +18,11 @@ export async function playPhoto(
   }
   const uploading = upload(tries)
   const stoppedByUser = aborted(stop).then(() => Promise.reject(stop.reason))
-  const result = await Promise.race([uploading, stoppedByUser])
-  report('result', result)
-  return { end: { computeUnits: result.computeUnits, reason: 'eos' }, value: result }
+  try {
+    const result = await Promise.race([uploading, stoppedByUser])
+    report('result', result)
+    return { end: { computeUnits: result.computeUnits, reason: 'eos' }, value: result }
+  } finally {
+    stop.removeEventListener('abort', endAsStopped)
+  }
 }

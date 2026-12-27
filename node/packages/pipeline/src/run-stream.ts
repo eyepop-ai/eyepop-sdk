@@ -19,8 +19,7 @@ type Callbacks = { [Event in keyof RunEvents]: ((value: RunEvents[Event]) => voi
 
 interface RunStream {
   readonly awaitable: boolean
-  readonly stopping: AbortController
-  readonly state: { over: boolean; readonly callbacks: Callbacks }
+  readonly state: { over: boolean; readonly callbacks: Callbacks; readonly stopping: AbortController }
 }
 
 export function startRun(play: Play<unknown>, pipelineClosing: AbortSignal): Run {
@@ -38,7 +37,7 @@ function started<Value>(play: Play<Value>, pipelineClosing: AbortSignal, awaitab
   const stopping = new AbortController()
   const stopSignal = AbortSignal.any([stopping.signal, pipelineClosing])
   const callbacks: Callbacks = { result: [], end: [], error: [], status: [] }
-  const runStream: RunStream = { awaitable, stopping, state: { over: false, callbacks } }
+  const runStream: RunStream = { awaitable, state: { over: false, callbacks, stopping } }
   const report: Report = (event, value) => emit(runStream, event, value)
   const playing = play(report, stopSignal)
   const finished = finishedRun(runStream, playing, stopSignal)
@@ -66,7 +65,7 @@ function finishedRun<Value>(
     .catch((error) => failed(runStream, finished, error))
     .finally(() => {
       stopSignal.removeEventListener('abort', expectRejection)
-      runStream.stopping.abort()
+      runStream.state.stopping.abort()
     })
   stopSignal.addEventListener('abort', expectRejection, { once: true })
   return finished
@@ -96,9 +95,9 @@ function listen<Event extends keyof RunEvents>(
   if (event === 'error') handled(finished)
 }
 
-function stopRun({ stopping }: RunStream): void {
+function stopRun({ state }: RunStream): void {
   const stopped = new EyePopError('stopped')
-  stopping.abort(stopped)
+  state.stopping.abort(stopped)
 }
 
 function emit<Event extends keyof RunEvents>({ state }: RunStream, event: Event, value: RunEvents[Event]): void {
