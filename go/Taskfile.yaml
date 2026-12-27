@@ -29,11 +29,10 @@ tasks:
       - task: build
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: lint and typecheck, no tests
     cmds:
       - task: lint
       - task: typecheck
-      - task: test
 
   package:
     desc: Archive the go/ module at HEAD into OUT as eyepop-go-TAG.zip

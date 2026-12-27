@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { eyepop } from '../src/index.ts'
+import { eyepop } from '../../src/index.ts'
 
 const ability = 'eyepop.person:latest'
-const photo = await readFile(new URL('people.jpg', import.meta.url))
+const photo = await readFile(new URL('../people.jpg', import.meta.url))
 
 const needsKey = { skip: !process.env.EYEPOP_API_KEY && 'EYEPOP_API_KEY is not set', timeout: 60_000 }
 

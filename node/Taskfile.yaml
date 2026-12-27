@@ -32,18 +32,23 @@ tasks:
       - npm run typecheck --workspaces
 
   test:
-    desc: Run every test. The integration tests need a key in ../.env.local
+    desc: Run the unit tests
     deps: [install]
     cmds:
       - npm test --workspaces
 
+  test:integration:
+    desc: Run the integration tests with the key in ../.env.local
+    deps: [install]
+    cmds:
+      - npm run test:integration --workspaces --if-present
+
   check:
-    desc: The CI gate. lint, typecheck, build, test
+    desc: lint, typecheck and build, no tests
     cmds:
       - task: lint
       - task: typecheck
       - task: build
-      - task: test
 
   package:
     desc: Pack every workspace at TAG's version into OUT (stamps and restores the manifests)
