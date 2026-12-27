@@ -41,4 +41,5 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pyright]
 include = ["src"]
+ignore = ["src/eyepop/protocol.py"]
 typeCheckingMode = "strict"

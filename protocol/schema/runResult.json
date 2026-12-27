@@ -4,6 +4,7 @@
   "title": "runResult",
   "description": "One answer of a run, in the same shape for every source.",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "source": {
       "description": "What was passed in: a photo, a group or `media`, alone or with its options."

@@ -95,7 +95,7 @@ function receive(socket: Socket, messageText: string): void {
     if (!message) {
       const unreadableMessage = new EyePopError('unexpected_answer')
       end(socket, '', unreadableMessage)
-    } else if ('id' in message && message.id) {
+    } else if ('id' in message && typeof message.id === 'string') {
       const askedFor = socket.state.asked.get(message.id)
       askedFor?.receive(message)
     } else if (message.type === 'error') {

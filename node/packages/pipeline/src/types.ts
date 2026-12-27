@@ -42,7 +42,7 @@ export type Media = string | ({ media: string | Blob } & SourceOptions)
 export type Source = Photo | Media
 
 /** What the Pop found in one frame. */
-export interface Prediction extends Omit<FramePrediction, 'objects'> {
+export type Prediction = FramePrediction & {
   /** Every object found. Empty when nothing was found. */
   objects: PredictedObject[]
 }
