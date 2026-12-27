@@ -1,6 +1,6 @@
 # EyePop for C#
 
-Find things in photos, videos and livestreams, in .NET 10 or later.
+Find things in photos, videos and livestreams, in .NET 10, .NET 11 or later.
 
 ## Install
 
