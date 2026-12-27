@@ -30,16 +30,14 @@ internal sealed class FakeEyePop : HttpMessageHandler
 
     public static HttpResponseMessage Token(string token) => Json($$"""{"access_token":"{{token}}","expires_in":3600}""");
 
-    public EyePopClient Client(EyePopOptions? options = null)
+    public Dependencies Dependencies() => EyePop.Dependencies.Real(new HttpClient(this)) with
     {
-        var dependencies = Dependencies.Real(new HttpClient(this)) with
-        {
-            TimeProvider = Time,
-            Random = new Random(1),
-            ReadEnvironment = name => name == "EYEPOP_API_KEY" ? "api-key" : null,
-        };
-        return new EyePopClient(options, dependencies);
-    }
+        TimeProvider = Time,
+        Random = new Random(1),
+        ReadEnvironment = name => name == "EYEPOP_API_KEY" ? "api-key" : null,
+    };
+
+    public EyePopClient Client(EyePopOptions? options = null) => new(options, Dependencies());
 
     public async Task<T> PassTimeUntilDoneAsync<T>(Task<T> run)
     {

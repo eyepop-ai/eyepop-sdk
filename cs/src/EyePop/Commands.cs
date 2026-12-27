@@ -9,7 +9,10 @@ namespace EyePop;
 [JsonDerivedType(typeof(Uploaded), "uploaded")]
 [JsonDerivedType(typeof(StopSource), "stopSource")]
 [JsonDerivedType(typeof(Quit), "quit")]
-internal interface ICommand;
+internal interface ICommand
+{
+    string Id { get; }
+}
 
 internal sealed record SetPop : ICommand
 {
