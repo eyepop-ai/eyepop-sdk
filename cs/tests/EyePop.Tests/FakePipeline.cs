@@ -61,7 +61,13 @@ internal sealed class FakePipeline
 
 internal sealed record Frame(WebSocketMessageType Type, byte[] Bytes)
 {
-    public string Text => Encoding.UTF8.GetString(Bytes);
+    public (string Type, string Id) Command => CommandIn(Bytes);
+
+    public static (string Type, string Id) CommandIn(ReadOnlySpan<byte> commandJson)
+    {
+        var command = JsonNode.Parse(commandJson)!;
+        return ((string)command["type"]!, (string)command["id"]!);
+    }
 }
 
 internal sealed class FakeServerSocket(Uri url, IReadOnlyList<string> subprotocols, WebSocket webSocket)
@@ -106,7 +112,7 @@ internal sealed class FakeServerSocket(Uri url, IReadOnlyList<string> subprotoco
     {
         var frame = await ReceiveAsync();
         Assert.Equal(WebSocketMessageType.Text, frame.Type);
-        return (string)JsonNode.Parse(frame.Text)!["type"]!;
+        return frame.Command.Type;
     }
 
     public async Task SendAsync(string message)

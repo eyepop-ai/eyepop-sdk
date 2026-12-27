@@ -40,8 +40,12 @@ internal sealed class Connection(Settings settings, Dependencies dependencies, T
     {
         var token = await tokenStore.TokenAsync(CancellationToken.None).ConfigureAwait(false);
         var socket = await PipelineSocket.OpenAsync(
-            settings.PipelineUrl, token, settings.Timeout, dependencies, CancellationToken.None).ConfigureAwait(false);
-        _ = RefuseExpiredTokenAsync(socket, token);
+            settings.PipelineUrl,
+            token,
+            () => tokenStore.Refuse(token),
+            settings.Timeout,
+            dependencies,
+            CancellationToken.None).ConfigureAwait(false);
         try
         {
             await Retry.TryOnceAsync(
@@ -67,12 +71,5 @@ internal sealed class Connection(Settings settings, Dependencies dependencies, T
             media: null,
             cancellationToken).ConfigureAwait(false);
         return true;
-    }
-
-    private async Task RefuseExpiredTokenAsync(PipelineSocket socket, string token)
-    {
-        var closeReason = await socket.Closed.ConfigureAwait(false);
-        if (closeReason == "credential_expired")
-            tokenStore.Refuse(token);
     }
 }

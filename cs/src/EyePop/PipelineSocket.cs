@@ -20,7 +20,8 @@ internal sealed class PipelineSocket
     private readonly Channel<OutgoingFrame> unsent = Channel.CreateBounded<OutgoingFrame>(FramesWaitingToBeSent);
     private readonly CancellationTokenSource closeDeadline;
     private readonly ITimer heartbeat;
-    private readonly TaskCompletionSource<string> closed = new();
+    private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Action refuseCredential;
     private readonly Lock gate = new();
     private readonly Dictionary<string, Asked> askedById = [];
     private EyePopException? failure;
@@ -29,17 +30,23 @@ internal sealed class PipelineSocket
     private bool handingOverAnswer;
     private bool sentSinceLastBeat;
 
-    private PipelineSocket(WebSocket webSocket, TimeProvider timeProvider)
+    private PipelineSocket(WebSocket webSocket, Action refuseCredential, TimeProvider timeProvider)
     {
         this.webSocket = webSocket;
+        this.refuseCredential = refuseCredential;
         closeDeadline = new CancellationTokenSource(Timeout.InfiniteTimeSpan, timeProvider);
         heartbeat = timeProvider.CreateTimer(_ => CloseWhenSilent(), null, HeartbeatInterval, HeartbeatInterval);
     }
 
-    public Task<string> Closed => closed.Task;
+    public Task Closed => closed.Task;
 
     public static async Task<PipelineSocket> OpenAsync(
-        Uri pipelineUrl, string token, TimeSpan timeout, Dependencies dependencies, CancellationToken cancellationToken)
+        Uri pipelineUrl,
+        string token,
+        Action refuseCredential,
+        TimeSpan timeout,
+        Dependencies dependencies,
+        CancellationToken cancellationToken)
     {
         var socketUrl = SocketUrl(pipelineUrl);
         string[] subprotocols = ["eyepop.v1", $"eyepop.bearer.{token}"];
@@ -50,7 +57,7 @@ internal sealed class PipelineSocket
                 timeout,
                 dependencies.TimeProvider,
                 cancellationToken).ConfigureAwait(false);
-            var socket = new PipelineSocket(webSocket, dependencies.TimeProvider);
+            var socket = new PipelineSocket(webSocket, refuseCredential, dependencies.TimeProvider);
             _ = socket.RunAsync();
             return socket;
         }
@@ -72,7 +79,8 @@ internal sealed class PipelineSocket
         {
             if (failure is not null)
                 throw failure;
-            askedById[command.Id] = asked;
+            if (!askedById.TryAdd(command.Id, asked))
+                throw new InvalidOperationException($"An ask with the id {command.Id} is already waiting.");
         }
         try
         {
@@ -133,7 +141,10 @@ internal sealed class PipelineSocket
         try
         {
             await foreach (var frame in unsent.Reader.ReadAllAsync().ConfigureAwait(false))
-                await SendFrameAsync(frame).ConfigureAwait(false);
+            {
+                if (!FailedWithoutQuitting())
+                    await SendFrameAsync(frame).ConfigureAwait(false);
+            }
             if (quitting)
             {
                 var quit = new Quit { Id = "quit" };
@@ -146,6 +157,12 @@ internal sealed class PipelineSocket
         {
             EndAsLost(lost);
         }
+    }
+
+    private bool FailedWithoutQuitting()
+    {
+        lock (gate)
+            return failure is not null && !quitting;
     }
 
     private async Task SendFrameAsync(OutgoingFrame frame)
@@ -199,30 +216,39 @@ internal sealed class PipelineSocket
             if (failure is not null)
                 return;
         }
+        string? id;
+        Message message;
         try
         {
-            if (messageType != WebSocketMessageType.Text)
-                throw new EyePopException(ErrorCode.UnexpectedAnswer);
-
-            using var document = JsonDocument.Parse(messageBytes);
-            var root = document.RootElement;
-            _ = root.GetProperty("type").GetString() ?? throw new EyePopException(ErrorCode.UnexpectedAnswer);
-            var id = root.TryGetProperty("id", out var idProperty) ? idProperty.GetString() : null;
-            var message = root.Deserialize<Message>(Json.Options)!;
-
-            if (!string.IsNullOrEmpty(id))
-                await DeliverAsync(id, message).ConfigureAwait(false);
-            else if (message is ErrorMessage error)
-            {
-                var serverError = new EyePopException(error.Error, error.Message);
-                End(serverError, error.Error);
-            }
+            (id, message) = Read(messageBytes, messageType);
         }
         catch (Exception unreadable)
         {
             var unexpectedAnswer = new EyePopException(ErrorCode.UnexpectedAnswer, innerException: unreadable);
             End(unexpectedAnswer);
+            return;
         }
+
+        if (!string.IsNullOrEmpty(id))
+            await DeliverAsync(id, message).ConfigureAwait(false);
+        else if (message is ErrorMessage error)
+        {
+            var serverError = new EyePopException(error.Error, error.Message);
+            End(serverError, error.Error);
+        }
+    }
+
+    private static (string? Id, Message Message) Read(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
+    {
+        if (messageType != WebSocketMessageType.Text)
+            throw new EyePopException(ErrorCode.UnexpectedAnswer);
+
+        using var document = JsonDocument.Parse(messageBytes);
+        var root = document.RootElement;
+        _ = root.GetProperty("type").GetString() ?? throw new EyePopException(ErrorCode.UnexpectedAnswer);
+        var id = root.TryGetProperty("id", out var idProperty) ? idProperty.GetString() : null;
+        var message = root.Deserialize<Message>(Json.Options)!;
+        return (id, message);
     }
 
     private async Task DeliverAsync(string id, Message message)
@@ -248,6 +274,11 @@ internal sealed class PipelineSocket
         }
         catch (OperationCanceledException) when (asked.Over.IsCancellationRequested)
         {
+            return;
+        }
+        catch (Exception handlerFailure)
+        {
+            asked.LastAnswer.TrySetException(handlerFailure);
             return;
         }
         finally
@@ -302,7 +333,9 @@ internal sealed class PipelineSocket
         heartbeat.Dispose();
         closeDeadline.CancelAfter(HeartbeatInterval);
         unsent.Writer.TryComplete();
-        closed.TrySetResult(closeReason);
+        if (closeReason == "credential_expired")
+            refuseCredential();
+        closed.TrySetResult();
         foreach (var asked in pending)
             asked.LastAnswer.TrySetException(cause);
     }
