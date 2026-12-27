@@ -1,6 +1,6 @@
-# EyePop for TypeScript
+# EyePop TypeScript SDK
 
-Find things in photos, videos and livestreams, in Node 24 or later or in a browser.
+Run EyePop inference on photos, videos, and livestreams, in Node 24 or later or in a browser.
 
 ## Install
 
@@ -112,16 +112,9 @@ await eyepop.run('eyepop.person:latest', file, { jwt })
 
 The optional last argument overrides the environment:
 
-| Setting       | Environment variable  | Default                               |
-| ------------- | --------------------- | ------------------------------------- |
-| `apiKey`      | `EYEPOP_API_KEY`      |                                       |
-| `jwt`         | `EYEPOP_JWT`          |                                       |
-| `accountUuid` | `EYEPOP_ACCOUNT_UUID` | the key's account                     |
-| `pipelineUrl` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`          |
-| `authUrl`     | `EYEPOP_AUTH_URL`     | picked from `pipelineUrl`             |
-| `timeoutMs`   |                       | 900000, how long the SDK keeps trying |
-
-A `jwt` wins over an `apiKey`.
+```ts
+await eyepop.run('eyepop.person:latest', photo, { apiKey })
+```
 
 ## Errors
 
