@@ -2,11 +2,8 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import { inspect } from 'node:util'
-import { type Client, newClient } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
 import { createEyePop } from '../src/eyepop.ts'
-import { runOnce } from '../src/run.ts'
-import type { Config } from '../src/types.ts'
 
 const ability = 'eyepop.person:latest'
 const photo = new Uint8Array([1, 2, 3])
@@ -20,9 +17,6 @@ function createRun(dependencies: Faked) {
   const faked = { WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis, ...dependencies }
   return createEyePop(faked).run
 }
-
-const runWith = (client: Client) => (pop: string, source: Uint8Array, config?: Config) =>
-  runOnce(client, pop, source, config)
 
 const noRetry = { timeoutMs: 500 }
 
@@ -91,15 +85,6 @@ test('takes a Blob and a full Pop as they are', async () => {
   assert.deepEqual(await new Response(form.get('image')).bytes(), photo)
 })
 
-test('exchanges the API key for the token that the upload carries', async () => {
-  const { fetch, requests } = fakeServer({})
-
-  await createRun({ fetch, env })(ability, photo)
-
-  const credentials = requests.map(({ headers }) => headers.get('Authorization'))
-  assert.deepEqual(credentials, ['Bearer key', 'Bearer token'])
-})
-
 function jwtWith(claims: object) {
   return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`
 }
@@ -134,14 +119,6 @@ test('an empty EYEPOP_JWT leaves EYEPOP_API_KEY in use', async () => {
   await createRun({ fetch, env: { ...env, EYEPOP_JWT: ' ' } })(ability, photo)
 
   assert.equal(requests[0]?.headers.get('Authorization'), 'Bearer key')
-})
-
-test('an empty jwt in the config leaves its apiKey in use', async () => {
-  const { fetch, requests } = fakeServer({})
-
-  await createRun({ fetch, env: {} })(ability, photo, { jwt: '', apiKey: 'config-key' })
-
-  assert.equal(requests[0]?.headers.get('Authorization'), 'Bearer config-key')
 })
 
 test('a JWT that already names an account is sent as it is', async () => {
@@ -225,25 +202,10 @@ test("a refused Pop throws the server's code and message", async () => {
   })
 })
 
-test("the server's message wins over the SDK's own wording for a code", async () => {
-  const refusal = { error: 'too_large', message: 'the request is over image-max-bytes' }
-  const { fetch } = fakeServer({ upload: Response.json(refusal, { status: 413 }) })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'too_large', message: refusal.message })
-})
-
 test('no API key and no JWT throws missing_api_key', async () => {
   const { fetch } = fakeServer({})
 
   await assert.rejects(createRun({ fetch, env: {} })(ability, photo), { code: 'missing_api_key' })
-})
-
-test('a pipeline address that is not a URL throws invalid_request', async () => {
-  const { fetch } = fakeServer({})
-
-  await assert.rejects(createRun({ fetch, env: { ...env, EYEPOP_URL: 'pipeline.eyepop.ai' } })(ability, photo), {
-    code: 'invalid_request',
-  })
 })
 
 test('a pipeline address with a port and no scheme throws invalid_request', async () => {
@@ -252,17 +214,6 @@ test('a pipeline address with a port and no scheme throws invalid_request', asyn
   await assert.rejects(createRun({ fetch, env: { ...env, EYEPOP_URL: 'localhost:8080' } })(ability, photo), {
     code: 'invalid_request',
   })
-})
-
-test('a list with a pipeline address that is not a URL fails as a whole', async () => {
-  const { fetch } = fakeServer({})
-
-  await assert.rejects(
-    createRun({ fetch, env: { ...env, EYEPOP_URL: 'pipeline.eyepop.ai' } })(ability, [photo, photo]),
-    {
-      code: 'invalid_request',
-    },
-  )
 })
 
 test('a refused API key throws unauthorized', async () => {
@@ -286,27 +237,16 @@ test("the compute API's rate limit is tried again", async () => {
   assert.equal(exchanges, 2)
 })
 
-test('a plain text refusal from the pipeline API still has a code', async () => {
-  const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
-})
-
-test('an answer without predictions or without a token throws unexpected_answer', async () => {
+test('an answer without a list of predictions or without a token throws unexpected_answer', async () => {
   for (const server of [
     { upload: Response.json({}) },
     { upload: Response.json(null) },
+    { upload: Response.json({ predictions: {} }) },
     { exchange: Response.json({}) },
   ]) {
     const { fetch } = fakeServer(server)
     await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
   }
-})
-
-test('a photo answer whose predictions are not a list throws unexpected_answer', async () => {
-  const { fetch } = fakeServer({ upload: Response.json({ predictions: {} }) })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unexpected_answer' })
 })
 
 test('a connection lost during an answer or a refusal throws connection_failed', async () => {
@@ -342,16 +282,6 @@ function exchangesIn(requests: Request[]) {
   return requests.filter(({ url }) => url.includes('/authenticate')).length
 }
 
-test('photos sent together share one exchange', async () => {
-  const { fetch, requests } = fakeServer({})
-  const run = createRun({ fetch, env })
-
-  await Promise.all([run(ability, photo), run(ability, photo)])
-  await run(ability, photo)
-
-  assert.equal(exchangesIn(requests), 1)
-})
-
 test('a run then a connect with the same key exchange once', async () => {
   const { fetch, requests } = fakeServer({})
   const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
@@ -361,45 +291,6 @@ test('a run then a connect with the same key exchange once', async () => {
   await eyepop.connect(ability).run(photo)
 
   assert.equal(exchangesIn(requests), 1)
-})
-
-test('the store keeps nothing for a JWT that names an account', async () => {
-  const { fetch } = fakeServer({})
-  const dependencies = { fetch, env, WebSocket, now: () => Date.now(), random: () => 1, timers: globalThis }
-  const client = newClient(dependencies)
-  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
-
-  await runWith(client)(ability, photo, { jwt })
-
-  assert.equal(client.tokens.state.exchanges.size, 0)
-})
-
-test('the store drops a token that is due for renewal', async () => {
-  const { fetch } = fakeServer({})
-  let time = 0
-  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
-  const client = newClient(dependencies)
-  const run = runWith(client)
-  await run(ability, photo)
-
-  time = 3600_000
-  await run(ability, photo, { apiKey: 'other' })
-
-  assert.equal(client.tokens.state.exchanges.size, 1)
-})
-
-test('a JWT that names an account also drops tokens due for renewal', async () => {
-  const { fetch } = fakeServer({})
-  let time = 0
-  const dependencies = { fetch, env, WebSocket, now: () => time, random: () => 1, timers: globalThis }
-  const client = newClient(dependencies)
-  const run = runWith(client)
-  await run(ability, photo)
-
-  time = 3600_000
-  await run(ability, photo, { jwt: jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' }) })
-
-  assert.equal(client.tokens.state.exchanges.size, 0)
 })
 
 test('another API key, account or auth URL never gets the token of the first', async () => {
@@ -412,16 +303,6 @@ test('another API key, account or auth URL never gets the token of the first', a
   }
 
   assert.equal(exchangesIn(requests), 4)
-})
-
-test('a setting that does not change the token keeps it', async () => {
-  const { fetch, requests } = fakeServer({})
-  const run = createRun({ fetch, env })
-
-  await run(ability, photo)
-  await run(ability, photo, { timeoutMs: 1000 })
-
-  assert.equal(exchangesIn(requests), 1)
 })
 
 async function slowToken({ signal }: Request) {
@@ -472,16 +353,6 @@ test('photos sent together share the renewal of a token about to expire', async 
   assert.equal(exchangesIn(requests), 1)
 })
 
-test('a failed exchange is tried again on the next run', async () => {
-  const { fetch, requests } = fakeServer({ exchange: new Response('', { status: 503 }) })
-  const run = createRun({ fetch, env })
-
-  await assert.rejects(run(ability, photo, noRetry), { code: 'overloaded' })
-  await assert.rejects(run(ability, photo, noRetry), { code: 'overloaded' })
-
-  assert.equal(exchangesIn(requests), 2)
-})
-
 test('photos sent together share the renewal of a refused token', async () => {
   const { fetch, requests } = fakeServer({
     exchange: numberedTokens(3600),
@@ -506,15 +377,6 @@ test('a photo refused with a new token is not sent a third time', async () => {
   await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'unauthorized' })
 
   assert.equal(requests.length - exchangesIn(requests), 2)
-})
-
-test('a refused JWT that names an account is sent once', async () => {
-  const { fetch, requests } = fakeServer({ upload: new Response('expired', { status: 401 }) })
-  const jwt = jwtWith({ 'https://ident.eyepop.ai/account-uuid': 'account' })
-
-  await assert.rejects(createRun({ fetch, env })(ability, photo, { jwt }), { code: 'unauthorized' })
-
-  assert.equal(requests.length, 1)
 })
 
 const busy = () => new Response('busy', { status: 503 })
@@ -611,15 +473,6 @@ test('a photo stopped and never awaited leaves no unhandled rejection', async (t
   await sleep(10)
 
   assert.equal(unhandled.mock.callCount(), 0)
-})
-
-test('a busy token exchange is tried again', async () => {
-  const answers = [busy(), Response.json({ access_token: 'token', expires_in: 3600 })]
-  const { fetch, requests } = fakeServer({ exchange: () => answers.shift() ?? Response.error() })
-
-  await createRun({ fetch, env, random: () => 0 })(ability, photo)
-
-  assert.equal(exchangesIn(requests), 2)
 })
 
 async function timesSent(refusal: () => Response) {

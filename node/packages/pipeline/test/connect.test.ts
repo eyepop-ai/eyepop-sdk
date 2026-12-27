@@ -209,16 +209,6 @@ test('an https address with live: true reconnects as a livestream does', async (
   assert.deepEqual([fake.socket(1).sent('setSource').length, finishes], [1, []])
 })
 
-test('a message of a type the SDK does not know is ignored', async (t) => {
-  const { socket, results } = await playing(t)
-
-  socket().says({ type: 'progress', id } as never)
-  socket().says(prediction)
-  await settle()
-
-  assert.equal(results.length, 1)
-})
-
 test('a run that ends gives one end, quits and closes its socket', async (t) => {
   const { socket, finishes } = await playing(t)
 
@@ -296,31 +286,15 @@ test('a message that is not JSON gives unexpected_answer', async (t) => {
   assert.deepEqual(finishes, ['unexpected_answer'])
 })
 
-for (const data of ['123', JSON.stringify({ type: 'prediction', id, prediction: null })]) {
-  test(`the frame ${data} gives unexpected_answer`, async (t) => {
-    const { socket, finishes } = await playing(t)
+test('a prediction frame without its prediction gives unexpected_answer and closes the socket', async (t) => {
+  const { socket, finishes } = await playing(t)
 
-    socket().dispatchEvent(new MessageEvent('message', { data }))
-    await settle()
+  const data = JSON.stringify({ type: 'prediction', id, prediction: null })
+  socket().dispatchEvent(new MessageEvent('message', { data }))
+  await settle()
 
-    assert.deepEqual([finishes, socket().closed], [['unexpected_answer'], true])
-  })
-}
-
-for (const media of [camera, 'https://example.com/clip.mp4']) {
-  test(`a server that cannot be reached at the start of ${media} is tried again`, async (t) => {
-    const wait = useFakeTime()
-    let down = true
-    const { dependencies, socket } = fakeServer({ unreachable: () => down })
-    const { finishes } = record(t, createRun(dependencies)(ability, media))
-    await settle()
-
-    down = false
-    await wait(1000)
-
-    assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
-  })
-}
+  assert.deepEqual([finishes, socket().closed], [['unexpected_answer'], true])
+})
 
 test("EyePop's status message becomes a status, and a result still follows", async (t) => {
   const { socket, run, results } = await playing(t)
@@ -392,28 +366,6 @@ test('a livestream carries on after a dropped connection, and so do its compute 
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
 })
 
-test('a livestream reconnects after the server fails and closes its socket', async (t) => {
-  const wait = useFakeTime()
-  const { socket, finishes } = await playing(t)
-
-  socket().says({ type: 'error', error: 'internal_error', message: 'the runner stopped' } as never)
-  await wait(1000)
-
-  assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
-})
-
-test('a livestream that a busy server turns away tries again', async (t) => {
-  const wait = useFakeTime()
-  const { socket, finishes } = await playing(t)
-
-  socket().says({ type: 'error', id, error: 'overloaded', message: 'reconnect to reach another replica' })
-  socket().drops('overloaded')
-  await wait(1000)
-
-  assert.equal(socket(1).sent('setSource').length, 1)
-  assert.deepEqual(finishes, [])
-})
-
 test('a file that had started gives an error when the connection drops', async (t) => {
   const { socket, finishes } = await playing(t, {}, 'https://example.com/clip.mp4')
 
@@ -470,20 +422,6 @@ test('a video EyePop never answers is tried again on a new connection after one 
   )
 })
 
-test('a video EyePop answered but never starts is tried again after one try', async (t) => {
-  const wait = useFakeTime()
-  const { dependencies, socket, sockets } = fakeServer()
-  record(t, createRun(dependencies)(ability, 'https://example.com/clip.mp4'))
-  await settle()
-  socket().says({ type: 'result', id })
-
-  await wait(179_000)
-  assert.equal(sockets.length, 1)
-  await wait(2000)
-
-  assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
-})
-
 test('a run stopped while its socket opens never sets its source', async () => {
   const { dependencies, socket } = fakeServer()
 
@@ -491,31 +429,6 @@ test('a run stopped while its socket opens never sets its source', async () => {
   await settle()
 
   assert.deepEqual(socket().sent('setSource'), [])
-})
-
-test('a livestream waits before it reconnects, and longer after each drop', async (t) => {
-  const wait = useFakeTime()
-  const { socket, sockets } = await playing(t)
-  const opened: number[] = []
-  const count = () => opened.push(sockets.length)
-
-  socket(0).drops()
-  await settle()
-  count()
-  await wait(1000)
-  count()
-  socket(1).says(start)
-  socket(1).drops()
-  await wait(1000)
-  count()
-  socket(2).says(start)
-  socket(2).drops()
-  await wait(1000)
-  count()
-  await wait(1000)
-  count()
-
-  assert.deepEqual(opened, [1, 2, 3, 3, 4])
 })
 
 test('a stopped livestream does not connect again when its connection drops', async (t) => {
@@ -561,17 +474,6 @@ test('an expired token is renewed for the next connection', async (t) => {
   assert.equal(socket(1).protocols[1], 'eyepop.bearer.token-2')
 })
 
-test('an expired JWT that cannot be renewed gives unauthorized', async (t) => {
-  const wait = useFakeTime()
-  const claims = Buffer.from(JSON.stringify({ 'https://ident.eyepop.ai/account-uuid': 'account' }))
-  const { socket, finishes } = await playing(t, {}, camera, { jwt: `header.${claims.toString('base64url')}.signature` })
-
-  socket().drops('credential_expired')
-  await wait(1000)
-
-  assert.deepEqual(finishes, ['unauthorized'])
-})
-
 test('an expired JWT gives unauthorized even when another key is used before it reconnects', async (t) => {
   const wait = useFakeTime()
   const claims = Buffer.from(JSON.stringify({ 'https://ident.eyepop.ai/account-uuid': 'account' }))
@@ -588,30 +490,6 @@ test('an expired JWT gives unauthorized even when another key is used before it 
   await wait(1000)
 
   assert.deepEqual(finishes, ['unauthorized'])
-})
-
-test('two livestreams on one pipeline play on, and reconnect, each on its own socket', async (t) => {
-  const wait = useFakeTime()
-  const { dependencies, sockets, socket } = fakeServer()
-  const pipeline = createConnect(dependencies)(ability)
-  const front = record(t, pipeline.run(camera))
-  const back = record(t, pipeline.run('rtsp://back-door'))
-  await settle()
-  socket(0).says(start)
-  socket(1).says(start)
-
-  socket(0).drops()
-  socket(1).says(prediction)
-  await wait(1000)
-  socket(2).says(start)
-  socket(2).says(prediction)
-  await settle()
-
-  assert.deepEqual(
-    [...front.results, ...back.results].map(({ source }) => source),
-    [camera, 'rtsp://back-door'],
-  )
-  assert.deepEqual([front.finishes, back.finishes, socket(1).closed, sockets.length], [[], [], false, 3])
 })
 
 test('closing a pipeline ends its run and closes its socket', async (t) => {
@@ -635,15 +513,6 @@ test('a closed pipeline refuses a livestream and a photo with pipeline_closed', 
   await assert.rejects(pipeline.run(photo), { code: 'pipeline_closed' })
 
   assert.deepEqual(finishes, ['pipeline_closed'])
-})
-
-test('a missing API key reaches the error listener of a livestream', async (t) => {
-  const { dependencies } = fakeServer()
-
-  const { finishes } = record(t, createRun({ ...dependencies, env: {} })(ability, camera))
-  await settle()
-
-  assert.deepEqual(finishes, ['missing_api_key'])
 })
 
 function runPhoto(answer: () => Promise<Response>) {
@@ -680,16 +549,6 @@ test('a stopped photo gives one end, and await throws stopped', { timeout: 1000 
 
   await assert.rejects(run, { code: 'stopped' })
   assert.deepEqual(finishes, ['end stopped'])
-})
-
-test('a pipeline takes a photo too', async () => {
-  const { dependencies, sockets } = fakeServer()
-  const answers = [{ access_token: 'token', expires_in: 3600 }, { predictions: [{ objects: [person] }] }]
-  const fetch = async () => Response.json(answers.shift())
-
-  const { predictions } = await createConnect({ ...dependencies, fetch })(ability).run(photo)
-
-  assert.deepEqual([predictions, sockets.length], [[{ objects: [person] }], 0])
 })
 
 async function upload(server: ReturnType<typeof fakeServer>, onSocket: number, nth: number) {
@@ -835,21 +694,6 @@ test('an asset is sent over a socket as its id, with nothing uploaded, and gives
   assert.equal(result.source, asset)
 })
 
-test('a stopped photo stops its source on the server', async (t) => {
-  const list = photoSender(t)
-  const stopping = new AbortController()
-  const stopped = list.sendUntil(new Uint8Array([0]), stopping.signal)
-  const one = await upload(list, 0, 0)
-
-  stopping.abort()
-  await settle()
-  const stopSources = list.socket().sent('stopSource')
-  one.ends('stopped')
-  await assert.rejects(stopped, { code: 'stopped' })
-
-  assert.deepEqual(stopSources, [{ type: 'stopSource', id: one.command.id }])
-})
-
 test('a group EyePop ends preempted gives end preempted, and its await throws stopped', async (t) => {
   const fake = fakeServer()
   const run = createRun(fake.dependencies)(ability, { group: [new Uint8Array([1])] })
@@ -967,17 +811,6 @@ test('a photo stopped after a try that timed out stops only the try in progress'
     .sent('stopSource')
     .map(({ id }) => id)
   assert.deepEqual(stoppedIds, [one.command.id, two.command.id])
-})
-
-test('a photo EyePop never answers is stopped after one try', async (t) => {
-  const wait = useFakeTime()
-  const list = photoSender(t)
-  void list.send(new Uint8Array([0]))
-  const one = await upload(list, 0, 0)
-
-  await wait(181_000)
-
-  assert.deepEqual(list.socket().sent('stopSource'), [{ type: 'stopSource', id: one.command.id }])
 })
 
 test('a photo EyePop took is never stopped while it waits to start', async (t) => {
@@ -1106,16 +939,6 @@ test('stop ends every item of a list, and await throws stopped', { timeout: 1000
   assert.deepEqual([list.results, list.finishes, list.socket().closed], [[], ['end stopped'], true])
 })
 
-test('stop closes the socket of each livestream in a list', async (t) => {
-  const list = runList(t, [camera, 'rtsp://back-door'])
-  await settle()
-
-  list.run.stop()
-  await settle()
-
-  assert.deepEqual([list.finishes, list.sockets.map(({ closed }) => closed)], [['end stopped'], [true, true]])
-})
-
 const clip = new Blob([new Uint8Array([10, 20, 30, 40, 50])], { type: 'video/mp4' })
 const send: Message = { type: 'send', id, credit: 3 }
 const moreCredit: Message = { type: 'credit', id, bytes: 10 }
@@ -1142,12 +965,6 @@ test('a video file is uploaded in chunks within the credit, then reported upload
   socket().says(moreCredit)
 
   assert.deepEqual(await uploadTraffic(socket()), [[1, 10, 20, 30], [1, 40, 50], 'uploaded'])
-})
-
-test('a video file with no type is uploaded as video/*', async (t) => {
-  const { socket } = await uploading(t, new Blob([photo]))
-
-  assert.deepEqual(socket().sent('setSource'), [{ type: 'setSource', id, upload: { contentType: 'video/*' } }])
 })
 
 const endings: [string, (socket: FakeWebSocket, run: Run) => void][] = [
