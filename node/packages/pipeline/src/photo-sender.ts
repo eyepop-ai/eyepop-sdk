@@ -23,7 +23,7 @@ export interface PhotoTries extends Tries {
 }
 
 interface Upload {
-  origin: Pick<SetSource, 'upload' | 'group'>
+  origin: Pick<SetSource, 'upload' | 'assetUuid' | 'group'>
   media?: Blob | undefined
 }
 
@@ -55,6 +55,7 @@ async function memberOf(member: Image | string, readFile: Context['readFile']): 
 
 async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {
   if (photo.kind === 'photo') return { origin: { upload: { contentType } }, media: blobOf(photo.file) }
+  if (photo.kind === 'asset') return { origin: { assetUuid: photo.assetUuid } }
 
   const membersBeingRead = photo.members.map((member) => memberOf(member, readFile))
   const members = await Promise.all(membersBeingRead)

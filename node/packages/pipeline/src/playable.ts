@@ -15,7 +15,10 @@ interface PlayedMedia {
 
 export type PlayableFile = Single & { kind: 'photo'; file: Image }
 
-export type PlayablePhoto = PlayableFile | (Single & { kind: 'group'; members: (Image | string)[] })
+export type PlayableOverSocket =
+  (Single & { kind: 'asset'; assetUuid: string }) | (Single & { kind: 'group'; members: (Image | string)[] })
+
+export type PlayablePhoto = PlayableFile | PlayableOverSocket
 
 export type Playable =
   | PlayablePhoto
@@ -33,6 +36,10 @@ export function playableOf(source: Source | Source[]): Playable {
   if ('file' in source) {
     const { file, ...options } = source
     return { kind: 'photo', source, file, options }
+  }
+  if ('assetUuid' in source) {
+    const { assetUuid, ...options } = source
+    return { kind: 'asset', source, assetUuid, options }
   }
   if ('group' in source) {
     const { group, ...options } = source
