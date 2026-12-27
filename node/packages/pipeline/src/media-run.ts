@@ -109,5 +109,7 @@ async function untilStarted(startSource: Start, context: Context, tries: Tries):
 }
 
 function wholeRun(startSource: Start, context: Context, tries: Tries): Promise<void> {
-  return retrying(async () => (await startSource()).ended, { ...context, timeoutMs: Infinity }, tries)
+  const playedToEnd = async () => (await startSource()).ended
+  const neverTimingOut = { ...context, timeoutMs: Infinity }
+  return retrying(playedToEnd, neverTimingOut, tries)
 }
