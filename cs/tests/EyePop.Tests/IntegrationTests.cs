@@ -21,7 +21,7 @@ public class IntegrationTests
 
         var result = await client.RunAsync(Ability, photo, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(9, result.Predictions[0].Objects!.Count);
+        Assert.Equal(9, result.Predictions[0].Objects.Count);
         Assert.True(result.ComputeUnits > 0);
     }
 

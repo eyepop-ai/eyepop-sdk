@@ -108,7 +108,7 @@ public partial class StreamingTests
         Assert.Equal((StatusState.Warming, "eyepop.person:latest"), (warming.State, warming.Ability));
         Assert.Same(media, firstResult.Source);
         Assert.Equal((1, 0.5), (Assert.Single(firstResult.Predictions).Seconds, firstResult.ComputeUnits));
-        Assert.Empty(firstResult.Predictions[0].Objects!);
+        Assert.Empty(firstResult.Predictions[0].Objects);
         Assert.Equal((StatusState.Warning, "slow output"), (warning.State, warning.Message));
         Assert.Equal((StatusState.Dropped, 3L), (dropped.State, dropped.Count));
         Assert.Equal((2, 1.5), (Assert.Single(secondResult.Predictions).Seconds, secondResult.ComputeUnits));

@@ -24,7 +24,7 @@ var photo = await File.ReadAllBytesAsync("photo.jpg");
 
 Result result = await eyepop.RunAsync("eyepop.person:latest", photo);
 foreach (var prediction in result.Predictions)
-    foreach (var found in prediction.Objects!)
+    foreach (var found in prediction.Objects)
         Console.WriteLine($"{found.ClassLabel} {found.Confidence}");
 ```
 

@@ -6,7 +6,7 @@ internal sealed record PhotoAnswer
 {
     public static readonly PhotoAnswer New = new() { Predictions = [] };
 
-    [JsonPropertyName("predictions")] public IReadOnlyList<Prediction>? Predictions { get; init; }
+    [JsonPropertyName("predictions")] public IReadOnlyList<Protocol.Prediction>? Predictions { get; init; }
     [JsonPropertyName("milliComputeUnits")] public long MilliComputeUnits { get; init; }
     [JsonIgnore] public bool EndedEarly { get; init; }
 
@@ -34,7 +34,7 @@ internal sealed record PhotoAnswer
         return new Result
         {
             Source = source,
-            Predictions = [.. (Predictions ?? throw new EyePopException(ErrorCode.UnexpectedAnswer)).Select(prediction => prediction.WithObjectsListed())],
+            Predictions = [.. (Predictions ?? throw new EyePopException(ErrorCode.UnexpectedAnswer)).Select(Prediction.Listed)],
             ComputeUnits = computeUnits,
         };
     }

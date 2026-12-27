@@ -7,6 +7,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
+- **Breaking, C#:** `Result.Predictions` lists `EyePop.Prediction`, whose `Objects` is never null, so `prediction.Objects!` is now `prediction.Objects`. Code that names `Prediction` with both `using EyePop;` and `using EyePop.Protocol;` must say which one it means.
 
 ### Removed
 

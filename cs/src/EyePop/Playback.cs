@@ -33,7 +33,7 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
     }
 
     private static Result ResultOf(Playback playback, PredictionMessage message, object source) =>
-        new() { Source = source, Predictions = [message.Prediction.WithObjectsListed()], ComputeUnits = ComputeUnitsOf(playback) };
+        new() { Source = source, Predictions = [Prediction.Listed(message.Prediction)], ComputeUnits = ComputeUnitsOf(playback) };
 
     private static double ComputeUnitsOf(Playback playback) => (playback.UnitsBefore + playback.UnitsNow) / 1000.0;
 }

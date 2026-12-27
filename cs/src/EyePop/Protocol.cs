@@ -129,8 +129,3 @@ partial record Send : IUploadEvent;
 partial record Credit : IUploadEvent;
 
 partial record EndMessage : IUploadEvent;
-
-public partial record Prediction
-{
-    internal Prediction WithObjectsListed() => Objects is null ? this with { Objects = [] } : this;
-}
