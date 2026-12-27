@@ -29,6 +29,8 @@ jobs:
               - '.github/workflows/ci-protocol.yaml'
               - 'python/src/eyepop/protocol.py'
               - 'node/packages/pipeline/src/protocol.generated.ts'
+              - 'go/internal/protocol/**'
+              - 'rust/crates/eyepop/src/protocol.rs'
             node:
               - 'node/**'
               - 'protocol/**'
