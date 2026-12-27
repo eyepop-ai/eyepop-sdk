@@ -4,19 +4,26 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking, Python:** types are plain, with the names and values of the JSON.
+
+### Removed
+
+- **Breaking, Go and Rust:** the generated types.
+
+## TypeScript 5.0.1 - 2026-12-27
+
+TypeScript 5.0.0 never reached npm, so 5.0.1 is the first version there.
+
 ### Added
 
 - TypeScript: a photo can be an asset of a dataset, `{ assetUuid }`, alone or in a list.
 
 ### Changed
 
-- **Breaking, Python:** types are plain, with the names and values of the JSON.
 - **Breaking, TypeScript:** `new EyePopError(code, message, cause)` takes the message second and the cause third. `cause` is still what the server or `fetch` said.
 - **Breaking, TypeScript:** the `SourceOptions` type no longer has `whip`, which EyePop refused on every source the SDK sends.
-
-### Removed
-
-- **Breaking, Go and Rust:** the generated types.
 
 ## TypeScript 5.0.0 and C# 5.0.0 - 2026-12-27
 
