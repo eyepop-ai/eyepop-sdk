@@ -4,7 +4,17 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Version 5 is a new SDK for the EyePop pipeline API, TypeScript first.
+### Changed
+
+- **Breaking, Python:** types are plain, with the names and values of the JSON.
+
+### Removed
+
+- **Breaking, Go and Rust:** the generated types.
+
+## TypeScript 5.0.0 and C# 5.0.0 - 2026-12-27
+
+Version 5 is a new SDK for the EyePop pipeline API, in TypeScript and C# first.
 
 ### Added
 
@@ -16,11 +26,6 @@ Version 5 is a new SDK for the EyePop pipeline API, TypeScript first.
 
 ### Changed
 
-- **Breaking:** the next version of every SDK is 5.0.0, because `eyepop` 4.x on PyPI is the earlier Python SDK. The Go module path is `github.com/eyepop-ai/eyepop-sdk/go/v5`. Each SDK numbers its own `5.0.0-dev.N` releases; from `5.0.0-pre.1` on, every SDK releases together at one version.
-- **Breaking, TypeScript:** ES modules only, for Node 24 or later and browsers. `EYEPOP_URL` is the address of the pipeline API, not the compute API.
-- **Breaking, TypeScript and Python:** types are plain, with the names and values of the JSON.
+- **Breaking:** every SDK moves to version 5, because `eyepop` 4.x on PyPI is the earlier Python SDK. The Go module path is `github.com/eyepop-ai/eyepop-sdk/go/v5`. Each SDK releases on its own until all five are written; then they release together at one version.
+- **Breaking, TypeScript:** ES modules only, for Node 24 or later and browsers. `EYEPOP_URL` is the address of the pipeline API, not the compute API. Types are plain, with the names and values of the JSON.
 - **Breaking, C#:** the wire types are generated from the protocol schema, in the namespace `EyePop.Protocol`. A union, such as a Pop component, is a struct with one field per kind, so `new InferenceComponent { ... }` still goes where a component goes. `PopForwardOperatorType` is `OperatorType`, `SourceMode` is `SetSourceMode`, `SourceEvent` is `SetSourceEvent` and `Tracker.BotSort` is `Tracker.Botsort`. `RoiRectangle` and `RoiContour` take their values in a constructor. `ComponentParams.Values` is a `Dictionary<string, object>`, the lists in `SourceOptions` are `List`, and `PopSelect.Mode` is optional and no longer sent unless set. `Prediction.Objects` is nullable in its type, though every `Result` still lists its objects. A prediction keeps only the members the schema describes.
-
-### Removed
-
-- **Breaking, Go and Rust:** the generated types.

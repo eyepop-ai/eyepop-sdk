@@ -1,11 +1,11 @@
 # EyePop for C#
 
-Find things in photos, videos and livestreams, in .NET 10 or later. Not released yet.
+Find things in photos, videos and livestreams, in .NET 10 or later.
 
 ## Install
 
 ```sh
-dotnet add package EyePop.Sdk --prerelease
+dotnet add package EyePop.Sdk
 ```
 
 ## A photo

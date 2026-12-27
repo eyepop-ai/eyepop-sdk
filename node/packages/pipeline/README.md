@@ -1,6 +1,6 @@
 # EyePop for TypeScript
 
-Find things in photos, videos and livestreams, in Node 24 or later or in a browser. Not released yet.
+Find things in photos, videos and livestreams, in Node 24 or later or in a browser.
 
 ## Install
 

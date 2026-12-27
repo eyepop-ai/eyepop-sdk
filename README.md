@@ -2,12 +2,12 @@
 
 # EyePop SDK (Public Beta)
 
-SDKs for the EyePop pipeline API. Version 5 is being written, TypeScript first.
+SDKs for the EyePop pipeline API. Version 5 is out for TypeScript and C#; the other languages follow.
 
 | Language | Package | Docs |
 |----------|---------|------|
-| TypeScript | `@eyepop.ai/pipeline` (npm) | [guide](node/packages/pipeline/README.md), not released yet |
-| C# | `EyePop.Sdk` (NuGet) | [guide](cs/README.md), not released yet |
+| TypeScript | `@eyepop.ai/pipeline` (npm) | [guide](node/packages/pipeline/README.md) |
+| C# | `EyePop.Sdk` (NuGet) | [guide](cs/README.md) |
 | Python | `eyepop` (PyPI) | not released yet |
 | Go | `github.com/eyepop-ai/eyepop-sdk/go/v5` | not released yet |
 | Rust | `eyepop` (crates.io) | not released yet |
