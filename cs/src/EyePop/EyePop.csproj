@@ -5,10 +5,11 @@
     <!-- Placeholder: the release tag is the only version source, tasks pass -p:Version=. -->
     <Version>0.0.0</Version>
     <Authors>EyePop</Authors>
-    <Description>.NET client for the EyePop pipeline API. Pre-release.</Description>
+    <Title>EyePop C# SDK</Title>
+    <Description>Run EyePop inference on photos, videos, and livestreams.</Description>
     <PackageTags>eyepop;computer-vision;sdk</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/eyepop-ai/eyepop-sdk</PackageProjectUrl>
+    <PackageProjectUrl>https://docs.eyepop.ai/sdks/cs</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <RepositoryUrl>https://github.com/eyepop-ai/eyepop-sdk</RepositoryUrl>
