@@ -1,6 +1,6 @@
-# EyePop for C#
+# EyePop C# SDK
 
-Find things in photos, videos and livestreams, in .NET 10, .NET 11 or later.
+Run EyePop inference on photos, videos, and livestreams, in .NET 10, .NET 11 or later.
 
 ## Install
 
