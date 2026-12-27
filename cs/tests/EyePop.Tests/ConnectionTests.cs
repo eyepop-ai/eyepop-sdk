@@ -11,13 +11,14 @@ public class ConnectionTests
 
     private readonly FakeEyePop eyePop = new();
     private readonly FakePipeline pipeline = new();
+    private readonly TokenStore tokenStore;
     private readonly Connection connection;
 
     public ConnectionTests()
     {
         var dependencies = eyePop.Dependencies() with { OpenWebSocket = pipeline.OpenAsync };
         var settings = Settings.From(new EyePopOptions(), dependencies.ReadEnvironment);
-        var tokenStore = new TokenStore(settings, dependencies.HttpClient, dependencies.TimeProvider);
+        tokenStore = new TokenStore(settings, dependencies.HttpClient, dependencies.TimeProvider);
         connection = new Connection(settings, dependencies, tokenStore, "eyepop.person");
     }
 
@@ -309,6 +310,31 @@ public class ConnectionTests
         var (_, reopened) = await ConnectAsync();
 
         Assert.Equal("eyepop.bearer.token-2", reopened.Subprotocols[1]);
+    }
+
+    [Fact]
+    public async Task A_credential_expired_close_after_quitting_still_refuses_the_token()
+    {
+        var (socket, server) = await ConnectAsync();
+
+        socket.Quit();
+        await server.CloseAsync("credential_expired");
+        var refusedInTime = await TokenRenewedAsync();
+
+        Assert.True(refusedInTime);
+    }
+
+    private async Task<bool> TokenRenewedAsync()
+    {
+        var deadline = DateTime.UtcNow + RealTimeLimit;
+        while (DateTime.UtcNow < deadline)
+        {
+            var token = await tokenStore.TokenAsync(TestCancellation);
+            if (token == "token-2")
+                return true;
+            await Task.Delay(10, TestCancellation);
+        }
+        return false;
     }
 
     [Fact]

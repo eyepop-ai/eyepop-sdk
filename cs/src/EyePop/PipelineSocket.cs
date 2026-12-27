@@ -216,11 +216,11 @@ internal sealed class PipelineSocket
 
     private async Task HandleAsync(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
     {
+        bool alreadyEnded;
         lock (gate)
         {
             heardSinceLastBeat = true;
-            if (failure is not null)
-                return;
+            alreadyEnded = failure is not null;
         }
         string? id;
         Message message;
@@ -236,7 +236,10 @@ internal sealed class PipelineSocket
         }
 
         if (!string.IsNullOrEmpty(id))
-            await DeliverAsync(id, message).ConfigureAwait(false);
+        {
+            if (!alreadyEnded)
+                await DeliverAsync(id, message).ConfigureAwait(false);
+        }
         else if (message is ErrorMessage error)
         {
             var serverError = new EyePopException(error.Error, error.Message);
@@ -327,6 +330,8 @@ internal sealed class PipelineSocket
 
     private void End(EyePopException cause, string closeReason = "", bool sayQuit = false)
     {
+        if (closeReason == "credential_expired")
+            refuseCredential();
         Asked[] pending;
         lock (gate)
         {
@@ -339,8 +344,6 @@ internal sealed class PipelineSocket
         heartbeat.Dispose();
         closeDeadline.CancelAfter(HeartbeatInterval);
         unsent.Writer.TryComplete();
-        if (closeReason == "credential_expired")
-            refuseCredential();
         closed.TrySetResult();
         foreach (var asked in pending)
             asked.LastAnswer.TrySetException(cause);
