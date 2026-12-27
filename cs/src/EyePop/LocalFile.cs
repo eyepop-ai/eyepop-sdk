@@ -5,6 +5,7 @@ namespace EyePop;
 internal static class LocalFile
 {
     public const string UntypedVideo = "video/*";
+    private const string FileScheme = "file:";
 
     private static readonly FrozenDictionary<string, string> ContentTypes =
         new Dictionary<string, string>
@@ -33,10 +34,14 @@ internal static class LocalFile
             [".flv"] = "video/x-flv",
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    public static string PathOf(string source) =>
-        source.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(source, UriKind.Absolute, out var fileAddress)
-            ? fileAddress.LocalPath
-            : source;
+    public static string PathOf(string source)
+    {
+        if (!source.StartsWith(FileScheme, StringComparison.OrdinalIgnoreCase))
+            return source;
+        var afterScheme = source[FileScheme.Length..];
+        var fileAddress = afterScheme.StartsWith("//") ? source : $"file://{afterScheme}";
+        return Uri.TryCreate(fileAddress, UriKind.Absolute, out var parsed) ? parsed.LocalPath : source;
+    }
 
     public static string ContentTypeOf(string path)
     {

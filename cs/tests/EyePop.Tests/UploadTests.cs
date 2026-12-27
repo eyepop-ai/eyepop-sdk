@@ -66,6 +66,7 @@ public partial class StreamingTests
     [InlineData("clip.MP4", "clip.MP4", "video/mp4")]
     [InlineData("file:///videos/clip.mov", "/videos/clip.mov", "video/quicktime")]
     [InlineData("file:///videos/my%20clip.mov", "/videos/my clip.mov", "video/quicktime")]
+    [InlineData("file:/videos/clip.mov", "/videos/clip.mov", "video/quicktime")]
     [InlineData("videos.mp4/clip", "videos.mp4/clip", "video/*")]
     [InlineData("clip.unknown", "clip.unknown", "video/*")]
     public async Task A_path_is_uploaded_with_the_type_of_its_extension(string written, string opened, string contentType)
