@@ -140,6 +140,28 @@ public class ConnectionTests
     }
 
     [Fact]
+    public async Task A_long_send_is_not_silence_only_while_its_bytes_keep_leaving()
+    {
+        const int fragmentBytes = 64 * 1024;
+        var (socket, server) = await ConnectAsync();
+        var upload = new Uploaded { Id = "upload" };
+        var media = new byte[5 * fragmentBytes];
+        var asked = socket.AskAsync(upload, LastAtOnce, media, TestCancellation);
+        await server.ReadPartOfAMessageAsync(fragmentBytes / 2);
+        eyePop.Time.Advance(Beat);
+
+        for (var beat = 0; beat < 2; beat++)
+        {
+            await server.ReadPartOfAMessageAsync(fragmentBytes);
+            eyePop.Time.Advance(Beat);
+            Assert.False(socket.Closed.IsCompleted);
+        }
+        eyePop.Time.Advance(Beat);
+
+        Assert.Equal(ErrorCode.ConnectionFailed, await FailureCodeAsync(asked));
+    }
+
+    [Fact]
     public async Task A_cancelled_ask_stops_holding_back_the_messages_after_its_own()
     {
         var (socket, server) = await ConnectAsync();
@@ -213,14 +235,17 @@ public class ConnectionTests
         var uploaded = new Uploaded { Id = "a" };
 
         await socket.SendAsync(uploaded, new byte[] { 7, 8 }, TestCancellation);
-        await socket.SendChunkAsync(new byte[] { 9, 10 }, TestCancellation);
+        var fileSlice = new byte[100_000];
+        fileSlice[^1] = 9;
+        var chunkSent = socket.SendChunkAsync(fileSlice, TestCancellation);
         var combined = await server.ReceiveAsync();
         var chunk = await server.ReceiveAsync();
+        await chunkSent;
 
         var commandJson = Encoding.UTF8.GetBytes("""{"type":"uploaded","id":"a"}""");
         Assert.Equal(WebSocketMessageType.Binary, combined.Type);
         Assert.Equal([2, 0, 0, 0, (byte)commandJson.Length, .. commandJson, 7, 8], combined.Bytes);
         Assert.Equal(WebSocketMessageType.Binary, chunk.Type);
-        Assert.Equal([1, 9, 10], chunk.Bytes);
+        Assert.Equal([1, .. fileSlice], chunk.Bytes);
     }
 }

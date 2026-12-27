@@ -11,6 +11,7 @@ internal sealed class PipelineSocket
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
     private const int FramesWaitingToBeSent = 4;
     private const int ReceiveBufferBytes = 16 * 1024;
+    private const int SentFragmentBytes = 64 * 1024;
     private const byte ChunkOfUpload = 1;
     private const byte CombinedUpload = 2;
     private const int CombinedPrefixBytes = 5;
@@ -26,7 +27,6 @@ internal sealed class PipelineSocket
     private bool quitting;
     private bool heardSinceLastBeat = true;
     private bool handingOverAnswer;
-    private bool sendingFrame;
     private bool sentSinceLastBeat;
 
     private PipelineSocket(WebSocket webSocket, TimeProvider timeProvider)
@@ -150,13 +150,15 @@ internal sealed class PipelineSocket
 
     private async Task SendFrameAsync(OutgoingFrame frame)
     {
-        lock (gate)
-            sendingFrame = !frame.IsHeartbeat;
-        await webSocket.SendAsync(frame.Bytes, frame.Type, endOfMessage: true, closeDeadline.Token).ConfigureAwait(false);
-        lock (gate)
+        var unsentBytes = frame.Bytes;
+        while (!unsentBytes.IsEmpty)
         {
-            sendingFrame = false;
-            sentSinceLastBeat |= !frame.IsHeartbeat;
+            var fragmentLength = Math.Min(unsentBytes.Length, SentFragmentBytes);
+            var fragment = unsentBytes[..fragmentLength];
+            unsentBytes = unsentBytes[fragmentLength..];
+            await webSocket.SendAsync(fragment, frame.Type, unsentBytes.IsEmpty, closeDeadline.Token).ConfigureAwait(false);
+            lock (gate)
+                sentSinceLastBeat |= !frame.IsHeartbeat;
         }
     }
 
@@ -265,7 +267,7 @@ internal sealed class PipelineSocket
         bool silent;
         lock (gate)
         {
-            silent = !(heardSinceLastBeat || handingOverAnswer || sendingFrame || sentSinceLastBeat);
+            silent = !(heardSinceLastBeat || handingOverAnswer || sentSinceLastBeat);
             heardSinceLastBeat = false;
             sentSinceLastBeat = false;
         }

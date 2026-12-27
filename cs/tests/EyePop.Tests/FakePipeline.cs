@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Pipelines;
 using System.Net.WebSockets;
 using System.Text;
@@ -13,7 +14,8 @@ internal sealed class FakePipeline
 
     public Task<WebSocket> OpenAsync(Uri url, IReadOnlyList<string> subprotocols, CancellationToken cancellationToken)
     {
-        var toServer = new Pipe();
+        var smallSendBuffer = new PipeOptions(pauseWriterThreshold: 16 * 1024, resumeWriterThreshold: 8 * 1024);
+        var toServer = new Pipe(smallSendBuffer);
         var toClient = new Pipe();
         var clientStream = new DuplexStream(toClient.Reader.AsStream(), toServer.Writer.AsStream());
         var serverStream = new DuplexStream(toServer.Reader.AsStream(), toClient.Writer.AsStream());
@@ -70,12 +72,34 @@ internal sealed class FakeServerSocket(Uri url, IReadOnlyList<string> subprotoco
 
     public async Task<Frame> ReceiveAsync()
     {
-        var buffer = new byte[64 * 1024];
+        var messageBytes = new ArrayBufferWriter<byte>();
+        ValueWebSocketReceiveResult received;
+        do
+        {
+            var buffer = messageBytes.GetMemory(64 * 1024);
+            received = await ReceiveIntoAsync(buffer);
+            messageBytes.Advance(received.Count);
+        }
+        while (!received.EndOfMessage);
+        return new Frame(received.MessageType, messageBytes.WrittenSpan.ToArray());
+    }
+
+    public async Task ReadPartOfAMessageAsync(int byteCount)
+    {
+        var buffer = new byte[byteCount];
+        for (var read = 0; read < byteCount;)
+        {
+            var unfilled = buffer.AsMemory(read);
+            var received = await ReceiveIntoAsync(unfilled);
+            read += received.Count;
+        }
+    }
+
+    private async Task<ValueWebSocketReceiveResult> ReceiveIntoAsync(Memory<byte> buffer)
+    {
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         waiting.CancelAfter(TimeSpan.FromSeconds(10));
-        var received = await webSocket.ReceiveAsync(buffer.AsMemory(), waiting.Token);
-        Assert.True(received.EndOfMessage);
-        return new Frame(received.MessageType, buffer[..received.Count]);
+        return await webSocket.ReceiveAsync(buffer, waiting.Token);
     }
 
     public async Task<string> ReceiveCommandAsync()
