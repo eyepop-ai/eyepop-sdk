@@ -108,6 +108,12 @@ internal sealed class PipelineSocket
         return QueueAsync(frame, cancellationToken);
     }
 
+    public void SendIfThereIsRoom(ICommand command)
+    {
+        var frame = CommandFrame(command);
+        unsent.Writer.TryWrite(frame);
+    }
+
     public Task SendChunkAsync(ReadOnlyMemory<byte> fileSlice, CancellationToken cancellationToken)
     {
         byte[] chunkBytes = [ChunkOfUpload, .. fileSlice.Span];

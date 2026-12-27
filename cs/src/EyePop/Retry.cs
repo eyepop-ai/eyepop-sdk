@@ -10,7 +10,7 @@ internal static class Retry
         Func<CancellationToken, Task<T>> attempt,
         TimeSpan timeout,
         Dependencies dependencies,
-        IProgress<Status>? progress,
+        Func<Status, CancellationToken, ValueTask> reportRetryingAsync,
         CancellationToken cancellationToken)
     {
         var timeProvider = dependencies.TimeProvider;
@@ -29,8 +29,11 @@ internal static class Retry
                     throw;
 
                 var retrying = new Status { State = StatusState.Retrying, Error = failure, RetryIn = wait };
-                progress?.Report(retrying);
-                await Task.Delay(wait, timeProvider, cancellationToken).ConfigureAwait(false);
+                var waiting = Task.Delay(wait, timeProvider, cancellationToken);
+                await reportRetryingAsync(retrying, cancellationToken).ConfigureAwait(false);
+                await waiting.ConfigureAwait(false);
+                if (timeProvider.GetElapsedTime(startedAt) > timeout)
+                    throw;
             }
         }
     }

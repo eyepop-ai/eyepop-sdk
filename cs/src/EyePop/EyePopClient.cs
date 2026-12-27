@@ -6,6 +6,7 @@ namespace EyePop;
 public class EyePopClient
 {
     private readonly Dependencies dependencies;
+    private readonly TokenStore tokenStore;
     private readonly PipelineApi pipelineApi;
 
     /// <summary>The package's release version, such as <c>5.0.0-dev.3</c>, without the commit suffix the build appends.</summary>
@@ -27,6 +28,7 @@ public class EyePopClient
     protected EyePopClient()
     {
         dependencies = null!;
+        tokenStore = null!;
         pipelineApi = null!;
         Settings = null!;
     }
@@ -35,7 +37,7 @@ public class EyePopClient
     {
         this.dependencies = dependencies;
         Settings = Settings.From(options ?? new EyePopOptions(), dependencies.ReadEnvironment);
-        var tokenStore = new TokenStore(Settings, dependencies.HttpClient, dependencies.TimeProvider);
+        tokenStore = new TokenStore(Settings, dependencies.HttpClient, dependencies.TimeProvider);
         pipelineApi = new PipelineApi(Settings.PipelineUrl, dependencies.HttpClient, tokenStore);
     }
 
@@ -73,16 +75,47 @@ public class EyePopClient
     public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default) =>
         SendPhotoAsync(pop, photo, photo, progress, cancellationToken);
 
+    /// <summary>Plays a video or a livestream while the loop over it runs.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="source">The address of a video or a livestream, such as <c>rtsp://front-door</c>.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the source is a path.</exception>
+    public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, string source, CancellationToken cancellationToken = default)
+    {
+        var media = Media.FromUrl(source);
+        return PlayMediaAsync(pop, media, source, cancellationToken);
+    }
+
+    /// <summary>Plays a video or a livestream while the loop over it runs.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    /// <param name="media">The video or livestream and its options.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the address is a path.</exception>
+    public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Pop pop, Media media, CancellationToken cancellationToken = default) =>
+        PlayMediaAsync(pop, media, media, cancellationToken);
+
+    private IAsyncEnumerable<RunEvent> PlayMediaAsync(Pop pop, Media media, object source, CancellationToken cancellationToken)
+    {
+        var connection = new Connection(Settings, dependencies, tokenStore, pop);
+        var mediaRun = new MediaRun(media, source, connection, Settings, dependencies);
+        return mediaRun.PlayAsync(cancellationToken);
+    }
+
     private async Task<Result> SendPhotoAsync(
         Pop pop, Photo photo, object source, IProgress<Status>? progress, CancellationToken cancellationToken)
     {
         var image = photo.Bytes ?? await ReadFileAsync(photo.Path!, cancellationToken).ConfigureAwait(false);
         var request = PhotoRequest.Json(pop, photo);
+        var reportRetryingAsync = (Status retrying, CancellationToken _) =>
+        {
+            progress?.Report(retrying);
+            return ValueTask.CompletedTask;
+        };
         var answer = await Retry.RunAsync(
             tryCancellation => pipelineApi.PostPhotoAsync(request, image, tryCancellation),
             Settings.Timeout,
             dependencies,
-            progress,
+            reportRetryingAsync,
             cancellationToken).ConfigureAwait(false);
         return answer.ToResult(source);
     }
