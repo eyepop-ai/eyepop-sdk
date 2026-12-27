@@ -34,33 +34,27 @@ jobs:
               - 'cs/src/EyePop/Protocol.generated.cs'
             node:
               - 'node/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-node.yaml'
               - '.github/actions/setup-node/**'
             python:
               - 'python/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-python.yaml'
               - '.github/actions/setup-python/**'
             cs:
               - 'cs/**'
-              - 'protocol/**'
-              - 'scripts/**'
-              - '.github/workflows/ci-cs.yaml'
+              - 'scripts/version.sh'
               - '.github/workflows/_build-cs.yaml'
               - '.github/actions/setup-cs/**'
             go:
               - 'go/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-go.yaml'
               - '.github/actions/setup-go/**'
             rust:
               - 'rust/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-rust.yaml'
               - '.github/actions/setup-rust/**'
             repo:
@@ -86,7 +80,12 @@ jobs:
   cs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.packages), 'cs')
-    uses: ./.github/workflows/ci-cs.yaml
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_build-cs.yaml
+    with:
+      # The release build, so CI and a release run the same steps. Any version works; the tag only has to parse.
+      tag: v5.1.2-alpha.0
 
   go:
     needs: changes
