@@ -255,15 +255,15 @@ test('stop gives one end, and no result after it', async (t) => {
 
 test('a source that fails gives one error with what the server said', async (t) => {
   const { socket, run, finishes } = await playing(t)
-  let said: unknown
+  let cause: unknown
   run.on('error', (error) => {
-    said = error.message
+    cause = error.cause
   })
 
   socket().says({ type: 'end', id, reason: 'error', message: 'no route to host' })
   await settle()
 
-  assert.deepEqual([finishes, said], [['source_failed'], 'no route to host'])
+  assert.deepEqual([finishes, cause], [['source_failed'], 'no route to host'])
 })
 
 test('a refused Pop gives its error and never sets the source', async (t) => {

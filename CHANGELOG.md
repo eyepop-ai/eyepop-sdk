@@ -7,7 +7,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
-- **Breaking, TypeScript:** `new EyePopError(code, message, cause)` takes the message second and the cause third. `cause` is the error that was thrown, and is empty when the server refused.
+- **Breaking, TypeScript:** `new EyePopError(code, message, cause)` takes the message second and the cause third. `cause` is still what the server said, or the error that `fetch` or `readFile` threw.
 - TypeScript: the `SourceOptions` type no longer has `whip`.
 
 ### Removed

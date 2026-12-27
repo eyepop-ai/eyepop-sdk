@@ -22,7 +22,7 @@ export class EyePopError extends Error {
 
   /**
    * @param message What went wrong, such as the server's words. Without one, the SDK's own text for the code.
-   * @param cause The error that `fetch`, `readFile` or reading an answer threw.
+   * @param cause What the server said, or the error that `fetch`, `readFile` or reading an answer threw.
    */
   constructor(code: ErrorCode | (string & {}), message?: string, cause?: unknown) {
     const givenMessage = typeof message === 'string' ? message : undefined
