@@ -1,0 +1,81 @@
+namespace EyePop;
+
+internal sealed class PhotoSender(Connection connection, Settings settings, Dependencies dependencies)
+{
+    private readonly Room room = new();
+    private long photosSent;
+
+    public async Task<Result> SendAsync(
+        Photo photo, Func<Status, CancellationToken, ValueTask> reportStatusAsync, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var origin = await PhotoOrigin.ReadAsync(photo, dependencies.OpenFile, cancellationToken).ConfigureAwait(false);
+        return await Retry.RunSelfTimedTriesAsync(
+            runCancellation => room.SendWhenRoomAsync(
+                () => SendOnceAsync(photo, origin, reportStatusAsync, runCancellation), runCancellation),
+            settings.Timeout,
+            dependencies,
+            () => true,
+            reportStatusAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Result> SendOnceAsync(
+        Photo photo,
+        PhotoOrigin origin,
+        Func<Status, CancellationToken, ValueTask> reportStatusAsync,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var socket = await Retry.TryOnceAsync(
+            connection.SocketAsync, settings.Timeout, dependencies.TimeProvider, cancellationToken).ConfigureAwait(false);
+        var sourceId = $"photo-{Interlocked.Increment(ref photosSent)}";
+        var setSource = new SetSource(photo)
+        {
+            Id = sourceId,
+            Url = origin.Url,
+            AssetUuid = origin.AssetUuid,
+            Upload = origin.Upload,
+            Group = origin.Group,
+        };
+        var answer = PhotoAnswer.New;
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var tryOver = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var ended = socket.AskAsync(
+            setSource,
+            async (message, askOver) =>
+            {
+                answered.TrySetResult();
+                answer = PhotoAnswer.Collect(answer, message);
+                if (ServerStatus.StatusOf(message) is { } status)
+                    await reportStatusAsync(status, askOver).ConfigureAwait(false);
+                if (message is StartMessage)
+                    started.TrySetResult();
+                return message is EndMessage;
+            },
+            origin.Media,
+            tryOver.Token);
+        try
+        {
+            await InOneTryAsync(cancellationToken, answered.Task, ended).ConfigureAwait(false);
+            await Retry.FirstOfAsync(cancellationToken, started.Task, ended).ConfigureAwait(false);
+            await InOneTryAsync(cancellationToken, ended).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (
+            failure is OperationCanceledException or EyePopException { Code: ErrorCode.TimedOut })
+        {
+            var stopSource = new StopSource { Id = sourceId };
+            socket.SendIfThereIsRoom(stopSource);
+            throw;
+        }
+        finally
+        {
+            await tryOver.CancelAsync().ConfigureAwait(false);
+        }
+        return answer.ToResult(photo);
+    }
+
+    private Task InOneTryAsync(CancellationToken cancellationToken, params Task[] awaited) =>
+        Retry.TryOnceFirstOfAsync(settings.Timeout, dependencies.TimeProvider, cancellationToken, awaited);
+}

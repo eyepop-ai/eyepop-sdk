@@ -1,0 +1,214 @@
+using System.Buffers.Binary;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace EyePop.Tests;
+
+public class ListTests
+{
+    private static readonly TimeSpan RealTimeLimit = TimeSpan.FromSeconds(10);
+
+    private readonly FakeEyePop eyePop = new();
+    private readonly FakePipeline pipeline = new();
+
+    private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;
+
+    private static Photo Dog => Photo.FromUrl("https://example.com/dog.jpg");
+
+    private static Photo Cat => Photo.FromUrl("https://example.com/cat.jpg");
+
+    private EyePopClient Client(Func<string, Stream>? openFile = null)
+    {
+        var dependencies = eyePop.Dependencies() with
+        {
+            OpenWebSocket = pipeline.OpenAsync,
+            OpenFile = openFile ?? (path => throw new FileNotFoundException(path)),
+        };
+        return new EyePopClient(null, dependencies);
+    }
+
+    private async Task<FakeServerSocket> NextSocketWithPopAsync()
+    {
+        var server = await pipeline.NextSocketAsync();
+        Assert.Equal("setPop", await server.ReceiveCommandAsync());
+        await server.SendAsync("""{"type":"result","id":"pop"}""");
+        return server;
+    }
+
+    private static async Task<(JsonNode SetSource, byte[] Media)> ReceiveSetSourceAsync(FakeServerSocket server)
+    {
+        var frame = await server.ReceiveAsync();
+        if (frame.Type == WebSocketMessageType.Text)
+            return (JsonNode.Parse(frame.Bytes)!, []);
+
+        Assert.Equal(2, frame.Bytes[0]);
+        var headerLength = (int)BinaryPrimitives.ReadUInt32BigEndian(frame.Bytes.AsSpan(1));
+        var setSource = JsonNode.Parse(frame.Bytes.AsSpan(5, headerLength))!;
+        return (setSource, frame.Bytes[(5 + headerLength)..]);
+    }
+
+    private static async Task<string> ReceivePhotoIdAsync(FakeServerSocket server, string address)
+    {
+        var (setSource, _) = await ReceiveSetSourceAsync(server);
+        Assert.Equal(address, (string)setSource["url"]!);
+        return (string)setSource["id"]!;
+    }
+
+    private static Task SendForAsync(FakeServerSocket server, string id, string type, string members = "") =>
+        server.SendAsync($$"""{"type":"{{type}}","id":"{{id}}"{{members}}}""");
+
+    private static async Task AnswerAsync(FakeServerSocket server, string id, int seconds)
+    {
+        await SendForAsync(server, id, "result");
+        await SendForAsync(server, id, "start");
+        await SendForAsync(server, id, "prediction", $$""","prediction":{"seconds":{{seconds}}}""");
+        await SendForAsync(server, id, "end", ""","reason":"eos","milliComputeUnits":1000""");
+    }
+
+    [Fact]
+    public async Task Results_come_in_the_order_of_the_list_from_one_socket()
+    {
+        Photo[] photos = [Dog, Cat];
+        var running = Client().RunAsync("eyepop.person:latest", photos, cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+
+        await AnswerAsync(server, catId, 2);
+        await AnswerAsync(server, dogId, 1);
+        var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal(("photo-1", "photo-2"), (dogId, catId));
+        Assert.Equal(photos, results.Select(result => (Photo)result.Source));
+        Assert.Equal([1, 2], results.Select(result => result.Predictions.Single().Seconds));
+        Assert.Equal("quit", await server.ReceiveCommandAsync());
+        Assert.False(pipeline.OpenedAnother);
+    }
+
+    [Fact]
+    public async Task A_failed_item_gives_a_result_with_its_error_and_the_list_end_sums_the_others()
+    {
+        Source[] sources = [Dog, Photo.FromFile("missing.jpg")];
+        var events = new List<RunEvent>();
+        var looping = Task.Run(async () =>
+        {
+            await foreach (var runEvent in Client().RunStreamingAsync("eyepop.person:latest", sources, TestCancellation))
+                events.Add(runEvent);
+        }, TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+
+        await AnswerAsync(server, dogId, 1);
+        await looping.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var results = events.OfType<Result>().ToDictionary(result => result.Source);
+        Assert.Null(results[sources[0]].Error);
+        Assert.Equal(ErrorCode.FileUnreadable, results[sources[1]].Error!.Code);
+        Assert.Empty(results[sources[1]].Predictions);
+        var runEnd = Assert.IsType<RunEnd>(events[^1]);
+        Assert.Equal((RunEndReason.Eos, 1.0), (runEnd.Reason, runEnd.ComputeUnits));
+    }
+
+    [Fact]
+    public async Task A_photo_refused_as_queue_full_is_sent_again_once_another_finishes()
+    {
+        var reports = new Reports();
+        var running = Client().RunAsync("eyepop.person:latest", [Dog, Cat], reports, TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+
+        await SendForAsync(server, catId, "error", ""","error":"queue_full" """);
+        await AnswerAsync(server, dogId, 1);
+        var resentId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+        await AnswerAsync(server, resentId, 2);
+        var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal("photo-3", resentId);
+        Assert.All(results, result => Assert.Null(result.Error));
+        Assert.Empty(reports.Statuses);
+    }
+
+    [Fact]
+    public async Task A_refusal_that_no_item_could_survive_fails_the_whole_list()
+    {
+        var running = Client().RunAsync("eyepop.person:latest", [Dog, Cat], cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+
+        await SendForAsync(server, dogId, "error", ""","error":"ability_unavailable" """);
+
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => running.WaitAsync(RealTimeLimit, TestCancellation));
+        Assert.Equal(ErrorCode.AbilityUnavailable, failure.Code);
+    }
+
+    [Fact]
+    public async Task A_dropped_connection_resends_only_the_unfinished_photos()
+    {
+        var reports = new Reports();
+        var running = Client().RunAsync("eyepop.person:latest", [Dog, Cat], reports, TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+        await AnswerAsync(server, dogId, 1);
+        await SendForAsync(server, catId, "prediction", ""","prediction":{"seconds":9}""");
+
+        await server.CloseAsync("going_away");
+        await reports.FirstStatus.WaitAsync(RealTimeLimit, TestCancellation);
+        eyePop.Time.Advance(TimeSpan.FromSeconds(1));
+        var reconnected = await NextSocketWithPopAsync();
+        var resentId = await ReceivePhotoIdAsync(reconnected, "https://example.com/cat.jpg");
+        await AnswerAsync(reconnected, resentId, 2);
+        var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal([1, 2], results.Select(result => result.Predictions.Single().Seconds));
+        Assert.Equal("quit", await reconnected.ReceiveCommandAsync());
+    }
+
+    [Fact]
+    public async Task A_group_goes_as_one_source_with_its_uploaded_members_back_to_back()
+    {
+        var group = Photo.FromGroup(
+            Photo.FromBytes("abc"u8.ToArray()),
+            Photo.FromUrl("https://example.com/cat.jpg"),
+            Photo.FromUrl("file:///photos/dog.png")) with
+        { Fps = "1/2" };
+        var running = Client(openFile: _ => new MemoryStream("de"u8.ToArray()))
+            .RunAsync("eyepop.person:latest", group, cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+
+        var (setSource, media) = await ReceiveSetSourceAsync(server);
+        await AnswerAsync(server, "photo-1", 1);
+        var result = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var expected = JsonNode.Parse(
+            """
+            [{"upload":{"contentType":"image/*","bytes":3}},
+             {"url":"https://example.com/cat.jpg"},
+             {"upload":{"contentType":"image/png","bytes":2}}]
+            """);
+        Assert.True(JsonNode.DeepEquals(expected, setSource["group"]), setSource.ToJsonString());
+        Assert.Equal("1/2", (string)setSource["fps"]!);
+        Assert.Equal("abcde", Encoding.UTF8.GetString(media));
+        Assert.Same(group, result.Source);
+    }
+
+    [Fact]
+    public async Task An_asset_goes_by_its_id_over_its_own_socket()
+    {
+        var asset = Photo.FromAsset("asset-1");
+        var running = Client().RunAsync("eyepop.person:latest", asset, cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+
+        var (setSource, _) = await ReceiveSetSourceAsync(server);
+        await AnswerAsync(server, "photo-1", 1);
+        var result = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal("asset-1", (string)setSource["assetUuid"]!);
+        Assert.Equal(1.0, result.ComputeUnits);
+        Assert.Empty(eyePop.Photos);
+    }
+}
