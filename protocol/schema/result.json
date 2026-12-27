@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/result.json",
-  "title": "result",
+  "title": "commandResult",
   "description": "The answer to a command. Its other members depend on the command.",
   "type": "object",
   "properties": {

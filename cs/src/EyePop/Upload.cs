@@ -11,7 +11,7 @@ internal sealed record Upload(long Credit, bool Over)
 
         return uploadEvent switch
         {
-            Send send => NextStep(upload with { Credit = send.CreditBytes }),
+            Send send => NextStep(upload with { Credit = send.Credit }),
             Credit credit => NextStep(upload with { Credit = upload.Credit + credit.Bytes }),
             ChunkSent chunkSent => NextStep(upload with { Credit = upload.Credit - chunkSent.Bytes }),
             StreamEnded => new UploadStep(upload with { Over = true }, new UploadedAction()),
@@ -31,7 +31,10 @@ internal sealed record ChunkAction(long BytesAtMost) : UploadAction;
 
 internal sealed record UploadedAction : UploadAction;
 
-internal interface IUploadEvent;
+internal interface IUploadEvent
+{
+    public static IUploadEvent? In(Message message) => (IUploadEvent?)message.Send ?? (IUploadEvent?)message.Credit ?? message.End;
+}
 
 internal sealed record ChunkSent(long Bytes) : IUploadEvent;
 

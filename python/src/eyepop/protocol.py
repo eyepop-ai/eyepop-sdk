@@ -1289,6 +1289,8 @@ class SetPopType(Enum):
 
 @dataclass
 class SetPop:
+    """Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it."""
+
     id: str
     pop: Pop
     type: SetPopType
@@ -1316,6 +1318,8 @@ class PingType(Enum):
 
 @dataclass
 class Ping:
+    """Asks for a `pong`."""
+
     id: str
     type: PingType
 
@@ -1920,6 +1924,8 @@ class UploadedType(Enum):
 
 @dataclass
 class Uploaded:
+    """Says the bytes of the current chunked upload, or of one group member, are complete."""
+
     id: str
     type: UploadedType
     member: int | None = None
@@ -1949,6 +1955,8 @@ class StopSourceType(Enum):
 
 @dataclass
 class StopSource:
+    """Stops a source, which then ends with `end` reason `stopped`."""
+
     id: str
     type: StopSourceType
 
@@ -1979,6 +1987,8 @@ class GetGraphType(Enum):
 
 @dataclass
 class GetGraph:
+    """Asks for the graph of the running pipeline. Answered with `result`."""
+
     format: GetGraphFormat
     id: str
     type: GetGraphType
@@ -2010,6 +2020,8 @@ class QuitType(Enum):
 
 @dataclass
 class Quit:
+    """Asks the server to close the socket."""
+
     id: str
     type: QuitType
 
@@ -2028,29 +2040,29 @@ class Quit:
         return result
 
 
-class ResultType(Enum):
+class CommandResultType(Enum):
     result = "result"
 
 
 @dataclass
-class Result:
+class CommandResult:
     """The answer to a command. Its other members depend on the command."""
 
     id: str
-    type: ResultType
+    type: CommandResultType
 
     @staticmethod
-    def from_dict(obj: Any) -> 'Result':
+    def from_dict(obj: Any) -> 'CommandResult':
         assert isinstance(obj, dict)
         id = from_str(obj["id"])
         assert id is None or 1 <= len(cast(str, obj["id"]))
-        type = ResultType(obj["type"])
-        return Result(id, type)
+        type = CommandResultType(obj["type"])
+        return CommandResult(id, type)
 
     def to_dict(self) -> dict:
         result: dict = {}
         result["id"] = from_str(self.id)
-        result["type"] = to_enum(ResultType, self.type)
+        result["type"] = to_enum(CommandResultType, self.type)
         return result
 
 
@@ -2060,6 +2072,8 @@ class SendType(Enum):
 
 @dataclass
 class Send:
+    """A chunked upload may send its bytes, up to `credit`."""
+
     credit: int
     id: str
     type: SendType
@@ -2093,6 +2107,8 @@ class CreditType(Enum):
 
 @dataclass
 class Credit:
+    """A chunked upload may send `bytes` more. Never dropped."""
+
     bytes: int
     id: str
     type: CreditType
@@ -3434,12 +3450,12 @@ def Commandtodict(x: SetPop | Ping | SetSource | Uploaded | StopSource | GetGrap
     return from_union([lambda x: to_class(SetPop, x), lambda x: to_class(Ping, x), lambda x: to_class(SetSource, x), lambda x: to_class(Uploaded, x), lambda x: to_class(StopSource, x), lambda x: to_class(GetGraph, x), lambda x: to_class(Quit, x)], x)
 
 
-def Messagefromdict(s: Any) -> Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage:
-    return from_tagged_union("type", {"result": Result.from_dict, "send": Send.from_dict, "credit": Credit.from_dict, "start": StartMessage.from_dict, "prediction": PredictionMessage.from_dict, "dropped": DroppedMessage.from_dict, "usage": UsageMessage.from_dict, "status": StatusMessage.from_dict, "warning": WarningMessage.from_dict, "end": EndMessage.from_dict, "done": Done.from_dict, "pong": Pong.from_dict, "error": ErrorMessage.from_dict}, s)
+def Messagefromdict(s: Any) -> CommandResult | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage:
+    return from_tagged_union("type", {"result": CommandResult.from_dict, "send": Send.from_dict, "credit": Credit.from_dict, "start": StartMessage.from_dict, "prediction": PredictionMessage.from_dict, "dropped": DroppedMessage.from_dict, "usage": UsageMessage.from_dict, "status": StatusMessage.from_dict, "warning": WarningMessage.from_dict, "end": EndMessage.from_dict, "done": Done.from_dict, "pong": Pong.from_dict, "error": ErrorMessage.from_dict}, s)
 
 
-def Messagetodict(x: Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage) -> Any:
-    return from_union([lambda x: to_class(Result, x), lambda x: to_class(Send, x), lambda x: to_class(Credit, x), lambda x: to_class(StartMessage, x), lambda x: to_class(PredictionMessage, x), lambda x: to_class(DroppedMessage, x), lambda x: to_class(UsageMessage, x), lambda x: to_class(StatusMessage, x), lambda x: to_class(WarningMessage, x), lambda x: to_class(EndMessage, x), lambda x: to_class(Done, x), lambda x: to_class(Pong, x), lambda x: to_class(ErrorMessage, x)], x)
+def Messagetodict(x: CommandResult | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage) -> Any:
+    return from_union([lambda x: to_class(CommandResult, x), lambda x: to_class(Send, x), lambda x: to_class(Credit, x), lambda x: to_class(StartMessage, x), lambda x: to_class(PredictionMessage, x), lambda x: to_class(DroppedMessage, x), lambda x: to_class(UsageMessage, x), lambda x: to_class(StatusMessage, x), lambda x: to_class(WarningMessage, x), lambda x: to_class(EndMessage, x), lambda x: to_class(Done, x), lambda x: to_class(Pong, x), lambda x: to_class(ErrorMessage, x)], x)
 
 
 def RunResultfromdict(s: Any) -> RunResult:

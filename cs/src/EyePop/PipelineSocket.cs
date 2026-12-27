@@ -159,7 +159,7 @@ internal sealed class PipelineSocket
             }
             if (quitting)
             {
-                var quit = new Quit { Id = "quit" };
+                var quit = new Quit { Type = QuitType.Quit, Id = "quit" };
                 var quitFrame = CommandFrame(quit);
                 await SendFrameAsync(quitFrame).ConfigureAwait(false);
             }
@@ -246,7 +246,7 @@ internal sealed class PipelineSocket
             if (!alreadyEnded)
                 await DeliverAsync(id, message).ConfigureAwait(false);
         }
-        else if (message is ErrorMessage error)
+        else if (message.Error is { } error)
         {
             var serverError = new EyePopException(error.Error, error.Message);
             End(serverError, error.Error);
@@ -262,8 +262,19 @@ internal sealed class PipelineSocket
         var root = document.RootElement;
         _ = root.GetProperty("type").GetString() ?? throw new EyePopException(ErrorCode.UnexpectedAnswer);
         var id = root.TryGetProperty("id", out var idProperty) ? idProperty.GetString() : null;
-        var message = root.Deserialize<Message>(Json.Options)!;
-        return (id, message);
+        return (id, MessageIn(root));
+    }
+
+    internal static Message MessageIn(JsonElement root)
+    {
+        try
+        {
+            return root.Deserialize<Message>(Json.Options);
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
     }
 
     private async Task DeliverAsync(string id, Message message)
@@ -323,7 +334,7 @@ internal sealed class PipelineSocket
             End(silence);
             return;
         }
-        var ping = new Ping { Id = "ping" };
+        var ping = new Ping { Type = PingType.Ping, Id = "ping" };
         var pingFrame = CommandFrame(ping) with { IsHeartbeat = true };
         unsent.Writer.TryWrite(pingFrame);
     }
@@ -357,20 +368,20 @@ internal sealed class PipelineSocket
 
     private static EyePopException? FailureIn(Message message) => message switch
     {
-        ErrorMessage error => new EyePopException(error.Error, error.Message),
-        EndMessage { Reason: EndReason.Error } end => new EyePopException(ErrorCode.SourceFailed, end.Message),
+        { Error: { } error } => new EyePopException(error.Error, error.Message),
+        { End: { Reason: Reason.Error } end } => new EyePopException(ErrorCode.SourceFailed, end.Message),
         _ => null,
     };
 
     private static OutgoingFrame CommandFrame(ICommand command)
     {
-        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, Json.Options);
+        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType(), Json.Options);
         return new OutgoingFrame(commandJson, WebSocketMessageType.Text);
     }
 
     private static OutgoingFrame CombinedFrame(ICommand command, ReadOnlyMemory<byte> media)
     {
-        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, Json.Options);
+        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType(), Json.Options);
         var combinedBytes = new byte[CombinedPrefixBytes + commandJson.Length + media.Length];
         combinedBytes[0] = CombinedUpload;
         var commandLength = combinedBytes.AsSpan(1);

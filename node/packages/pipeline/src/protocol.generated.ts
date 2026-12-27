@@ -1,5 +1,21 @@
+/**
+ * Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
+ *
+ * Asks for a `pong`.
+ *
+ * Says the bytes of the current chunked upload, or of one group member, are complete.
+ *
+ * Stops a source, which then ends with `end` reason `stopped`.
+ *
+ * Asks for the graph of the running pipeline. Answered with `result`.
+ *
+ * Asks the server to close the socket.
+ */
 export type Command = SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit;
 
+/**
+ * Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
+ */
 export interface SetPop {
     id:   string;
     pop:  Pop;
@@ -725,6 +741,9 @@ export interface PopDepthMap {
     toWorld?: boolean;
 }
 
+/**
+ * Asks for a `pong`.
+ */
 export interface Ping {
     id:   string;
     type: "ping";
@@ -1031,17 +1050,26 @@ export interface SetSourceUpload {
  */
 export type VideoMode = "buffer" | "stream";
 
+/**
+ * Says the bytes of the current chunked upload, or of one group member, are complete.
+ */
 export interface Uploaded {
     id:      string;
     member?: number;
     type:    "uploaded";
 }
 
+/**
+ * Stops a source, which then ends with `end` reason `stopped`.
+ */
 export interface StopSource {
     id:   string;
     type: "stopSource";
 }
 
+/**
+ * Asks for the graph of the running pipeline. Answered with `result`.
+ */
 export interface GetGraph {
     format:   GetGraphFormat;
     id:       string;
@@ -1051,6 +1079,9 @@ export interface GetGraph {
 
 export type GetGraphFormat = "dot" | "png" | "pdf";
 
+/**
+ * Asks the server to close the socket.
+ */
 export interface Quit {
     id:   string;
     type: "quit";
@@ -1058,6 +1089,10 @@ export interface Quit {
 
 /**
  * The answer to a command. Its other members depend on the command.
+ *
+ * A chunked upload may send its bytes, up to `credit`.
+ *
+ * A chunked upload may send `bytes` more. Never dropped.
  *
  * The pipeline began to play the source.
  *
@@ -1075,17 +1110,20 @@ export interface Quit {
  *
  * The source ended.
  */
-export type Message = Result | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage;
+export type Message = CommandResult | Send | Credit | StartMessage | PredictionMessage | DroppedMessage | UsageMessage | StatusMessage | WarningMessage | EndMessage | Done | Pong | ErrorMessage;
 
 /**
  * The answer to a command. Its other members depend on the command.
  */
-export interface Result {
+export interface CommandResult {
     id:   string;
     type: "result";
     [property: string]: unknown;
 }
 
+/**
+ * A chunked upload may send its bytes, up to `credit`.
+ */
 export interface Send {
     credit:  number;
     id:      string;
@@ -1094,6 +1132,9 @@ export interface Send {
     [property: string]: unknown;
 }
 
+/**
+ * A chunked upload may send `bytes` more. Never dropped.
+ */
 export interface Credit {
     bytes:   number;
     id:      string;

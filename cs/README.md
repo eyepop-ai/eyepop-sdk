@@ -14,13 +14,14 @@ Set `EYEPOP_API_KEY`, then:
 
 ```csharp
 using EyePop;
+using EyePop.Protocol;
 
 var eyepop = new EyePopClient();
 var photo = await File.ReadAllBytesAsync("photo.jpg");
 
 Result result = await eyepop.RunAsync("eyepop.person:latest", photo);
 foreach (var prediction in result.Predictions)
-    foreach (var found in prediction.Objects)
+    foreach (var found in prediction.Objects!)
         Console.WriteLine($"{found.ClassLabel} {found.Confidence}");
 ```
 
@@ -68,7 +69,7 @@ var pop = new Pop
             Ability = "eyepop.person:latest",
             Forward = new PopForward
             {
-                Operator = new PopForwardOperator { Type = PopForwardOperatorType.Crop },
+                Operator = new PopForwardOperator { Type = OperatorType.Crop },
                 Targets = [new InferenceComponent { Ability = "eyepop.person.2d-body-points:latest" }],
             },
         },

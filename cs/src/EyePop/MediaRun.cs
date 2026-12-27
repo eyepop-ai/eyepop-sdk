@@ -103,10 +103,10 @@ internal sealed class MediaRun(
     private SetSource SetSourceCommand()
     {
         if (uploadedMedia is null)
-            return new SetSource(media) { Id = SourceId, Url = media.Address };
+            return SetSource.For(SourceId, media) with { Url = media.Address };
 
         var upload = new SetSourceUpload { ContentType = uploadedMedia.ContentType };
-        return new SetSource(media) { Id = SourceId, Upload = upload };
+        return SetSource.For(SourceId, media) with { Upload = upload };
     }
 
     private static async Task SourceEndedAsync(Task answersEnded, Task uploading)
@@ -141,20 +141,21 @@ internal sealed class MediaRun(
         CancellationToken askOver)
     {
         answered.TrySetResult();
-        if (message is IUploadEvent uploadEvent)
+        var uploadEvent = IUploadEvent.In(message);
+        if (uploadEvent is not null)
             uploader?.Advance(uploadEvent);
         var step = Playback.OnMessage(playback, message, source);
         playback = step.Playback;
         if (step.RunEvent is { } runEvent)
             await reportAsync(runEvent, askOver).ConfigureAwait(false);
-        if (message is StartMessage)
+        if (message.Start is not null)
             started.TrySetResult();
-        return message is EndMessage;
+        return message.End is not null;
     }
 
     private static void StopSource(PipelineSocket socket)
     {
-        var stopSource = new StopSource { Id = SourceId };
+        var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = SourceId };
         socket.SendIfThereIsRoom(stopSource);
     }
 

@@ -31,8 +31,8 @@ public partial class StreamingTests
     {
         IUploadEvent[] uploadEvents =
         [
-            new Send { CreditBytes = 10 }, new ChunkSent(6), new ChunkSent(4), new Credit { Bytes = 3 },
-            new StreamEnded(), new Credit { Bytes = 5 },
+            new Send { Type = SendType.Send, Id = "photo", Credit = 10 }, new ChunkSent(6), new ChunkSent(4), new Credit { Type = CreditType.Credit, Id = "photo", Bytes = 3 },
+            new StreamEnded(), new Credit { Type = CreditType.Credit, Id = "photo", Bytes = 5 },
         ];
         var upload = Upload.New;
         var actions = new List<UploadAction?>();
@@ -54,10 +54,10 @@ public partial class StreamingTests
     [InlineData(false)]
     public void An_upload_is_over_once_its_source_ends_or_is_stopped(bool ended)
     {
-        IUploadEvent over = ended ? new EndMessage { Reason = "eos" } : new Stopped();
+        IUploadEvent over = ended ? new EndMessage { Type = EndMessageType.End, Id = "source", Reason = Reason.Eos } : new Stopped();
         var stopped = Upload.OnUpload(Upload.New, over).Upload;
 
-        var step = Upload.OnUpload(stopped, new Credit { Bytes = 5 });
+        var step = Upload.OnUpload(stopped, new Credit { Type = CreditType.Credit, Id = "photo", Bytes = 5 });
 
         Assert.Null(step.Action);
     }

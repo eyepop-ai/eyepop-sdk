@@ -55,7 +55,7 @@ internal sealed class Uploader(UploadedMedia media, string sourceId) : IAsyncDis
             }
             if (action is UploadedAction)
             {
-                var uploaded = new Uploaded { Id = sourceId };
+                var uploaded = new Uploaded { Type = UploadedType.Uploaded, Id = sourceId };
                 await socket.SendAsync(uploaded, media: null, stopping.Token).ConfigureAwait(false);
             }
             if (upload.Over)
