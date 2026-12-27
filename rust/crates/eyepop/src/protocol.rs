@@ -18,9 +18,21 @@
 use serde::{Serialize, Deserialize};
 use std::collections::HashMap;
 
+/// Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
+///
+/// Asks for a `pong`.
+///
+/// Says the bytes of the current chunked upload, or of one group member, are complete.
+///
+/// Stops a source, which then ends with `end` reason `stopped`.
+///
+/// Asks for the graph of the running pipeline. Answered with `result`.
+///
+/// Asks the server to close the socket.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Command {
+    /// Asks for the graph of the running pipeline. Answered with `result`.
     #[serde(rename = "getGraph")]
     GetGraph {
         format: GetGraphFormat,
@@ -31,16 +43,19 @@ pub enum Command {
         verbose: Option<bool>,
     },
 
+    /// Asks for a `pong`.
     #[serde(rename = "ping")]
     Ping {
         id: String,
     },
 
+    /// Asks the server to close the socket.
     #[serde(rename = "quit")]
     Quit {
         id: String,
     },
 
+    /// Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
     #[serde(rename = "setPop")]
     SetPop {
         id: String,
@@ -170,11 +185,13 @@ pub enum Command {
         video_mode: Option<VideoMode>,
     },
 
+    /// Stops a source, which then ends with `end` reason `stopped`.
     #[serde(rename = "stopSource")]
     StopSource {
         id: String,
     },
 
+    /// Says the bytes of the current chunked upload, or of one group member, are complete.
     #[serde(rename = "uploaded")]
     Uploaded {
         id: String,
@@ -1192,6 +1209,10 @@ pub enum GetGraphFormat {
 
 /// The answer to a command. Its other members depend on the command.
 ///
+/// A chunked upload may send its bytes, up to `credit`.
+///
+/// A chunked upload may send `bytes` more. Never dropped.
+///
 /// The pipeline began to play the source.
 ///
 /// A prediction for one processed frame of the source.
@@ -1210,9 +1231,11 @@ pub enum GetGraphFormat {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Message {
+    /// A chunked upload may send `bytes` more. Never dropped.
     #[serde(rename = "credit")]
     Credit {
-        bytes: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bytes: Option<i64>,
 
         id: String,
 
@@ -1227,7 +1250,8 @@ pub enum Message {
     #[serde(rename = "dropped")]
     Dropped {
         /// The number of predictions dropped.
-        count: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        count: Option<i64>,
 
         /// The id of the source the message belongs to.
         id: String,
@@ -1264,7 +1288,8 @@ pub enum Message {
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
 
-        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
     },
 
     #[serde(rename = "pong")]
@@ -1287,9 +1312,11 @@ pub enum Message {
         id: String,
     },
 
+    /// A chunked upload may send its bytes, up to `credit`.
     #[serde(rename = "send")]
     Send {
-        credit: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credit: Option<i64>,
 
         id: String,
 
@@ -1336,7 +1363,8 @@ pub enum Message {
         id: String,
 
         /// Milli compute units used so far.
-        milli_compute_units: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        milli_compute_units: Option<i64>,
     },
 
     /// Something about a source that does not stop it, such as an output that drops events or a

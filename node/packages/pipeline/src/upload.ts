@@ -24,9 +24,9 @@ export function onUpload(upload: Upload, event: UploadEvent): Step {
   if (upload.over) return { upload }
   switch (event.type) {
     case 'send':
-      return nextStep({ ...upload, credit: event.credit })
+      return nextStep({ ...upload, credit: event.credit ?? 0 })
     case 'credit':
-      return nextStep({ ...upload, credit: upload.credit + event.bytes })
+      return nextStep({ ...upload, credit: upload.credit + (event.bytes ?? 0) })
     case 'chunkSent':
       return nextStep(upload)
     default:

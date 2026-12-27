@@ -94,6 +94,7 @@ func (r *ErrorCode) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+// Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
 type SetPop struct {
 	ID   string     `json:"id"`
 	Pop  Pop        `json:"pop"`
@@ -477,6 +478,7 @@ type PopDepthMap struct {
 	ToWorld *bool `json:"toWorld,omitempty"`
 }
 
+// Asks for a `pong`.
 type Ping struct {
 	ID   string   `json:"id"`
 	Type PingType `json:"type"`
@@ -658,17 +660,20 @@ type SetSourceUpload struct {
 	ContentType string `json:"contentType"`
 }
 
+// Says the bytes of the current chunked upload, or of one group member, are complete.
 type Uploaded struct {
 	ID     string       `json:"id"`
 	Member *int64       `json:"member,omitempty"`
 	Type   UploadedType `json:"type"`
 }
 
+// Stops a source, which then ends with `end` reason `stopped`.
 type StopSource struct {
 	ID   string         `json:"id"`
 	Type StopSourceType `json:"type"`
 }
 
+// Asks for the graph of the running pipeline. Answered with `result`.
 type GetGraph struct {
 	Format  GetGraphFormat `json:"format"`
 	ID      string         `json:"id"`
@@ -676,26 +681,29 @@ type GetGraph struct {
 	Verbose *bool          `json:"verbose,omitempty"`
 }
 
+// Asks the server to close the socket.
 type Quit struct {
 	ID   string   `json:"id"`
 	Type QuitType `json:"type"`
 }
 
 // The answer to a command. Its other members depend on the command.
-type Result struct {
-	ID   string     `json:"id"`
-	Type ResultType `json:"type"`
+type CommandResult struct {
+	ID   string            `json:"id"`
+	Type CommandResultType `json:"type"`
 }
 
+// A chunked upload may send its bytes, up to `credit`.
 type Send struct {
-	Credit int64    `json:"credit"`
+	Credit *int64   `json:"credit,omitempty"`
 	ID     string   `json:"id"`
 	Member *int64   `json:"member,omitempty"`
 	Type   SendType `json:"type"`
 }
 
+// A chunked upload may send `bytes` more. Never dropped.
 type Credit struct {
-	Bytes  int64      `json:"bytes"`
+	Bytes  *int64     `json:"bytes,omitempty"`
 	ID     string     `json:"id"`
 	Member *int64     `json:"member,omitempty"`
 	Type   CreditType `json:"type"`
@@ -968,7 +976,7 @@ type TrackEvent struct {
 // Live sources only: the pipeline dropped predictions because the client read too slowly.
 type DroppedMessage struct {
 	// The number of predictions dropped.
-	Count int64 `json:"count"`
+	Count *int64 `json:"count,omitempty"`
 	// The id of the source the message belongs to.
 	ID   string             `json:"id"`
 	Type DroppedMessageType `json:"type"`
@@ -979,7 +987,7 @@ type UsageMessage struct {
 	// The id of the source the message belongs to.
 	ID string `json:"id"`
 	// Milli compute units used so far.
-	MilliComputeUnits int64            `json:"milliComputeUnits"`
+	MilliComputeUnits *int64           `json:"milliComputeUnits,omitempty"`
 	Type              UsageMessageType `json:"type"`
 }
 
@@ -1037,7 +1045,7 @@ type Pong struct {
 type ErrorMessage struct {
 	Error   string           `json:"error"`
 	ID      *string          `json:"id,omitempty"`
-	Message string           `json:"message"`
+	Message *string          `json:"message,omitempty"`
 	Type    ErrorMessageType `json:"type"`
 }
 
@@ -1807,27 +1815,27 @@ func (x *QuitType) UnmarshalJSON(data []byte) error {
 	return invalidQuitType(value)
 }
 
-type ResultType string
+type CommandResultType string
 
 const (
-	ResultResultType ResultType = "result"
+	ResultCommandResultType CommandResultType = "result"
 )
 
-type invalidResultType string
+type invalidCommandResultType string
 
-func (x invalidResultType) Error() string { return "invalid ResultType: " + string(x) }
+func (x invalidCommandResultType) Error() string { return "invalid CommandResultType: " + string(x) }
 
-func (x *ResultType) UnmarshalJSON(data []byte) error {
+func (x *CommandResultType) UnmarshalJSON(data []byte) error {
 	var value string
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	switch ResultType(value) {
-	case ResultResultType:
-		*x = ResultType(value)
+	switch CommandResultType(value) {
+	case ResultCommandResultType:
+		*x = CommandResultType(value)
 		return nil
 	}
-	return invalidResultType(value)
+	return invalidCommandResultType(value)
 }
 
 type SendType string
@@ -2222,6 +2230,17 @@ func (x *ErrorCode) UnmarshalJSON(data []byte) error {
 	return invalidErrorCode(value)
 }
 
+// Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
+//
+// Asks for a `pong`.
+//
+// Says the bytes of the current chunked upload, or of one group member, are complete.
+//
+// Stops a source, which then ends with `end` reason `stopped`.
+//
+// Asks for the graph of the running pipeline. Answered with `result`.
+//
+// Asks the server to close the socket.
 type Command struct {
 	GetGraph   *GetGraph
 	Ping       *Ping
@@ -2392,6 +2411,10 @@ func (x *Roi) MarshalJSON() ([]byte, error) {
 
 // The answer to a command. Its other members depend on the command.
 //
+// A chunked upload may send its bytes, up to `credit`.
+//
+// A chunked upload may send `bytes` more. Never dropped.
+//
 // The pipeline began to play the source.
 //
 // A prediction for one processed frame of the source.
@@ -2415,7 +2438,7 @@ type Message struct {
 	Error      *ErrorMessage
 	Pong       *Pong
 	Prediction *PredictionMessage
-	Result     *Result
+	Result     *CommandResult
 	Send       *Send
 	Start      *StartMessage
 	Status     *StatusMessage

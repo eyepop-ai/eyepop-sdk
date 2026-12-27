@@ -31,6 +31,7 @@ jobs:
               - 'node/packages/pipeline/src/protocol.generated.ts'
               - 'go/internal/protocol/**'
               - 'rust/crates/eyepop/src/protocol.rs'
+              - 'cs/src/EyePop/Protocol.generated.cs'
             node:
               - 'node/**'
               - 'protocol/**'

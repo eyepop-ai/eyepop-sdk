@@ -7,9 +7,9 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
     public static Step OnMessage(Playback playback, Message message, object source) =>
         message switch
         {
-            UsageMessage usage => new Step(Counted(playback, usage.MilliComputeUnits)),
-            EndMessage end => new Step(Ended(playback, end)),
-            PredictionMessage prediction => new Step(playback, ResultOf(playback, prediction, source)),
+            { Usage: { } usage } => new Step(Counted(playback, usage.MilliComputeUnits ?? 0)),
+            { End: { } end } => new Step(Ended(playback, end)),
+            { Prediction: { } prediction } => new Step(playback, ResultOf(playback, prediction, source)),
             _ => new Step(playback, ServerStatus.StatusOf(message)),
         };
 
@@ -25,15 +25,15 @@ internal sealed record Playback(long UnitsBefore, long UnitsNow, RunEndReason Re
         var counted = Counted(playback, end.MilliComputeUnits ?? playback.UnitsNow);
         var reason = end.Reason switch
         {
-            EndReason.Eos => RunEndReason.Eos,
-            EndReason.Preempted => RunEndReason.Preempted,
+            Protocol.Reason.Eos => RunEndReason.Eos,
+            Protocol.Reason.Preempted => RunEndReason.Preempted,
             _ => playback.Reason,
         };
         return counted with { Reason = reason };
     }
 
     private static Result ResultOf(Playback playback, PredictionMessage message, object source) =>
-        new() { Source = source, Predictions = [message.Prediction], ComputeUnits = ComputeUnitsOf(playback) };
+        new() { Source = source, Predictions = [message.Prediction.WithObjectsListed()], ComputeUnits = ComputeUnitsOf(playback) };
 
     private static double ComputeUnitsOf(Playback playback) => (playback.UnitsBefore + playback.UnitsNow) / 1000.0;
 }

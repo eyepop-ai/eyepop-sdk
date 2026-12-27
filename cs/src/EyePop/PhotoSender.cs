@@ -30,9 +30,8 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
         var socket = await Retry.TryOnceAsync(
             connection.SocketAsync, settings.Timeout, dependencies.TimeProvider, cancellationToken).ConfigureAwait(false);
         var sourceId = $"photo-{Interlocked.Increment(ref photosSent)}";
-        var setSource = new SetSource(photo)
+        var setSource = SetSource.For(sourceId, photo) with
         {
-            Id = sourceId,
             Url = origin.Url,
             AssetUuid = origin.AssetUuid,
             Upload = origin.Upload,
@@ -50,9 +49,9 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
                 answer = PhotoAnswer.Collect(answer, message);
                 if (ServerStatus.StatusOf(message) is { } status)
                     await reportStatusAsync(status, askOver).ConfigureAwait(false);
-                if (message is StartMessage)
+                if (message.Start is not null)
                     started.TrySetResult();
-                return message is EndMessage;
+                return message.End is not null;
             },
             origin.Media,
             tryOver.Token);
@@ -65,7 +64,7 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
         catch (Exception failure) when (
             failure is OperationCanceledException or EyePopException { Code: ErrorCode.TimedOut })
         {
-            var stopSource = new StopSource { Id = sourceId };
+            var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = sourceId };
             socket.SendIfThereIsRoom(stopSource);
             throw;
         }

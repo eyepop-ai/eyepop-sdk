@@ -13,12 +13,12 @@ internal sealed record PhotoAnswer
     public static PhotoAnswer Collect(PhotoAnswer answer, Message message) =>
         message switch
         {
-            PredictionMessage prediction => answer with { Predictions = [.. answer.Predictions!, prediction.Prediction] },
-            UsageMessage usage => answer with { MilliComputeUnits = usage.MilliComputeUnits },
-            EndMessage end => answer with
+            { Prediction: { } prediction } => answer with { Predictions = [.. answer.Predictions!, prediction.Prediction] },
+            { Usage: { } usage } => answer with { MilliComputeUnits = usage.MilliComputeUnits ?? 0 },
+            { End: { } end } => answer with
             {
                 MilliComputeUnits = end.MilliComputeUnits ?? answer.MilliComputeUnits,
-                EndedEarly = end.Reason is EndReason.Preempted or EndReason.Stopped,
+                EndedEarly = end.Reason is Reason.Preempted or Reason.Stopped,
             },
             _ => answer,
         };
@@ -34,7 +34,7 @@ internal sealed record PhotoAnswer
         return new Result
         {
             Source = source,
-            Predictions = Predictions ?? throw new EyePopException(ErrorCode.UnexpectedAnswer),
+            Predictions = [.. (Predictions ?? throw new EyePopException(ErrorCode.UnexpectedAnswer)).Select(prediction => prediction.WithObjectsListed())],
             ComputeUnits = computeUnits,
         };
     }

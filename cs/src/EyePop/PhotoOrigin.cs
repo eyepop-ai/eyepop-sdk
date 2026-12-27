@@ -10,7 +10,7 @@ internal sealed record PhotoOrigin
 
     public SetSourceUpload? Upload { get; private init; }
 
-    public IReadOnlyList<GroupMember>? Group { get; private init; }
+    public List<GroupMember>? Group { get; private init; }
 
     public ReadOnlyMemory<byte>? Media { get; private init; }
 
@@ -38,12 +38,12 @@ internal sealed record PhotoOrigin
         {
             if (member.Address is { } address)
             {
-                groupMembers.Add(new GroupMemberUrl { Url = address });
+                groupMembers.Add(new GroupMember { Url = address });
                 continue;
             }
             var image = await ReadImageAsync(member, openFile, cancellationToken).ConfigureAwait(false);
             var upload = new GroupMemberUploadUpload { ContentType = ContentTypeOf(member), Bytes = image.Length };
-            groupMembers.Add(new GroupMemberUpload { Upload = upload });
+            groupMembers.Add(new GroupMember { Upload = upload });
             uploadedImages.AddRange(image);
         }
         ReadOnlyMemory<byte>? media = null;

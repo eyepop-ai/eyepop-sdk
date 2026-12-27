@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="EyePop.Tests" />
+    <Using Include="EyePop.Protocol" />
   </ItemGroup>
 
   <ItemGroup>

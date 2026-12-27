@@ -36,14 +36,14 @@ public class ConnectionTests
     private static async Task<Task> AskAsync(
         PipelineSocket socket, FakeServerSocket server, string id, Func<Message, CancellationToken, ValueTask<bool>>? receiveAnswer = null)
     {
-        var stopSource = new StopSource { Id = id };
+        var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = id };
         var asked = socket.AskAsync(stopSource, receiveAnswer ?? LastAtOnce, media: null, TestCancellation);
         await server.ReceiveAsync();
         return asked;
     }
 
     private static SetSource UploadedSource(string id) =>
-        new() { Id = id, Upload = new SetSourceUpload { ContentType = "image/jpeg" } };
+        new() { Type = SetSourceType.SetSource, Id = id, Upload = new SetSourceUpload { ContentType = "image/jpeg" } };
 
     private async Task<Task> StallASendAndQueueAnotherAsync(PipelineSocket socket, FakeServerSocket server)
     {
@@ -180,7 +180,7 @@ public class ConnectionTests
         var (socket, server) = await ConnectAsync();
         var reading = new TaskCompletionSource();
         using var cancellation = new CancellationTokenSource();
-        var slowSource = new StopSource { Id = "slow" };
+        var slowSource = new StopSource { Type = StopSourceType.StopSource, Id = "slow" };
         var slow = socket.AskAsync(slowSource, async (_, askOver) =>
         {
             reading.SetResult();
@@ -234,7 +234,7 @@ public class ConnectionTests
     {
         var (socket, server) = await ConnectAsync();
         var first = await AskAsync(socket, server, "source");
-        var stopSource = new StopSource { Id = "source" };
+        var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = "source" };
 
         var second = socket.AskAsync(stopSource, LastAtOnce, media: null, TestCancellation);
         await Assert.ThrowsAsync<InvalidOperationException>(() => second.WaitAsync(RealTimeLimit, TestCancellation));

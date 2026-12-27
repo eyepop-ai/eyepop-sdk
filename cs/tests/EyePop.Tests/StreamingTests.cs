@@ -108,7 +108,7 @@ public partial class StreamingTests
         Assert.Equal((StatusState.Warming, "eyepop.person:latest"), (warming.State, warming.Ability));
         Assert.Same(media, firstResult.Source);
         Assert.Equal((1, 0.5), (Assert.Single(firstResult.Predictions).Seconds, firstResult.ComputeUnits));
-        Assert.Empty(firstResult.Predictions[0].Objects);
+        Assert.Empty(firstResult.Predictions[0].Objects!);
         Assert.Equal((StatusState.Warning, "slow output"), (warning.State, warning.Message));
         Assert.Equal((StatusState.Dropped, 3L), (dropped.State, dropped.Count));
         Assert.Equal((2, 1.5), (Assert.Single(secondResult.Predictions).Seconds, secondResult.ComputeUnits));
@@ -119,7 +119,7 @@ public partial class StreamingTests
     [Fact]
     public void A_preempted_source_ends_the_run_as_preempted()
     {
-        var preempted = new EndMessage { Reason = "preempted", MilliComputeUnits = 250 };
+        var preempted = new EndMessage { Type = EndMessageType.End, Id = "source", Reason = Reason.Preempted, MilliComputeUnits = 250 };
 
         var step = Playback.OnMessage(Playback.New, preempted, Camera);
 

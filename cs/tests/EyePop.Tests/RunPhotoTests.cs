@@ -26,7 +26,7 @@ public class RunPhotoTests
         var sent = Assert.Single(eyePop.Photos);
         Assert.Equal("/api/v1/pipeline", sent.Url.AbsolutePath);
         Assert.Equal(["request application/json", "image image/*"], sent.Parts);
-        Assert.Contains("""{"fps":"1/2","pop":{"components":[{"type":"inference","ability":"eyepop.person:latest"}]}}""", sent.Body);
+        Assert.Contains("""{"fps":"1/2","pop":{"components":[{"ability":"eyepop.person:latest","type":"inference"}]}}""", sent.Body);
         Assert.Contains("pixels", sent.Body);
         Assert.Same(photo, result.Source);
         Assert.Equal(1.5, result.ComputeUnits);

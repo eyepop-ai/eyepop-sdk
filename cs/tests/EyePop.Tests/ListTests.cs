@@ -120,7 +120,7 @@ public class ListTests
         var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
         var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
 
-        await SendForAsync(server, catId, "error", ""","error":"queue_full" """);
+        await SendForAsync(server, catId, "error", ""","error":"queue_full","message":"" """);
         await AnswerAsync(server, dogId, 1);
         var resentId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
         await AnswerAsync(server, resentId, 2);
@@ -139,7 +139,7 @@ public class ListTests
         var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
         await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
 
-        await SendForAsync(server, dogId, "error", ""","error":"ability_unavailable" """);
+        await SendForAsync(server, dogId, "error", ""","error":"ability_unavailable","message":"" """);
 
         var failure = await Assert.ThrowsAsync<EyePopException>(() => running.WaitAsync(RealTimeLimit, TestCancellation));
         Assert.Equal(ErrorCode.AbilityUnavailable, failure.Code);

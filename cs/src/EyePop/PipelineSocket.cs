@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -15,6 +16,10 @@ internal sealed class PipelineSocket
     private const byte ChunkOfUpload = 1;
     private const byte CombinedUpload = 2;
     private const int CombinedPrefixBytes = 5;
+
+    // A message of a newer type is skipped, so a server that adds one breaks nobody. A known message that does not read ends the socket.
+    private static readonly FrozenSet<string?> KnownMessageTypes = FrozenSet.Create<string?>(
+        "result", "send", "credit", "start", "prediction", "dropped", "usage", "status", "warning", "end", "done", "pong", "error");
 
     private readonly WebSocket webSocket;
     private readonly Channel<OutgoingFrame> unsent = Channel.CreateBounded<OutgoingFrame>(FramesWaitingToBeSent);
@@ -159,7 +164,7 @@ internal sealed class PipelineSocket
             }
             if (quitting)
             {
-                var quit = new Quit { Id = "quit" };
+                var quit = new Quit { Type = QuitType.Quit, Id = "quit" };
                 var quitFrame = CommandFrame(quit);
                 await SendFrameAsync(quitFrame).ConfigureAwait(false);
             }
@@ -229,7 +234,7 @@ internal sealed class PipelineSocket
             alreadyEnded = failure is not null;
         }
         string? id;
-        Message message;
+        Message? message;
         try
         {
             (id, message) = Read(messageBytes, messageType);
@@ -241,19 +246,22 @@ internal sealed class PipelineSocket
             return;
         }
 
+        if (message is not { } known)
+            return;
+
         if (!string.IsNullOrEmpty(id))
         {
             if (!alreadyEnded)
-                await DeliverAsync(id, message).ConfigureAwait(false);
+                await DeliverAsync(id, known).ConfigureAwait(false);
         }
-        else if (message is ErrorMessage error)
+        else if (known.Error is { } error)
         {
             var serverError = new EyePopException(error.Error, error.Message);
             End(serverError, error.Error);
         }
     }
 
-    private static (string? Id, Message Message) Read(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
+    private static (string? Id, Message? Message) Read(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType)
     {
         if (messageType != WebSocketMessageType.Text)
             throw new EyePopException(ErrorCode.UnexpectedAnswer);
@@ -262,8 +270,15 @@ internal sealed class PipelineSocket
         var root = document.RootElement;
         _ = root.GetProperty("type").GetString() ?? throw new EyePopException(ErrorCode.UnexpectedAnswer);
         var id = root.TryGetProperty("id", out var idProperty) ? idProperty.GetString() : null;
-        var message = root.Deserialize<Message>(Json.Options)!;
-        return (id, message);
+        return (id, MessageIn(root));
+    }
+
+    internal static Message? MessageIn(JsonElement root)
+    {
+        var type = root.GetProperty("type").GetString();
+        if (!KnownMessageTypes.Contains(type))
+            return null;
+        return root.Deserialize<Message>(Json.Options);
     }
 
     private async Task DeliverAsync(string id, Message message)
@@ -323,7 +338,7 @@ internal sealed class PipelineSocket
             End(silence);
             return;
         }
-        var ping = new Ping { Id = "ping" };
+        var ping = new Ping { Type = PingType.Ping, Id = "ping" };
         var pingFrame = CommandFrame(ping) with { IsHeartbeat = true };
         unsent.Writer.TryWrite(pingFrame);
     }
@@ -357,20 +372,20 @@ internal sealed class PipelineSocket
 
     private static EyePopException? FailureIn(Message message) => message switch
     {
-        ErrorMessage error => new EyePopException(error.Error, error.Message),
-        EndMessage { Reason: EndReason.Error } end => new EyePopException(ErrorCode.SourceFailed, end.Message),
+        { Error: { } error } => new EyePopException(error.Error, error.Message),
+        { End: { Reason: Reason.Error } end } => new EyePopException(ErrorCode.SourceFailed, end.Message),
         _ => null,
     };
 
     private static OutgoingFrame CommandFrame(ICommand command)
     {
-        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, Json.Options);
+        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType(), Json.Options);
         return new OutgoingFrame(commandJson, WebSocketMessageType.Text);
     }
 
     private static OutgoingFrame CombinedFrame(ICommand command, ReadOnlyMemory<byte> media)
     {
-        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, Json.Options);
+        var commandJson = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType(), Json.Options);
         var combinedBytes = new byte[CombinedPrefixBytes + commandJson.Length + media.Length];
         combinedBytes[0] = CombinedUpload;
         var commandLength = combinedBytes.AsSpan(1);

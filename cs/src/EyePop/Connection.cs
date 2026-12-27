@@ -64,10 +64,10 @@ internal sealed class Connection(Settings settings, Dependencies dependencies, T
 
     private async Task<bool> SetPopAsync(PipelineSocket socket, CancellationToken cancellationToken)
     {
-        var setPop = new SetPop { Id = "pop", Pop = pop };
+        var setPop = new SetPop { Type = SetPopType.SetPop, Id = "pop", Pop = pop };
         await socket.AskAsync(
             setPop,
-            (message, _) => ValueTask.FromResult(message is ResultMessage),
+            (message, _) => ValueTask.FromResult(message.Result is not null),
             media: null,
             cancellationToken).ConfigureAwait(false);
         return true;
