@@ -41,17 +41,15 @@ export async function refusalOf(response: Response): Promise<Error> {
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
-function refusalIn(text: string): { pipelineApiCode?: string; message: string | undefined } {
+function refusalIn(text: string): { pipelineApiCode?: string; message: string } {
   try {
     const { error, message } = JSON.parse(text)
-    if (isCode(error)) return { pipelineApiCode: error, message: wordsIn(message) }
-    return { message: wordsIn(message ?? error?.message ?? text) }
+    if (isCode(error)) return { pipelineApiCode: error, message }
+    return { message: message ?? error?.message ?? text }
   } catch {
     return { message: text }
   }
 }
-
-const wordsIn = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 const isCode = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value)
 

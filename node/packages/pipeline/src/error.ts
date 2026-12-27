@@ -25,7 +25,8 @@ export class EyePopError extends Error {
    * @param cause The error that `fetch`, `readFile` or reading an answer threw.
    */
   constructor(code: ErrorCode | (string & {}), message?: string, cause?: unknown) {
-    const text = message || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`
+    const givenMessage = typeof message === 'string' ? message : undefined
+    const text = givenMessage || messagesOfOwnCodes[code as ErrorCode] || `EyePop answered with ${code}.`
     const options = cause === undefined ? undefined : { cause }
     super(text, options)
     this.code = code
