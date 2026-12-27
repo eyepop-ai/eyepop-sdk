@@ -237,6 +237,12 @@ test("the compute API's rate limit is tried again", async () => {
   assert.equal(exchanges, 2)
 })
 
+test('a plain text refusal from the pipeline API still has a code', async () => {
+  const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
+
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
+})
+
 test('an answer without a list of predictions or without a token throws unexpected_answer', async () => {
   for (const server of [
     { upload: Response.json({}) },
