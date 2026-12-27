@@ -289,7 +289,9 @@ test("the compute API's rate limit is tried again", async () => {
 test('a plain text refusal from the pipeline API still has a code', async () => {
   const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', message: 'no access' })
+  const refusal = await createRun({ fetch, env })(ability, photo).catch((error) => error)
+
+  assert.deepEqual([refusal.code, refusal.message, refusal.cause], ['forbidden', 'no access', undefined])
 })
 
 test('an answer without predictions or without a token throws unexpected_answer', async () => {

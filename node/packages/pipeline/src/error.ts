@@ -21,7 +21,7 @@ export class EyePopError extends Error {
   readonly code: ErrorCode | (string & {})
 
   /**
-   * @param message What the server or `readFile` said. Without one, the SDK's own text for the code.
+   * @param message What went wrong, such as the server's words. Without one, the SDK's own text for the code.
    * @param cause The error that `fetch`, `readFile` or reading an answer threw.
    */
   constructor(code: ErrorCode | (string & {}), message?: string, cause?: unknown) {
