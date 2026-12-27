@@ -1835,7 +1835,6 @@ export interface Config {
      * of a list waits in line or a video file uploads.
      */
     timeoutMs?: number;
-    [property: string]: unknown;
 }
 
 /**

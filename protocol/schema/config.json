@@ -4,6 +4,7 @@
   "title": "config",
   "description": "Settings for one run or pipeline. Whatever is left out comes from the environment, then from the defaults.",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "apiKey": {
       "type": "string",
