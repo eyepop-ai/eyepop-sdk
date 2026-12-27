@@ -99,8 +99,8 @@ async function stream(mediaRun: MediaRun, connection: Connection): Promise<void>
   const origin = path === undefined ? media.media : await fileAt(path, connection.context.readFile)
   stop.throwIfAborted()
   const startSource = () => start(mediaRun, connection, origin)
-  const retries = media.kind === 'video' ? untilStarted : wholeRun
-  return retries(startSource, connection.context, tries)
+  const retrySource = media.kind === 'video' ? untilStarted : wholeRun
+  return retrySource(startSource, connection.context, tries)
 }
 
 async function untilStarted(startSource: Start, context: Context, tries: Tries): Promise<void> {
