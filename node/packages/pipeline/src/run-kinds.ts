@@ -1,18 +1,21 @@
-import { runList } from './list-run.ts'
-import { type Player, type Retries, runMedia } from './media-run.ts'
-import { runPhoto } from './photo-run.ts'
+import { playList } from './list-run.ts'
+import { type Player, playMedia, type Retries } from './media-run.ts'
+import { playPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
 import { type Playable, type PlayableFile, type PlayableOverSocket, playableOf } from './playable.ts'
 import { retrying } from './retry.ts'
+import { type Play, type Report, startAwaitableRun, startRun } from './run-stream.ts'
 import type { Result, Run, Source } from './types.ts'
 
 export interface Means extends Player {
   upload(photo: PlayableFile, tries: PhotoTries): Promise<Result>
   openSender(): PhotoSender
   closeSender(sender: PhotoSender): void
+  readonly pipelineClosing: AbortSignal
 }
 
 export type Started = Run | (Run & Promise<Result>) | (Run & Promise<Result[]>)
+type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
 type Start<Kind extends Playable> = (playable: Kind, means: Means) => Started
 type Kinds = { [Name in Playable['kind']]: Start<Extract<Playable, { kind: Name }>> }
 
@@ -24,44 +27,75 @@ const untilStarted: Retries = async (start, context, tries) => {
 const wholeRun: Retries = (start, context, tries) =>
   retrying(async () => (await start()).ended, { ...context, timeoutMs: Infinity }, tries)
 
-function runOverOwnSocket(photo: PlayableOverSocket, { openSender, closeSender, whenFinished }: Means) {
+async function playOverOwnSocket(
+  photo: PlayableOverSocket,
+  { openSender, closeSender }: Means,
+  report: Report,
+  stop: AbortSignal,
+) {
   const sender = openSender()
-  return runPhoto(
-    (tries) => sendPhoto(sender, photo, tries),
-    () => {
-      closeSender(sender)
-      whenFinished()
-    },
-  )
+  const send = (tries: PhotoTries) => sendPhoto(sender, photo, tries)
+  try {
+    return await playPhoto(send, report, stop)
+  } finally {
+    closeSender(sender)
+  }
+}
+
+function startPhoto(photo: PlayableFile, { upload, pipelineClosing }: Means) {
+  const send = (tries: PhotoTries) => upload(photo, tries)
+  const play: Play<Result> = (report, stop) => playPhoto(send, report, stop)
+  return startAwaitableRun(play, pipelineClosing)
+}
+
+function startOverOwnSocket(photo: PlayableOverSocket, means: Means) {
+  const play: Play<Result> = (report, stop) => playOverOwnSocket(photo, means, report, stop)
+  return startAwaitableRun(play, means.pipelineClosing)
+}
+
+function startMedia(media: PlayableMedia, retries: Retries, player: Player, pipelineClosing: AbortSignal): Run {
+  const play: Play<void> = (report, stop) => playMedia(media, retries, player, report, stop)
+  return startRun(play, pipelineClosing)
+}
+
+function startList(sources: Source[], play: Play<Result[]>, pipelineClosing: AbortSignal) {
+  const canBeAwaited = sources.every((source) => ['photo', 'asset', 'group'].includes(playableOf(source).kind))
+  return canBeAwaited ? startAwaitableRun(play, pipelineClosing) : startRun(play, pipelineClosing)
+}
+
+async function playListOverSharedSocket(sources: Source[], means: Means, report: Report, stop: AbortSignal) {
+  const { openSender, closeSender, connect, pipelineClosing } = means
+  const sharedSender = openSender()
+  const item: Means = {
+    upload: (photo, tries) => sendPhoto(sharedSender, photo, tries),
+    openSender: () => sharedSender,
+    closeSender: () => {},
+    connect,
+    pipelineClosing,
+  }
+  const startItem = (source: Source) => {
+    const playable = playableOf(source)
+    return runPlayable(playable, item)
+  }
+  try {
+    return await playList(sources, startItem, report, stop)
+  } finally {
+    closeSender(sharedSender)
+  }
+}
+
+function startListOverSharedSocket(sources: Source[], means: Means) {
+  const play: Play<Result[]> = (report, stop) => playListOverSharedSocket(sources, means, report, stop)
+  return startList(sources, play, means.pipelineClosing)
 }
 
 const kinds: Kinds = {
-  photo: (photo, { upload }) => runPhoto((tries) => upload(photo, tries)),
-  asset: runOverOwnSocket,
-  group: runOverOwnSocket,
-  video: (video, means) => runMedia(video, untilStarted, means),
-  livestream: (livestream, means) => runMedia(livestream, wholeRun, means),
-  list: ({ sources }, { openSender, closeSender, connect, whenFinished }) => {
-    const sharedSender = openSender()
-    const item: Means = {
-      upload: (photo, tries) => sendPhoto(sharedSender, photo, tries),
-      openSender: () => sharedSender,
-      closeSender: () => {},
-      connect,
-      whenFinished: () => {},
-    }
-    return runList(
-      sources,
-      (source) => {
-        const playable = playableOf(source)
-        return runPlayable(playable, item)
-      },
-      () => {
-        closeSender(sharedSender)
-        whenFinished()
-      },
-    )
-  },
+  photo: startPhoto,
+  asset: startOverOwnSocket,
+  group: startOverOwnSocket,
+  video: (video, means) => startMedia(video, untilStarted, means, means.pipelineClosing),
+  livestream: (livestream, means) => startMedia(livestream, wholeRun, means, means.pipelineClosing),
+  list: ({ sources }, means) => startListOverSharedSocket(sources, means),
 }
 
 export function runPlayable(playable: Playable, means: Means): Started {
@@ -72,10 +106,17 @@ export function failedRun(source: Source | Source[], error: unknown): Started {
   const fail = () => {
     throw error
   }
-  if (Array.isArray(source)) return runList(source, fail, () => {})
+  const neverClosing = new AbortController().signal
+  if (Array.isArray(source)) {
+    const playFailedList: Play<Result[]> = (report, stop) => playList(source, fail, report, stop)
+    return startList(source, playFailedList, neverClosing)
+  }
   const playable = playableOf(source)
   if (playable.kind === 'video' || playable.kind === 'livestream') {
-    return runMedia(playable, untilStarted, { connect: fail, whenFinished: () => {} })
+    const failingPlayer: Player = { connect: fail }
+    return startMedia(playable, untilStarted, failingPlayer, neverClosing)
   }
-  return runPhoto(async () => fail())
+  const failToSend = async (): Promise<Result> => fail()
+  const playFailedPhoto: Play<Result> = (report, stop) => playPhoto(failToSend, report, stop)
+  return startAwaitableRun(playFailedPhoto, neverClosing)
 }

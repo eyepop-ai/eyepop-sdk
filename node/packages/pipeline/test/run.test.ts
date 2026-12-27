@@ -613,6 +613,18 @@ test('a photo stopped and never awaited leaves no unhandled rejection', async (t
   assert.equal(unhandled.mock.callCount(), 0)
 })
 
+test('a photo stopped from its result listener still ends with eos', async () => {
+  const { fetch } = fakeServer({})
+  const endReasons: string[] = []
+  const run = createRun({ fetch, env })(ability, photo)
+  run.on('result', () => run.stop()).on('end', (end) => endReasons.push(end.reason))
+
+  await run
+  await sleep(10)
+
+  assert.deepEqual(endReasons, ['eos'])
+})
+
 test('a busy token exchange is tried again', async () => {
   const answers = [busy(), Response.json({ access_token: 'token', expires_in: 3600 })]
   const { fetch, requests } = fakeServer({ exchange: () => answers.shift() ?? Response.error() })

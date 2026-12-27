@@ -1,55 +1,28 @@
 import { aborted } from './abort.ts'
-import { EyePopError } from './error.ts'
 import type { PhotoTries } from './photo-sender.ts'
-import { emit, type Listeners, listenerFor, newListeners, reported } from './run-events.ts'
-import type { Result, Run } from './types.ts'
+import type { Played, Report } from './run-stream.ts'
+import type { Result } from './types.ts'
 
-interface PhotoRun {
-  readonly upload: (tries: PhotoTries) => Promise<Result>
-  readonly whenOver: () => void
-  readonly listeners: Listeners
-  readonly state: { readonly stopping: AbortController }
-}
-
-export function runPhoto(
+export async function playPhoto(
   upload: (tries: PhotoTries) => Promise<Result>,
-  whenOver: () => void = () => {},
-): Run & Promise<Result> {
-  const photoRun: PhotoRun = {
-    upload,
-    whenOver,
-    listeners: newListeners(),
-    state: { stopping: new AbortController() },
-  }
-  const uploading = uploaded(photoRun)
-  const finished = reported(photoRun.listeners, uploading)
-  const on = listenerFor(photoRun.listeners, finished)
-  const stop = () => stopPhoto(photoRun)
-  return Object.assign(finished, { on, stop })
-}
-
-async function uploaded({ upload, whenOver, listeners, state }: PhotoRun): Promise<Result> {
-  const { stopping } = state
+  report: Report,
+  stop: AbortSignal,
+): Promise<Played<Result>> {
+  const endAsStopped = () => report('end', { computeUnits: 0, reason: 'stopped' })
+  stop.addEventListener('abort', endAsStopped, { once: true })
   const tries: PhotoTries = {
-    stop: stopping.signal,
-    onRetry: (error, retryInMs) => emit(listeners, 'status', { state: 'retrying', error, retryInMs }),
-    onStatus: (status) => emit(listeners, 'status', status),
-    onPreempted: (computeUnits) => emit(listeners, 'end', { computeUnits, reason: 'preempted' }),
+    stop,
+    onRetry: (error, retryInMs) => report('status', { state: 'retrying', error, retryInMs }),
+    onStatus: (status) => report('status', status),
+    onPreempted: (computeUnits) => report('end', { computeUnits, reason: 'preempted' }),
   }
+  const uploading = upload(tries)
+  const stoppedByUser = aborted(stop).then(() => Promise.reject(stop.reason))
   try {
-    const uploading = upload(tries)
-    const stoppedByUser = aborted(stopping.signal).then(() => Promise.reject(stopping.signal.reason))
     const result = await Promise.race([uploading, stoppedByUser])
-    emit(listeners, 'result', result)
-    emit(listeners, 'end', { computeUnits: result.computeUnits, reason: 'eos' })
-    return result
+    report('result', result)
+    return { end: { computeUnits: result.computeUnits, reason: 'eos' }, value: result }
   } finally {
-    whenOver()
+    stop.removeEventListener('abort', endAsStopped)
   }
-}
-
-function stopPhoto({ listeners, state }: PhotoRun): void {
-  emit(listeners, 'end', { computeUnits: 0, reason: 'stopped' })
-  const stopped = new EyePopError('stopped')
-  state.stopping.abort(stopped)
 }

@@ -20,7 +20,7 @@ interface OpenedPipeline {
   readonly tokens: TokenStore
   readonly pipelineApi: PipelineApi
   readonly pop: Pop
-  readonly state: { closed: boolean; readonly runs: Set<Run> }
+  readonly closing: AbortController
 }
 
 export function newClient(dependencies: Dependencies): Client {
@@ -37,7 +37,7 @@ export function openPipeline({ dependencies, tokens }: Client, pop: string | Pop
     tokens,
     pipelineApi,
     pop: wholePop,
-    state: { closed: false, runs: new Set() },
+    closing: new AbortController(),
   }
 
   function run(photo: Photo): Run & Promise<Result>
@@ -54,32 +54,29 @@ export function openPipeline({ dependencies, tokens }: Client, pop: string | Pop
 }
 
 function runOn(opened: OpenedPipeline, source: Source | Source[]): Started {
-  if (opened.state.closed) {
+  if (opened.closing.signal.aborted) {
     const refusal = new EyePopError('pipeline_closed')
     return failedRun(source, refusal)
   }
   const playable = playableOf(source)
-  const forget = () => opened.state.runs.delete(started)
   const means: Means = {
-    upload: (photo, tries) => uploadPhoto(opened.pipelineApi, opened.pop, photo, tries).finally(forget),
+    upload: (photo, tries) => uploadPhoto(opened.pipelineApi, opened.pop, photo, tries),
     openSender: () => {
       const connection = connectionOf(opened)
       return newPhotoSender(connection)
     },
     closeSender: closePhotoSender,
     connect: () => connectionOf(opened),
-    whenFinished: forget,
+    pipelineClosing: opened.closing.signal,
   }
-  const started = runPlayable(playable, means)
-  opened.state.runs.add(started)
-  return started
+  return runPlayable(playable, means)
 }
 
 function connectionOf({ context, tokens, pop }: OpenedPipeline): Connection {
   return newConnection(context, tokens, pop)
 }
 
-function closePipeline({ state }: OpenedPipeline): void {
-  state.closed = true
-  for (const started of state.runs) started.stop()
+function closePipeline({ closing }: OpenedPipeline): void {
+  const stopped = new EyePopError('stopped')
+  closing.abort(stopped)
 }
