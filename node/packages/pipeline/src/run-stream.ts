@@ -24,13 +24,14 @@ interface RunStream {
 }
 
 export function startRun(play: Play<unknown>, pipelineClosing: AbortSignal): Run {
-  const { on, stop } = started(play, pipelineClosing, false)
-  return { on, stop }
+  const { runStream, finished } = started(play, pipelineClosing, false)
+  return methodsOf(runStream, finished)
 }
 
 export function startAwaitableRun<Value>(play: Play<Value>, pipelineClosing: AbortSignal): Run & Promise<Value> {
-  const { finished, on, stop } = started(play, pipelineClosing, true)
-  return Object.assign(finished, { on, stop })
+  const { runStream, finished } = started(play, pipelineClosing, true)
+  const methods = methodsOf(runStream, finished)
+  return Object.assign(finished, methods)
 }
 
 function started<Value>(play: Play<Value>, pipelineClosing: AbortSignal, awaitable: boolean) {
@@ -40,31 +41,35 @@ function started<Value>(play: Play<Value>, pipelineClosing: AbortSignal, awaitab
   const runStream: RunStream = { awaitable, stopping, state: { over: false, callbacks } }
   const report: Report = (event, value) => emit(runStream, event, value)
   const playing = play(report, stopSignal)
-  const finished: Promise<Value> = playedToEnd(runStream, playing)
-    .catch((error) => {
-      const alreadyEnded = runStream.state.over
-      emit(runStream, 'error', error)
-      if (alreadyEnded) handled(finished)
-      throw error
-    })
-    .finally(() => {
-      stopSignal.removeEventListener('abort', expectRejection)
-      stopping.abort()
-    })
-  const expectRejection = () => {
-    if (awaitable) handled(finished)
-  }
-  stopSignal.addEventListener('abort', expectRejection, { once: true })
+  const finished = finishedRun(runStream, playing, stopSignal)
+  return { runStream, finished }
+}
+
+function methodsOf(runStream: RunStream, finished: Promise<unknown>): Run {
   const on: On = function (event, callback) {
-    runStream.state.callbacks[event].push(callback)
-    if (event === 'error') handled(finished)
+    listen(runStream, finished, event, callback)
     return this
   }
-  const stop = () => {
-    const stopped = new EyePopError('stopped')
-    stopping.abort(stopped)
+  const stop = () => stopRun(runStream)
+  return { on, stop }
+}
+
+function finishedRun<Value>(
+  runStream: RunStream,
+  playing: Promise<Played<Value>>,
+  stopSignal: AbortSignal,
+): Promise<Value> {
+  const expectRejection = () => {
+    if (runStream.awaitable) handled(finished)
   }
-  return { finished, on, stop }
+  const finished: Promise<Value> = playedToEnd(runStream, playing)
+    .catch((error) => failed(runStream, finished, error))
+    .finally(() => {
+      stopSignal.removeEventListener('abort', expectRejection)
+      runStream.stopping.abort()
+    })
+  stopSignal.addEventListener('abort', expectRejection, { once: true })
+  return finished
 }
 
 async function playedToEnd<Value>(runStream: RunStream, playing: Promise<Played<Value>>): Promise<Value> {
@@ -72,6 +77,28 @@ async function playedToEnd<Value>(runStream: RunStream, playing: Promise<Played<
   emit(runStream, 'end', end)
   if (runStream.awaitable && end.reason === 'stopped') throw new EyePopError('stopped')
   return value
+}
+
+function failed(runStream: RunStream, finished: Promise<unknown>, error: EyePopError): never {
+  const alreadyEnded = runStream.state.over
+  emit(runStream, 'error', error)
+  if (alreadyEnded) handled(finished)
+  throw error
+}
+
+function listen<Event extends keyof RunEvents>(
+  { state }: RunStream,
+  finished: Promise<unknown>,
+  event: Event,
+  callback: (value: RunEvents[Event]) => void,
+): void {
+  state.callbacks[event].push(callback)
+  if (event === 'error') handled(finished)
+}
+
+function stopRun({ stopping }: RunStream): void {
+  const stopped = new EyePopError('stopped')
+  stopping.abort(stopped)
 }
 
 function emit<Event extends keyof RunEvents>({ state }: RunStream, event: Event, value: RunEvents[Event]): void {

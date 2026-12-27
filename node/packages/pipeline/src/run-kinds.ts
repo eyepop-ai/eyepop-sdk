@@ -34,19 +34,28 @@ async function playOverOwnSocket(
   stop: AbortSignal,
 ) {
   const sender = openSender()
+  const send = (tries: PhotoTries) => sendPhoto(sender, photo, tries)
   try {
-    return await playPhoto((tries) => sendPhoto(sender, photo, tries), report, stop)
+    return await playPhoto(send, report, stop)
   } finally {
     closeSender(sender)
   }
 }
 
+function startPhoto(photo: PlayableFile, { upload, pipelineClosing }: Means) {
+  const send = (tries: PhotoTries) => upload(photo, tries)
+  const play: Play<Result> = (report, stop) => playPhoto(send, report, stop)
+  return startAwaitableRun(play, pipelineClosing)
+}
+
 function startOverOwnSocket(photo: PlayableOverSocket, means: Means) {
-  return startAwaitableRun((report, stop) => playOverOwnSocket(photo, means, report, stop), means.pipelineClosing)
+  const play: Play<Result> = (report, stop) => playOverOwnSocket(photo, means, report, stop)
+  return startAwaitableRun(play, means.pipelineClosing)
 }
 
 function startMedia(media: PlayableMedia, retries: Retries, player: Player, pipelineClosing: AbortSignal): Run {
-  return startRun((report, stop) => playMedia(media, retries, player, report, stop), pipelineClosing)
+  const play: Play<void> = (report, stop) => playMedia(media, retries, player, report, stop)
+  return startRun(play, pipelineClosing)
 }
 
 function startList(sources: Source[], play: Play<Result[]>, pipelineClosing: AbortSignal) {
@@ -75,15 +84,18 @@ async function playListOverSharedSocket(sources: Source[], means: Means, report:
   }
 }
 
+function startListOverSharedSocket(sources: Source[], means: Means) {
+  const play: Play<Result[]> = (report, stop) => playListOverSharedSocket(sources, means, report, stop)
+  return startList(sources, play, means.pipelineClosing)
+}
+
 const kinds: Kinds = {
-  photo: (photo, { upload, pipelineClosing }) =>
-    startAwaitableRun((report, stop) => playPhoto((tries) => upload(photo, tries), report, stop), pipelineClosing),
+  photo: startPhoto,
   asset: startOverOwnSocket,
   group: startOverOwnSocket,
   video: (video, means) => startMedia(video, untilStarted, means, means.pipelineClosing),
   livestream: (livestream, means) => startMedia(livestream, wholeRun, means, means.pipelineClosing),
-  list: ({ sources }, means) =>
-    startList(sources, (report, stop) => playListOverSharedSocket(sources, means, report, stop), means.pipelineClosing),
+  list: ({ sources }, means) => startListOverSharedSocket(sources, means),
 }
 
 export function runPlayable(playable: Playable, means: Means): Started {
@@ -96,11 +108,15 @@ export function failedRun(source: Source | Source[], error: unknown): Started {
   }
   const neverClosing = new AbortController().signal
   if (Array.isArray(source)) {
-    return startList(source, (report, stop) => playList(source, fail, report, stop), neverClosing)
+    const playFailedList: Play<Result[]> = (report, stop) => playList(source, fail, report, stop)
+    return startList(source, playFailedList, neverClosing)
   }
   const playable = playableOf(source)
   if (playable.kind === 'video' || playable.kind === 'livestream') {
-    return startMedia(playable, untilStarted, { connect: fail }, neverClosing)
+    const failingPlayer: Player = { connect: fail }
+    return startMedia(playable, untilStarted, failingPlayer, neverClosing)
   }
-  return startAwaitableRun((report, stop) => playPhoto(async () => fail(), report, stop), neverClosing)
+  const failToSend = async (): Promise<Result> => fail()
+  const playFailedPhoto: Play<Result> = (report, stop) => playPhoto(failToSend, report, stop)
+  return startAwaitableRun(playFailedPhoto, neverClosing)
 }
