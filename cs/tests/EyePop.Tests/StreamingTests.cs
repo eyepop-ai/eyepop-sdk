@@ -185,17 +185,17 @@ public class StreamingTests
 
         await server.CloseAsync("going_away");
         var retrying = await NextAsync<Status>(run);
-        var second = NextAsync<Result>(run);
         var reconnected = await PassTimeUntilAnotherSocketAsync();
         var setSource = await ReceiveSetSourceAsync(reconnected);
         await SendForSourceAsync(reconnected, "start");
         await SendForSourceAsync(reconnected, "usage", ""","milliComputeUnits":500""");
         await SendForSourceAsync(reconnected, "prediction", ""","prediction":{}""");
+        var second = await NextAsync<Result>(run);
 
         Assert.Equal((StatusState.Retrying, ErrorCode.ConnectionFailed), (retrying.State, retrying.Error!.Code));
         Assert.NotNull(retrying.RetryIn);
         Assert.Equal(Camera, (string)setSource["url"]!);
-        Assert.Equal(1.5, (await second).ComputeUnits);
+        Assert.Equal(1.5, second.ComputeUnits);
     }
 
     [Fact]
