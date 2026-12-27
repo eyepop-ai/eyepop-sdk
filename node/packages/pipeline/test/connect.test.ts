@@ -1013,6 +1013,16 @@ test('a list ends only after every item has ended', async (t) => {
   assert.deepEqual([before, list.finishes, list.sockets.length], [[], ['end eos'], 2])
 })
 
+test('stop closes the socket of each livestream in a list', async (t) => {
+  const list = runList(t, [camera, 'rtsp://back-door'])
+  await settle()
+
+  list.run.stop()
+  await settle()
+
+  assert.deepEqual([list.finishes, list.sockets.map(({ closed }) => closed)], [['end stopped'], [true, true]])
+})
+
 test('stop ends every item of a list, and await throws stopped', { timeout: 1000 }, async (t) => {
   const [first, second] = twoPhotos()
   const list = runList(t, [first, second])
