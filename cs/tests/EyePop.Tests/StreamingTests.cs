@@ -217,6 +217,28 @@ public class StreamingTests
     }
 
     [Fact]
+    public async Task A_slow_reader_cannot_push_the_next_try_past_the_timeout()
+    {
+        var timeout = TimeSpan.FromSeconds(10);
+        var tries = 0;
+        Func<CancellationToken, Task<bool>> failingTry = _ =>
+        {
+            tries++;
+            return Task.FromException<bool>(new EyePopException(ErrorCode.ConnectionFailed));
+        };
+        Func<Status, CancellationToken, ValueTask> slowReader = (_, _) =>
+        {
+            eyePop.Time.Advance(timeout + TimeSpan.FromSeconds(1));
+            return ValueTask.CompletedTask;
+        };
+
+        var retrying = Retry.RunAsync(failingTry, timeout, eyePop.Dependencies(), slowReader, TestCancellation);
+
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => retrying.WaitAsync(RealTimeLimit, TestCancellation));
+        Assert.Equal((ErrorCode.ConnectionFailed, 1), (failure.Code, tries));
+    }
+
+    [Fact]
     public async Task A_video_dropped_before_it_starts_is_tried_again()
     {
         await using var run = Client().RunStreamingAsync("eyepop.person:latest", Video, TestCancellation).GetAsyncEnumerator(TestCancellation);

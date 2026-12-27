@@ -29,8 +29,11 @@ internal static class Retry
                     throw;
 
                 var retrying = new Status { State = StatusState.Retrying, Error = failure, RetryIn = wait };
+                var waiting = Task.Delay(wait, timeProvider, cancellationToken);
                 await reportRetryingAsync(retrying, cancellationToken).ConfigureAwait(false);
-                await Task.Delay(wait, timeProvider, cancellationToken).ConfigureAwait(false);
+                await waiting.ConfigureAwait(false);
+                if (timeProvider.GetElapsedTime(startedAt) > timeout)
+                    throw;
             }
         }
     }
