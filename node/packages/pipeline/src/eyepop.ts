@@ -1,8 +1,7 @@
-import { newClient, openPipeline } from './connect.ts'
+import { newClient, openPipeline, type Started } from './connect.ts'
 import type { Dependencies } from './context.ts'
 import type { Pop } from './protocol.generated.ts'
 import { runOnce } from './run.ts'
-import type { Started } from './run-kinds.ts'
 import type { Config, EyePop, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
 declare const __VERSION__: string

@@ -26,6 +26,8 @@ export type Playable =
   | (PlayedMedia & { kind: 'livestream' })
   | { kind: 'list'; sources: Source[] }
 
+export function playableOf(source: Source): Exclude<Playable, { kind: 'list' }>
+export function playableOf(source: Source | Source[]): Playable
 export function playableOf(source: Source | Source[]): Playable {
   if (Array.isArray(source)) return { kind: 'list', sources: source }
   if (typeof source === 'string') return mediaOf(source, source, {})
