@@ -5,7 +5,7 @@ namespace EyePop.Tests;
 
 public partial class StreamingTests
 {
-    private static readonly byte[] VideoBytes = "0123456789"u8.ToArray();
+    private static byte[] VideoBytes => "0123456789"u8.ToArray();
 
     private static Task GiveCreditAsync(FakeServerSocket server, string type, int bytes)
     {
@@ -65,6 +65,7 @@ public partial class StreamingTests
     [Theory]
     [InlineData("clip.MP4", "clip.MP4", "video/mp4")]
     [InlineData("file:///videos/clip.mov", "/videos/clip.mov", "video/quicktime")]
+    [InlineData("file:///videos/my%20clip.mov", "/videos/my clip.mov", "video/quicktime")]
     [InlineData("videos.mp4/clip", "videos.mp4/clip", "video/*")]
     [InlineData("clip.unknown", "clip.unknown", "video/*")]
     public async Task A_path_is_uploaded_with_the_type_of_its_extension(string written, string opened, string contentType)

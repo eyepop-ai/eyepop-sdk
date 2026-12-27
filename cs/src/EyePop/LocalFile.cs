@@ -1,12 +1,13 @@
+using System.Collections.Frozen;
+
 namespace EyePop;
 
 internal static class LocalFile
 {
     public const string UntypedVideo = "video/*";
-    private const string FileScheme = "file://";
 
-    private static readonly IReadOnlyDictionary<string, string> ContentTypes =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, string> ContentTypes =
+        new Dictionary<string, string>
         {
             [".jpg"] = "image/jpeg",
             [".jpeg"] = "image/jpeg",
@@ -30,10 +31,12 @@ internal static class LocalFile
             [".mpeg"] = "video/mpeg",
             [".3gp"] = "video/3gpp",
             [".flv"] = "video/x-flv",
-        };
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static string PathOf(string source) =>
-        source.StartsWith(FileScheme, StringComparison.OrdinalIgnoreCase) ? source[FileScheme.Length..] : source;
+        source.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(source, UriKind.Absolute, out var fileAddress)
+            ? fileAddress.LocalPath
+            : source;
 
     public static string ContentTypeOf(string path)
     {
