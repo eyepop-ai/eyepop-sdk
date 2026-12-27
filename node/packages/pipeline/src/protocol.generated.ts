@@ -1739,7 +1739,6 @@ export interface RunResult {
      * What was passed in: a photo, a group or `media`, alone or with its options.
      */
     source: unknown;
-    [property: string]: unknown;
 }
 
 /**
@@ -1779,7 +1778,6 @@ export interface RunStatus {
      * its model.
      */
     state: string;
-    [property: string]: unknown;
 }
 
 /**
@@ -1795,7 +1793,6 @@ export interface RunEnd {
      * `eos` when the run reached its end.
      */
     reason: RunEndReason;
-    [property: string]: unknown;
 }
 
 /**

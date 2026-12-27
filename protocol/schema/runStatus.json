@@ -4,6 +4,7 @@
   "title": "runStatus",
   "description": "What a run waits for, or a warning about it.",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "state": {
       "type": "string",

@@ -4,6 +4,7 @@
   "title": "runEnd",
   "description": "How a run ended.",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "computeUnits": {
       "type": "number",
