@@ -12,7 +12,7 @@ public class TokenTests
     private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;
 
     private Task<Result> RunPhotoAsync(EyePopClient client) =>
-        client.RunAsync("eyepop.person", [1, 2, 3], cancellationToken: TestCancellation);
+        client.RunAsync("eyepop.person:latest", [1, 2, 3], cancellationToken: TestCancellation);
 
     [Fact]
     public async Task Concurrent_runs_share_one_exchange()
@@ -136,7 +136,7 @@ public class TokenTests
 
         var reports = new Reports();
 
-        var run = client.RunAsync("eyepop.person", [1], reports, TestCancellation);
+        var run = client.RunAsync("eyepop.person:latest", [1], reports, TestCancellation);
         await reports.FirstStatus.WaitAsync(TestCancellation);
         eyePop.AnswerExchange = null;
         await eyePop.PassTimeUntilDoneAsync(run);

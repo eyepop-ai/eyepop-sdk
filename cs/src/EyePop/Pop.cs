@@ -15,7 +15,7 @@ public sealed record Pop
     /// <summary>The depth ability that feeds world coordinates.</summary>
     [JsonPropertyName("depthMap")] public PopDepthMap? DepthMap { get; init; }
 
-    /// <summary>A Pop that runs one ability, such as <c>eyepop.person</c>. A name without a version gets <c>:latest</c>.</summary>
+    /// <summary>A Pop that runs one ability, named with its version, such as <c>eyepop.person:latest</c>. An ability named without a version gets <c>:latest</c>.</summary>
     public static implicit operator Pop(string ability) => new()
     {
         Components = [new InferenceComponent { Ability = ability.Contains(':') ? ability : $"{ability}:latest" }],

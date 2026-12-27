@@ -19,7 +19,7 @@ public class ConnectionTests
         var dependencies = eyePop.Dependencies() with { OpenWebSocket = pipeline.OpenAsync };
         var settings = Settings.From(new EyePopOptions(), dependencies.ReadEnvironment);
         tokenStore = new TokenStore(settings, dependencies.HttpClient, dependencies.TimeProvider);
-        connection = new Connection(settings, dependencies, tokenStore, "eyepop.person");
+        connection = new Connection(settings, dependencies, tokenStore, "eyepop.person:latest");
     }
 
     private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;

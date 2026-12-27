@@ -70,7 +70,7 @@ public class StreamingTests
     public async Task A_run_gives_results_and_statuses_in_order_and_then_its_end()
     {
         var media = Media.FromUrl(Video) with { Fps = "1/2" };
-        var stream = Client().RunStreamingAsync("eyepop.person", media, TestCancellation);
+        var stream = Client().RunStreamingAsync("eyepop.person:latest", media, TestCancellation);
         var openedBeforeTheLoop = pipeline.OpenedAnother;
         await using var run = stream.GetAsyncEnumerator(TestCancellation);
 
@@ -121,7 +121,7 @@ public class StreamingTests
     [Fact]
     public async Task A_camera_failure_fails_even_a_livestream()
     {
-        await using var run = Client().RunStreamingAsync("eyepop.person", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
         var failing = FailureCodeAsync(run);
         var server = await pipeline.NextSocketAsync();
         await ReceiveSetSourceAsync(server);
@@ -137,7 +137,7 @@ public class StreamingTests
     public async Task Cancelling_stops_the_source_quits_and_throws(bool afterStart)
     {
         using var cancellation = new CancellationTokenSource();
-        var stream = Client().RunStreamingAsync("eyepop.person", Camera, TestCancellation);
+        var stream = Client().RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation);
         await using var run = stream.GetAsyncEnumerator(cancellation.Token);
         var next = run.MoveNextAsync().AsTask();
         var server = await pipeline.NextSocketAsync();
@@ -159,7 +159,7 @@ public class StreamingTests
     [Fact]
     public async Task Leaving_the_loop_stops_the_source_and_quits_without_throwing()
     {
-        var stream = Client().RunStreamingAsync("eyepop.person", Camera, TestCancellation);
+        var stream = Client().RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation);
         var run = stream.GetAsyncEnumerator(TestCancellation);
         var first = NextAsync<Result>(run);
         var server = await pipeline.NextSocketAsync();
@@ -176,7 +176,7 @@ public class StreamingTests
     [Fact]
     public async Task A_dropped_livestream_connects_again_and_keeps_counting_compute_units()
     {
-        await using var run = Client().RunStreamingAsync("eyepop.person", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
         var first = NextAsync<Result>(run);
         var server = await pipeline.NextSocketAsync();
         await ReceiveSetSourceAsync(server);
@@ -204,7 +204,7 @@ public class StreamingTests
     public async Task A_livestream_that_does_not_start_in_one_try_is_stopped_and_tried_again_past_the_timeout()
     {
         var options = new EyePopOptions { Timeout = TimeSpan.FromSeconds(10) };
-        await using var run = Client(options).RunStreamingAsync("eyepop.person", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client(options).RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
         var first = NextAsync<Status>(run);
         var server = await pipeline.NextSocketAsync();
         await ReceiveSetSourceAsync(server);
@@ -219,7 +219,7 @@ public class StreamingTests
     [Fact]
     public async Task A_video_dropped_before_it_starts_is_tried_again()
     {
-        await using var run = Client().RunStreamingAsync("eyepop.person", Video, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", Video, TestCancellation).GetAsyncEnumerator(TestCancellation);
         var first = NextAsync<Status>(run);
         var server = await pipeline.NextSocketAsync();
         await ReceiveSetSourceAsync(server);
@@ -232,7 +232,7 @@ public class StreamingTests
     [Fact]
     public async Task A_started_video_fails_when_its_connection_drops()
     {
-        await using var run = Client().RunStreamingAsync("eyepop.person", Video, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", Video, TestCancellation).GetAsyncEnumerator(TestCancellation);
         var first = NextAsync<Result>(run);
         var server = await pipeline.NextSocketAsync();
         await ReceiveSetSourceAsync(server);
@@ -251,7 +251,7 @@ public class StreamingTests
     [InlineData("file:///videos/clip.mov")]
     public async Task A_path_is_refused_before_anything_is_sent(string path)
     {
-        await using var run = Client().RunStreamingAsync("eyepop.person", path, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", path, TestCancellation).GetAsyncEnumerator(TestCancellation);
 
         Assert.Equal(ErrorCode.PathUnsupported, await FailureCodeAsync(run));
         Assert.False(pipeline.OpenedAnother);
@@ -273,7 +273,7 @@ public class StreamingTests
     [Fact]
     public async Task A_stream_can_be_looped_only_once()
     {
-        var stream = Client().RunStreamingAsync("eyepop.person", "clip.mp4", TestCancellation);
+        var stream = Client().RunStreamingAsync("eyepop.person:latest", "clip.mp4", TestCancellation);
         await using var first = stream.GetAsyncEnumerator(TestCancellation);
         await FailureCodeAsync(first);
         await using var second = stream.GetAsyncEnumerator(TestCancellation);

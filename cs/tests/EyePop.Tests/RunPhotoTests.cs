@@ -21,7 +21,7 @@ public class RunPhotoTests
     {
         var photo = Photo.FromBytes("pixels"u8.ToArray()) with { Fps = "1/2" };
 
-        var result = await eyePop.Client().RunAsync("eyepop.person", photo, cancellationToken: TestCancellation);
+        var result = await eyePop.Client().RunAsync("eyepop.person:latest", photo, cancellationToken: TestCancellation);
 
         var sent = Assert.Single(eyePop.Photos);
         Assert.Equal("/api/v1/pipeline", sent.Url.AbsolutePath);
@@ -39,7 +39,7 @@ public class RunPhotoTests
         var reports = new Reports();
         var stream = new MemoryStream("pixels"u8.ToArray());
 
-        var run = eyePop.Client().RunAsync("eyepop.person", stream, reports, TestCancellation);
+        var run = eyePop.Client().RunAsync("eyepop.person:latest", stream, reports, TestCancellation);
         await reports.FirstStatus.WaitAsync(TestCancellation);
         eyePop.Time.Advance(TimeSpan.FromSeconds(19));
         Assert.Single(eyePop.Photos);
@@ -60,7 +60,7 @@ public class RunPhotoTests
         var reports = new Reports();
 
         var failure = await Assert.ThrowsAsync<EyePopException>(
-            () => eyePop.Client().RunAsync("eyepop.person", [1], reports, TestCancellation));
+            () => eyePop.Client().RunAsync("eyepop.person:latest", [1], reports, TestCancellation));
 
         Assert.Equal(ErrorCode.InvalidPop, failure.Code);
         Assert.Empty(reports.Statuses);
@@ -73,7 +73,7 @@ public class RunPhotoTests
         var client = eyePop.Client(new EyePopOptions { Timeout = TimeSpan.FromSeconds(10) });
 
         var failure = await Assert.ThrowsAsync<EyePopException>(
-            () => client.RunAsync("eyepop.person", [1], cancellationToken: TestCancellation));
+            () => client.RunAsync("eyepop.person:latest", [1], cancellationToken: TestCancellation));
 
         Assert.Equal(ErrorCode.Overloaded, failure.Code);
         Assert.Single(eyePop.Photos);
@@ -89,7 +89,7 @@ public class RunPhotoTests
         };
         var client = eyePop.Client(new EyePopOptions { Timeout = TimeSpan.FromSeconds(10) });
 
-        var run = client.RunAsync("eyepop.person", [1], cancellationToken: TestCancellation);
+        var run = client.RunAsync("eyepop.person:latest", [1], cancellationToken: TestCancellation);
         eyePop.Time.Advance(TimeSpan.FromSeconds(10));
         var failure = await Assert.ThrowsAsync<EyePopException>(() => run);
 
@@ -103,7 +103,7 @@ public class RunPhotoTests
         eyePop.AnswerPhoto = (_, _) => Task.FromResult(Overloaded(20));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestCancellation);
 
-        var run = eyePop.Client().RunAsync("eyepop.person", [1], cancellationToken: cancellation.Token);
+        var run = eyePop.Client().RunAsync("eyepop.person:latest", [1], cancellationToken: cancellation.Token);
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
@@ -115,7 +115,7 @@ public class RunPhotoTests
         var missing = Photo.FromFile(Path.Combine(AppContext.BaseDirectory, "missing.jpg"));
 
         var failure = await Assert.ThrowsAsync<EyePopException>(
-            () => eyePop.Client().RunAsync("eyepop.person", missing, cancellationToken: TestCancellation));
+            () => eyePop.Client().RunAsync("eyepop.person:latest", missing, cancellationToken: TestCancellation));
 
         Assert.Equal(ErrorCode.FileUnreadable, failure.Code);
         Assert.Empty(eyePop.Exchanges);
