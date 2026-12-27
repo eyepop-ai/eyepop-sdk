@@ -25,42 +25,45 @@ jobs:
         with:
           filters: |
             protocol:
+              - '.github/workflows/ci.yaml'
               - 'protocol/**'
               - '.github/workflows/ci-protocol.yaml'
+              - '.github/actions/setup-go/**'
+              - 'go/go.mod'
+              - 'node/.node-version'
               - 'python/src/eyepop/protocol.py'
               - 'node/packages/pipeline/src/protocol.generated.ts'
               - 'go/internal/protocol/**'
               - 'rust/crates/eyepop/src/protocol.rs'
               - 'cs/src/EyePop/Protocol.generated.cs'
             node:
+              - '.github/workflows/ci.yaml'
               - 'node/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-node.yaml'
               - '.github/actions/setup-node/**'
             python:
+              - '.github/workflows/ci.yaml'
               - 'python/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-python.yaml'
               - '.github/actions/setup-python/**'
             cs:
+              - '.github/workflows/ci.yaml'
               - 'cs/**'
-              - 'protocol/**'
-              - 'scripts/**'
-              - '.github/workflows/ci-cs.yaml'
+              - 'scripts/version.sh'
               - '.github/workflows/_build-cs.yaml'
               - '.github/actions/setup-cs/**'
             go:
+              - '.github/workflows/ci.yaml'
               - 'go/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-go.yaml'
               - '.github/actions/setup-go/**'
             rust:
+              - '.github/workflows/ci.yaml'
               - 'rust/**'
-              - 'protocol/**'
-              - 'scripts/**'
+              - 'scripts/version.sh'
               - '.github/workflows/ci-rust.yaml'
               - '.github/actions/setup-rust/**'
             repo:
@@ -86,7 +89,12 @@ jobs:
   cs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.packages), 'cs')
-    uses: ./.github/workflows/ci-cs.yaml
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_build-cs.yaml
+    with:
+      # The release build, so CI and a release run the same steps. Any version works; the tag only has to parse.
+      tag: v5.1.2-alpha.0
 
   go:
     needs: changes
