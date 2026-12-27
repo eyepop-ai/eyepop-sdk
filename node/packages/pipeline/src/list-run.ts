@@ -34,7 +34,7 @@ export function runList(
   start: (source: Source) => Run,
   whenFinished: () => void,
 ): Run | (Run & Promise<Result[]>) {
-  const canBeAwaited = sources.every((source) => ['photo', 'group'].includes(playableOf(source).kind))
+  const canBeAwaited = sources.every((source) => ['photo', 'asset', 'group'].includes(playableOf(source).kind))
   const listRun: ListRun = {
     sources,
     start,

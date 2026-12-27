@@ -4,6 +4,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- TypeScript: a photo can be an asset of a dataset, `{ assetUuid }`, alone or in a list.
+
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.

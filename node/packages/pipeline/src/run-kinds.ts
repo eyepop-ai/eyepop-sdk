@@ -2,7 +2,7 @@ import { runList } from './list-run.ts'
 import { type Player, type Retries, runMedia } from './media-run.ts'
 import { runPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
-import { type Playable, type PlayableFile, playableOf } from './playable.ts'
+import { type Playable, type PlayableFile, type PlayableOverSocket, playableOf } from './playable.ts'
 import { retrying } from './retry.ts'
 import type { Result, Run, Source } from './types.ts'
 
@@ -24,18 +24,21 @@ const untilStarted: Retries = async (start, context, tries) => {
 const wholeRun: Retries = (start, context, tries) =>
   retrying(async () => (await start()).ended, { ...context, timeoutMs: Infinity }, tries)
 
+function runOverOwnSocket(photo: PlayableOverSocket, { openSender, closeSender, whenFinished }: Means) {
+  const sender = openSender()
+  return runPhoto(
+    (tries) => sendPhoto(sender, photo, tries),
+    () => {
+      closeSender(sender)
+      whenFinished()
+    },
+  )
+}
+
 const kinds: Kinds = {
   photo: (photo, { upload }) => runPhoto((tries) => upload(photo, tries)),
-  group: (group, { openSender, closeSender, whenFinished }) => {
-    const sender = openSender()
-    return runPhoto(
-      (tries) => sendPhoto(sender, group, tries),
-      () => {
-        closeSender(sender)
-        whenFinished()
-      },
-    )
-  },
+  asset: runOverOwnSocket,
+  group: runOverOwnSocket,
   video: (video, means) => runMedia(video, untilStarted, means),
   livestream: (livestream, means) => runMedia(livestream, wholeRun, means),
   list: ({ sources }, { openSender, closeSender, connect, whenFinished }) => {

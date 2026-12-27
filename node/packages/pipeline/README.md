@@ -20,7 +20,7 @@ const result = await eyepop.run('eyepop.person:latest', await readFile('photo.jp
 console.log(result.predictions)
 ```
 
-The first argument is an ability name or a whole `Pop`. The second is what to look at: a `File`, a `Blob` or bytes.
+The first argument is an ability name or a whole `Pop`. The second is what to look at: a `File`, a `Blob` or bytes, or `{ assetUuid }` for an image asset of a dataset.
 
 Every run gives each answer as a `Result`, the same shape for every source:
 

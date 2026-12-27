@@ -821,6 +821,20 @@ test('a group is one source with its images in order, and gives one result', asy
   assert.deepEqual([results, fake.socket().closed], [[result], true])
 })
 
+test('an asset is sent over a socket as its id, with nothing uploaded, and gives a result', async () => {
+  const asset = { assetUuid: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' }
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, asset)
+
+  const one = await upload(fake, 0, 0)
+  one.ends()
+  const result = await run
+
+  assert.deepEqual(one.command, { type: 'setSource', id: one.command.id, assetUuid: asset.assetUuid })
+  assert.deepEqual(fake.socket().uploaded, [])
+  assert.equal(result.source, asset)
+})
+
 test('a stopped photo stops its source on the server', async (t) => {
   const list = photoSender(t)
   const stopping = new AbortController()
