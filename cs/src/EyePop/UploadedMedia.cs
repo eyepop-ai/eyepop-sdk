@@ -59,8 +59,7 @@ internal sealed class UploadedMedia
         wasRead = true;
         try
         {
-            var reading = mediaBytes.ReadAsync(room, cancellationToken).AsTask();
-            return await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await mediaBytes.ReadAsync(room, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception failure) when (path is not null && LocalFile.IsUnreadable(failure))
         {

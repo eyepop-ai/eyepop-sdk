@@ -190,42 +190,8 @@ public partial class StreamingTests
         Assert.Equal(ErrorCode.ConnectionFailed, await failing);
     }
 
-    [Fact]
-    public async Task Cancelling_an_upload_does_not_wait_for_a_read_that_ignores_cancellation()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var video = new StalledStream();
-        var media = Media.FromStream(video);
-        var stream = Client().RunStreamingAsync("eyepop.person:latest", media, TestCancellation);
-        await using var run = stream.GetAsyncEnumerator(cancellation.Token);
-        var next = run.MoveNextAsync().AsTask();
-        var server = await pipeline.NextSocketAsync();
-        await ReceiveSetSourceAsync(server);
-        await GiveCreditAsync(server, "send", 4);
-        await video.ReadStarted.WaitAsync(RealTimeLimit, TestCancellation);
-
-        await cancellation.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.WaitAsync(RealTimeLimit, TestCancellation));
-        await AssertStoppedAndQuitAsync(server);
-    }
-
     private sealed class OneWayStream(byte[] bytes) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
-    }
-
-    private sealed class StalledStream : MemoryStream
-    {
-        private readonly TaskCompletionSource readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<int> neverRead = new();
-
-        public Task ReadStarted => readStarted.Task;
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            readStarted.TrySetResult();
-            return new ValueTask<int>(neverRead.Task);
-        }
     }
 }

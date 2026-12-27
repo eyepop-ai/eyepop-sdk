@@ -15,11 +15,11 @@ internal static class Retry
     {
         Func<CancellationToken, Task<T>> limitedAttempt =
             runCancellation => TryOnceAsync(attempt, timeout, dependencies.TimeProvider, runCancellation);
-        return RunUnlimitedTriesAsync(
+        return RunSelfTimedTriesAsync(
             limitedAttempt, timeout, dependencies, () => true, reportRetryingAsync, cancellationToken);
     }
 
-    public static async Task<T> RunUnlimitedTriesAsync<T>(
+    public static async Task<T> RunSelfTimedTriesAsync<T>(
         Func<CancellationToken, Task<T>> attempt,
         TimeSpan timeout,
         Dependencies dependencies,

@@ -58,7 +58,7 @@ internal sealed class MediaRun(
 
     private async Task PlayVideoAsync(CancellationToken stop)
     {
-        var startedSource = await Retry.RunUnlimitedTriesAsync(
+        var startedSource = await Retry.RunSelfTimedTriesAsync(
             StartAsync,
             settings.Timeout,
             dependencies,
@@ -69,7 +69,7 @@ internal sealed class MediaRun(
     }
 
     private Task<bool> PlayLivestreamAsync(CancellationToken stop) =>
-        Retry.RunUnlimitedTriesAsync(
+        Retry.RunSelfTimedTriesAsync(
             async _ =>
             {
                 var startedSource = await StartAsync(stop).ConfigureAwait(false);
