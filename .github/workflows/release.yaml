@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build and dry-run, e.g. cs/v5.0.0-dev.1 or v5.0.0-pre.1. Never publishes, only a published GitHub release does.
+        description: Release tag to build and dry-run, e.g. cs/v5.0.0 or v5.1.0-rc.1. Never publishes, only a published GitHub release does.
         type: string
         required: true
 
@@ -33,8 +33,8 @@ jobs:
         name: Validate tag for every ecosystem
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          # The languages a release may publish. Add node, python or rust once its registry trusts this workflow.
-          PUBLISH: go cs
+          # The languages a release may publish. Add python or rust once its registry is set up.
+          PUBLISH: node go cs
         run: |
           verified=$(scripts/verify-tag.sh "$TAG")
           echo "$verified" | tee -a "$GITHUB_OUTPUT"
@@ -124,6 +124,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node
       - run: scripts/publish.sh
+        env:
+          # npm trusts a workflow only for a package that exists, so the first publish needs a token. Delete the secret once trusted publishing is set up.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - run: scripts/verify.sh
 
   publish-python:
