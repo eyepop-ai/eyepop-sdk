@@ -366,6 +366,54 @@ test('a livestream carries on after a dropped connection, and so do its compute 
   assert.deepEqual([results[0]?.computeUnits, finishes], [1.5, []])
 })
 
+test('a livestream whose server cannot be reached at the start is tried again', async (t) => {
+  const wait = useFakeTime()
+  let down = true
+  const { dependencies, socket } = fakeServer({ unreachable: () => down })
+  const { finishes } = record(t, createRun(dependencies)(ability, camera))
+  await settle()
+
+  down = false
+  await wait(1000)
+
+  assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
+})
+
+test('a livestream reconnects after the server fails and closes its socket', async (t) => {
+  const wait = useFakeTime()
+  const { socket, finishes } = await playing(t)
+
+  socket().says({ type: 'error', error: 'internal_error', message: 'the runner stopped' } as never)
+  await wait(1000)
+
+  assert.deepEqual([socket(1).sent('setSource').length, finishes], [1, []])
+})
+
+test('a livestream waits before it reconnects, and longer after each drop', async (t) => {
+  const wait = useFakeTime()
+  const { socket, sockets } = await playing(t)
+  const opened: number[] = []
+  const count = () => opened.push(sockets.length)
+
+  socket(0).drops()
+  await settle()
+  count()
+  await wait(1000)
+  count()
+  socket(1).says(start)
+  socket(1).drops()
+  await wait(1000)
+  count()
+  socket(2).says(start)
+  socket(2).drops()
+  await wait(1000)
+  count()
+  await wait(1000)
+  count()
+
+  assert.deepEqual(opened, [1, 2, 3, 3, 4])
+})
+
 test('a file that had started gives an error when the connection drops', async (t) => {
   const { socket, finishes } = await playing(t, {}, 'https://example.com/clip.mp4')
 
@@ -387,6 +435,20 @@ test('a livestream keeps reconnecting after timeoutMs, until EyePop answers', as
   await wait(30_000)
 
   assert.deepEqual([sockets.at(-1)?.sent('setSource').length, finishes], [1, []])
+})
+
+test('a video EyePop answered but never starts is tried again after one try', async (t) => {
+  const wait = useFakeTime()
+  const { dependencies, socket, sockets } = fakeServer()
+  record(t, createRun(dependencies)(ability, 'https://example.com/clip.mp4'))
+  await settle()
+  socket().says({ type: 'result', id })
+
+  await wait(179_000)
+  assert.equal(sockets.length, 1)
+  await wait(2000)
+
+  assert.deepEqual([socket(0).closed, sockets.length], [true, 2])
 })
 
 test('a video gives an error when it cannot reach EyePop within timeoutMs', async (t) => {
