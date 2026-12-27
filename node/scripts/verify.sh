@@ -10,10 +10,12 @@ trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 npm init -y >/dev/null
 
-for attempt in 1 2 3 4 5 6; do
-  npm install --no-audit --no-fund --prefer-online "$name@$want" >/dev/null 2>&1 && break
-  [ "$attempt" -lt 6 ] || { echo "cannot install $name@$want" >&2; exit 1; }
-  sleep 10
+# npm took about two minutes to serve 5.0.1 after accepting it.
+start=$SECONDS
+until npm install --no-audit --no-fund --prefer-online "$name@$want" >/dev/null 2>&1; do
+  ((SECONDS - start < 300)) || { echo "cannot install $name@$want after 300s" >&2; exit 1; }
+  echo "waiting for npm to serve $name@$want ($((SECONDS - start))s)"
+  sleep 15
 done
 
 node --input-type=module - "$name" "$want" <<'JS'
