@@ -11,6 +11,7 @@ Version 5 is a new SDK for the EyePop pipeline API, TypeScript first.
 - TypeScript: `eyepop.run(pop, source)` finds things in a photo, a list of photos, a video file, an address or a livestream, in Node or a browser.
 - TypeScript: `eyepop.connect(pop)` keeps a pipeline for many runs.
 - TypeScript: every failure is an `EyePopError` with a `code`, and the SDK tries again when EyePop is busy or the network drops.
+- C#: `RunAsync(pop, photos)` runs a list of photos over one socket, in order, with `Photo.FromGroup`, `Photo.FromAsset` and `Photo.FromUrl`. `RunStreamingAsync(pop, sources)` plays a mixed list of photos, groups, assets, videos and livestreams.
 
 ### Changed
 
