@@ -9,6 +9,7 @@ public class StreamingTests
     private const string Camera = "rtsp://front-door";
     private const string Video = "https://example.com/clip.mp4";
     private static readonly TimeSpan RealTimeLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LongestFirstRetryWait = TimeSpan.FromSeconds(1);
 
     private readonly FakeEyePop eyePop = new();
     private readonly FakePipeline pipeline = new();
@@ -24,12 +25,13 @@ public class StreamingTests
     private async Task<FakeServerSocket> PassTimeUntilAnotherSocketAsync()
     {
         var opening = pipeline.NextSocketAsync();
-        while (!pipeline.OpenedAnother && !opening.IsCompleted)
+        var step = TimeSpan.FromMilliseconds(10);
+        for (var passed = TimeSpan.Zero; passed < LongestFirstRetryWait && !opening.IsCompleted; passed += step)
         {
-            eyePop.Time.Advance(TimeSpan.FromMilliseconds(10));
-            await Task.Yield();
+            eyePop.Time.Advance(step);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), TestCancellation);
         }
-        return await opening;
+        return await opening.WaitAsync(RealTimeLimit, TestCancellation);
     }
 
     private static async Task<JsonNode> ReceiveSetSourceAsync(FakeServerSocket server)
