@@ -36,7 +36,7 @@ export function pathOf(source: string): string | undefined {
 export async function fileAt(path: string, readFile: Dependencies['readFile']): Promise<Blob> {
   if (!readFile) throw new EyePopError('path_unsupported')
   const bytes = await readFile(path).catch((error: Error) => {
-    throw new EyePopError('file_unreadable', error.message)
+    throw new EyePopError('file_unreadable', error.message, error)
   })
   return new Blob([blobPartOf(bytes)], { type: contentTypeOf(path) })
 }

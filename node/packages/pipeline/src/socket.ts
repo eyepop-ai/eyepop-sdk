@@ -103,7 +103,7 @@ function receive(socket: Socket, messageText: string): void {
       end(socket, message.error, serverError)
     }
   } catch (thrown) {
-    const handlerFailure = new EyePopError('unexpected_answer', thrown)
+    const handlerFailure = new EyePopError('unexpected_answer', undefined, thrown)
     end(socket, '', handlerFailure)
   }
 }

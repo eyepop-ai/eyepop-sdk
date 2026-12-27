@@ -22,7 +22,7 @@ function headersOrUnauthorized(bearer: string): Headers {
 
 function throwLost(cause: unknown): never {
   const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
-  throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', cause)
+  throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', undefined, cause)
 }
 
 export async function answerOf<Answer>(response: Response): Promise<Partial<Answer>> {
@@ -30,7 +30,7 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   try {
     return JSON.parse(text) ?? {}
   } catch (cause) {
-    throw new EyePopError('unexpected_answer', cause)
+    throw new EyePopError('unexpected_answer', undefined, cause)
   }
 }
 

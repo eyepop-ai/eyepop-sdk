@@ -271,7 +271,7 @@ test('a refused API key throws unauthorized', async () => {
 
   await assert.rejects(createRun({ fetch, env })(ability, photo), {
     code: 'unauthorized',
-    cause: error.message,
+    message: error.message,
   })
 })
 
@@ -289,7 +289,7 @@ test("the compute API's rate limit is tried again", async () => {
 test('a plain text refusal from the pipeline API still has a code', async () => {
   const { fetch } = fakeServer({ upload: new Response('no access', { status: 403 }) })
 
-  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', cause: 'no access' })
+  await assert.rejects(createRun({ fetch, env })(ability, photo), { code: 'forbidden', message: 'no access' })
 })
 
 test('an answer without predictions or without a token throws unexpected_answer', async () => {
@@ -583,7 +583,7 @@ test('a photo is never sent again sooner than Retry-After', async () => {
 
 test('a photo gets the last error once the next wait would pass timeoutMs', async () => {
   const { run, sentAt } = sendOnFakeTime(busy, { timeoutMs: 3000 })
-  const refused = assert.rejects(run, { code: 'overloaded', cause: 'busy' })
+  const refused = assert.rejects(run, { code: 'overloaded', message: 'busy' })
 
   await passTime(3000)
 

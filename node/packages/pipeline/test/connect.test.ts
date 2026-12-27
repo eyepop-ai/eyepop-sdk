@@ -255,15 +255,15 @@ test('stop gives one end, and no result after it', async (t) => {
 
 test('a source that fails gives one error with what the server said', async (t) => {
   const { socket, run, finishes } = await playing(t)
-  let cause: unknown
+  let said: unknown
   run.on('error', (error) => {
-    cause = error.cause
+    said = error.message
   })
 
   socket().says({ type: 'end', id, reason: 'error', message: 'no route to host' })
   await settle()
 
-  assert.deepEqual([finishes, cause], [['source_failed'], 'no route to host'])
+  assert.deepEqual([finishes, said], [['source_failed'], 'no route to host'])
 })
 
 test('a refused Pop gives its error and never sets the source', async (t) => {
@@ -1236,7 +1236,7 @@ test("a file that cannot be read gives file_unreadable with readFile's error", a
   run.on('error', failed.resolve)
 
   const { code, message, cause } = (await failed.promise) as EyePopError
-  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing.message])
+  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing])
 })
 
 test('a run stopped while its file is read opens no socket', async (t) => {
