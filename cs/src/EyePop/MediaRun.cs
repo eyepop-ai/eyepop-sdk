@@ -35,7 +35,6 @@ internal sealed class MediaRun(
         {
             await stopping.CancelAsync().ConfigureAwait(false);
             await playing.ConfigureAwait(false);
-            // Not awaited: a socket that is still opening would hold up the cancellation. It quits once it has opened.
             _ = connection.CloseAsync();
         }
     }
