@@ -1,5 +1,3 @@
-import { newTokenStore, type TokenStore } from './clients/compute-api.ts'
-import { newPipelineApi, type PipelineApi, uploadPhoto } from './clients/pipeline-api.ts'
 import { type Connection, newConnection } from './connection.ts'
 import { type Context, createContext, type Dependencies } from './context.ts'
 import { EyePopError } from './error.ts'
@@ -7,10 +5,12 @@ import { playList } from './list-run.ts'
 import { type PlayableMedia, playMedia } from './media-run.ts'
 import { playPhoto } from './photo-run.ts'
 import { closePhotoSender, newPhotoSender, type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
+import { newPipelineApi, type PipelineApi, uploadPhoto } from './pipeline-api.ts'
 import { type PlayableOverSocket, playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
 import { type Play, type Report, startAwaitableRun, startRun } from './run-stream.ts'
+import { newTokenStore, type TokenStore } from './token-store.ts'
 import type { Config, Media, Photo, Pipeline, Result, Run, Source } from './types.ts'
 
 export type Started = Run | (Run & Promise<Result>) | (Run & Promise<Result[]>)

@@ -1,8 +1,8 @@
-import { accountClaim, paths, renewTokenEarlyMs, requestTimeoutMs } from '../constants.ts'
-import type { Context } from '../context.ts'
-import { EyePopError } from '../error.ts'
-import { answerOf, post, refusalOf } from '../http.ts'
-import { within } from '../retry.ts'
+import { accountClaim, paths, renewTokenEarlyMs, requestTimeoutMs } from './constants.ts'
+import type { Context } from './context.ts'
+import { EyePopError } from './error.ts'
+import { answerOf, post, refusalOf } from './http.ts'
+import { within } from './retry.ts'
 
 interface Token {
   value: string

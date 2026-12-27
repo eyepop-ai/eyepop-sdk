@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, type TestContext, test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
-import { newTokenStore } from '../src/clients/compute-api.ts'
 import { newConnection } from '../src/connection.ts'
 import { createContext, type Dependencies } from '../src/context.ts'
 import { createEyePop } from '../src/eyepop.ts'
@@ -10,6 +9,7 @@ import { closePhotoSender, newPhotoSender, sendPhoto } from '../src/photo-sender
 import type { PlayablePhoto } from '../src/playable.ts'
 import { popFrom } from '../src/pop.ts'
 import type { Command, Message } from '../src/protocol.generated.ts'
+import { newTokenStore } from '../src/token-store.ts'
 
 const ability = 'eyepop.person:latest'
 const camera = 'rtsp://front-door'

@@ -22,7 +22,7 @@ export interface PhotoTries extends Tries {
   onPreempted(computeUnits: number): void
 }
 
-interface Upload {
+interface PhotoOrigin {
   origin: Pick<SetSource, 'upload' | 'assetUuid' | 'group'>
   media?: Blob | undefined
 }
@@ -53,7 +53,7 @@ async function memberOf(member: Image | string, readFile: Context['readFile']): 
   return uploadMember(file, memberContentType)
 }
 
-async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<Upload> {
+async function photoOriginOf(photo: PlayablePhoto, readFile: Context['readFile']): Promise<PhotoOrigin> {
   if (photo.kind === 'photo') return { origin: { upload: { contentType } }, media: blobOf(photo.file) }
   if (photo.kind === 'asset') return { origin: { assetUuid: photo.assetUuid } }
 
@@ -73,8 +73,8 @@ export function newPhotoSender(connection: Connection): PhotoSender {
 
 export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: PhotoTries): Promise<Result> {
   const { connection, room } = sender
-  const upload = await uploadOf(photo, connection.context.readFile)
-  const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, upload, tries))
+  const photoOrigin = await photoOriginOf(photo, connection.context.readFile)
+  const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, photoOrigin, tries))
   return retrying(attempt, connection.context, tries)
 }
 
@@ -85,7 +85,7 @@ export function closePhotoSender({ connection }: PhotoSender): void {
 async function sendOnce(
   sender: PhotoSender,
   photo: PlayablePhoto,
-  { origin, media }: Upload,
+  { origin, media }: PhotoOrigin,
   { stop, onStatus, onPreempted }: PhotoTries,
 ): Promise<Result> {
   const { connection, state } = sender

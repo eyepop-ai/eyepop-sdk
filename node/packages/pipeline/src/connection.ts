@@ -1,8 +1,8 @@
-import { refuseToken, type TokenStore, tokenFor } from './clients/compute-api.ts'
 import type { Context } from './context.ts'
 import type { Pop } from './protocol.generated.ts'
 import { within } from './retry.ts'
 import { ask, openSocket, quit, type Socket } from './socket.ts'
+import { refuseToken, type TokenStore, tokenFor } from './token-store.ts'
 
 export interface Connection {
   readonly context: Context
