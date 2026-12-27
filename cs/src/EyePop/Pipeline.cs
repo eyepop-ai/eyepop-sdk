@@ -64,9 +64,10 @@ public class Pipeline : IAsyncDisposable
     /// <param name="source">The address of a video or a livestream, such as <c>rtsp://front-door</c>, or the path of a video file.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown by the loop: the pipeline was disposed before the loop started.</exception>
+    /// <exception cref="ObjectDisposedException">The pipeline is disposed, at the call or before the loop started.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(string source, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposal.IsCancellationRequested, this);
         var run = client.RunStreamingAsync(pop, source, CancellationToken.None);
         return PlayUntilDisposedAsync(run, cancellationToken);
     }
@@ -75,9 +76,10 @@ public class Pipeline : IAsyncDisposable
     /// <param name="media">The video or livestream and its options.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown by the loop: the pipeline was disposed before the loop started.</exception>
+    /// <exception cref="ObjectDisposedException">The pipeline is disposed, at the call or before the loop started.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Media media, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposal.IsCancellationRequested, this);
         var run = client.RunStreamingAsync(pop, media, CancellationToken.None);
         return PlayUntilDisposedAsync(run, cancellationToken);
     }
@@ -86,9 +88,10 @@ public class Pipeline : IAsyncDisposable
     /// <param name="photo">The photo and its options.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">Thrown by the loop: EyePop or the network failed, or the file could not be read.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown by the loop: the pipeline was disposed before the loop started.</exception>
+    /// <exception cref="ObjectDisposedException">The pipeline is disposed, at the call or before the loop started.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(Photo photo, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposal.IsCancellationRequested, this);
         var run = client.RunStreamingAsync(pop, photo, CancellationToken.None);
         return PlayUntilDisposedAsync(run, cancellationToken);
     }
@@ -97,9 +100,10 @@ public class Pipeline : IAsyncDisposable
     /// <param name="sources">Any mix of photos, videos and livestreams. A source that failed gives a result with an <see cref="Result.Error"/>.</param>
     /// <param name="cancellationToken">Stops the run.</param>
     /// <exception cref="EyePopException">Thrown by the loop: no source could work, such as with a refused key or a bad Pop.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown by the loop: the pipeline was disposed before the loop started.</exception>
+    /// <exception cref="ObjectDisposedException">The pipeline is disposed, at the call or before the loop started.</exception>
     public virtual IAsyncEnumerable<RunEvent> RunStreamingAsync(IEnumerable<Source> sources, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposal.IsCancellationRequested, this);
         var run = client.RunStreamingAsync(pop, sources, CancellationToken.None);
         return PlayUntilDisposedAsync(run, cancellationToken);
     }

@@ -34,5 +34,6 @@ public partial class StreamingTests
         await Assert.ThrowsAsync<ObjectDisposedException>(
             () => keptPipeline.RunAsync([1], cancellationToken: TestCancellation));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => run.MoveNextAsync().AsTask());
+        Assert.Throws<ObjectDisposedException>(() => keptPipeline.RunStreamingAsync(Camera, TestCancellation));
     }
 }
