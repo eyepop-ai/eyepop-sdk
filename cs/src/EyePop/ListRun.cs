@@ -5,8 +5,9 @@ internal static class ListRun
     public static async Task<T[]> RunAllAsync<T>(
         IEnumerable<Func<CancellationToken, Task<T>>> items, CancellationToken cancellationToken)
     {
+        var listedItems = items.ToArray();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var running = items.Select(async item =>
+        var running = listedItems.Select(async item =>
         {
             try
             {
