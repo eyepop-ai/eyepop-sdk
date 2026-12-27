@@ -25,7 +25,8 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           cache: 'true'
-      - run: |
+      - name: Check
+        run: |
           uv run ruff check .
           uv run ruff format --check .
           uv run pyright

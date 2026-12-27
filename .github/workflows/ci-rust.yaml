@@ -23,11 +23,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
-      - run: |
+      - name: Check
+        run: |
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo check --all-targets
-          cargo test
+      - name: Unit tests
+        run: cargo test
       - name: Release dry-run
         run: |
           TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh
