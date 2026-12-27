@@ -1,21 +1,21 @@
 import type { Context } from './context.ts'
+import { ask, openSocket, type PipelineSocket, quit } from './pipeline-socket.ts'
 import type { Pop } from './protocol.generated.ts'
 import { within } from './retry.ts'
-import { ask, openSocket, quit, type Socket } from './socket.ts'
 import { refuseToken, type TokenStore, tokenFor } from './token-store.ts'
 
 export interface Connection {
   readonly context: Context
   readonly tokens: TokenStore
   readonly pop: Pop
-  readonly state: { socket?: Promise<Socket> | undefined }
+  readonly state: { socket?: Promise<PipelineSocket> | undefined }
 }
 
 export function newConnection(context: Context, tokens: TokenStore, pop: Pop): Connection {
   return { context, tokens, pop, state: {} }
 }
 
-export function socketOf(connection: Connection): Promise<Socket> {
+export function socketOf(connection: Connection): Promise<PipelineSocket> {
   const { state } = connection
   if (state.socket) return state.socket
   const socketOpening = opened(connection)
@@ -31,7 +31,7 @@ export function closeConnection({ state }: Connection): void {
   state.socket?.then(quit, alreadyReportedToItsRun)
 }
 
-async function opened({ context, tokens, pop }: Connection): Promise<Socket> {
+async function opened({ context, tokens, pop }: Connection): Promise<PipelineSocket> {
   const token = await tokenFor(tokens, context)
   const socket = await openSocket(context, token)
   socket.closed.promise.then((reason) => {

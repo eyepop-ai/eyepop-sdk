@@ -5,7 +5,7 @@ import { playList } from './list-run.ts'
 import { type PlayableMedia, playMedia } from './media-run.ts'
 import { playPhoto } from './photo-run.ts'
 import { closePhotoSender, newPhotoSender, type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
-import { newPipelineApi, type PipelineApi, uploadPhoto } from './pipeline-api.ts'
+import { newPipelineApi, type PipelineApi, postPhoto } from './pipeline-api.ts'
 import { type PlayableOverSocket, playableOf } from './playable.ts'
 import { popFrom } from './pop.ts'
 import type { Pop } from './protocol.generated.ts'
@@ -78,7 +78,7 @@ function runOn(opened: OpenedPipeline, source: Source | Source[]): Started {
   switch (playable.kind) {
     case 'photo': {
       const { pipelineApi, pop } = opened
-      return startPhotoRun((tries) => uploadPhoto(pipelineApi, pop, playable, tries), pipelineClosing)
+      return startPhotoRun((tries) => postPhoto(pipelineApi, pop, playable, tries), pipelineClosing)
     }
     case 'asset':
     case 'group':
@@ -97,8 +97,8 @@ function runOn(opened: OpenedPipeline, source: Source | Source[]): Started {
   }
 }
 
-function startPhotoRun(upload: (tries: PhotoTries) => Promise<Result>, pipelineClosing?: AbortSignal) {
-  return startAwaitableRun((report, stop) => playPhoto(upload, report, stop), pipelineClosing)
+function startPhotoRun(send: (tries: PhotoTries) => Promise<Result>, pipelineClosing?: AbortSignal) {
+  return startAwaitableRun((report, stop) => playPhoto(send, report, stop), pipelineClosing)
 }
 
 function startMediaRun(opened: OpenedPipeline, media: PlayableMedia): Run {

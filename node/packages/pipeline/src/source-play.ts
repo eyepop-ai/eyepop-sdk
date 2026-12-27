@@ -1,13 +1,13 @@
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
+import { ask, type PipelineSocket, sendCommand } from './pipeline-socket.ts'
 import type { Message, SetSource } from './protocol.generated.ts'
 import { within } from './retry.ts'
-import { ask, type Socket, sendCommand } from './socket.ts'
 import { advanceUpload, newUploader, type UploadEvent } from './upload.ts'
 
 export interface SourcePlay {
   readonly kind: 'photo' | 'media'
-  readonly socket: Socket
+  readonly socket: PipelineSocket
   readonly setSource: SetSource
   readonly file?: Blob | undefined
   readonly onMessage: (message: Message) => void

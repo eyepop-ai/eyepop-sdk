@@ -21,7 +21,7 @@ export function newPipelineApi(context: Context, tokens: TokenStore): PipelineAp
   return { context, tokens, url }
 }
 
-export async function uploadPhoto(api: PipelineApi, pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
+export async function postPhoto(api: PipelineApi, pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
   const form = photoForm(pop, photo)
   const uploadOnce = () => uploadedOnce(api, form)
   const { predictions, milliComputeUnits = 0 } = await retrying(uploadOnce, api.context, tries)

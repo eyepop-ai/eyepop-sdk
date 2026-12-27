@@ -1,5 +1,5 @@
+import { type PipelineSocket, sendChunk, sendCommand } from './pipeline-socket.ts'
 import type { Credit, Send } from './protocol.generated.ts'
-import { type Socket, sendChunk, sendCommand } from './socket.ts'
 
 export interface Upload {
   readonly size: number
@@ -46,14 +46,14 @@ function nextStep(upload: Upload): Step {
 }
 
 export interface Uploader {
-  readonly socket: Socket
+  readonly socket: PipelineSocket
   readonly id: string
   readonly file: Blob
   readonly whenUploaded: () => void
   readonly state: { upload: Upload }
 }
 
-export function newUploader(socket: Socket, id: string, file: Blob, whenUploaded: () => void): Uploader {
+export function newUploader(socket: PipelineSocket, id: string, file: Blob, whenUploaded: () => void): Uploader {
   const upload = newUpload(file.size)
   return { socket, id, file, whenUploaded, state: { upload } }
 }

@@ -9,7 +9,7 @@ interface Asked {
   fail(error: EyePopError): void
 }
 
-export interface Socket {
+export interface PipelineSocket {
   readonly webSocket: WebSocket
   readonly timers: Timers
   readonly closed: PromiseWithResolvers<string>
@@ -22,12 +22,12 @@ export interface Socket {
   }
 }
 
-export async function openSocket(context: Context, token: string): Promise<Socket> {
+export async function openSocket(context: Context, token: string): Promise<PipelineSocket> {
   const { WebSocket, pipelineUrl, timers } = context
   const pipelineSocketUrl = socketUrl(pipelineUrl)
   const subprotocols = ['eyepop.v1', `eyepop.bearer.${token}`]
   const webSocket = new WebSocket(pipelineSocketUrl, subprotocols)
-  const socket: Socket = {
+  const socket: PipelineSocket = {
     webSocket,
     timers,
     closed: Promise.withResolvers<string>(),
@@ -54,7 +54,7 @@ export async function openSocket(context: Context, token: string): Promise<Socke
 }
 
 export function ask(
-  socket: Socket,
+  socket: PipelineSocket,
   command: Command,
   isLast: (message: Message) => boolean,
   media?: Blob,
@@ -73,23 +73,23 @@ export function ask(
   return lastAnswer.finally(() => asked.delete(command.id))
 }
 
-export function sendCommand({ webSocket }: Socket, command: Command, media?: Blob): void {
+export function sendCommand({ webSocket }: PipelineSocket, command: Command, media?: Blob): void {
   const outgoingMessage = media ? withMedia(command, media) : JSON.stringify(command)
   webSocket.send(outgoingMessage)
 }
 
-export function sendChunk({ webSocket }: Socket, bytes: Blob): void {
+export function sendChunk({ webSocket }: PipelineSocket, bytes: Blob): void {
   const chunkMarker = Uint8Array.of(chunkOfUpload)
   const uploadChunkMessage = new Blob([chunkMarker, bytes])
   webSocket.send(uploadChunkMessage)
 }
 
-export function quit(socket: Socket): void {
+export function quit(socket: PipelineSocket): void {
   if (!socket.state.failedWith) sendCommand(socket, { type: 'quit', id: 'quit' })
   end(socket)
 }
 
-function receive(socket: Socket, messageText: string): void {
+function receive(socket: PipelineSocket, messageText: string): void {
   try {
     const message = parsed(messageText)
     if (!message) {
@@ -108,7 +108,7 @@ function receive(socket: Socket, messageText: string): void {
   }
 }
 
-function end(socket: Socket, reason = '', error = new EyePopError('connection_failed', reason)): void {
+function end(socket: PipelineSocket, reason = '', error = new EyePopError('connection_failed', reason)): void {
   const { state, timers, closed, webSocket } = socket
   timers.clearInterval(state.heartbeat)
   state.failedWith ??= error
@@ -117,7 +117,7 @@ function end(socket: Socket, reason = '', error = new EyePopError('connection_fa
   webSocket.close()
 }
 
-function closeWhenSilent(socket: Socket): void {
+function closeWhenSilent(socket: PipelineSocket): void {
   const { state, webSocket } = socket
   const stillSending = webSocket.bufferedAmount < state.unsentBefore
   if (!state.heard && !stillSending) {
