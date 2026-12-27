@@ -12,6 +12,7 @@ Version 5 is a new SDK for the EyePop pipeline API, TypeScript first.
 - TypeScript: `eyepop.connect(pop)` keeps a pipeline for many runs.
 - TypeScript: every failure is an `EyePopError` with a `code`, and the SDK tries again when EyePop is busy or the network drops.
 - C#: `RunAsync(pop, photos)` runs a list of photos over one socket, in order, with `Photo.FromGroup`, `Photo.FromAsset` and `Photo.FromUrl`. `RunStreamingAsync(pop, sources)` plays a mixed list of photos, groups, assets, videos and livestreams.
+- C#: `EyePopClient.Connect(pop)` gives a `Pipeline` that keeps the Pop, with the same `RunAsync` and `RunStreamingAsync`. Disposing it cancels its runs, and a run after that throws `ObjectDisposedException`.
 
 ### Changed
 
