@@ -61,7 +61,12 @@ internal sealed class PipelineSocket
             _ = socket.RunAsync();
             return socket;
         }
-        catch (Exception refusal) when (refusal is WebSocketException or HttpRequestException)
+        catch (WebSocketException refusalListingTheToken)
+        {
+            var causeWithoutTheToken = refusalListingTheToken.InnerException;
+            throw new EyePopException(ErrorCode.ConnectionFailed, innerException: causeWithoutTheToken);
+        }
+        catch (HttpRequestException refusal)
         {
             throw new EyePopException(ErrorCode.ConnectionFailed, innerException: refusal);
         }
