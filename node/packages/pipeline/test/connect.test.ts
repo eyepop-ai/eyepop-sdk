@@ -492,6 +492,30 @@ test('an expired JWT gives unauthorized even when another key is used before it 
   assert.deepEqual(finishes, ['unauthorized'])
 })
 
+test('two livestreams on one pipeline play on, and reconnect, each on its own socket', async (t) => {
+  const wait = useFakeTime()
+  const { dependencies, sockets, socket } = fakeServer()
+  const pipeline = createConnect(dependencies)(ability)
+  const front = record(t, pipeline.run(camera))
+  const back = record(t, pipeline.run('rtsp://back-door'))
+  await settle()
+  socket(0).says(start)
+  socket(1).says(start)
+
+  socket(0).drops()
+  socket(1).says(prediction)
+  await wait(1000)
+  socket(2).says(start)
+  socket(2).says(prediction)
+  await settle()
+
+  assert.deepEqual(
+    [...front.results, ...back.results].map(({ source }) => source),
+    [camera, 'rtsp://back-door'],
+  )
+  assert.deepEqual([front.finishes, back.finishes, socket(1).closed, sockets.length], [[], [], false, 3])
+})
+
 test('closing a pipeline ends its run and closes its socket', async (t) => {
   const { dependencies, socket } = fakeServer()
   const pipeline = createConnect(dependencies)(ability)
