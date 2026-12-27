@@ -25,6 +25,7 @@ jobs:
         with:
           filters: |
             protocol:
+              - '.github/workflows/ci.yaml'
               - 'protocol/**'
               - '.github/workflows/ci-protocol.yaml'
               - 'python/src/eyepop/protocol.py'
@@ -33,26 +34,31 @@ jobs:
               - 'rust/crates/eyepop/src/protocol.rs'
               - 'cs/src/EyePop/Protocol.generated.cs'
             node:
+              - '.github/workflows/ci.yaml'
               - 'node/**'
               - 'scripts/version.sh'
               - '.github/workflows/ci-node.yaml'
               - '.github/actions/setup-node/**'
             python:
+              - '.github/workflows/ci.yaml'
               - 'python/**'
               - 'scripts/version.sh'
               - '.github/workflows/ci-python.yaml'
               - '.github/actions/setup-python/**'
             cs:
+              - '.github/workflows/ci.yaml'
               - 'cs/**'
               - 'scripts/version.sh'
               - '.github/workflows/_build-cs.yaml'
               - '.github/actions/setup-cs/**'
             go:
+              - '.github/workflows/ci.yaml'
               - 'go/**'
               - 'scripts/version.sh'
               - '.github/workflows/ci-go.yaml'
               - '.github/actions/setup-go/**'
             rust:
+              - '.github/workflows/ci.yaml'
               - 'rust/**'
               - 'scripts/version.sh'
               - '.github/workflows/ci-rust.yaml'
