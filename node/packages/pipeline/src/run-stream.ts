@@ -22,20 +22,20 @@ interface RunStream {
   readonly state: { over: boolean; readonly callbacks: Callbacks; readonly stopping: AbortController }
 }
 
-export function startRun(play: Play<unknown>, pipelineClosing: AbortSignal): Run {
-  const { runStream, finished } = started(play, pipelineClosing, false)
+export function startRun(play: Play<unknown>, pipelineClosing?: AbortSignal): Run {
+  const { runStream, finished } = started(play, false, pipelineClosing)
   return methodsOf(runStream, finished)
 }
 
-export function startAwaitableRun<Value>(play: Play<Value>, pipelineClosing: AbortSignal): Run & Promise<Value> {
-  const { runStream, finished } = started(play, pipelineClosing, true)
+export function startAwaitableRun<Value>(play: Play<Value>, pipelineClosing?: AbortSignal): Run & Promise<Value> {
+  const { runStream, finished } = started(play, true, pipelineClosing)
   const methods = methodsOf(runStream, finished)
   return Object.assign(finished, methods)
 }
 
-function started<Value>(play: Play<Value>, pipelineClosing: AbortSignal, awaitable: boolean) {
+function started<Value>(play: Play<Value>, awaitable: boolean, pipelineClosing?: AbortSignal) {
   const stopping = new AbortController()
-  const stopSignal = AbortSignal.any([stopping.signal, pipelineClosing])
+  const stopSignal = pipelineClosing ? AbortSignal.any([stopping.signal, pipelineClosing]) : stopping.signal
   const callbacks: Callbacks = { result: [], end: [], error: [], status: [] }
   const runStream: RunStream = { awaitable, state: { over: false, callbacks, stopping } }
   const report: Report = (event, value) => emit(runStream, event, value)

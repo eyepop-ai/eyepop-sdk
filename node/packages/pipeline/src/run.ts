@@ -1,6 +1,5 @@
-import { type Client, openPipeline } from './connect.ts'
+import { type Client, failedRun, openPipeline, type Started } from './connect.ts'
 import type { Pop } from './protocol.generated.ts'
-import { failedRun, type Started } from './run-kinds.ts'
 import type { Config, Source } from './types.ts'
 
 export function runOnce(client: Client, pop: string | Pop, source: Source | Source[], config?: Config): Started {

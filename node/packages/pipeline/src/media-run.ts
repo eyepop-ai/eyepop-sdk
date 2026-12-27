@@ -6,7 +6,7 @@ import { fileAt, pathOf } from './local-file.ts'
 import type { Playable } from './playable.ts'
 import { endOf, newPlayback, onDrop, onMessage, onStop, type Playback } from './playback.ts'
 import type { Message } from './protocol.generated.ts'
-import type { Tries } from './retry.ts'
+import { retrying, type Tries } from './retry.ts'
 import type { Played, Report } from './run-stream.ts'
 import { quit } from './socket.ts'
 import { playSource, type SourcePlay } from './source-play.ts'
@@ -14,17 +14,12 @@ import { playSource, type SourcePlay } from './source-play.ts'
 const sourceId = 'source-1'
 const untypedVideo = 'video/*'
 
-type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
+export type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
 
-export interface Player {
-  connect(): Connection
-}
-
-export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
+type Start = () => Promise<{ ended: Promise<void> }>
 
 interface MediaRun {
   readonly media: PlayableMedia
-  readonly retries: Retries
   readonly report: Report
   readonly stop: AbortSignal
   readonly state: { playback: Playback }
@@ -32,18 +27,16 @@ interface MediaRun {
 
 export async function playMedia(
   media: PlayableMedia,
-  retries: Retries,
-  player: Player,
+  connection: Connection,
   report: Report,
   stop: AbortSignal,
 ): Promise<Played<void>> {
   const state = { playback: newPlayback }
-  const mediaRun: MediaRun = { media, retries, report, stop, state }
+  const mediaRun: MediaRun = { media, report, stop, state }
   const ignoreLaterMessages = () => {
     state.playback = onStop(state.playback)
   }
   stop.addEventListener('abort', ignoreLaterMessages, { once: true })
-  const connection = player.connect()
   try {
     const streaming = stream(mediaRun, connection)
     const stoppedByUser = aborted(stop)
@@ -96,7 +89,7 @@ async function start(
 }
 
 async function stream(mediaRun: MediaRun, connection: Connection): Promise<void> {
-  const { media, retries, report, stop } = mediaRun
+  const { media, report, stop } = mediaRun
   const tries: Tries = {
     stop,
     onRetry: (error, retryInMs) => report('status', { state: 'retrying', error, retryInMs }),
@@ -105,5 +98,16 @@ async function stream(mediaRun: MediaRun, connection: Connection): Promise<void>
   const path = typeof media.media === 'string' ? pathOf(media.media) : undefined
   const origin = path === undefined ? media.media : await fileAt(path, connection.context.readFile)
   stop.throwIfAborted()
-  return retries(() => start(mediaRun, connection, origin), connection.context, tries)
+  const startSource = () => start(mediaRun, connection, origin)
+  const retries = media.kind === 'video' ? untilStarted : wholeRun
+  return retries(startSource, connection.context, tries)
+}
+
+async function untilStarted(startSource: Start, context: Context, tries: Tries): Promise<void> {
+  const { ended } = await retrying(startSource, context, tries)
+  return ended
+}
+
+function wholeRun(startSource: Start, context: Context, tries: Tries): Promise<void> {
+  return retrying(async () => (await startSource()).ended, { ...context, timeoutMs: Infinity }, tries)
 }
