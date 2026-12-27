@@ -262,6 +262,7 @@ public class StreamingTests
     [InlineData("RTMPS://front-door", null, true)]
     [InlineData("https://example.com/live", true, true)]
     [InlineData("https://example.com/clip.mp4", null, false)]
+    [InlineData("rtsp://front-door", false, false)]
     public void A_livestream_is_told_by_its_scheme_or_the_live_option(string address, bool? live, bool livestream)
     {
         var media = Media.FromUrl(address) with { Live = live };

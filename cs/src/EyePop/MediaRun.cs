@@ -4,7 +4,7 @@ using System.Threading.Channels;
 namespace EyePop;
 
 internal sealed class MediaRun(
-    Media media, object source, Connection connection, Settings settings, Dependencies dependencies) : IProgress<Status>
+    Media media, object source, Connection connection, Settings settings, Dependencies dependencies)
 {
     private const string SourceId = "source-1";
     private const int EventsWaitingToBeRead = 16;
@@ -39,7 +39,7 @@ internal sealed class MediaRun(
         }
     }
 
-    void IProgress<Status>.Report(Status status) => _ = events.Writer.WriteAsync(status).AsTask();
+    private ValueTask ReportRetryingAsync(Status retrying, CancellationToken stop) => events.Writer.WriteAsync(retrying, stop);
 
     private async Task PlayToEndAsync(CancellationToken stop)
     {
@@ -63,7 +63,7 @@ internal sealed class MediaRun(
             tryCancellation => StartAsync(tryCancellation, stop),
             settings.Timeout,
             dependencies,
-            this,
+            ReportRetryingAsync,
             stop).ConfigureAwait(false);
         await EndAsync(startedSource).ConfigureAwait(false);
     }
@@ -82,7 +82,7 @@ internal sealed class MediaRun(
             },
             TimeSpan.MaxValue,
             dependencies,
-            this,
+            ReportRetryingAsync,
             stop);
 
     private async Task<StartedSource> StartAsync(CancellationToken tryCancellation, CancellationToken stop)
@@ -103,7 +103,7 @@ internal sealed class MediaRun(
         }
         catch (OperationCanceledException)
         {
-            await StopSourceAsync(socket).ConfigureAwait(false);
+            StopSource(socket);
             if (!stop.IsCancellationRequested)
                 socket.Quit();
             throw;
@@ -119,7 +119,7 @@ internal sealed class MediaRun(
         }
         catch (OperationCanceledException)
         {
-            await StopSourceAsync(startedSource.Socket).ConfigureAwait(false);
+            StopSource(startedSource.Socket);
             throw;
         }
     }
@@ -135,16 +135,10 @@ internal sealed class MediaRun(
         return message is EndMessage;
     }
 
-    private static async Task StopSourceAsync(PipelineSocket socket)
+    private static void StopSource(PipelineSocket socket)
     {
         var stopSource = new StopSource { Id = SourceId };
-        try
-        {
-            await socket.SendAsync(stopSource, media: null, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (EyePopException)
-        {
-        }
+        socket.SendIfThereIsRoom(stopSource);
     }
 
     private sealed record StartedSource(PipelineSocket Socket, Task Ended);

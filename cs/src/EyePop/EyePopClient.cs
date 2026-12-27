@@ -106,11 +106,16 @@ public class EyePopClient
     {
         var image = photo.Bytes ?? await ReadFileAsync(photo.Path!, cancellationToken).ConfigureAwait(false);
         var request = PhotoRequest.Json(pop, photo);
+        var reportRetryingAsync = (Status retrying, CancellationToken _) =>
+        {
+            progress?.Report(retrying);
+            return ValueTask.CompletedTask;
+        };
         var answer = await Retry.RunAsync(
             tryCancellation => pipelineApi.PostPhotoAsync(request, image, tryCancellation),
             Settings.Timeout,
             dependencies,
-            progress,
+            reportRetryingAsync,
             cancellationToken).ConfigureAwait(false);
         return answer.ToResult(source);
     }
