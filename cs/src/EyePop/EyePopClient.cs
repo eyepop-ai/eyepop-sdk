@@ -41,6 +41,10 @@ public class EyePopClient
         pipelineApi = new PipelineApi(Settings.PipelineUrl, dependencies.HttpClient, tokenStore);
     }
 
+    /// <summary>Keeps a Pop to run many sources on.</summary>
+    /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
+    public virtual Pipeline Connect(Pop pop) => new(this, pop);
+
     /// <summary>Finds what the Pop asks for in one photo.</summary>
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
     /// <param name="photo">The bytes of the photo, such as a JPEG.</param>
