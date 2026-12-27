@@ -1236,7 +1236,7 @@ test("a file that cannot be read gives file_unreadable with readFile's error", a
   run.on('error', failed.resolve)
 
   const { code, message, cause } = (await failed.promise) as EyePopError
-  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing])
+  assert.deepEqual([code, message, cause], ['file_unreadable', missing.message, missing.message])
 })
 
 test('a run stopped while its file is read opens no socket', async (t) => {

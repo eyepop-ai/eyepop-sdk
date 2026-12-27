@@ -36,7 +36,8 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
 
 export async function refusalOf(response: Response): Promise<Error> {
   const { pipelineApiCode, message } = refusalIn(await response.text().catch(throwLost))
-  const error = new EyePopError(pipelineApiCode ?? codeOf(response.status), message, message)
+  const code = pipelineApiCode ?? codeOf(response.status)
+  const error = new EyePopError(code, message, message)
   const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
