@@ -11,7 +11,7 @@ export interface Upload {
 export type UploadEvent =
   Pick<Send, 'type' | 'credit'> | Pick<Credit, 'type' | 'bytes'> | { type: 'chunkSent' | 'end' | 'stopped' }
 
-export interface Step {
+export interface UploadStep {
   upload: Upload
   action?: { type: 'chunk'; from: number; to: number } | { type: 'uploaded' }
 }
@@ -20,7 +20,7 @@ export function newUpload(size: number): Upload {
   return { size, sent: 0, credit: 0, over: false }
 }
 
-export function onUpload(upload: Upload, event: UploadEvent): Step {
+export function onUpload(upload: Upload, event: UploadEvent): UploadStep {
   if (upload.over) return { upload }
   switch (event.type) {
     case 'send':
@@ -34,7 +34,7 @@ export function onUpload(upload: Upload, event: UploadEvent): Step {
   }
 }
 
-function nextStep(upload: Upload): Step {
+function nextStep(upload: Upload): UploadStep {
   const { size, sent, credit } = upload
   if (sent === size) return { upload: { ...upload, over: true }, action: { type: 'uploaded' } }
   const bytes = Math.min(credit, size - sent)

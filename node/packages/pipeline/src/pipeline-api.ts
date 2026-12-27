@@ -23,16 +23,16 @@ export function newPipelineApi(context: Context, tokens: TokenStore): PipelineAp
 
 export async function postPhoto(api: PipelineApi, pop: Pop, photo: PlayableFile, tries: Tries): Promise<Result> {
   const form = photoForm(pop, photo)
-  const uploadOnce = () => uploadedOnce(api, form)
-  const { predictions, milliComputeUnits = 0 } = await retrying(uploadOnce, api.context, tries)
+  const postOnce = () => postedOnce(api, form)
+  const { predictions, milliComputeUnits = 0 } = await retrying(postOnce, api.context, tries)
   if (!Array.isArray(predictions)) throw new EyePopError('unexpected_answer')
   return { source: photo.source, predictions: predictions.map(withObjects), computeUnits: milliComputeUnits / 1000 }
 }
 
-async function uploadedOnce(api: PipelineApi, form: FormData): Promise<Partial<UploadAnswer>> {
+async function postedOnce(api: PipelineApi, form: FormData): Promise<Partial<PostAnswer>> {
   const response = await sent(api, form)
   if (!response.ok) throw await refusalOf(response)
-  return answerOf<UploadAnswer>(response)
+  return answerOf<PostAnswer>(response)
 }
 
 async function sent({ context, tokens, url }: PipelineApi, form: FormData): Promise<Response> {
@@ -55,7 +55,7 @@ function photoForm(pop: Pop, { file, options }: PlayableFile): FormData {
   return form
 }
 
-interface UploadAnswer {
+interface PostAnswer {
   predictions: FramePrediction[]
   milliComputeUnits?: number
 }
