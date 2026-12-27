@@ -21,12 +21,14 @@ export type SourceOptions = Omit<SetSource, 'type' | 'id' | 'url' | 'upload' | '
 
 /**
  * A photo in memory: a `File`, a `Blob` or its bytes, alone or as `file` beside its options.
+ * An `assetUuid` is an image asset of a dataset.
  * A `group` is several images, in memory, by path or by address, looked at together to give one `Result`.
  */
 export type Photo =
   | Blob
   | Uint8Array
   | ({ file: Blob | Uint8Array } & SourceOptions)
+  | ({ assetUuid: string } & SourceOptions)
   | ({ group: (Blob | Uint8Array | string)[] } & SourceOptions)
 
 /**
@@ -89,10 +91,10 @@ export interface Run {
 }
 
 /**
- * A Pop kept for many runs, from `eyepop.connect`. Each single photo is its own request, a single group has a
- * connection of its own, and the photos and groups of a list share one. Each address, path or video plays on a
- * connection of its own, which closes when its run ends, so many livestreams play at once and each reconnects or
- * fails alone.
+ * A Pop kept for many runs, from `eyepop.connect`. Each single photo in memory is its own request, a single asset or
+ * group has a connection of its own, and the photos, assets and groups of a list share one. Each address, path or
+ * video plays on a connection of its own, which closes when its run ends, so many livestreams play at once and each
+ * reconnects or fails alone.
  */
 export interface Pipeline {
   /** Sends one photo or group. Await it, or listen for its events. */
