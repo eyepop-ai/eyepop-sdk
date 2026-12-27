@@ -13,10 +13,15 @@ tasks:
       - dotnet build EyePop.slnx -c Release
 
   test:
-    desc: Run every test. The integration tests need a key in ../.env.local
+    desc: Run the unit tests
+    cmds:
+      - dotnet test --solution EyePop.slnx -c Release --timeout 5m --filter-not-class EyePop.Tests.IntegrationTests
+
+  test:integration:
+    desc: Run the integration tests with the key in ../.env.local
     dotenv: ['../.env.local']
     cmds:
-      - dotnet test --solution EyePop.slnx -c Release --timeout 5m
+      - dotnet test --solution EyePop.slnx -c Release --timeout 5m --filter-class EyePop.Tests.IntegrationTests
 
   lint:
     desc: Fail if dotnet format would change anything
@@ -29,11 +34,10 @@ tasks:
       - dotnet build EyePop.slnx -c Release -warnaserror
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: lint and typecheck, no tests
     cmds:
       - task: lint
       - task: typecheck
-      - task: test
 
   package:
     desc: Pack EyePop.Sdk.<version>.nupkg at TAG's version into OUT

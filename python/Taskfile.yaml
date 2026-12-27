@@ -24,7 +24,7 @@ tasks:
       - uv run pyright
 
   check:
-    desc: The CI gate. lint, typecheck, build
+    desc: lint, typecheck and build, no tests
     cmds:
       - task: lint
       - task: typecheck

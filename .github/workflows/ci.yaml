@@ -46,6 +46,7 @@ jobs:
               - 'protocol/**'
               - 'scripts/**'
               - '.github/workflows/ci-cs.yaml'
+              - '.github/workflows/_build-cs.yaml'
               - '.github/actions/setup-cs/**'
             go:
               - 'go/**'

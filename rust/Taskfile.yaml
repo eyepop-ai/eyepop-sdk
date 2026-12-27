@@ -29,11 +29,10 @@ tasks:
       - cargo check --all-targets
 
   check:
-    desc: The CI gate. lint, typecheck, test
+    desc: lint and typecheck, no tests
     cmds:
       - task: lint
       - task: typecheck
-      - task: test
 
   package:
     desc: Package the crate at TAG's version into OUT (stamps and restores the manifest)

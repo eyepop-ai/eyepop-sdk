@@ -29,7 +29,8 @@
   },
   "scripts": {
     "build": "tsdown",
-    "test": "node --env-file-if-exists=../../../.env.local --test",
+    "test": "node --test 'test/*.test.ts'",
+    "test:integration": "node --env-file-if-exists=../../../.env.local --test 'test/integration/*.test.ts'",
     "typecheck": "tsc --noEmit"
   }
 }

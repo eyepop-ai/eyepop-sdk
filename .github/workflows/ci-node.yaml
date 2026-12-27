@@ -25,11 +25,13 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           cache: 'true'
-      - run: |
+      - name: Check
+        run: |
           npx biome ci --error-on-warnings .
           npm run typecheck --workspaces
           npm run build --workspaces
-          npm test --workspaces
+      - name: Unit tests
+        run: npm test --workspaces
       - name: Release dry-run
         run: |
           TAG="$RELEASE_TAG" OUT="$RUNNER_TEMP/out" scripts/package.sh

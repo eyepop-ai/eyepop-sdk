@@ -20,11 +20,17 @@ tasks:
     deps: [node:build, python:build, go:build, rust:build, cs:build]
 
   test:
-    desc: Test every Language SDK
-    deps: [node:test, go:test, rust:test, cs:test]
+    desc: Run the unit tests of every Language SDK and the scripts
+    deps: [node:test, go:test, rust:test, cs:test, test:scripts]
+
+  test:integration:
+    desc: Run the integration tests with the key in .env.local
+    cmds:
+      - task: node:test:integration
+      - task: cs:test:integration
 
   check:
-    desc: Run every local check (generated types, all SDKs, scripts, workflows)
+    desc: Lint and type-check everything (generated types, all SDKs, scripts, workflows), no tests
     cmds:
       - task: protocol:generate
       - task: cs:check
@@ -32,7 +38,6 @@ tasks:
       - task: node:check
       - task: python:check
       - task: rust:check
-      - task: test:scripts
       - task: lint:scripts
       - task: lint:workflows
 
