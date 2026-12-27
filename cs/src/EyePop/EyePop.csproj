@@ -9,7 +9,7 @@
     <Description>Run EyePop inference on photos, videos, and livestreams.</Description>
     <PackageTags>eyepop;computer-vision;sdk</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/eyepop-ai/eyepop-sdk</PackageProjectUrl>
+    <PackageProjectUrl>https://docs.eyepop.ai/sdks/cs</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <RepositoryUrl>https://github.com/eyepop-ai/eyepop-sdk</RepositoryUrl>

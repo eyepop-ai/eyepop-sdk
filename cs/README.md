@@ -2,6 +2,8 @@
 
 Run EyePop inference on photos, videos, and livestreams, in .NET 10, .NET 11 or later.
 
+Documentation: [docs.eyepop.ai/sdks/cs](https://docs.eyepop.ai/sdks/cs)
+
 ## Install
 
 ```sh
