@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/statusState.json",
+  "title": "statusState",
+  "description": "The known states of a run. `retrying`: a try failed, and the SDK tries again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left out predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming` and `processing`: an ability waits for its model. EyePop may add states, so the SDK's `Status.state` takes any string too.",
+  "type": "string",
+  "enum": [
+    "retrying",
+    "dropped",
+    "warning",
+    "queued",
+    "scaling",
+    "warming",
+    "processing"
+  ]
+}

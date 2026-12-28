@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 
 # Each union is its own top-level type: under one shared root, quicktype merges them into one loose type.
 wire=(command message)
-shared=(runResult runStatus runEnd config errorCode)
+shared=(runResult runStatus runEnd config errorCode statusState)
 
 quicktype() {
   local sources=()
