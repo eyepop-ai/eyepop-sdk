@@ -4,6 +4,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- TypeScript: the `StatusState` type names the known states of a run. `Status.state` still takes any string.
+
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
