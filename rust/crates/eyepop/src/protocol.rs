@@ -2042,11 +2042,11 @@ pub enum ErrorCode {
     InternalError,
 }
 
-/// The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
-/// again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
-/// left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
-/// `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
-/// SDK's `Status.state` takes any string too.
+/// The known states of a run. `retrying`: a try failed, and the SDK tries again. `warning`:
+/// EyePop tells of something that does not stop the run. `dropped`: EyePop left out
+/// predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming` and
+/// `processing`: an ability waits for its model. EyePop may add states, so the SDK's
+/// `Status.state` takes any string too.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusState {
