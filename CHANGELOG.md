@@ -8,6 +8,12 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
+## C# 5.0.1 - 2026-12-27
+
+### Changed
+
+- C#: the NuGet readme shows how to install and run a photo, and links to the guide at [docs.eyepop.ai/sdks/cs](https://docs.eyepop.ai/sdks/cs).
+
 ## TypeScript 5.0.1 - 2026-12-27
 
 TypeScript 5.0.0 never reached npm, so 5.0.1 is the first version there.
