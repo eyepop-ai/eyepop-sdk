@@ -11,7 +11,7 @@ The EyePop C# SDK runs EyePop inference on photos, videos, and livestreams, in .
 dotnet add package EyePop.Sdk
 ```
 
-### A photo
+## A photo
 
 Set `EYEPOP_API_KEY`, then:
 
@@ -34,7 +34,7 @@ The first argument is an ability name or a whole [Pop](composable-pops.md). The 
 
 Every run gives each answer as a `Result`, the same shape for every source: `Source`, `Predictions` and `ComputeUnits`. `Objects` is always a list, empty when nothing was found.
 
-### Next
+## Next
 
 * [Running Inference](inference.md): videos, livestreams, many photos, and a pipeline to keep
 * [Composable Pops](composable-pops.md): chain abilities in one run

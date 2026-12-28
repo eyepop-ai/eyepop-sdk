@@ -8,10 +8,6 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
-### Removed
-
-- **Breaking, Go and Rust:** the generated types.
-
 ## TypeScript 5.0.1 - 2026-12-27
 
 TypeScript 5.0.0 never reached npm, so 5.0.1 is the first version there.
