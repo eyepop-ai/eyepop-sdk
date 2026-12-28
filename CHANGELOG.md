@@ -4,13 +4,17 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-### Added
-
-- TypeScript: the `StatusState` type names the known states of a run. `Status.state` still takes any string.
-
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
+
+## TypeScript 5.0.2 and C# 5.0.2 - 2026-12-28
+
+C# 5.0.2 has no changes. It is released with TypeScript 5.0.2 so the two stay at one version.
+
+### Added
+
+- TypeScript: the `StatusState` type names the known states of a run. `Status.state` still takes any string.
 
 ## C# 5.0.1 - 2026-12-27
 
