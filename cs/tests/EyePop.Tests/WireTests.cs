@@ -27,6 +27,19 @@ public class WireTests
     }
 
     [Fact]
+    public void A_result_reads_back_from_its_json()
+    {
+        var person = new PredictedObject { ClassLabel = "person" };
+        var result = new Result { Source = "photo.jpg", Predictions = [new Prediction { Seconds = 1, Objects = [person] }] };
+
+        var json = JsonSerializer.Serialize(result);
+        var readBack = JsonSerializer.Deserialize<Result>(json)!;
+
+        var prediction = Assert.Single(readBack.Predictions);
+        Assert.Equal((1.0, "person"), (prediction.Seconds, Assert.Single(prediction.Objects).ClassLabel));
+    }
+
+    [Fact]
     public void A_message_of_an_unknown_type_is_skipped()
     {
         using var hologram = JsonDocument.Parse("""{"type":"hologram","id":"source","depth":3}""");
