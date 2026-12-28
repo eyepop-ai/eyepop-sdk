@@ -1812,14 +1812,21 @@ export interface RunStatus {
      */
     retryInMs?: number;
     /**
-     * `retrying`: a try failed at EyePop's end, and the SDK tries again in `retryInMs`.
-     * `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left
-     * out predictions of a livestream that was read too slowly. Every other state comes from
-     * EyePop, such as `queued`, `scaling`, `warming` or `processing` while an ability waits for
-     * its model.
+     * What the run waits for, or what the warning is.
      */
-    state: string;
+    state: StatusState;
 }
+
+/**
+ * What the run waits for, or what the warning is.
+ *
+ * The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
+ * again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
+ * left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
+ * `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
+ * SDK's `Status.state` takes any string too.
+ */
+export type StatusState = "retrying" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";
 
 /**
  * How a run ended.

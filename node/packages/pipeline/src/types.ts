@@ -8,9 +8,10 @@ import type {
   RunResult,
   RunStatus,
   SetSource,
+  StatusState,
 } from './protocol.generated.ts'
 
-export type { Config }
+export type { Config, StatusState }
 
 type WithOwnFieldTypes<Generated, Own> = {
   [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field]
@@ -58,7 +59,7 @@ export interface Status
   extends WithOwnFieldTypes<
     RunStatus,
     {
-      state: 'retrying' | 'queued' | 'scaling' | 'warming' | 'processing' | 'warning' | 'dropped' | (string & {})
+      state: StatusState | (string & {})
       error: EyePopError
     }
   > {}
