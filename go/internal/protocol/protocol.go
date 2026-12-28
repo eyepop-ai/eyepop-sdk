@@ -1089,8 +1089,8 @@ type RunStatus struct {
 	Message *string `json:"message,omitempty"`
 	// For `retrying`: how long the SDK waits before the next try.
 	RetryInMS *float64 `json:"retryInMs,omitempty"`
-	// What the run waits for, or what the warning is.
-	State StatusState `json:"state"`
+	// One of the known states of `statusState`, or one that EyePop adds later.
+	State string `json:"state"`
 }
 
 // How a run ended.
@@ -2151,42 +2151,6 @@ func (x *ErrorMessageType) UnmarshalJSON(data []byte) error {
 	return invalidErrorMessageType(value)
 }
 
-// What the run waits for, or what the warning is.
-//
-// The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
-// again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
-// left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
-// `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
-// SDK's `Status.state` takes any string too.
-type StatusState string
-
-const (
-	RetryingStatusState   StatusState = "retrying"
-	DroppedStatusState    StatusState = "dropped"
-	WarningStatusState    StatusState = "warning"
-	QueuedStatusState     StatusState = "queued"
-	ScalingStatusState    StatusState = "scaling"
-	WarmingStatusState    StatusState = "warming"
-	ProcessingStatusState StatusState = "processing"
-)
-
-type invalidStatusState string
-
-func (x invalidStatusState) Error() string { return "invalid StatusState: " + string(x) }
-
-func (x *StatusState) UnmarshalJSON(data []byte) error {
-	var value string
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	switch StatusState(value) {
-	case RetryingStatusState, DroppedStatusState, WarningStatusState, QueuedStatusState, ScalingStatusState, WarmingStatusState, ProcessingStatusState:
-		*x = StatusState(value)
-		return nil
-	}
-	return invalidStatusState(value)
-}
-
 // `eos` when the run reached its end.
 type RunEndReason string
 
@@ -2272,6 +2236,40 @@ func (x *ErrorCode) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	return invalidErrorCode(value)
+}
+
+// The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
+// again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
+// left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
+// `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
+// SDK's `Status.state` takes any string too.
+type StatusState string
+
+const (
+	RetryingStatusState   StatusState = "retrying"
+	DroppedStatusState    StatusState = "dropped"
+	WarningStatusState    StatusState = "warning"
+	QueuedStatusState     StatusState = "queued"
+	ScalingStatusState    StatusState = "scaling"
+	WarmingStatusState    StatusState = "warming"
+	ProcessingStatusState StatusState = "processing"
+)
+
+type invalidStatusState string
+
+func (x invalidStatusState) Error() string { return "invalid StatusState: " + string(x) }
+
+func (x *StatusState) UnmarshalJSON(data []byte) error {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	switch StatusState(value) {
+	case RetryingStatusState, DroppedStatusState, WarningStatusState, QueuedStatusState, ScalingStatusState, WarmingStatusState, ProcessingStatusState:
+		*x = StatusState(value)
+		return nil
+	}
+	return invalidStatusState(value)
 }
 
 // Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.

@@ -7,8 +7,8 @@
   "additionalProperties": false,
   "properties": {
     "state": {
-      "$ref": "statusState.json",
-      "description": "What the run waits for, or what the warning is."
+      "type": "string",
+      "description": "One of the known states of `statusState`, or one that EyePop adds later."
     },
     "message": {
       "type": "string",

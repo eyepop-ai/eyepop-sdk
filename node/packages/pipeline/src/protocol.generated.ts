@@ -1812,21 +1812,10 @@ export interface RunStatus {
      */
     retryInMs?: number;
     /**
-     * What the run waits for, or what the warning is.
+     * One of the known states of `statusState`, or one that EyePop adds later.
      */
-    state: StatusState;
+    state: string;
 }
-
-/**
- * What the run waits for, or what the warning is.
- *
- * The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
- * again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
- * left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
- * `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
- * SDK's `Status.state` takes any string too.
- */
-export type StatusState = "retrying" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";
 
 /**
  * How a run ended.
@@ -1887,3 +1876,12 @@ export interface Config {
  * any string too.
  */
 export type ErrorCode = "missing_api_key" | "unauthorized" | "forbidden" | "account_required" | "rate_limited" | "connection_failed" | "timed_out" | "unexpected_answer" | "stopped" | "pipeline_closed" | "path_unsupported" | "file_unreadable" | "invalid_request" | "invalid_pop" | "unsupported_pop" | "ability_unavailable" | "origin_not_allowed" | "no_caller" | "too_large" | "unsupported_media_type" | "not_a_single_image" | "source_failed" | "source_timeout" | "upload_stalled" | "asset_not_found" | "asset_not_ready" | "asset_unsupported" | "asset_unavailable" | "dataset_refused" | "dataset_unavailable" | "live_source_open" | "queue_full" | "overloaded" | "shutting_down" | "pipeline_start_failed" | "pipeline_stopped" | "internal_error";
+
+/**
+ * The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
+ * again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
+ * left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
+ * `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
+ * SDK's `Status.state` takes any string too.
+ */
+export type StatusState = "retrying" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";

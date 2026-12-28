@@ -3255,30 +3255,12 @@ class RunResult:
         return result
 
 
-class StatusState(Enum):
-    """What the run waits for, or what the warning is.
-    
-    The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
-    again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
-    left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
-    `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
-    SDK's `Status.state` takes any string too.
-    """
-    retrying = "retrying"
-    dropped = "dropped"
-    warning = "warning"
-    queued = "queued"
-    scaling = "scaling"
-    warming = "warming"
-    processing = "processing"
-
-
 @dataclass
 class RunStatus:
     """What a run waits for, or a warning about it."""
 
-    state: StatusState
-    """What the run waits for, or what the warning is."""
+    state: str
+    """One of the known states of `statusState`, or one that EyePop adds later."""
 
     ability: str | None = None
     """The ability that waits, when one does."""
@@ -3302,7 +3284,7 @@ class RunStatus:
     @staticmethod
     def from_dict(obj: Any) -> 'RunStatus':
         assert isinstance(obj, dict)
-        state = StatusState(obj["state"])
+        state = from_str(obj["state"])
         ability = from_union([from_str, from_none], obj.get("ability"))
         count = from_union([from_int, from_none], obj.get("count"))
         assert count is None or 0 <= count
@@ -3314,7 +3296,7 @@ class RunStatus:
 
     def to_dict(self) -> dict:
         result: dict = {}
-        result["state"] = to_enum(StatusState, self.state)
+        result["state"] = from_str(self.state)
         if self.ability is not None:
             result["ability"] = from_union([from_str, from_none], self.ability)
         if self.count is not None:
@@ -3459,6 +3441,22 @@ class ErrorCode(Enum):
     pipelinestartfailed = "pipeline_start_failed"
     pipelinestopped = "pipeline_stopped"
     internalerror = "internal_error"
+
+
+class StatusState(Enum):
+    """The known states of a run. `retrying`: a try failed at EyePop's end, and the SDK tries
+    again. `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop
+    left out predictions of a livestream that was read too slowly. `queued`, `scaling`,
+    `warming` and `processing`: an ability waits for its model. EyePop may add states, so the
+    SDK's `Status.state` takes any string too.
+    """
+    retrying = "retrying"
+    dropped = "dropped"
+    warning = "warning"
+    queued = "queued"
+    scaling = "scaling"
+    warming = "warming"
+    processing = "processing"
 
 
 def Commandfromdict(s: Any) -> SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit:
