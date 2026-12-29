@@ -63,7 +63,10 @@ fn first_set<const COUNT: usize>(values: [Option<String>; COUNT]) -> Option<Stri
 
 fn web_address(name: &str, written: &str) -> Result<Url, Error> {
     let parsed_url = Url::parse(written).ok();
-    let is_web = |url: &Url| matches!(url.scheme(), "http" | "https");
+    let is_web = |url: &Url| {
+        let scheme = url.scheme();
+        matches!(scheme, "http" | "https")
+    };
     let web_url = parsed_url.filter(is_web);
     let not_a_web_address = || {
         let message = format!("{name} is not an http or https URL: {written}");

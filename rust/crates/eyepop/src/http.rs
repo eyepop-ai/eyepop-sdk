@@ -20,6 +20,12 @@ pub(crate) struct Http {
     pub(crate) execute: Execute,
 }
 
+pub(crate) fn new_http(execute: Execute) -> Result<Http, Error> {
+    let client_builder = reqwest::Client::builder();
+    let client = client_builder.build().map_err(lost)?;
+    Ok(Http { client, execute })
+}
+
 pub(crate) struct Post<'a> {
     pub(crate) url: Url,
     pub(crate) bearer: &'a str,
@@ -47,14 +53,27 @@ impl Http {
         let client = self.client.clone();
         let response = (self.execute)(client, request).await.map_err(lost)?;
         let status = response.status();
-        let body = response.bytes().await.map_err(lost)?;
-        if !status.is_success() {
-            let text = String::from_utf8_lossy(&body);
-            let status_number = status.as_u16();
-            let refusal = refusal_of(status_number, &text);
-            return Err(refusal);
+        let body = response.bytes().await;
+        if status.is_success() {
+            let answer_bytes = body.map_err(lost)?;
+            return answer_of(&answer_bytes);
         }
-        answer_of(&body)
+        let status_number = status.as_u16();
+        let refusal = refused(status_number, body);
+        Err(refusal)
+    }
+}
+
+fn refused(status: u16, body: reqwest::Result<Bytes>) -> Error {
+    match body {
+        Ok(refusal_bytes) => {
+            let text = String::from_utf8_lossy(&refusal_bytes);
+            refusal_of(status, &text)
+        }
+        Err(cause) => {
+            let refusal = refusal_of(status, "");
+            refusal.caused_by(cause)
+        }
     }
 }
 

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::{env, io};
 
-use crate::http::{BoxFuture, Execute, Http};
+use crate::http::{BoxFuture, Execute, Http, new_http};
 use crate::local_file::{ReadFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
@@ -21,7 +21,7 @@ pub struct Client {
 
 struct State {
     settings: Result<Settings, Error>,
-    http: Http,
+    http: Result<Http, Error>,
     read_file: ReadFile,
     tokens: TokenStore,
 }
@@ -44,7 +44,7 @@ impl Client {
     /// is read now.
     pub fn with_config(config: Config) -> Self {
         let dependencies = Dependencies {
-            environment: |name: &str| env::var(name).ok(),
+            environment: environment_value,
             execute: Arc::new(send_over_network),
             read_file: Arc::new(read_from_disk),
         };
@@ -56,10 +56,7 @@ impl Client {
         dependencies: Dependencies<Environment>,
     ) -> Self {
         let settings = settings_from(config, dependencies.environment);
-        let http = Http {
-            client: reqwest::Client::new(),
-            execute: dependencies.execute,
-        };
+        let http = new_http(dependencies.execute);
         let state = State {
             settings,
             http,
@@ -96,6 +93,7 @@ impl Client {
             tokens,
         } = &*self.state;
         let settings = settings.as_ref().map_err(Error::clone)?;
+        let http = http.as_ref().map_err(Error::clone)?;
         let image = bytes_of(&photo.image, read_file).await?;
         let token = tokens.token(http, settings).await?;
         let answer = upload_photo(http, settings, &token, &pop, image).await?;
@@ -103,6 +101,12 @@ impl Client {
         let result = result_of(source, answer);
         Ok(result)
     }
+}
+
+fn environment_value(name: &str) -> Option<String> {
+    let value = env::var_os(name)?;
+    let text = value.to_string_lossy().into_owned();
+    Some(text)
 }
 
 fn send_over_network(

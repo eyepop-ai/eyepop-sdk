@@ -20,7 +20,10 @@ pub(crate) fn result_of(source: Source, answer: PhotoAnswer) -> crate::Result {
     }
 }
 
-fn with_objects(mut prediction: Prediction) -> Prediction {
-    prediction.objects.get_or_insert_default();
-    prediction
+fn with_objects(prediction: Prediction) -> Prediction {
+    let objects = prediction.objects.unwrap_or_default();
+    Prediction {
+        objects: Some(objects),
+        ..prediction
+    }
 }

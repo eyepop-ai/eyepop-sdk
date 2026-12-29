@@ -1,5 +1,3 @@
-//! EyePop SDK for Rust.
-
 /// The wire types of the pipeline API, generated from its protocol schema.
 #[rustfmt::skip]
 #[allow(clippy::all)]

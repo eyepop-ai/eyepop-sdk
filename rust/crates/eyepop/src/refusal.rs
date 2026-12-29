@@ -15,7 +15,8 @@ pub(crate) fn refusal_of(status: u16, body: &str) -> Error {
     let code = code_of(status);
     let nested_message = answer["error"]["message"].as_str();
     let words = message.or(nested_message).unwrap_or(body);
-    worded(code, Some(words))
+    let chosen_words = Some(words);
+    worded(code, chosen_words)
 }
 
 fn worded(code: ErrorCode, words: Option<&str>) -> Error {

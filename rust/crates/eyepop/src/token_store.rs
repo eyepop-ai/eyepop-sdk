@@ -12,7 +12,7 @@ type Exchange = Arc<OnceCell<Result<String, Error>>>;
 
 #[derive(Default)]
 pub(crate) struct TokenStore {
-    exchange: Mutex<Exchange>,
+    state: Mutex<Exchange>,
 }
 
 #[derive(Deserialize)]
@@ -43,7 +43,7 @@ impl TokenStore {
     }
 
     fn current_exchange(&self) -> MutexGuard<'_, Exchange> {
-        self.exchange.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

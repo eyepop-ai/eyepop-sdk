@@ -67,7 +67,8 @@ mod tests {
 
         let state = StatusState::from("melting");
 
-        assert_eq!(state, StatusState::Other(wire_name));
+        let other = StatusState::Other(wire_name);
+        assert_eq!(state, other);
     }
 
     #[test]

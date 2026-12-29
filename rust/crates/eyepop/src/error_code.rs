@@ -154,7 +154,8 @@ mod tests {
 
         let code = ErrorCode::from("on_fire");
 
-        assert_eq!(code, ErrorCode::Other(wire_name));
+        let other = ErrorCode::Other(wire_name);
+        assert_eq!(code, other);
     }
 
     #[test]

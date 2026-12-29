@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use http_body_util::BodyExt;
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full, Limited};
 use serde_json::{Value, json};
 
 use super::{Client, Dependencies};
@@ -22,18 +23,23 @@ struct SentRequest {
     body: String,
 }
 
+#[derive(Default)]
+struct FakeState {
+    answers: VecDeque<(u16, Value)>,
+    requests: Vec<SentRequest>,
+}
+
 #[derive(Clone, Default)]
 struct FakeEyePop {
-    answers: Arc<Mutex<VecDeque<(u16, Value)>>>,
-    requests: Arc<Mutex<Vec<SentRequest>>>,
+    state: Arc<Mutex<FakeState>>,
 }
 
 impl FakeEyePop {
     fn answering(answers: impl IntoIterator<Item = (u16, Value)>) -> Self {
         let fake = Self::default();
-        let mut queued_answers = fake.answers.lock().unwrap();
-        queued_answers.extend(answers);
-        drop(queued_answers);
+        let mut state = fake.state.lock().unwrap();
+        state.answers.extend(answers);
+        drop(state);
         fake
     }
 
@@ -52,12 +58,13 @@ impl FakeEyePop {
             authorization,
             body,
         };
-        self.requests.lock().unwrap().push(sent_request);
-        let next_answer = self.answers.lock().unwrap().pop_front();
+        let mut state = self.state.lock().unwrap();
+        state.requests.push(sent_request);
+        let next_answer = state.answers.pop_front();
         let (status, answer) = next_answer.expect("no answer left");
-        let answer_text = answer.to_string();
+        let answer_body = body_of_answer(&answer);
         let response_builder = http::Response::builder().status(status);
-        let response = response_builder.body(answer_text).unwrap();
+        let response = response_builder.body(answer_body).unwrap();
         let received = response.into();
         Ok(received)
     }
@@ -80,19 +87,30 @@ impl FakeEyePop {
     }
 
     fn sent_urls(&self) -> Vec<String> {
-        let requests = self.requests.lock().unwrap();
-        requests.iter().map(url_of).collect()
+        let state = self.state.lock().unwrap();
+        state.requests.iter().map(url_of).collect()
     }
 
     fn authorization_of(&self, request_index: usize) -> String {
-        let requests = self.requests.lock().unwrap();
-        requests[request_index].authorization.clone()
+        let state = self.state.lock().unwrap();
+        state.requests[request_index].authorization.clone()
     }
 
     fn body_of(&self, request_index: usize) -> String {
-        let requests = self.requests.lock().unwrap();
-        requests[request_index].body.clone()
+        let state = self.state.lock().unwrap();
+        state.requests[request_index].body.clone()
     }
+}
+
+fn body_of_answer(answer: &Value) -> reqwest::Body {
+    if !answer.is_null() {
+        let answer_text = answer.to_string();
+        return answer_text.into();
+    }
+    let unread_bytes = Bytes::from_static(b"unread");
+    let full_body = Full::new(unread_bytes);
+    let breaking_body = Limited::new(full_body, 0);
+    reqwest::Body::wrap(breaking_body)
 }
 
 fn url_of(request: &SentRequest) -> String {
@@ -126,6 +144,10 @@ fn exchanged() -> (u16, Value) {
 
 fn found_nothing() -> (u16, Value) {
     (200, json!({ "predictions": [] }))
+}
+
+fn refused_with_a_lost_body() -> (u16, Value) {
+    (403, Value::Null)
 }
 
 fn signed_in() -> FakeEyePop {
@@ -181,7 +203,8 @@ async fn the_request_part_carries_the_pop_of_the_ability() {
 
     let form = eyepop.body_of(1);
     let request_part = "name=\"request\"\r\nContent-Type: application/json\r\n\r\n{\"pop\":{\"components\":[{\"ability\":\"eyepop.person:latest\",\"type\":\"inference\"}]}}\r\n";
-    assert!(form.contains(request_part), "{form}");
+    let carries_the_pop = form.contains(request_part);
+    assert!(carries_the_pop, "{form}");
 }
 
 #[tokio::test]
@@ -193,7 +216,8 @@ async fn the_image_part_is_labelled_as_an_image() {
 
     let form = eyepop.body_of(1);
     let image_part_headers = "name=\"image\"; filename=\"image\"\r\nContent-Type: image/*\r\n";
-    assert!(form.contains(image_part_headers), "{form}");
+    let is_labelled_as_an_image = form.contains(image_part_headers);
+    assert!(is_labelled_as_an_image, "{form}");
 }
 
 #[tokio::test]
@@ -207,7 +231,8 @@ async fn an_empty_frame_lists_no_objects() {
 
     let objects = result.predictions[0].objects.as_deref();
     let object_count = objects.map(<[_]>::len);
-    assert_eq!(object_count, Some(0));
+    let no_objects = Some(0);
+    assert_eq!(object_count, no_objects);
 }
 
 #[tokio::test]
@@ -251,8 +276,10 @@ async fn a_failed_exchange_is_tried_again_by_the_next_run() {
     let first = run_cat(&client).await;
     let second = run_cat(&client).await;
 
-    assert!(first.is_err());
-    assert!(second.is_ok(), "{second:?}");
+    let first_failed = first.is_err();
+    let second_succeeded = second.is_ok();
+    assert!(first_failed);
+    assert!(second_succeeded, "{second:?}");
 }
 
 #[tokio::test]
@@ -267,13 +294,38 @@ async fn a_refused_request_fails_the_run_with_its_code() {
 }
 
 #[tokio::test]
+async fn a_refusal_with_a_lost_body_keeps_the_code_of_its_status() {
+    let answers = [refused_with_a_lost_body()];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn a_refusal_with_a_lost_body_has_the_loss_as_its_source() {
+    let answers = [refused_with_a_lost_body()];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    let source = std::error::Error::source(&failure);
+    let has_a_source = source.is_some();
+    assert!(has_a_source);
+}
+
+#[tokio::test]
 async fn a_jwt_naming_an_account_is_sent_as_it_is() {
     let claims = json!({ "https://ident.eyepop.ai/account-uuid": "account" });
     let claims_text = claims.to_string();
     let payload = URL_SAFE_NO_PAD.encode(claims_text);
     let jwt = format!("header.{payload}.signature");
     let expected_authorization = format!("Bearer {jwt}");
-    let eyepop = FakeEyePop::answering([found_nothing()]);
+    let answers = [found_nothing()];
+    let eyepop = FakeEyePop::answering(answers);
     let config = Config {
         jwt: Some(jwt),
         ..Config::default()
@@ -283,7 +335,8 @@ async fn a_jwt_naming_an_account_is_sent_as_it_is() {
 
     let authorization = eyepop.authorization_of(0);
     assert_eq!(authorization, expected_authorization);
-    assert!(outcome.is_ok(), "{outcome:?}");
+    let succeeded = outcome.is_ok();
+    assert!(succeeded, "{outcome:?}");
 }
 
 #[tokio::test]
@@ -336,7 +389,8 @@ async fn a_photo_file_is_read_by_its_path_without_the_file_scheme() {
     run_on(&client, photo).await.unwrap();
 
     let form = eyepop.body_of(1);
-    assert!(form.contains("\r\n\r\ndog\r\n"), "{form}");
+    let carries_the_dog = form.contains("\r\n\r\ndog\r\n");
+    assert!(carries_the_dog, "{form}");
 }
 
 #[tokio::test]
@@ -361,5 +415,6 @@ async fn an_unreadable_file_is_the_source_of_the_error() {
     let failure = run_on(&client, photo).await.unwrap_err();
 
     let source = std::error::Error::source(&failure);
-    assert!(source.is_some());
+    let has_a_source = source.is_some();
+    assert!(has_a_source);
 }
