@@ -8,7 +8,7 @@ internal sealed record PhotoAnswer
 
     [JsonPropertyName("predictions")] public IReadOnlyList<Prediction>? Predictions { get; init; }
     [JsonPropertyName("milliComputeUnits")] public long MilliComputeUnits { get; init; }
-    [JsonIgnore] public bool EndedEarly { get; init; }
+    [JsonIgnore] public Reason? EndReason { get; init; }
 
     public static PhotoAnswer Collect(PhotoAnswer answer, Message message) =>
         message switch
@@ -18,7 +18,7 @@ internal sealed record PhotoAnswer
             { End: { } end } => answer with
             {
                 MilliComputeUnits = end.MilliComputeUnits ?? answer.MilliComputeUnits,
-                EndedEarly = end.Reason is Reason.Preempted or Reason.Stopped,
+                EndReason = end.Reason,
             },
             _ => answer,
         };
@@ -26,10 +26,11 @@ internal sealed record PhotoAnswer
     public Result ToResult(object source)
     {
         var computeUnits = MilliComputeUnits / 1000.0;
-        if (EndedEarly)
+        if (EndReason is Reason.Preempted or Reason.Stopped)
         {
             var stopped = new EyePopException(ErrorCode.Stopped);
-            return new Result { Source = source, ComputeUnits = computeUnits, Error = stopped };
+            var preempted = EndReason is Reason.Preempted;
+            return new Result { Source = source, ComputeUnits = computeUnits, Error = stopped, Preempted = preempted };
         }
         return new Result
         {
