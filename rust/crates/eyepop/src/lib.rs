@@ -1,4 +1,3 @@
-/// The wire types of the pipeline API, generated from its protocol schema.
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod protocol;
@@ -31,7 +30,6 @@ pub use result::Result;
 pub use run::{IntoRun, Run};
 pub use status_state::StatusState;
 
-/// Version of this SDK, stamped from the release tag.
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

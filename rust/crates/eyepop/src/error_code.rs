@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// The codes a program can act on. EyePop may add codes, and a new one arrives as `Other`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ErrorCode {

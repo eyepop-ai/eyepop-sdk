@@ -5,7 +5,6 @@ use bytes::Bytes;
 use crate::http::BoxFuture;
 use crate::{Client, Error, Photo, Pop};
 
-/// A run of a source. Nothing starts until it is awaited.
 #[must_use = "a run does nothing until it is awaited"]
 pub struct Run<Output> {
     playing: BoxFuture<Result<Output, Error>>,
@@ -20,7 +19,6 @@ impl IntoFuture for Run<crate::Result> {
     }
 }
 
-/// What [`Client::run`] takes as a source. Only the SDK implements it.
 pub trait IntoRun: sealed::Sealed {}
 
 impl<Given: sealed::Sealed> IntoRun for Given {}

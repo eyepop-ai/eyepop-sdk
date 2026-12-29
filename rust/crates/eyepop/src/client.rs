@@ -13,7 +13,6 @@ use crate::{Config, Error, IntoRun, Photo, Pop, Run, Source};
 #[cfg(test)]
 mod tests;
 
-/// The EyePop SDK. Cloning is cheap, and clones share one token and one HTTP client.
 #[derive(Clone)]
 pub struct Client {
     state: Arc<State>,
@@ -33,15 +32,11 @@ pub(crate) struct Dependencies<Environment> {
 }
 
 impl Client {
-    /// A client with the settings of the environment, such as `EYEPOP_API_KEY`. A missing or
-    /// wrong setting is the error of each run.
     pub fn new() -> Self {
         let from_environment = Config::default();
         Self::with_config(from_environment)
     }
 
-    /// A client with these settings. What `config` leaves out comes from the environment, which
-    /// is read now.
     pub fn with_config(config: Config) -> Self {
         let dependencies = Dependencies {
             environment: environment_value,
@@ -68,17 +63,6 @@ impl Client {
         }
     }
 
-    /// Finds what the Pop asks for in a source. Await the run of a photo for its
-    /// [`Result`](crate::Result).
-    ///
-    /// ```no_run
-    /// # async fn example() -> std::result::Result<(), eyepop::Error> {
-    /// let eyepop = eyepop::Client::new();
-    /// let photo = eyepop::Photo::file("photo.jpg");
-    /// let result = eyepop.run("eyepop.person:latest", photo).await?;
-    /// # Ok(())
-    /// # }
-    /// ```
     pub fn run<Given: IntoRun>(&self, pop: impl Into<Pop>, source: Given) -> Run<Given::Output> {
         let client = self.clone();
         let whole_pop = pop.into();

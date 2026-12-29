@@ -5,13 +5,10 @@ use crate::ErrorCode;
 
 type Cause = Arc<dyn error::Error + Send + Sync>;
 
-/// A failure at EyePop or on the network.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Error {
-    /// For programs, such as [`ErrorCode::Unauthorized`].
     pub code: ErrorCode,
-    /// For people: EyePop's words, or the SDK's own.
     pub message: String,
     source: Option<Cause>,
 }

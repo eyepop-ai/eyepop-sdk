@@ -2,8 +2,6 @@ use crate::Pop;
 use crate::protocol::PopComponent;
 
 impl From<&str> for Pop {
-    /// A Pop that runs one ability, such as `eyepop.person:latest`. An ability named without a
-    /// version gets `:latest`.
     fn from(ability: &str) -> Self {
         let tagged_ability = if ability.contains(':') {
             ability.to_owned()

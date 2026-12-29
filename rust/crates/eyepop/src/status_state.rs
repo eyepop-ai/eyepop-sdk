@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// The known states of a run. EyePop may add states, and a new one arrives as `Other`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StatusState {
