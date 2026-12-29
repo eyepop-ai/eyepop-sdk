@@ -4,6 +4,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Rust: `ErrorCode` and `StatusState` name the known error codes and states of a run, and keep a value EyePop adds later as `Other`.
+
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
