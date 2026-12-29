@@ -19,6 +19,8 @@ public sealed record Result : RunEvent
 
     /// <summary>Set only in a list, on an item that failed.</summary>
     public EyePopException? Error { get; init; }
+
+    internal bool Preempted { get; init; }
 }
 
 /// <summary>What a run waits for, or a warning about it. It never ends the run.</summary>

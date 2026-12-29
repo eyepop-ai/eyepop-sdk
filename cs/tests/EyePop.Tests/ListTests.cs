@@ -15,6 +15,8 @@ public class ListTests
 
     private static CancellationToken TestCancellation => TestContext.Current.CancellationToken;
 
+    private const string PreemptedAfterAQuarterComputeUnit = ""","reason":"preempted","milliComputeUnits":250""";
+
     private static Photo Dog => Photo.FromUrl("https://example.com/dog.jpg");
 
     private static Photo Cat => Photo.FromUrl("https://example.com/cat.jpg");
@@ -210,5 +212,37 @@ public class ListTests
         Assert.Equal("asset-1", (string)setSource["assetUuid"]!);
         Assert.Equal(1.0, result.ComputeUnits);
         Assert.Empty(eyePop.Photos);
+    }
+
+    [Fact]
+    public async Task A_preempted_asset_ends_its_stream_as_preempted()
+    {
+        var asset = Photo.FromAsset("asset-1");
+        var stream = Client().RunStreamingAsync("eyepop.person:latest", asset, TestCancellation);
+        var reading = stream.ToListAsync(TestCancellation).AsTask();
+        var server = await NextSocketWithPopAsync();
+
+        await ReceiveSetSourceAsync(server);
+        await SendForAsync(server, "photo-1", "end", PreemptedAfterAQuarterComputeUnit);
+        var events = await reading.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var onlyEvent = Assert.Single(events);
+        var runEnd = Assert.IsType<RunEnd>(onlyEvent);
+        Assert.Equal((RunEndReason.Preempted, 0.25), (runEnd.Reason, runEnd.ComputeUnits));
+    }
+
+    [Fact]
+    public async Task An_awaited_preempted_asset_throws_stopped()
+    {
+        var asset = Photo.FromAsset("asset-1");
+        var running = Client().RunAsync("eyepop.person:latest", asset, cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+
+        await ReceiveSetSourceAsync(server);
+        await SendForAsync(server, "photo-1", "end", PreemptedAfterAQuarterComputeUnit);
+        var waiting = running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => waiting);
+        Assert.Equal(ErrorCode.Stopped, failure.Code);
     }
 }

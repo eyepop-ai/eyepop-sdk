@@ -55,7 +55,7 @@ public class EyePopClient
     {
         var photoInMemory = Photo.FromBytes(photo);
         var reportStatusAsync = ReportTo(progress);
-        return SendPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken);
+        return AwaitPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken);
     }
 
     /// <summary>Finds what the Pop asks for in one photo.</summary>
@@ -69,7 +69,7 @@ public class EyePopClient
         var bytes = await LocalFile.ReadToEndAsync(photo, cancellationToken).ConfigureAwait(false);
         var photoInMemory = Photo.FromBytes(bytes);
         var reportStatusAsync = ReportTo(progress);
-        return await SendPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
+        return await AwaitPhotoAsync(pop, photoInMemory, photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Finds what the Pop asks for in one photo.</summary>
@@ -81,7 +81,7 @@ public class EyePopClient
     public virtual Task<Result> RunAsync(Pop pop, Photo photo, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
         var reportStatusAsync = ReportTo(progress);
-        return SendPhotoAsync(pop, photo, photo, reportStatusAsync, cancellationToken);
+        return AwaitPhotoAsync(pop, photo, photo, reportStatusAsync, cancellationToken);
     }
 
     /// <summary>Finds what the Pop asks for in each of many photos.</summary>
@@ -141,6 +141,10 @@ public class EyePopClient
         var runStream = new RunStream(async (reportAsync, stop) =>
         {
             var result = await SendPhotoAsync(pop, photo, photo, reportAsync, stop).ConfigureAwait(false);
+            if (result.Preempted)
+                return new RunEnd { ComputeUnits = result.ComputeUnits, Reason = RunEndReason.Preempted };
+            if (result.Error is { } failure)
+                throw failure;
             await reportAsync(result, stop).ConfigureAwait(false);
             return new RunEnd { ComputeUnits = result.ComputeUnits, Reason = RunEndReason.Eos };
         });
@@ -221,6 +225,17 @@ public class EyePopClient
             return ValueTask.CompletedTask;
         };
 
+    private async Task<Result> AwaitPhotoAsync(
+        Pop pop,
+        Photo photo,
+        object source,
+        Func<Status, CancellationToken, ValueTask> reportStatusAsync,
+        CancellationToken cancellationToken)
+    {
+        var result = await SendPhotoAsync(pop, photo, source, reportStatusAsync, cancellationToken).ConfigureAwait(false);
+        return result.Error is { } failure ? throw failure : result;
+    }
+
     private async Task<Result> SendPhotoAsync(
         Pop pop,
         Photo photo,
@@ -250,8 +265,7 @@ public class EyePopClient
         var photoSender = new PhotoSender(connection, Settings, dependencies);
         try
         {
-            var result = await photoSender.SendAsync(photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
-            return result.Error is { } failure ? throw failure : result;
+            return await photoSender.SendAsync(photo, reportStatusAsync, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
