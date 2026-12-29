@@ -41,8 +41,10 @@ internal static class LocalFile
         var afterScheme = source[FileScheme.Length..];
         var startsWithTwoSlashes = afterScheme.StartsWith("//", StringComparison.Ordinal);
         var startsWithThreeSlashes = afterScheme.StartsWith("///", StringComparison.Ordinal);
-        if (startsWithTwoSlashes && !startsWithThreeSlashes)
-            return afterScheme[2..];
+        var afterSlashes = startsWithTwoSlashes ? afterScheme[2..] : afterScheme;
+        var namesADrive = afterSlashes.Length >= 2 && char.IsAsciiLetter(afterSlashes[0]) && afterSlashes[1] == ':';
+        if (startsWithTwoSlashes && !startsWithThreeSlashes && !namesADrive)
+            return afterSlashes;
         var fileAddress = startsWithTwoSlashes ? source : $"file://{afterScheme}";
         return Uri.TryCreate(fileAddress, UriKind.Absolute, out var parsed) ? parsed.LocalPath : source;
     }

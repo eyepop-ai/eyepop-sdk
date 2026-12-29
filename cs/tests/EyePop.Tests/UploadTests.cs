@@ -70,6 +70,14 @@ public partial class StreamingTests
         Assert.Equal("foo.jpg", path);
     }
 
+    [Fact]
+    public void A_file_address_of_a_drive_has_its_escapes_decoded()
+    {
+        var path = LocalFile.PathOf("file://C:/media/my%20clip.mov");
+
+        Assert.EndsWith("my clip.mov", path);
+    }
+
     [Theory]
     [InlineData("clip.MP4", "clip.MP4", "video/mp4")]
     [InlineData("file:///videos/clip.mov", "/videos/clip.mov", "video/quicktime")]
