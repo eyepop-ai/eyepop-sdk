@@ -10,7 +10,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
-- C#: `file://foo.jpg` reads `./foo.jpg`, not a file on a host named `foo.jpg`.
+- C#: `file://foo.jpg` reads `./foo.jpg`, not a file on a host named `foo.jpg`, as in the other SDKs. On Windows, `file://server/share/clip.mov` is therefore no longer a network share: write `\\server\share\clip.mov`.
 
 ### Changed
 
