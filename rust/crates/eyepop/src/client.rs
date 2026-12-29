@@ -1,0 +1,111 @@
+use std::env;
+use std::sync::Arc;
+
+use crate::http::{Execute, Http};
+use crate::local_file::{ReadFile, bytes_of};
+use crate::photo_answer::result_of;
+use crate::pipeline_api::upload_photo;
+use crate::settings::{Settings, settings_from};
+use crate::token_store::TokenStore;
+use crate::{Config, Error, IntoRun, Photo, Pop, Run, Source};
+
+#[cfg(test)]
+mod tests;
+
+/// The EyePop SDK. Cloning is cheap, and clones share one token and one HTTP client.
+#[derive(Clone)]
+pub struct Client {
+    state: Arc<State>,
+}
+
+struct State {
+    settings: Result<Settings, Error>,
+    http: Http,
+    read_file: ReadFile,
+    tokens: TokenStore,
+}
+
+pub(crate) struct Dependencies<Environment> {
+    pub(crate) environment: Environment,
+    pub(crate) execute: Execute,
+    pub(crate) read_file: ReadFile,
+}
+
+impl Client {
+    /// A client with the settings of the environment, such as `EYEPOP_API_KEY`. A missing or
+    /// wrong setting is the error of each run.
+    pub fn new() -> Self {
+        Self::with_config(Config::default())
+    }
+
+    /// A client with these settings. What `config` leaves out comes from the environment, which
+    /// is read now.
+    pub fn with_config(config: Config) -> Self {
+        let dependencies = Dependencies {
+            environment: |name: &str| env::var(name).ok(),
+            execute: Arc::new(|client: reqwest::Client, request| {
+                Box::pin(async move { client.execute(request).await })
+            }),
+            read_file: Arc::new(|path| Box::pin(tokio::fs::read(path))),
+        };
+        Self::with_dependencies(config, dependencies)
+    }
+
+    pub(crate) fn with_dependencies<Environment: Fn(&str) -> Option<String>>(
+        config: Config,
+        dependencies: Dependencies<Environment>,
+    ) -> Self {
+        let settings = settings_from(config, dependencies.environment);
+        let http = Http {
+            client: reqwest::Client::new(),
+            execute: dependencies.execute,
+        };
+        let state = State {
+            settings,
+            http,
+            read_file: dependencies.read_file,
+            tokens: TokenStore::default(),
+        };
+        Self {
+            state: Arc::new(state),
+        }
+    }
+
+    /// Finds what the Pop asks for in a source. Await the run of a photo for its
+    /// [`Result`](crate::Result).
+    ///
+    /// ```no_run
+    /// # async fn example() -> std::result::Result<(), eyepop::Error> {
+    /// let eyepop = eyepop::Client::new();
+    /// let photo = eyepop::Photo::file("photo.jpg");
+    /// let result = eyepop.run("eyepop.person:latest", photo).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn run<Given: IntoRun>(&self, pop: impl Into<Pop>, source: Given) -> Run<Given::Output> {
+        let client = self.clone();
+        let whole_pop = pop.into();
+        source.into_run(client, whole_pop)
+    }
+
+    pub(crate) async fn send_photo(&self, pop: Pop, photo: Photo) -> Result<crate::Result, Error> {
+        let State {
+            settings,
+            http,
+            read_file,
+            tokens,
+        } = &*self.state;
+        let settings = settings.as_ref().map_err(Error::clone)?;
+        let image = bytes_of(&photo.image, read_file).await?;
+        let token = tokens.token(http, settings).await?;
+        let answer = upload_photo(http, settings, &token, &pop, image).await?;
+        let source = Source::Photo(photo);
+        Ok(result_of(source, answer))
+    }
+}
+
+impl Default for Client {
+    fn default() -> Self {
+        Self::new()
+    }
+}

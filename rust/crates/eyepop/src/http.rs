@@ -1,0 +1,70 @@
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
+use reqwest::multipart::Form;
+use reqwest::{Request, Response, Url};
+use serde::de::DeserializeOwned;
+
+use crate::refusal::refusal_of;
+use crate::{Error, ErrorCode};
+
+pub(crate) type BoxFuture<Output> = Pin<Box<dyn Future<Output = Output> + Send>>;
+
+pub(crate) type Execute =
+    Arc<dyn Fn(reqwest::Client, Request) -> BoxFuture<reqwest::Result<Response>> + Send + Sync>;
+
+pub(crate) struct Http {
+    pub(crate) client: reqwest::Client,
+    pub(crate) execute: Execute,
+}
+
+pub(crate) struct Post<'a> {
+    pub(crate) url: Url,
+    pub(crate) bearer: &'a str,
+    pub(crate) form: Option<Form>,
+    pub(crate) timeout: Duration,
+}
+
+impl Http {
+    pub(crate) async fn post<Answer: DeserializeOwned>(
+        &self,
+        post: Post<'_>,
+    ) -> Result<Answer, Error> {
+        let is_sendable = post.bearer.bytes().all(|byte| byte.is_ascii_graphic());
+        if !is_sendable {
+            return Err(Error::own(ErrorCode::Unauthorized));
+        }
+        let builder = self.client.post(post.url);
+        let authorized = builder.bearer_auth(post.bearer).timeout(post.timeout);
+        let complete = match post.form {
+            Some(form) => authorized.multipart(form),
+            None => authorized,
+        };
+        let request = complete.build().map_err(lost)?;
+        let client = self.client.clone();
+        let response = (self.execute)(client, request).await.map_err(lost)?;
+        let status = response.status();
+        let body = response.bytes().await.map_err(lost)?;
+        if !status.is_success() {
+            let text = String::from_utf8_lossy(&body);
+            return Err(refusal_of(status.as_u16(), &text));
+        }
+        answer_of(&body)
+    }
+}
+
+fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
+    serde_json::from_slice(body)
+        .map_err(|cause| Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause))
+}
+
+fn lost(cause: reqwest::Error) -> Error {
+    let code = if cause.is_timeout() {
+        ErrorCode::TimedOut
+    } else {
+        ErrorCode::ConnectionFailed
+    };
+    Error::own(code).caused_by(cause)
+}
