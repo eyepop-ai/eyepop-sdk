@@ -12,6 +12,11 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
+### Fixed
+
+- TypeScript: an `authUrl` or `EYEPOP_AUTH_URL` that is not an http or https address fails with `invalid_request`.
+- TypeScript: the error for a rejected `pipelineUrl` no longer repeats the URL, which can carry credentials.
+
 ## TypeScript 5.0.2 and C# 5.0.2 - 2026-12-28
 
 C# 5.0.2 has no changes. It is released with TypeScript 5.0.2 so the two stay at one version.

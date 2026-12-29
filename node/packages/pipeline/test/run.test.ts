@@ -4,6 +4,7 @@ import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promise
 import { inspect } from 'node:util'
 import { type Client, newClient } from '../src/connect.ts'
 import type { Dependencies } from '../src/context.ts'
+import { EyePopError } from '../src/error.ts'
 import { createEyePop } from '../src/eyepop.ts'
 import { runOnce } from '../src/run.ts'
 import type { Config } from '../src/types.ts'
@@ -252,6 +253,25 @@ test('a pipeline address with a port and no scheme throws invalid_request', asyn
   await assert.rejects(createRun({ fetch, env: { ...env, EYEPOP_URL: 'localhost:8080' } })(ability, photo), {
     code: 'invalid_request',
   })
+})
+
+test('a rejected pipelineUrl does not repeat its password in the error', async () => {
+  const { fetch } = fakeServer({})
+  const run = createRun({ fetch, env })
+  const pipelineUrl = 'ftp://user:hunter2@example.com'
+
+  const failure = await run(ability, photo, { pipelineUrl }).catch((error: unknown) => error)
+
+  assert.ok(failure instanceof EyePopError)
+  assert.doesNotMatch(failure.message, /hunter2/)
+})
+
+test('an authUrl that is not http or https throws invalid_request', async () => {
+  const { fetch } = fakeServer({})
+  const run = createRun({ fetch, env })
+  const authUrl = 'ftp://auth.example.com'
+
+  await assert.rejects(run(ability, photo, { authUrl }), { code: 'invalid_request' })
 })
 
 test('a list with a pipeline address that is not a URL fails as a whole', async () => {
