@@ -8,6 +8,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - Rust: `ErrorCode` and `StatusState` name the known error codes and states of a run, and keep a value EyePop adds later as `Other`.
 
+### Fixed
+
+- C#: `file://foo.jpg` reads `./foo.jpg`, not a file on a host named `foo.jpg`.
+
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
