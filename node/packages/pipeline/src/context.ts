@@ -28,8 +28,9 @@ export type Context = Settings & Pick<Dependencies, 'fetch' | 'WebSocket' | 'now
 export function createContext(config: Config, dependencies: Dependencies): Context {
   const { fetch, WebSocket, env, now, random, timers, readFile } = dependencies
   const pipelineUrl = config.pipelineUrl || env.EYEPOP_URL || productionPipelineUrl
-  if (!isWebAddress(pipelineUrl))
-    throw new EyePopError('invalid_request', `pipelineUrl is not an http or https URL: ${pipelineUrl}`)
+  requireWebAddress('pipelineUrl', pipelineUrl)
+  const authUrl = config.authUrl || env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)]
+  requireWebAddress('authUrl', authUrl)
   const timeoutMs = config.timeoutMs ?? defaultTimeoutMs
   return {
     fetch,
@@ -41,7 +42,7 @@ export function createContext(config: Config, dependencies: Dependencies): Conte
     credential: firstSet(config.jwt, config.apiKey, env.EYEPOP_JWT, env.EYEPOP_API_KEY),
     accountUuid: config.accountUuid ?? env.EYEPOP_ACCOUNT_UUID,
     pipelineUrl,
-    authUrl: config.authUrl || env.EYEPOP_AUTH_URL || authUrls[environmentOf(pipelineUrl)],
+    authUrl,
     timeoutMs,
     requestTimeoutMs: Math.min(requestTimeoutMs, timeoutMs),
   }
@@ -53,9 +54,10 @@ function firstSet(...credentials: (string | undefined)[]): string {
   return credential
 }
 
-function isWebAddress(address: string): boolean {
-  const url = URL.parse(address)
-  return url?.protocol === 'http:' || url?.protocol === 'https:'
+function requireWebAddress(setting: 'pipelineUrl' | 'authUrl', address: string): void {
+  const protocol = URL.parse(address)?.protocol
+  if (protocol !== 'http:' && protocol !== 'https:')
+    throw new EyePopError('invalid_request', `${setting} must be an http or https address.`)
 }
 
 function environmentOf(pipelineUrl: string): keyof typeof authUrls {
