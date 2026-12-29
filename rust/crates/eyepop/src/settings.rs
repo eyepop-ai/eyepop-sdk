@@ -69,7 +69,7 @@ fn web_address(name: &str, written: &str) -> Result<Url, Error> {
     };
     let web_url = parsed_url.filter(is_web);
     let not_a_web_address = || {
-        let message = format!("{name} is not an http or https URL: {written}");
+        let message = format!("{name} must be an http or https address.");
         Error::new(ErrorCode::InvalidRequest, message)
     };
     web_url.ok_or_else(not_a_web_address)

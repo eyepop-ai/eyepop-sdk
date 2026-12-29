@@ -380,6 +380,21 @@ async fn a_url_that_is_not_a_web_address_fails_the_run() {
 }
 
 #[tokio::test]
+async fn a_rejected_url_is_not_repeated_in_the_error() {
+    let eyepop = FakeEyePop::default();
+    let pipeline_url = "ftp://user:hunter2@example.com".to_owned();
+    let config = Config {
+        pipeline_url: Some(pipeline_url),
+        ..with_key()
+    };
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+    let shown = failure.to_string();
+
+    assert!(!shown.contains("hunter2"));
+}
+
+#[tokio::test]
 async fn a_photo_file_is_read_by_its_path_without_the_file_scheme() {
     let eyepop = signed_in();
     let config = with_key();
