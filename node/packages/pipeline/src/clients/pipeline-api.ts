@@ -41,7 +41,9 @@ async function sent({ context, tokens, url }: PipelineApi, form: FormData): Prom
   if (response.status !== 401) return response
   refuseToken(tokens, context, token)
   const renewedToken = await tokenFor(tokens, context)
-  return post(context, url, renewedToken, form)
+  const renewedResponse = await post(context, url, renewedToken, form)
+  if (renewedResponse.status === 401) refuseToken(tokens, context, renewedToken)
+  return renewedResponse
 }
 
 function photoForm(pop: Pop, { file, options }: PlayableFile): FormData {

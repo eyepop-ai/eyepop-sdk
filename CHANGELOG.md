@@ -12,6 +12,11 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
+### Fixed
+
+- TypeScript: `live: false` plays an RTSP or RTMP address as a video. It does not reconnect after the video starts.
+- TypeScript: a renewed token that EyePop also refuses is not sent again.
+
 ## TypeScript 5.0.2 and C# 5.0.2 - 2026-12-28
 
 C# 5.0.2 has no changes. It is released with TypeScript 5.0.2 so the two stay at one version.
