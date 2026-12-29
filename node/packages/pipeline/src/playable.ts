@@ -49,6 +49,7 @@ export function playableOf(source: Source | Source[]): Playable {
 }
 
 function mediaOf(source: Media, media: string | Blob, options: SourceOptions): Playable {
-  const isLivestream = options.live === true || (typeof media === 'string' && /^(rtsp|rtmp)s?:/i.test(media))
+  const isLiveAddress = typeof media === 'string' && /^(rtsp|rtmp)s?:/i.test(media)
+  const isLivestream = options.live ?? isLiveAddress
   return { kind: isLivestream ? 'livestream' : 'video', source, media, options }
 }

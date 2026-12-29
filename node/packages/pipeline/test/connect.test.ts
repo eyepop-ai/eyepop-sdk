@@ -193,6 +193,21 @@ test('the options of an address go with its source', async (t) => {
   assert.deepEqual(fake.socket().sent('setSource'), [{ type: 'setSource', id, url: camera, fps: '5/1' }])
 })
 
+test('an rtsp address with live: false does not reconnect after its connection drops', async (t) => {
+  const wait = useFakeTime()
+  const fake = fakeServer()
+  const recording = { media: camera, live: false }
+  const run = createRun(fake.dependencies)(ability, recording)
+  record(t, run)
+  await settle()
+  fake.socket().says(start)
+
+  fake.socket().drops()
+  await wait(10_000)
+
+  assert.equal(fake.sockets.length, 1)
+})
+
 test('an https address with live: true reconnects as a livestream does', async (t) => {
   const wait = useFakeTime()
   const fake = fakeServer()
