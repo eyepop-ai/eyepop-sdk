@@ -515,11 +515,12 @@ test('a new token that was refused is not sent with the next photo', async () =>
   })
   const run = createRun({ fetch, env })
   await assert.rejects(run(ability, photo), { code: 'unauthorized' })
-  requests.length = 0
+  const firstRunRequestCount = requests.length
 
   await assert.rejects(run(ability, photo), { code: 'unauthorized' })
 
-  const bearers = requests.map(({ headers }) => headers.get('Authorization'))
+  const secondRunRequests = requests.slice(firstRunRequestCount)
+  const bearers = secondRunRequests.map(({ headers }) => headers.get('Authorization'))
   assert.equal(bearers.includes('Bearer token-2'), false)
 })
 
