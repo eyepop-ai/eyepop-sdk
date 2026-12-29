@@ -133,6 +133,40 @@ public class WireTests
             written);
     }
 
+    [Fact]
+    public void Recording_options_are_written_with_the_names_the_server_takes()
+    {
+        var options = new SourceOptions
+        {
+            MotionDetect = true,
+            MediaCacheSeconds = 600,
+            RecordingQuality = RecordingQuality.High,
+            RecordMotionOnly = true,
+            MotionPreRoll = 1.5,
+            MotionPostRoll = 2,
+        };
+
+        var written = JsonSerializer.Serialize(SetSource.For("source", options), Json.Options);
+
+        AssertSameJson(
+            """
+            {"type":"setSource","id":"source","motionDetect":true,"mediaCacheSeconds":600,"recordingQuality":"high",
+             "recordMotionOnly":true,"motionPreRoll":1.5,"motionPostRoll":2}
+            """,
+            written);
+    }
+
+    [Fact]
+    public void A_prediction_tells_the_motion_it_belongs_to()
+    {
+        var message = Decode("""
+            {"type":"prediction","id":"source","prediction":{"motions":[{"begin_timestamp":1000,"finished_timestamp":5000}]}}
+            """);
+
+        var motion = Assert.Single(message.Prediction!.Prediction.Motions!);
+        Assert.Equal((1000L, 5000L), (motion.BeginTimestamp, motion.FinishedTimestamp));
+    }
+
     private static void AssertSameJson(string expected, string actual) =>
         Assert.True(JsonElement.DeepEquals(JsonElement.Parse(expected), JsonElement.Parse(actual)), actual);
 }

@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 
 # Each union is its own top-level type: under one shared root, quicktype merges them into one loose type.
 wire=(command message)
-shared=(runResult runStatus runEnd config errorCode statusState)
+shared=(runResult runStatus runEnd config datasetStatus errorCode statusState)
 
 quicktype() {
   local sources=()
@@ -19,7 +19,7 @@ quicktype --lang go --package protocol --enum-type-name-suffix --omit-empty -o .
 gofmt -w ../go/internal/protocol/protocol.go
 
 # Rust writes ErrorCode and StatusState by hand, each with Other(String) for a value EyePop adds later.
-schemas=("${wire[@]}" runResult runStatus runEnd config)
+schemas=("${wire[@]}" runResult runStatus runEnd config datasetStatus)
 quicktype --lang rust --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
 
 # C# writes the shared types by hand, with .NET types such as TimeSpan.

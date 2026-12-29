@@ -47,10 +47,12 @@ public record SourceOptions
     [JsonPropertyName("mediaCacheSeconds")] public long? MediaCacheSeconds { get; init; }
     /// <summary>Encodes the recording again, with a keyframe every 2 seconds.</summary>
     [JsonPropertyName("mediaCacheReencode")] public bool? MediaCacheReencode { get; init; }
-    /// <summary>Records only around motion. Needs <see cref="MotionDetect"/>, <see cref="MediaCacheReencode"/>, and <see cref="MediaCacheSeconds"/> or <see cref="Dataset"/>.</summary>
-    [JsonPropertyName("mediaCacheMotionOnly")] public bool? MediaCacheMotionOnly { get; init; }
-    /// <summary>Seconds before motion began from which frames are looked at, 0 to 60; 0.5 by default. Needs <see cref="MotionDetect"/>.</summary>
+    /// <summary>How much of the frames a recording keeps where EyePop encodes it, as with <see cref="MediaCacheReencode"/> or <see cref="RecordMotionOnly"/>. <see cref="Protocol.RecordingQuality.Standard"/> by default.</summary>
+    [JsonPropertyName("recordingQuality")] public RecordingQuality? RecordingQuality { get; init; }
+    /// <summary>Records only around motion. Needs motion detection, from <see cref="MotionDetect"/> or the Pop, and <see cref="MediaCacheSeconds"/> or <see cref="Dataset"/>. Encodes the recording again by itself, so <see cref="MediaCacheReencode"/> cannot be false.</summary>
+    [JsonPropertyName("recordMotionOnly")] public bool? RecordMotionOnly { get; init; }
+    /// <summary>Seconds before motion began from which frames are looked at, 0 to 60; 0.5 by default, or what the Pop sets. Needs motion detection, from <see cref="MotionDetect"/> or the Pop.</summary>
     [JsonPropertyName("motionPreRoll")] public double? MotionPreRoll { get; init; }
-    /// <summary>Seconds after motion is over through which frames are looked at, 0 to 60; 0 by default. Needs <see cref="MotionDetect"/>.</summary>
+    /// <summary>Seconds after motion is over through which frames are looked at, 0 to 60; 0 by default, or what the Pop sets. Needs motion detection, from <see cref="MotionDetect"/> or the Pop.</summary>
     [JsonPropertyName("motionPostRoll")] public double? MotionPostRoll { get; init; }
 }

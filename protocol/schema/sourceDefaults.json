@@ -13,7 +13,9 @@
     "motionThreshold": { "type": "number", "description": "The fraction of grid cells that must have moved to count as motion, from 0.0 to 1.0." },
     "motionGap": { "type": "integer", "description": "Seconds of stillness before motion counts as over." },
     "motionGridX": { "type": "integer", "description": "Grid cells across the frame." },
-    "motionGridY": { "type": "integer", "description": "Grid cells down the frame." }
+    "motionGridY": { "type": "integer", "description": "Grid cells down the frame." },
+    "motionPreRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds before motion began from which frames are looked at, and recorded with a source's `recordMotionOnly`. 0.5 by default. Only for a source with motion detection." },
+    "motionPostRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds after motion is over through which frames are looked at, and recorded with a source's `recordMotionOnly`. 0 by default. Only for a source with motion detection." }
   },
   "additionalProperties": false
 }

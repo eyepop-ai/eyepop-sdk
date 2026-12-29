@@ -12,6 +12,8 @@
 #   text = json.dumps(RunEndtodict(run_end))
 #   config = Configfromdict(json.loads(text))
 #   text = json.dumps(Configtodict(config))
+#   dataset_status = DatasetStatusfromdict(json.loads(text))
+#   text = json.dumps(DatasetStatustodict(dataset_status))
 #   error_code = ErrorCodefromdict(json.loads(text))
 #   text = json.dumps(ErrorCodetodict(error_code))
 #   status_state = StatusStatefromdict(json.loads(text))
@@ -1166,6 +1168,14 @@ class SourceDefaults:
     motionGridY: int | None = None
     """Grid cells down the frame."""
 
+    motionPostRoll: float | None = None
+    """Seconds after motion is over through which frames are looked at, and recorded with a
+    source's `recordMotionOnly`. 0 by default. Only for a source with motion detection.
+    """
+    motionPreRoll: float | None = None
+    """Seconds before motion began from which frames are looked at, and recorded with a source's
+    `recordMotionOnly`. 0.5 by default. Only for a source with motion detection.
+    """
     motionSensitivity: float | None = None
     """How readily a grid cell counts as moved, from 0.0 to 1.0."""
 
@@ -1183,10 +1193,16 @@ class SourceDefaults:
         motionGap = from_union([from_int, from_none], obj.get("motionGap"))
         motionGridX = from_union([from_int, from_none], obj.get("motionGridX"))
         motionGridY = from_union([from_int, from_none], obj.get("motionGridY"))
+        motionPostRoll = from_union([from_float, from_none], obj.get("motionPostRoll"))
+        assert motionPostRoll is None or 0 <= motionPostRoll
+        assert motionPostRoll is None or motionPostRoll <= 60
+        motionPreRoll = from_union([from_float, from_none], obj.get("motionPreRoll"))
+        assert motionPreRoll is None or 0 <= motionPreRoll
+        assert motionPreRoll is None or motionPreRoll <= 60
         motionSensitivity = from_union([from_float, from_none], obj.get("motionSensitivity"))
         motionThreshold = from_union([from_float, from_none], obj.get("motionThreshold"))
         roi = from_union([lambda x: from_tagged_union("type", {"rectangle": RoiRectangle.from_dict, "contour": RoiContour.from_dict}, x), from_none], obj.get("roi"))
-        return SourceDefaults(camera, fps, motionDetect, motionGap, motionGridX, motionGridY, motionSensitivity, motionThreshold, roi)
+        return SourceDefaults(camera, fps, motionDetect, motionGap, motionGridX, motionGridY, motionPostRoll, motionPreRoll, motionSensitivity, motionThreshold, roi)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -1202,6 +1218,10 @@ class SourceDefaults:
             result["motionGridX"] = from_union([from_int, from_none], self.motionGridX)
         if self.motionGridY is not None:
             result["motionGridY"] = from_union([from_int, from_none], self.motionGridY)
+        if self.motionPostRoll is not None:
+            result["motionPostRoll"] = from_union([to_float, from_none], self.motionPostRoll)
+        if self.motionPreRoll is not None:
+            result["motionPreRoll"] = from_union([to_float, from_none], self.motionPreRoll)
         if self.motionSensitivity is not None:
             result["motionSensitivity"] = from_union([to_float, from_none], self.motionSensitivity)
         if self.motionThreshold is not None:
@@ -1663,6 +1683,17 @@ class ComponentParams:
         return result
 
 
+class RecordingQuality(Enum):
+    """How much of the frames a recording keeps where EyePop encodes it, as with
+    `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+    `high` for small or faint detail, such as a dataset to train on, `highest` for the
+    faintest. `standard` by default.
+    """
+    standard = "standard"
+    high = "high"
+    highest = "highest"
+
+
 @dataclass
 class TargetResolution:
     """Scales the video or image down to fit inside this box before inference.
@@ -1740,10 +1771,6 @@ class SetSource:
     fps: str | None = None
     group: list[GroupMemberURL | GroupMemberUpload] | None = None
     live: bool | None = None
-    mediaCacheMotionOnly: bool | None = None
-    """Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either
-    `mediaCacheSeconds` or `dataset`.
-    """
     mediaCacheReencode: bool | None = None
     """Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends
     keyframes too rarely.
@@ -1768,11 +1795,13 @@ class SetSource:
 
     motionPostRoll: float | None = None
     """Seconds after motion is over through which frames are looked at, and recorded with
-    `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+    `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from
+    `motionDetect` or the Pop.
     """
     motionPreRoll: float | None = None
     """Seconds before motion began from which frames are looked at, and recorded with
-    `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+    `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from
+    `motionDetect` or the Pop.
     """
     motionSensitivity: float | None = None
     """How little of a grid cell has to change for it to count as moved. Higher reacts to
@@ -1793,6 +1822,18 @@ class SetSource:
     realTime: bool | None = None
     """For a live upload only: says that the media is sent as it is captured. A live upload is
     not paced without `paced`, so this changes nothing. Not with `paced`.
+    """
+    recordingQuality: RecordingQuality | None = None
+    """How much of the frames a recording keeps where EyePop encodes it, as with
+    `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+    `high` for small or faint detail, such as a dataset to train on, `highest` for the
+    faintest. `standard` by default.
+    """
+    recordMotionOnly: bool | None = None
+    """Records only around motion, to the media cache or a dataset. It needs motion detection,
+    from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes
+    the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not
+    take it.
     """
     roi: RoiRectangle | RoiContour | None = None
     targetResolution: TargetResolution | None = None
@@ -1819,7 +1860,6 @@ class SetSource:
         fps = from_union([from_str, from_none], obj.get("fps"))
         group = from_union([lambda x: from_list(lambda x: from_union([GroupMemberURL.from_dict, GroupMemberUpload.from_dict], x), x), from_none], obj.get("group"))
         live = from_union([from_bool, from_none], obj.get("live"))
-        mediaCacheMotionOnly = from_union([from_bool, from_none], obj.get("mediaCacheMotionOnly"))
         mediaCacheReencode = from_union([from_bool, from_none], obj.get("mediaCacheReencode"))
         mediaCacheSeconds = from_union([from_int, from_none], obj.get("mediaCacheSeconds"))
         assert mediaCacheSeconds is None or 0 <= mediaCacheSeconds
@@ -1850,12 +1890,14 @@ class SetSource:
         paced = from_union([from_bool, from_none], obj.get("paced"))
         params = from_union([lambda x: from_list(ComponentParams.from_dict, x), from_none], obj.get("params"))
         realTime = from_union([from_bool, from_none], obj.get("realTime"))
+        recordingQuality = from_union([RecordingQuality, from_none], obj.get("recordingQuality"))
+        recordMotionOnly = from_union([from_bool, from_none], obj.get("recordMotionOnly"))
         roi = from_union([lambda x: from_tagged_union("type", {"rectangle": RoiRectangle.from_dict, "contour": RoiContour.from_dict}, x), from_none], obj.get("roi"))
         targetResolution = from_union([TargetResolution.from_dict, from_none], obj.get("targetResolution"))
         upload = from_union([SetSourceUpload.from_dict, from_none], obj.get("upload"))
         url = from_union([from_str, from_none], obj.get("url"))
         videoMode = from_union([VideoMode, from_none], obj.get("videoMode"))
-        return SetSource(id, type, assetUuid, camera, dataset, events, fps, group, live, mediaCacheMotionOnly, mediaCacheReencode, mediaCacheSeconds, mode, motionDetect, motionGap, motionGridX, motionGridY, motionPostRoll, motionPreRoll, motionSensitivity, motionThreshold, outputs, paced, params, realTime, roi, targetResolution, upload, url, videoMode)
+        return SetSource(id, type, assetUuid, camera, dataset, events, fps, group, live, mediaCacheReencode, mediaCacheSeconds, mode, motionDetect, motionGap, motionGridX, motionGridY, motionPostRoll, motionPreRoll, motionSensitivity, motionThreshold, outputs, paced, params, realTime, recordingQuality, recordMotionOnly, roi, targetResolution, upload, url, videoMode)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -1875,8 +1917,6 @@ class SetSource:
             result["group"] = from_union([lambda x: from_list(lambda x: from_union([lambda x: to_class(GroupMemberURL, x), lambda x: to_class(GroupMemberUpload, x)], x), x), from_none], self.group)
         if self.live is not None:
             result["live"] = from_union([from_bool, from_none], self.live)
-        if self.mediaCacheMotionOnly is not None:
-            result["mediaCacheMotionOnly"] = from_union([from_bool, from_none], self.mediaCacheMotionOnly)
         if self.mediaCacheReencode is not None:
             result["mediaCacheReencode"] = from_union([from_bool, from_none], self.mediaCacheReencode)
         if self.mediaCacheSeconds is not None:
@@ -1907,6 +1947,10 @@ class SetSource:
             result["params"] = from_union([lambda x: from_list(lambda x: to_class(ComponentParams, x), x), from_none], self.params)
         if self.realTime is not None:
             result["realTime"] = from_union([from_bool, from_none], self.realTime)
+        if self.recordingQuality is not None:
+            result["recordingQuality"] = from_union([lambda x: to_enum(RecordingQuality, x), from_none], self.recordingQuality)
+        if self.recordMotionOnly is not None:
+            result["recordMotionOnly"] = from_union([from_bool, from_none], self.recordMotionOnly)
         if self.roi is not None:
             result["roi"] = from_union([lambda x: from_union([lambda x: to_class(RoiRectangle, x), lambda x: to_class(RoiContour, x)], x), from_none], self.roi)
         if self.targetResolution is not None:
@@ -2452,6 +2496,33 @@ class PredictedMesh:
 
 
 @dataclass
+class Motion:
+    """A stretch of motion in the media."""
+
+    begintimestamp: int
+    """When the motion began, in nanoseconds from the start of the media."""
+
+    finishedtimestamp: int | None = None
+    """When the motion was over, in nanoseconds from the start of the media. Absent while it
+    lasts.
+    """
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'Motion':
+        assert isinstance(obj, dict)
+        begintimestamp = from_int(obj["begin_timestamp"])
+        finishedtimestamp = from_union([from_int, from_none], obj.get("finished_timestamp"))
+        return Motion(begintimestamp, finishedtimestamp)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["begin_timestamp"] = from_int(self.begintimestamp)
+        if self.finishedtimestamp is not None:
+            result["finished_timestamp"] = from_union([from_int, from_none], self.finishedtimestamp)
+        return result
+
+
+@dataclass
 class Contour:
     """A closed outline of points in source pixels, with optional holes."""
 
@@ -2789,6 +2860,9 @@ class Prediction:
     millicomputeunits: int | None = None
     """The same in milli compute units."""
 
+    motions: list[Motion] | None = None
+    """The motion the frame belongs to, on a source with motion detection."""
+
     objects: list[PredictedObject] | None = None
     """The objects found in the frame."""
 
@@ -2838,6 +2912,7 @@ class Prediction:
         keyPoints = from_union([lambda x: from_list(PredictedKeyPoints.from_dict, x), from_none], obj.get("keyPoints"))
         meshes = from_union([lambda x: from_list(PredictedMesh.from_dict, x), from_none], obj.get("meshes"))
         millicomputeunits = from_union([from_int, from_none], obj.get("milli_compute_units"))
+        motions = from_union([lambda x: from_list(Motion.from_dict, x), from_none], obj.get("motions"))
         objects = from_union([lambda x: from_list(PredictedObject.from_dict, x), from_none], obj.get("objects"))
         offset = from_union([from_int, from_none], obj.get("offset"))
         seconds = from_union([from_float, from_none], obj.get("seconds"))
@@ -2849,7 +2924,7 @@ class Prediction:
         timestamp = from_union([from_int, from_none], obj.get("timestamp"))
         tokens = from_union([lambda x: from_list(PredictedTokens.from_dict, x), from_none], obj.get("tokens"))
         trackevents = from_union([lambda x: from_list(TrackEvent.from_dict, x), from_none], obj.get("track_events"))
-        return Prediction(capturedat, classes, computeunits, depth, details, duration, keyPoints, meshes, millicomputeunits, objects, offset, seconds, selected, sourceheight, sourceid, sourcewidth, texts, timestamp, tokens, trackevents)
+        return Prediction(capturedat, classes, computeunits, depth, details, duration, keyPoints, meshes, millicomputeunits, motions, objects, offset, seconds, selected, sourceheight, sourceid, sourcewidth, texts, timestamp, tokens, trackevents)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -2871,6 +2946,8 @@ class Prediction:
             result["meshes"] = from_union([lambda x: from_list(lambda x: to_class(PredictedMesh, x), x), from_none], self.meshes)
         if self.millicomputeunits is not None:
             result["milli_compute_units"] = from_union([from_int, from_none], self.millicomputeunits)
+        if self.motions is not None:
+            result["motions"] = from_union([lambda x: from_list(lambda x: to_class(Motion, x), x), from_none], self.motions)
         if self.objects is not None:
             result["objects"] = from_union([lambda x: from_list(lambda x: to_class(PredictedObject, x), x), from_none], self.objects)
         if self.offset is not None:
@@ -3400,6 +3477,139 @@ class Config:
         return result
 
 
+@dataclass
+class DatasetChunks:
+    """The recording's chunks by state.
+    
+    A dataset recording's chunks by state. The newest chunks of a running recording are not
+    counted yet.
+    """
+    done: int
+    """Uploaded."""
+
+    dropped: int
+    """Never to be uploaded. `drops` says why."""
+
+    pending: int
+    """Waiting to be uploaded, or to be tried again."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'DatasetChunks':
+        assert isinstance(obj, dict)
+        done = from_int(obj["done"])
+        dropped = from_int(obj["dropped"])
+        pending = from_int(obj["pending"])
+        return DatasetChunks(done, dropped, pending)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["done"] = from_int(self.done)
+        result["dropped"] = from_int(self.dropped)
+        result["pending"] = from_int(self.pending)
+        return result
+
+
+@dataclass
+class DatasetStatus:
+    """How a recording to a dataset is doing."""
+
+    annotate: bool
+    """Whether the predictions are attached to the recording as its annotation."""
+
+    assets: int
+    """Assets the recording created in the dataset."""
+
+    bytesUploaded: int
+    """Bytes uploaded to the dataset."""
+
+    chunks: DatasetChunks
+    """The recording's chunks by state."""
+
+    credential: str
+    """Whose token uploads the recording: `caller` for yours, `uploader` for EyePop's own on
+    premise.
+    """
+    datasetUuid: str
+    """The dataset's UUID."""
+
+    drops: dict[str, int]
+    """The dropped chunks by reason, such as `media_expired` or `dataset_refused`. Empty while
+    nothing is dropped.
+    """
+    lastSeenAt: str
+    """When the running recording was last seen alive, as an RFC 3339 time. Refreshed every few
+    minutes.
+    """
+    lostFlushes: int
+    """Stretches whose predictions were lost before they were written. Their chunks upload
+    without them.
+    """
+    mediaId: str
+    """The recording's id."""
+
+    popName: str
+    """The name in the annotation's label: the source's `popName`, or a short hash of the Pop."""
+
+    startedAt: str
+    """When the source started, as an RFC 3339 time."""
+
+    coveredNs: int | None = None
+    """Up to when predictions are written, in nanoseconds from the start of the media. Null
+    before any are.
+    """
+    endedAt: str | None = None
+    """When the recording ended, as an RFC 3339 time. Null while it runs."""
+
+    streamId: str | None = None
+    """The camera or stream the recording names. Absent when it names none."""
+
+    streamName: str | None = None
+    """The stream's name. Absent when it has none."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'DatasetStatus':
+        assert isinstance(obj, dict)
+        annotate = from_bool(obj["annotate"])
+        assets = from_int(obj["assets"])
+        bytesUploaded = from_int(obj["bytesUploaded"])
+        chunks = DatasetChunks.from_dict(obj["chunks"])
+        credential = from_str(obj["credential"])
+        datasetUuid = from_str(obj["datasetUuid"])
+        drops = from_dict(from_int, obj["drops"])
+        lastSeenAt = from_str(obj["lastSeenAt"])
+        lostFlushes = from_int(obj["lostFlushes"])
+        mediaId = from_str(obj["mediaId"])
+        popName = from_str(obj["popName"])
+        startedAt = from_str(obj["startedAt"])
+        coveredNs = from_union([from_int, from_none], obj["coveredNs"])
+        endedAt = from_union([from_none, from_str], obj["endedAt"])
+        streamId = from_union([from_str, from_none], obj.get("streamId"))
+        streamName = from_union([from_str, from_none], obj.get("streamName"))
+        return DatasetStatus(annotate, assets, bytesUploaded, chunks, credential, datasetUuid, drops, lastSeenAt, lostFlushes, mediaId, popName, startedAt, coveredNs, endedAt, streamId, streamName)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["annotate"] = from_bool(self.annotate)
+        result["assets"] = from_int(self.assets)
+        result["bytesUploaded"] = from_int(self.bytesUploaded)
+        result["chunks"] = to_class(DatasetChunks, self.chunks)
+        result["credential"] = from_str(self.credential)
+        result["datasetUuid"] = from_str(self.datasetUuid)
+        result["drops"] = from_dict(from_int, self.drops)
+        result["lastSeenAt"] = from_str(self.lastSeenAt)
+        result["lostFlushes"] = from_int(self.lostFlushes)
+        result["mediaId"] = from_str(self.mediaId)
+        result["popName"] = from_str(self.popName)
+        result["startedAt"] = from_str(self.startedAt)
+        result["coveredNs"] = from_union([from_int, from_none], self.coveredNs)
+        result["endedAt"] = from_union([from_none, from_str], self.endedAt)
+        if self.streamId is not None:
+            result["streamId"] = from_union([from_str, from_none], self.streamId)
+        if self.streamName is not None:
+            result["streamName"] = from_union([from_str, from_none], self.streamName)
+        return result
+
+
 class ErrorCode(Enum):
     """The codes a program can act on. The server may add others, so `EyePopError.code` takes
     any string too.
@@ -3505,6 +3715,14 @@ def Configfromdict(s: Any) -> Config:
 
 def Configtodict(x: Config) -> Any:
     return to_class(Config, x)
+
+
+def DatasetStatusfromdict(s: Any) -> DatasetStatus:
+    return DatasetStatus.from_dict(s)
+
+
+def DatasetStatustodict(x: DatasetStatus) -> Any:
+    return to_class(DatasetStatus, x)
 
 
 def ErrorCodefromdict(s: Any) -> ErrorCode:

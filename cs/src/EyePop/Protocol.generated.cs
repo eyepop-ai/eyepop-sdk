@@ -771,6 +771,24 @@ public partial record SourceDefaults
     public long? MotionGridY { get; init; }
 
     /// <summary>
+    /// Seconds after motion is over through which frames are looked at, and recorded with a
+    /// source's `recordMotionOnly`. 0 by default. Only for a source with motion detection.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("motionPostRoll")]
+    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    public double? MotionPostRoll { get; init; }
+
+    /// <summary>
+    /// Seconds before motion began from which frames are looked at, and recorded with a source's
+    /// `recordMotionOnly`. 0.5 by default. Only for a source with motion detection.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("motionPreRoll")]
+    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    public double? MotionPreRoll { get; init; }
+
+    /// <summary>
     /// How readily a grid cell counts as moved, from 0.0 to 1.0.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1129,14 +1147,6 @@ public partial record SetSource
     public bool? Live { get; init; }
 
     /// <summary>
-    /// Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either
-    /// `mediaCacheSeconds` or `dataset`.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("mediaCacheMotionOnly")]
-    public bool? MediaCacheMotionOnly { get; init; }
-
-    /// <summary>
     /// Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends
     /// keyframes too rarely.
     /// </summary>
@@ -1149,7 +1159,7 @@ public partial record SetSource
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("mediaCacheSeconds")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? MediaCacheSeconds { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1170,7 +1180,7 @@ public partial record SetSource
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("motionGap")]
-    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(TentacledMinMaxValueCheckConverter))]
     public long? MotionGap { get; init; }
 
     /// <summary>
@@ -1178,7 +1188,7 @@ public partial record SetSource
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("motionGridX")]
-    [JsonConverter(typeof(TentacledMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(StickyMinMaxValueCheckConverter))]
     public long? MotionGridX { get; init; }
 
     /// <summary>
@@ -1186,25 +1196,27 @@ public partial record SetSource
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("motionGridY")]
-    [JsonConverter(typeof(TentacledMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(StickyMinMaxValueCheckConverter))]
     public long? MotionGridY { get; init; }
 
     /// <summary>
     /// Seconds after motion is over through which frames are looked at, and recorded with
-    /// `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+    /// `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from
+    /// `motionDetect` or the Pop.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("motionPostRoll")]
-    [JsonConverter(typeof(StickyMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
     public double? MotionPostRoll { get; init; }
 
     /// <summary>
     /// Seconds before motion began from which frames are looked at, and recorded with
-    /// `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+    /// `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from
+    /// `motionDetect` or the Pop.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("motionPreRoll")]
-    [JsonConverter(typeof(StickyMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
     public double? MotionPreRoll { get; init; }
 
     /// <summary>
@@ -1251,6 +1263,26 @@ public partial record SetSource
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("realTime")]
     public bool? RealTime { get; init; }
+
+    /// <summary>
+    /// How much of the frames a recording keeps where EyePop encodes it, as with
+    /// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+    /// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+    /// faintest. `standard` by default.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("recordingQuality")]
+    public RecordingQuality? RecordingQuality { get; init; }
+
+    /// <summary>
+    /// Records only around motion, to the media cache or a dataset. It needs motion detection,
+    /// from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes
+    /// the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not
+    /// take it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("recordMotionOnly")]
+    public bool? RecordMotionOnly { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("roi")]
@@ -1345,7 +1377,7 @@ public partial record GroupMemberUploadUpload
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("bytes")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Bytes { get; init; }
 
     [JsonPropertyName("contentType")]
@@ -1557,7 +1589,7 @@ public partial record Uploaded
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("member")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Member { get; init; }
 
     [JsonPropertyName("type")]
@@ -1630,7 +1662,7 @@ public partial record Send
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("credit")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Credit { get; init; }
 
     [JsonPropertyName("id")]
@@ -1639,7 +1671,7 @@ public partial record Send
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("member")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Member { get; init; }
 
     [JsonPropertyName("type")]
@@ -1653,7 +1685,7 @@ public partial record Credit
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("bytes")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Bytes { get; init; }
 
     [JsonPropertyName("id")]
@@ -1662,7 +1694,7 @@ public partial record Credit
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("member")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Member { get; init; }
 
     [JsonPropertyName("type")]
@@ -1782,6 +1814,13 @@ public partial record Prediction
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("milli_compute_units")]
     public long? MilliComputeUnits { get; init; }
+
+    /// <summary>
+    /// The motion the frame belongs to, on a source with motion detection.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("motions")]
+    public List<Motion>? Motions { get; init; }
 
     /// <summary>
     /// The objects found in the frame.
@@ -2124,6 +2163,26 @@ public partial record Point
 }
 
 /// <summary>
+/// A stretch of motion in the media.
+/// </summary>
+public partial record Motion
+{
+    /// <summary>
+    /// When the motion began, in nanoseconds from the start of the media.
+    /// </summary>
+    [JsonPropertyName("begin_timestamp")]
+    public required long BeginTimestamp { get; init; }
+
+    /// <summary>
+    /// When the motion was over, in nanoseconds from the start of the media. Absent while it
+    /// lasts.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("finished_timestamp")]
+    public long? FinishedTimestamp { get; init; }
+}
+
+/// <summary>
 /// An object found in a frame. Its box is in source pixels, with the origin at the top left
 /// of the frame. Results for the object nest inside it.
 /// </summary>
@@ -2425,7 +2484,7 @@ public partial record DroppedMessage
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("count")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? Count { get; init; }
 
     /// <summary>
@@ -2456,7 +2515,7 @@ public partial record UsageMessage
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("milliComputeUnits")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? MilliComputeUnits { get; init; }
 
     [JsonPropertyName("type")]
@@ -2543,7 +2602,7 @@ public partial record EndMessage
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("droppedFrames")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? DroppedFrames { get; init; }
 
     /// <summary>
@@ -2565,7 +2624,7 @@ public partial record EndMessage
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("milliComputeUnits")]
-    [JsonConverter(typeof(PurpleMinMaxValueCheckConverter))]
+    [JsonConverter(typeof(FluffyMinMaxValueCheckConverter))]
     public long? MilliComputeUnits { get; init; }
 
     /// <summary>
@@ -2677,6 +2736,14 @@ public enum OutputEvent { PredictionMade, PredictionTracked, PredictionSelected,
 public enum OutputFormat { Full, EnvelopeOnly, ContentOnly };
 
 public enum OutputType { Webhook };
+
+/// <summary>
+/// How much of the frames a recording keeps where EyePop encodes it, as with
+/// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+/// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+/// faintest. `standard` by default.
+/// </summary>
+public enum RecordingQuality { Standard, High, Highest };
 
 public enum SetSourceType { SetSource };
 
@@ -2891,6 +2958,7 @@ internal static partial class Converter
             OutputEventConverter.Singleton,
             OutputFormatConverter.Singleton,
             OutputTypeConverter.Singleton,
+            RecordingQualityConverter.Singleton,
             SetSourceTypeConverter.Singleton,
             VideoModeConverter.Singleton,
             UploadedTypeConverter.Singleton,
@@ -3390,6 +3458,33 @@ internal class ComponentFinderComponentTypeConverter : JsonConverter<ComponentFi
     public static readonly ComponentFinderComponentTypeConverter Singleton = new ComponentFinderComponentTypeConverter();
 }
 
+internal class PurpleMinMaxValueCheckConverter : JsonConverter<double>
+{
+    public override bool CanConvert(Type t) => t == typeof(double);
+
+    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var value = reader.GetDouble();
+        if (value >= 0 && value <= 60)
+        {
+            return value;
+        }
+        throw new JsonException("Cannot unmarshal type double");
+    }
+
+    public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
+    {
+        if (value >= 0 && value <= 60)
+        {
+            JsonSerializer.Serialize(writer, value, options);
+            return;
+        }
+        throw new NotSupportedException("Cannot marshal type double");
+    }
+
+    public static readonly PurpleMinMaxValueCheckConverter Singleton = new PurpleMinMaxValueCheckConverter();
+}
+
 internal class RoiRectangleTypeConverter : JsonConverter<RoiRectangleType>
 {
     public override bool CanConvert(Type t) => t == typeof(RoiRectangleType);
@@ -3537,7 +3632,7 @@ internal class SetSourceEventConverter : JsonConverter<SetSourceEvent>
     public static readonly SetSourceEventConverter Singleton = new SetSourceEventConverter();
 }
 
-internal class PurpleMinMaxValueCheckConverter : JsonConverter<long>
+internal class FluffyMinMaxValueCheckConverter : JsonConverter<long>
 {
     public override bool CanConvert(Type t) => t == typeof(long);
 
@@ -3561,7 +3656,7 @@ internal class PurpleMinMaxValueCheckConverter : JsonConverter<long>
         throw new NotSupportedException("Cannot marshal type long");
     }
 
-    public static readonly PurpleMinMaxValueCheckConverter Singleton = new PurpleMinMaxValueCheckConverter();
+    public static readonly FluffyMinMaxValueCheckConverter Singleton = new FluffyMinMaxValueCheckConverter();
 }
 
 internal class SetSourceModeConverter : JsonConverter<SetSourceMode>
@@ -3598,33 +3693,6 @@ internal class SetSourceModeConverter : JsonConverter<SetSourceMode>
     public static readonly SetSourceModeConverter Singleton = new SetSourceModeConverter();
 }
 
-internal class FluffyMinMaxValueCheckConverter : JsonConverter<long>
-{
-    public override bool CanConvert(Type t) => t == typeof(long);
-
-    public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetInt64();
-        if (value >= 1 && value <= 60)
-        {
-            return value;
-        }
-        throw new JsonException("Cannot unmarshal type long");
-    }
-
-    public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
-    {
-        if (value >= 1 && value <= 60)
-        {
-            JsonSerializer.Serialize(writer, value, options);
-            return;
-        }
-        throw new NotSupportedException("Cannot marshal type long");
-    }
-
-    public static readonly FluffyMinMaxValueCheckConverter Singleton = new FluffyMinMaxValueCheckConverter();
-}
-
 internal class TentacledMinMaxValueCheckConverter : JsonConverter<long>
 {
     public override bool CanConvert(Type t) => t == typeof(long);
@@ -3632,7 +3700,7 @@ internal class TentacledMinMaxValueCheckConverter : JsonConverter<long>
     public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var value = reader.GetInt64();
-        if (value >= 8 && value <= 32)
+        if (value >= 1 && value <= 60)
         {
             return value;
         }
@@ -3641,7 +3709,7 @@ internal class TentacledMinMaxValueCheckConverter : JsonConverter<long>
 
     public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
     {
-        if (value >= 8 && value <= 32)
+        if (value >= 1 && value <= 60)
         {
             JsonSerializer.Serialize(writer, value, options);
             return;
@@ -3652,28 +3720,28 @@ internal class TentacledMinMaxValueCheckConverter : JsonConverter<long>
     public static readonly TentacledMinMaxValueCheckConverter Singleton = new TentacledMinMaxValueCheckConverter();
 }
 
-internal class StickyMinMaxValueCheckConverter : JsonConverter<double>
+internal class StickyMinMaxValueCheckConverter : JsonConverter<long>
 {
-    public override bool CanConvert(Type t) => t == typeof(double);
+    public override bool CanConvert(Type t) => t == typeof(long);
 
-    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        var value = reader.GetDouble();
-        if (value >= 0 && value <= 60)
+        var value = reader.GetInt64();
+        if (value >= 8 && value <= 32)
         {
             return value;
         }
-        throw new JsonException("Cannot unmarshal type double");
+        throw new JsonException("Cannot unmarshal type long");
     }
 
-    public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
+    public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
     {
-        if (value >= 0 && value <= 60)
+        if (value >= 8 && value <= 32)
         {
             JsonSerializer.Serialize(writer, value, options);
             return;
         }
-        throw new NotSupportedException("Cannot marshal type double");
+        throw new NotSupportedException("Cannot marshal type long");
     }
 
     public static readonly StickyMinMaxValueCheckConverter Singleton = new StickyMinMaxValueCheckConverter();
@@ -3868,6 +3936,45 @@ internal class OutputTypeConverter : JsonConverter<OutputType>
     }
 
     public static readonly OutputTypeConverter Singleton = new OutputTypeConverter();
+}
+
+internal class RecordingQualityConverter : JsonConverter<RecordingQuality>
+{
+    public override bool CanConvert(Type t) => t == typeof(RecordingQuality);
+
+    public override RecordingQuality Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var value = reader.GetString();
+        switch (value)
+        {
+            case "standard":
+                return RecordingQuality.Standard;
+            case "high":
+                return RecordingQuality.High;
+            case "highest":
+                return RecordingQuality.Highest;
+        }
+        throw new JsonException("Cannot unmarshal type RecordingQuality");
+    }
+
+    public override void Write(Utf8JsonWriter writer, RecordingQuality value, JsonSerializerOptions options)
+    {
+        switch (value)
+        {
+            case RecordingQuality.Standard:
+                JsonSerializer.Serialize(writer, "standard", options);
+                return;
+            case RecordingQuality.High:
+                JsonSerializer.Serialize(writer, "high", options);
+                return;
+            case RecordingQuality.Highest:
+                JsonSerializer.Serialize(writer, "highest", options);
+                return;
+        }
+        throw new NotSupportedException("Cannot marshal type RecordingQuality");
+    }
+
+    public static readonly RecordingQualityConverter Singleton = new RecordingQualityConverter();
 }
 
 internal class AmbitiousMinMaxValueCheckConverter : JsonConverter<long>

@@ -14,6 +14,8 @@
 //   bytes, err = runEnd.Marshal()
 //   config, err := UnmarshalConfig(bytes)
 //   bytes, err = config.Marshal()
+//   datasetStatus, err := UnmarshalDatasetStatus(bytes)
+//   bytes, err = datasetStatus.Marshal()
 //   errorCode, err := UnmarshalErrorCode(bytes)
 //   bytes, err = errorCode.Marshal()
 //   statusState, err := UnmarshalStatusState(bytes)
@@ -83,6 +85,16 @@ func UnmarshalConfig(data []byte) (Config, error) {
 }
 
 func (r *Config) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalDatasetStatus(data []byte) (DatasetStatus, error) {
+	var r DatasetStatus
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *DatasetStatus) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
@@ -365,6 +377,12 @@ type SourceDefaults struct {
 	MotionGridX *int64 `json:"motionGridX,omitempty"`
 	// Grid cells down the frame.
 	MotionGridY *int64 `json:"motionGridY,omitempty"`
+	// Seconds after motion is over through which frames are looked at, and recorded with a
+	// source's `recordMotionOnly`. 0 by default. Only for a source with motion detection.
+	MotionPostRoll *float64 `json:"motionPostRoll,omitempty"`
+	// Seconds before motion began from which frames are looked at, and recorded with a source's
+	// `recordMotionOnly`. 0.5 by default. Only for a source with motion detection.
+	MotionPreRoll *float64 `json:"motionPreRoll,omitempty"`
 	// How readily a grid cell counts as moved, from 0.0 to 1.0.
 	MotionSensitivity *float64 `json:"motionSensitivity,omitempty"`
 	// The fraction of grid cells that must have moved to count as motion, from 0.0 to 1.0.
@@ -509,9 +527,6 @@ type SetSource struct {
 	Group  *[]GroupMember    `json:"group,omitempty"`
 	ID     string            `json:"id"`
 	Live   *bool             `json:"live,omitempty"`
-	// Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either
-	// `mediaCacheSeconds` or `dataset`.
-	MediaCacheMotionOnly *bool `json:"mediaCacheMotionOnly,omitempty"`
 	// Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends
 	// keyframes too rarely.
 	MediaCacheReencode *bool `json:"mediaCacheReencode,omitempty"`
@@ -529,10 +544,12 @@ type SetSource struct {
 	// Grid cells down the frame for motion detection. 10 by default, or what the Pop sets.
 	MotionGridY *int64 `json:"motionGridY,omitempty"`
 	// Seconds after motion is over through which frames are looked at, and recorded with
-	// `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+	// `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from
+	// `motionDetect` or the Pop.
 	MotionPostRoll *float64 `json:"motionPostRoll,omitempty"`
 	// Seconds before motion began from which frames are looked at, and recorded with
-	// `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+	// `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from
+	// `motionDetect` or the Pop.
 	MotionPreRoll *float64 `json:"motionPreRoll,omitempty"`
 	// How little of a grid cell has to change for it to count as moved. Higher reacts to
 	// smaller changes. 0.75 by default, or what the Pop sets.
@@ -549,7 +566,17 @@ type SetSource struct {
 	// For a live upload only: says that the media is sent as it is captured. A live upload is
 	// not paced without `paced`, so this changes nothing. Not with `paced`.
 	RealTime *bool `json:"realTime,omitempty"`
-	Roi      *Roi  `json:"roi"`
+	// How much of the frames a recording keeps where EyePop encodes it, as with
+	// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+	// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+	// faintest. `standard` by default.
+	RecordingQuality *RecordingQuality `json:"recordingQuality,omitempty"`
+	// Records only around motion, to the media cache or a dataset. It needs motion detection,
+	// from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes
+	// the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not
+	// take it.
+	RecordMotionOnly *bool `json:"recordMotionOnly,omitempty"`
+	Roi              *Roi  `json:"roi"`
 	// Scales the video or image down to fit inside this box before inference.
 	TargetResolution *TargetResolution `json:"targetResolution,omitempty"`
 	Type             SetSourceType     `json:"type"`
@@ -761,6 +788,8 @@ type Prediction struct {
 	Meshes *[]PredictedMesh `json:"meshes,omitempty"`
 	// The same in milli compute units.
 	MilliComputeUnits *int64 `json:"milli_compute_units,omitempty"`
+	// The motion the frame belongs to, on a source with motion detection.
+	Motions *[]Motion `json:"motions,omitempty"`
 	// The objects found in the frame.
 	Objects *[]PredictedObject `json:"objects,omitempty"`
 	// A media-specific offset. For video, the frame number.
@@ -883,6 +912,15 @@ type Point struct {
 	Y *float64 `json:"y,omitempty"`
 	// Model-relative depth.
 	Z *float64 `json:"z,omitempty"`
+}
+
+// A stretch of motion in the media.
+type Motion struct {
+	// When the motion began, in nanoseconds from the start of the media.
+	BeginTimestamp int64 `json:"begin_timestamp"`
+	// When the motion was over, in nanoseconds from the start of the media. Absent while it
+	// lasts.
+	FinishedTimestamp *int64 `json:"finished_timestamp,omitempty"`
 }
 
 // An object found in a frame. Its box is in source pixels, with the origin at the top left
@@ -1120,6 +1158,60 @@ type Config struct {
 	// takes at most 3 minutes, or `timeoutMs` if that is shorter, not counting the time a photo
 	// of a list waits in line or a video file uploads.
 	TimeoutMS *float64 `json:"timeoutMs,omitempty"`
+}
+
+// How a recording to a dataset is doing.
+type DatasetStatus struct {
+	// Whether the predictions are attached to the recording as its annotation.
+	Annotate bool `json:"annotate"`
+	// Assets the recording created in the dataset.
+	Assets int64 `json:"assets"`
+	// Bytes uploaded to the dataset.
+	BytesUploaded int64 `json:"bytesUploaded"`
+	// The recording's chunks by state.
+	Chunks DatasetChunks `json:"chunks"`
+	// Up to when predictions are written, in nanoseconds from the start of the media. Null
+	// before any are.
+	CoveredNS *int64 `json:"coveredNs"`
+	// Whose token uploads the recording: `caller` for yours, `uploader` for EyePop's own on
+	// premise.
+	Credential string `json:"credential"`
+	// The dataset's UUID.
+	DatasetUUID string `json:"datasetUuid"`
+	// The dropped chunks by reason, such as `media_expired` or `dataset_refused`. Empty while
+	// nothing is dropped.
+	Drops map[string]int64 `json:"drops"`
+	// When the recording ended, as an RFC 3339 time. Null while it runs.
+	EndedAt *string `json:"endedAt"`
+	// When the running recording was last seen alive, as an RFC 3339 time. Refreshed every few
+	// minutes.
+	LastSeenAt string `json:"lastSeenAt"`
+	// Stretches whose predictions were lost before they were written. Their chunks upload
+	// without them.
+	LostFlushes int64 `json:"lostFlushes"`
+	// The recording's id.
+	MediaID string `json:"mediaId"`
+	// The name in the annotation's label: the source's `popName`, or a short hash of the Pop.
+	PopName string `json:"popName"`
+	// When the source started, as an RFC 3339 time.
+	StartedAt string `json:"startedAt"`
+	// The camera or stream the recording names. Absent when it names none.
+	StreamID *string `json:"streamId,omitempty"`
+	// The stream's name. Absent when it has none.
+	StreamName *string `json:"streamName,omitempty"`
+}
+
+// The recording's chunks by state.
+//
+// A dataset recording's chunks by state. The newest chunks of a running recording are not
+// counted yet.
+type DatasetChunks struct {
+	// Uploaded.
+	Done int64 `json:"done"`
+	// Never to be uploaded. `drops` says why.
+	Dropped int64 `json:"dropped"`
+	// Waiting to be uploaded, or to be tried again.
+	Pending int64 `json:"pending"`
 }
 
 type ComponentFinderComponentType string
@@ -1654,6 +1746,35 @@ func (x *OutputType) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	return invalidOutputType(value)
+}
+
+// How much of the frames a recording keeps where EyePop encodes it, as with
+// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+// faintest. `standard` by default.
+type RecordingQuality string
+
+const (
+	StandardRecordingQuality RecordingQuality = "standard"
+	HighRecordingQuality     RecordingQuality = "high"
+	HighestRecordingQuality  RecordingQuality = "highest"
+)
+
+type invalidRecordingQuality string
+
+func (x invalidRecordingQuality) Error() string { return "invalid RecordingQuality: " + string(x) }
+
+func (x *RecordingQuality) UnmarshalJSON(data []byte) error {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	switch RecordingQuality(value) {
+	case StandardRecordingQuality, HighRecordingQuality, HighestRecordingQuality:
+		*x = RecordingQuality(value)
+		return nil
+	}
+	return invalidRecordingQuality(value)
 }
 
 type SetSourceType string

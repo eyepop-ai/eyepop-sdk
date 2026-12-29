@@ -519,6 +519,16 @@ export interface SourceDefaults {
      */
     motionGridY?: number;
     /**
+     * Seconds after motion is over through which frames are looked at, and recorded with a
+     * source's `recordMotionOnly`. 0 by default. Only for a source with motion detection.
+     */
+    motionPostRoll?: number;
+    /**
+     * Seconds before motion began from which frames are looked at, and recorded with a source's
+     * `recordMotionOnly`. 0.5 by default. Only for a source with motion detection.
+     */
+    motionPreRoll?: number;
+    /**
      * How readily a grid cell counts as moved, from 0.0 to 1.0.
      */
     motionSensitivity?: number;
@@ -767,11 +777,6 @@ export interface SetSource {
     id:      string;
     live?:   boolean;
     /**
-     * Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either
-     * `mediaCacheSeconds` or `dataset`.
-     */
-    mediaCacheMotionOnly?: boolean;
-    /**
      * Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends
      * keyframes too rarely.
      */
@@ -801,12 +806,14 @@ export interface SetSource {
     motionGridY?: number;
     /**
      * Seconds after motion is over through which frames are looked at, and recorded with
-     * `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+     * `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from
+     * `motionDetect` or the Pop.
      */
     motionPostRoll?: number;
     /**
      * Seconds before motion began from which frames are looked at, and recorded with
-     * `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+     * `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from
+     * `motionDetect` or the Pop.
      */
     motionPreRoll?: number;
     /**
@@ -834,7 +841,21 @@ export interface SetSource {
      * not paced without `paced`, so this changes nothing. Not with `paced`.
      */
     realTime?: boolean;
-    roi?:      Roi;
+    /**
+     * How much of the frames a recording keeps where EyePop encodes it, as with
+     * `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+     * `high` for small or faint detail, such as a dataset to train on, `highest` for the
+     * faintest. `standard` by default.
+     */
+    recordingQuality?: RecordingQuality;
+    /**
+     * Records only around motion, to the media cache or a dataset. It needs motion detection,
+     * from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes
+     * the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not
+     * take it.
+     */
+    recordMotionOnly?: boolean;
+    roi?:              Roi;
     /**
      * Scales the video or image down to fit inside this box before inference.
      */
@@ -1021,6 +1042,14 @@ export interface ComponentParams {
      */
     values: { [key: string]: unknown };
 }
+
+/**
+ * How much of the frames a recording keeps where EyePop encodes it, as with
+ * `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+ * `high` for small or faint detail, such as a dataset to train on, `highest` for the
+ * faintest. `standard` by default.
+ */
+export type RecordingQuality = "standard" | "high" | "highest";
 
 /**
  * Scales the video or image down to fit inside this box before inference.
@@ -1215,6 +1244,10 @@ export interface Prediction {
      * The same in milli compute units.
      */
     milli_compute_units?: number;
+    /**
+     * The motion the frame belongs to, on a source with motion detection.
+     */
+    motions?: Motion[];
     /**
      * The objects found in the frame.
      */
@@ -1437,6 +1470,22 @@ export interface Point {
      * Model-relative depth.
      */
     z?: number;
+    [property: string]: unknown;
+}
+
+/**
+ * A stretch of motion in the media.
+ */
+export interface Motion {
+    /**
+     * When the motion began, in nanoseconds from the start of the media.
+     */
+    begin_timestamp: number;
+    /**
+     * When the motion was over, in nanoseconds from the start of the media. Absent while it
+     * lasts.
+     */
+    finished_timestamp?: number;
     [property: string]: unknown;
 }
 
@@ -1869,6 +1918,104 @@ export interface Config {
      * of a list waits in line or a video file uploads.
      */
     timeoutMs?: number;
+}
+
+/**
+ * How a recording to a dataset is doing.
+ */
+export interface DatasetStatus {
+    /**
+     * Whether the predictions are attached to the recording as its annotation.
+     */
+    annotate: boolean;
+    /**
+     * Assets the recording created in the dataset.
+     */
+    assets: number;
+    /**
+     * Bytes uploaded to the dataset.
+     */
+    bytesUploaded: number;
+    /**
+     * The recording's chunks by state.
+     */
+    chunks: DatasetChunks;
+    /**
+     * Up to when predictions are written, in nanoseconds from the start of the media. Null
+     * before any are.
+     */
+    coveredNs: number | null;
+    /**
+     * Whose token uploads the recording: `caller` for yours, `uploader` for EyePop's own on
+     * premise.
+     */
+    credential: string;
+    /**
+     * The dataset's UUID.
+     */
+    datasetUuid: string;
+    /**
+     * The dropped chunks by reason, such as `media_expired` or `dataset_refused`. Empty while
+     * nothing is dropped.
+     */
+    drops: { [key: string]: number };
+    /**
+     * When the recording ended, as an RFC 3339 time. Null while it runs.
+     */
+    endedAt: null | string;
+    /**
+     * When the running recording was last seen alive, as an RFC 3339 time. Refreshed every few
+     * minutes.
+     */
+    lastSeenAt: string;
+    /**
+     * Stretches whose predictions were lost before they were written. Their chunks upload
+     * without them.
+     */
+    lostFlushes: number;
+    /**
+     * The recording's id.
+     */
+    mediaId: string;
+    /**
+     * The name in the annotation's label: the source's `popName`, or a short hash of the Pop.
+     */
+    popName: string;
+    /**
+     * When the source started, as an RFC 3339 time.
+     */
+    startedAt: string;
+    /**
+     * The camera or stream the recording names. Absent when it names none.
+     */
+    streamId?: string;
+    /**
+     * The stream's name. Absent when it has none.
+     */
+    streamName?: string;
+    [property: string]: unknown;
+}
+
+/**
+ * The recording's chunks by state.
+ *
+ * A dataset recording's chunks by state. The newest chunks of a running recording are not
+ * counted yet.
+ */
+export interface DatasetChunks {
+    /**
+     * Uploaded.
+     */
+    done: number;
+    /**
+     * Never to be uploaded. `drops` says why.
+     */
+    dropped: number;
+    /**
+     * Waiting to be uploaded, or to be tried again.
+     */
+    pending: number;
+    [property: string]: unknown;
 }
 
 /**
