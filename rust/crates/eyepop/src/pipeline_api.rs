@@ -30,16 +30,21 @@ pub(crate) async fn upload_photo(
 
 fn photo_form(pop: &Pop, image: Bytes) -> Result<Form, Error> {
     let request_json = json!({ "pop": pop }).to_string();
-    let request_part = typed(Part::text(request_json), "application/json")?;
+    let untyped_request_part = Part::text(request_json);
+    let request_part = typed(untyped_request_part, "application/json")?;
     let image_length = image.len() as u64;
     let image_body = reqwest::Body::from(image);
     let unnamed_image_part = Part::stream_with_length(image_body, image_length).file_name("image");
     let image_part = typed(unnamed_image_part, "image/*")?;
     let form = Form::new().part("request", request_part);
-    Ok(form.part("image", image_part))
+    let complete_form = form.part("image", image_part);
+    Ok(complete_form)
 }
 
 fn typed(part: Part, content_type: &str) -> Result<Part, Error> {
-    part.mime_str(content_type)
-        .map_err(|cause| Error::own(ErrorCode::InvalidRequest).caused_by(cause))
+    part.mime_str(content_type).map_err(unsupported_type)
+}
+
+fn unsupported_type(cause: reqwest::Error) -> Error {
+    Error::own(ErrorCode::InvalidRequest).caused_by(cause)
 }

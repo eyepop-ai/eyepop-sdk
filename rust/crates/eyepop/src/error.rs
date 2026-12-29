@@ -31,8 +31,9 @@ impl Error {
     }
 
     pub(crate) fn caused_by(self, cause: impl error::Error + Send + Sync + 'static) -> Self {
+        let shared_cause = Arc::new(cause);
         Self {
-            source: Some(Arc::new(cause)),
+            source: Some(shared_cause),
             ..self
         }
     }

@@ -23,7 +23,8 @@ struct ExchangeAnswer {
 impl TokenStore {
     pub(crate) async fn token(&self, http: &Http, settings: &Settings) -> Result<String, Error> {
         if names_an_account(&settings.credential) {
-            return Ok(settings.credential.clone());
+            let account_token = settings.credential.clone();
+            return Ok(account_token);
         }
         let exchange = self.current_exchange().clone();
         let exchanging = || exchange_credential(http, settings);
@@ -62,7 +63,8 @@ async fn exchange_credential(http: &Http, settings: &Settings) -> Result<String,
     };
     let answer: ExchangeAnswer = http.post(post).await?;
     if answer.access_token.is_empty() {
-        return Err(Error::own(ErrorCode::UnexpectedAnswer));
+        let no_token = Error::own(ErrorCode::UnexpectedAnswer);
+        return Err(no_token);
     }
     Ok(answer.access_token)
 }

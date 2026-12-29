@@ -32,9 +32,10 @@ impl Http {
         &self,
         post: Post<'_>,
     ) -> Result<Answer, Error> {
-        let is_sendable = post.bearer.bytes().all(|byte| byte.is_ascii_graphic());
+        let is_sendable = post.bearer.as_bytes().iter().all(u8::is_ascii_graphic);
         if !is_sendable {
-            return Err(Error::own(ErrorCode::Unauthorized));
+            let unsendable = Error::own(ErrorCode::Unauthorized);
+            return Err(unsendable);
         }
         let builder = self.client.post(post.url);
         let authorized = builder.bearer_auth(post.bearer).timeout(post.timeout);
@@ -49,15 +50,20 @@ impl Http {
         let body = response.bytes().await.map_err(lost)?;
         if !status.is_success() {
             let text = String::from_utf8_lossy(&body);
-            return Err(refusal_of(status.as_u16(), &text));
+            let status_number = status.as_u16();
+            let refusal = refusal_of(status_number, &text);
+            return Err(refusal);
         }
         answer_of(&body)
     }
 }
 
 fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
-    serde_json::from_slice(body)
-        .map_err(|cause| Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause))
+    serde_json::from_slice(body).map_err(not_understood)
+}
+
+fn not_understood(cause: serde_json::Error) -> Error {
+    Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause)
 }
 
 fn lost(cause: reqwest::Error) -> Error {

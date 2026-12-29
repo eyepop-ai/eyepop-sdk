@@ -1,7 +1,8 @@
-use std::env;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::{env, io};
 
-use crate::http::{Execute, Http};
+use crate::http::{BoxFuture, Execute, Http};
 use crate::local_file::{ReadFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
@@ -35,7 +36,8 @@ impl Client {
     /// A client with the settings of the environment, such as `EYEPOP_API_KEY`. A missing or
     /// wrong setting is the error of each run.
     pub fn new() -> Self {
-        Self::with_config(Config::default())
+        let from_environment = Config::default();
+        Self::with_config(from_environment)
     }
 
     /// A client with these settings. What `config` leaves out comes from the environment, which
@@ -43,10 +45,8 @@ impl Client {
     pub fn with_config(config: Config) -> Self {
         let dependencies = Dependencies {
             environment: |name: &str| env::var(name).ok(),
-            execute: Arc::new(|client: reqwest::Client, request| {
-                Box::pin(async move { client.execute(request).await })
-            }),
-            read_file: Arc::new(|path| Box::pin(tokio::fs::read(path))),
+            execute: Arc::new(send_over_network),
+            read_file: Arc::new(read_from_disk),
         };
         Self::with_dependencies(config, dependencies)
     }
@@ -100,8 +100,22 @@ impl Client {
         let token = tokens.token(http, settings).await?;
         let answer = upload_photo(http, settings, &token, &pop, image).await?;
         let source = Source::Photo(photo);
-        Ok(result_of(source, answer))
+        let result = result_of(source, answer);
+        Ok(result)
     }
+}
+
+fn send_over_network(
+    client: reqwest::Client,
+    request: reqwest::Request,
+) -> BoxFuture<reqwest::Result<reqwest::Response>> {
+    let sending = async move { client.execute(request).await };
+    Box::pin(sending)
+}
+
+fn read_from_disk(path: PathBuf) -> BoxFuture<io::Result<Vec<u8>>> {
+    let reading = tokio::fs::read(path);
+    Box::pin(reading)
 }
 
 impl Default for Client {

@@ -25,13 +25,15 @@ pub enum Source {
 impl Photo {
     /// A photo by its bytes, such as those of a JPEG.
     pub fn bytes(bytes: impl Into<Bytes>) -> Self {
-        let image = Image::Bytes(bytes.into());
+        let shared_bytes = bytes.into();
+        let image = Image::Bytes(shared_bytes);
         Self { image }
     }
 
     /// A photo in a file, which is read when the run starts.
     pub fn file(path: impl Into<PathBuf>) -> Self {
-        let image = Image::File(path.into());
+        let owned_path = path.into();
+        let image = Image::File(owned_path);
         Self { image }
     }
 }

@@ -5,8 +5,12 @@ use serde_json::Value;
 const ACCOUNT_CLAIM: &str = "https://ident.eyepop.ai/account-uuid";
 
 pub(crate) fn names_an_account(credential: &str) -> bool {
-    let account = claims_of(credential).map(|claims| claims[ACCOUNT_CLAIM].clone());
-    account.is_some_and(|account| account.as_str().is_some_and(|uuid| !uuid.is_empty()))
+    let Some(claims) = claims_of(credential) else {
+        return false;
+    };
+    let account_uuid = claims[ACCOUNT_CLAIM].as_str();
+    let is_filled = |uuid: &str| !uuid.is_empty();
+    account_uuid.is_some_and(is_filled)
 }
 
 fn claims_of(credential: &str) -> Option<Value> {

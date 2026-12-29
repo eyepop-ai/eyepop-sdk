@@ -84,7 +84,10 @@ impl From<&str> for ErrorCode {
             "pipeline_start_failed" => Self::PipelineStartFailed,
             "pipeline_stopped" => Self::PipelineStopped,
             "internal_error" => Self::InternalError,
-            other => Self::Other(other.to_owned()),
+            other => {
+                let new_code = other.to_owned();
+                Self::Other(new_code)
+            }
         }
     }
 }
@@ -140,19 +143,24 @@ mod tests {
 
     #[test]
     fn a_known_code_reads_as_its_variant() {
-        assert_eq!(ErrorCode::from("rate_limited"), ErrorCode::RateLimited);
+        let code = ErrorCode::from("rate_limited");
+
+        assert_eq!(code, ErrorCode::RateLimited);
     }
 
     #[test]
     fn a_code_eyepop_adds_later_reads_as_other() {
-        assert_eq!(
-            ErrorCode::from("on_fire"),
-            ErrorCode::Other("on_fire".to_owned())
-        );
+        let wire_name = "on_fire".to_owned();
+
+        let code = ErrorCode::from("on_fire");
+
+        assert_eq!(code, ErrorCode::Other(wire_name));
     }
 
     #[test]
     fn a_code_displays_as_its_wire_name() {
-        assert_eq!(ErrorCode::RateLimited.to_string(), "rate_limited");
+        let displayed = ErrorCode::RateLimited.to_string();
+
+        assert_eq!(displayed, "rate_limited");
     }
 }
