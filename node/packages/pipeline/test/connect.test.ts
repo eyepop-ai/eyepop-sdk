@@ -431,6 +431,23 @@ test('a list of livestreams ends with the frames EyePop skipped of all of them',
   assert.deepEqual([skipped, finishes], [[7], ['end eos']])
 })
 
+test('a livestream of a list that fails keeps its mediaId and the frames EyePop skipped', async (t) => {
+  const { socket, run, results } = runList(t, [{ media: camera, mediaCacheSeconds: 60 }])
+  const skipped: unknown[] = []
+  run.on('end', ({ droppedFrames }) => skipped.push(droppedFrames))
+  await settle()
+
+  socket().says({ ...start, mediaId: 'recorded' })
+  socket().says({ type: 'end', id, reason: 'error', droppedFrames: 4 })
+  await settle()
+
+  assert.deepEqual(
+    results.map(({ error, mediaId }) => [error?.code, mediaId]),
+    [['source_failed', 'recorded']],
+  )
+  assert.deepEqual(skipped, [4])
+})
+
 test('a livestream gives a retrying status before it reconnects', async (t) => {
   const wait = useFakeTime()
   const { socket, run } = await playing(t)
@@ -857,6 +874,19 @@ test('a photo of a list that records has its mediaId on its result', async (t) =
 
   assert.equal(results[0]?.mediaId, 'recorded')
 })
+
+for (const reason of ['preempted', 'error']) {
+  test(`a photo of a list that ends with ${reason} keeps its mediaId`, async (t) => {
+    const list = runList(t, [{ file: photo, mediaCacheSeconds: 60 }])
+    const { says, ends } = await upload(list, 0, 0)
+
+    says({ type: 'start', mediaId: 'recorded' })
+    ends(reason)
+    const results = await list.run
+
+    assert.equal(results[0]?.mediaId, 'recorded')
+  })
+}
 
 test('the options of a photo in a list go with its source', async (t) => {
   const params = [{ componentId: 1, values: { prompt: 'a dog' } }]

@@ -1,10 +1,14 @@
 import { type ErrorCode, EyePopError } from './error.ts'
+import type { Player } from './media-run.ts'
 import { sumOfReported } from './playback.ts'
 import type { Played, Report } from './run-stream.ts'
 import type { Result, Run, Source } from './types.ts'
 
+export type OnFailure = NonNullable<Player['onFailure']>
+type StartItem = (source: Source, onFailure: OnFailure) => Run
+
 interface ListRun {
-  readonly start: (source: Source) => Run
+  readonly start: StartItem
   readonly report: Report
   readonly itemsStop: AbortSignal
 }
@@ -29,7 +33,7 @@ const codesThatFailEveryItem: string[] = [
 
 export async function playList(
   sources: Source[],
-  start: (source: Source) => Run,
+  start: StartItem,
   report: Report,
   stop: AbortSignal,
 ): Promise<Played<Result[]>> {
@@ -52,10 +56,17 @@ export async function playList(
 function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     let latest: Result | undefined
-    const item = start(source)
+    let mediaId: string | undefined
+    let droppedBeforeFailure: number | undefined
+    const item = start(source, ({ droppedFrames }) => {
+      droppedBeforeFailure = droppedFrames
+    })
     itemsStop.addEventListener('abort', () => item.stop(), { once: true })
     item
-      .on('status', (status) => report('status', status))
+      .on('status', (status) => {
+        mediaId = status.mediaId ?? mediaId
+        report('status', status)
+      })
       .on('result', (result) => {
         latest = result
         report('result', result)
@@ -68,11 +79,11 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
       })
       .on('error', (error) => {
         if (codesThatFailEveryItem.includes(error.code)) return reject(error)
-        fail(error, latest?.computeUnits ?? 0)
+        fail(error, latest?.computeUnits ?? 0, droppedBeforeFailure)
       })
 
     function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {
-      const failed: Result = { source, predictions: [], computeUnits, error }
+      const failed: Result = { source, predictions: [], computeUnits, error, ...(mediaId && { mediaId }) }
       report('result', failed)
       resolve({ result: failed, computeUnits, droppedFrames })
     }
