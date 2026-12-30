@@ -208,8 +208,10 @@ public class ListTests
             var (setSource, _) = await ReceiveSetSourceAsync(server);
             var id = (string)setSource["id"]!;
             await SendForAsync(server, id, "start");
-            var droppedFrames = id == "source-1" ? ""","droppedFrames":2""" : "";
-            await SendForAsync(server, id, "end", $""","reason":"eos"{droppedFrames}""");
+            var end = id == "source-1"
+                ? ""","reason":"preempted","droppedFrames":2"""
+                : ""","reason":"eos" """;
+            await SendForAsync(server, id, "end", end);
         }
         var events = await reading.WaitAsync(RealTimeLimit, TestCancellation);
 

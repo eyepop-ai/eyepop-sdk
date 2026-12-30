@@ -42,7 +42,7 @@ internal static class ListRun
     {
         Result? latestResult = null;
         EyePopException itemFailure;
-        double computeUnits;
+        ItemTotals totals;
         try
         {
             var runEnd = await playToEndAsync((runEvent, reportOver) =>
@@ -50,19 +50,19 @@ internal static class ListRun
                 latestResult = runEvent as Result ?? latestResult;
                 return reportAsync(runEvent, reportOver);
             }).ConfigureAwait(false);
+            totals = new ItemTotals(runEnd.ComputeUnits, runEnd.DroppedFrames);
             if (runEnd.Reason != RunEndReason.Preempted || latestResult is not null)
-                return new ItemTotals(runEnd.ComputeUnits, runEnd.DroppedFrames);
+                return totals;
             itemFailure = new EyePopException(ErrorCode.Stopped);
-            computeUnits = runEnd.ComputeUnits;
         }
         catch (EyePopException failure) when (!FailsEveryItem(failure.Code))
         {
             itemFailure = failure;
-            computeUnits = latestResult?.ComputeUnits ?? 0;
+            totals = new ItemTotals(latestResult?.ComputeUnits ?? 0);
         }
-        var failedItem = new Result { Source = media, ComputeUnits = computeUnits, Error = itemFailure };
+        var failedItem = new Result { Source = media, ComputeUnits = totals.ComputeUnits, Error = itemFailure };
         await reportAsync(failedItem, cancellationToken).ConfigureAwait(false);
-        return new ItemTotals(computeUnits);
+        return totals;
     }
 
     private static bool FailsEveryItem(string code) => code is
