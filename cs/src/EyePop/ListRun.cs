@@ -34,7 +34,7 @@ internal static class ListRun
         }
     }
 
-    public static async Task<double> MediaItemAsync(
+    public static async Task<ItemTotals> MediaItemAsync(
         Media media,
         Func<Func<RunEvent, CancellationToken, ValueTask>, Task<RunEnd>> playToEndAsync,
         Func<RunEvent, CancellationToken, ValueTask> reportAsync,
@@ -51,7 +51,7 @@ internal static class ListRun
                 return reportAsync(runEvent, reportOver);
             }).ConfigureAwait(false);
             if (runEnd.Reason != RunEndReason.Preempted || latestResult is not null)
-                return runEnd.ComputeUnits;
+                return new ItemTotals(runEnd.ComputeUnits, runEnd.DroppedFrames);
             itemFailure = new EyePopException(ErrorCode.Stopped);
             computeUnits = runEnd.ComputeUnits;
         }
@@ -62,7 +62,7 @@ internal static class ListRun
         }
         var failedItem = new Result { Source = media, ComputeUnits = computeUnits, Error = itemFailure };
         await reportAsync(failedItem, cancellationToken).ConfigureAwait(false);
-        return computeUnits;
+        return new ItemTotals(computeUnits);
     }
 
     private static bool FailsEveryItem(string code) => code is
@@ -76,3 +76,5 @@ internal static class ListRun
         ErrorCode.UnsupportedPop or
         ErrorCode.AbilityUnavailable;
 }
+
+internal sealed record ItemTotals(double ComputeUnits, long? DroppedFrames = null);
