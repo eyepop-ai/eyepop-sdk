@@ -31,7 +31,7 @@ internal sealed record PhotoAnswer
         if (EndedEarly)
         {
             var stopped = new EyePopException(ErrorCode.Stopped);
-            return new Result { Source = source, ComputeUnits = computeUnits, Error = stopped };
+            return new Result { Source = source, ComputeUnits = computeUnits, Error = stopped, MediaId = MediaId };
         }
         return new Result
         {

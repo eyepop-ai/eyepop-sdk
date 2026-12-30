@@ -13,6 +13,8 @@ internal sealed class MediaRun(
     private readonly UploadedMedia? uploadedMedia = UploadedMedia.Of(media, dependencies.OpenFile);
     private Playback playback = Playback.New;
 
+    public long? DroppedFrames => Playback.EndOf(playback).DroppedFrames;
+
     public async Task<RunEnd> PlayToEndAsync(CancellationToken stop)
     {
         try
