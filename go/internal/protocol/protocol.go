@@ -67,16 +67,6 @@ func (r *Config) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
-func UnmarshalDatasetStatus(data []byte) (DatasetStatus, error) {
-	var r DatasetStatus
-	err := json.Unmarshal(data, &r)
-	return r, err
-}
-
-func (r *DatasetStatus) Marshal() ([]byte, error) {
-	return json.Marshal(r)
-}
-
 func UnmarshalErrorCode(data []byte) (ErrorCode, error) {
 	var r ErrorCode
 	err := json.Unmarshal(data, &r)
@@ -1137,60 +1127,6 @@ type Config struct {
 	// takes at most 3 minutes, or `timeoutMs` if that is shorter, not counting the time a photo
 	// of a list waits in line or a video file uploads.
 	TimeoutMS *float64 `json:"timeoutMs,omitempty"`
-}
-
-// How a recording to a dataset is doing.
-type DatasetStatus struct {
-	// Whether the predictions are attached to the recording as its annotation.
-	Annotate bool `json:"annotate"`
-	// Assets the recording created in the dataset.
-	Assets int64 `json:"assets"`
-	// Bytes uploaded to the dataset.
-	BytesUploaded int64 `json:"bytesUploaded"`
-	// The recording's chunks by state.
-	Chunks DatasetChunks `json:"chunks"`
-	// Up to when predictions are written, in nanoseconds from the start of the media. Null
-	// before any are.
-	CoveredNS *int64 `json:"coveredNs"`
-	// Whose token uploads the recording: `caller` for yours, `uploader` for EyePop's own on
-	// premise.
-	Credential string `json:"credential"`
-	// The dataset's UUID.
-	DatasetUUID string `json:"datasetUuid"`
-	// The dropped chunks by reason, such as `media_expired` or `dataset_refused`. Empty while
-	// nothing is dropped.
-	Drops map[string]int64 `json:"drops"`
-	// When the recording ended, as an RFC 3339 time. Null while it runs.
-	EndedAt *string `json:"endedAt"`
-	// When the running recording was last seen alive, as an RFC 3339 time. Refreshed every few
-	// minutes.
-	LastSeenAt string `json:"lastSeenAt"`
-	// Stretches whose predictions were lost before they were written. Their chunks upload
-	// without them.
-	LostFlushes int64 `json:"lostFlushes"`
-	// The recording's id.
-	MediaID string `json:"mediaId"`
-	// The name in the annotation's label: the source's `popName`, or a short hash of the Pop.
-	PopName string `json:"popName"`
-	// When the source started, as an RFC 3339 time.
-	StartedAt string `json:"startedAt"`
-	// The camera or stream the recording names. Absent when it names none.
-	StreamID *string `json:"streamId,omitempty"`
-	// The stream's name. Absent when it has none.
-	StreamName *string `json:"streamName,omitempty"`
-}
-
-// The recording's chunks by state.
-//
-// A dataset recording's chunks by state. The newest chunks of a running recording are not
-// counted yet.
-type DatasetChunks struct {
-	// Uploaded.
-	Done int64 `json:"done"`
-	// Never to be uploaded. `drops` says why.
-	Dropped int64 `json:"dropped"`
-	// Waiting to be uploaded, or to be tried again.
-	Pending int64 `json:"pending"`
 }
 
 type ComponentFinderComponentType string
