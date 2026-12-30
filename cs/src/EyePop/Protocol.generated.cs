@@ -2170,8 +2170,9 @@ public partial record Motion
     /// <summary>
     /// When the motion began, in nanoseconds from the start of the media.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("begin_timestamp")]
-    public required long BeginTimestamp { get; init; }
+    public long? BeginTimestamp { get; init; }
 
     /// <summary>
     /// When the motion was over, in nanoseconds from the start of the media. Absent while it

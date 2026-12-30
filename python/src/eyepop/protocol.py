@@ -2479,7 +2479,7 @@ class PredictedMesh:
 class Motion:
     """A stretch of motion in the media."""
 
-    begintimestamp: int
+    begintimestamp: int | None = None
     """When the motion began, in nanoseconds from the start of the media."""
 
     finishedtimestamp: int | None = None
@@ -2490,13 +2490,14 @@ class Motion:
     @staticmethod
     def from_dict(obj: Any) -> 'Motion':
         assert isinstance(obj, dict)
-        begintimestamp = from_int(obj["begin_timestamp"])
+        begintimestamp = from_union([from_int, from_none], obj.get("begin_timestamp"))
         finishedtimestamp = from_union([from_int, from_none], obj.get("finished_timestamp"))
         return Motion(begintimestamp, finishedtimestamp)
 
     def to_dict(self) -> dict:
         result: dict = {}
-        result["begin_timestamp"] = from_int(self.begintimestamp)
+        if self.begintimestamp is not None:
+            result["begin_timestamp"] = from_union([from_int, from_none], self.begintimestamp)
         if self.finishedtimestamp is not None:
             result["finished_timestamp"] = from_union([from_int, from_none], self.finishedtimestamp)
         return result

@@ -896,7 +896,7 @@ type Point struct {
 // A stretch of motion in the media.
 type Motion struct {
 	// When the motion began, in nanoseconds from the start of the media.
-	BeginTimestamp int64 `json:"begin_timestamp"`
+	BeginTimestamp *int64 `json:"begin_timestamp,omitempty"`
 	// When the motion was over, in nanoseconds from the start of the media. Absent while it
 	// lasts.
 	FinishedTimestamp *int64 `json:"finished_timestamp,omitempty"`

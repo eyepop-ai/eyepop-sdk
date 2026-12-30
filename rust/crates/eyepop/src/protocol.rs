@@ -1661,7 +1661,8 @@ pub struct Point {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Motion {
     /// When the motion began, in nanoseconds from the start of the media.
-    pub begin_timestamp: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub begin_timestamp: Option<i64>,
 
     /// When the motion was over, in nanoseconds from the start of the media. Absent while it
     /// lasts.

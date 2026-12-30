@@ -7,6 +7,5 @@
   "properties": {
     "begin_timestamp": { "type": "integer", "description": "When the motion began, in nanoseconds from the start of the media." },
     "finished_timestamp": { "type": "integer", "description": "When the motion was over, in nanoseconds from the start of the media. Absent while it lasts." }
-  },
-  "required": ["begin_timestamp"]
+  }
 }

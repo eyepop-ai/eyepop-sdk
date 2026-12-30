@@ -1480,7 +1480,7 @@ export interface Motion {
     /**
      * When the motion began, in nanoseconds from the start of the media.
      */
-    begin_timestamp: number;
+    begin_timestamp?: number;
     /**
      * When the motion was over, in nanoseconds from the start of the media. Absent while it
      * lasts.
