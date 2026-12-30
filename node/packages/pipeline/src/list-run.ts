@@ -63,7 +63,7 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
       .on('end', ({ computeUnits, reason, droppedFrames }) => {
         if (reason === 'preempted' && !latest) {
           const preemptedBeforeAnyResult = new EyePopError('stopped')
-          fail(preemptedBeforeAnyResult, computeUnits)
+          fail(preemptedBeforeAnyResult, computeUnits, droppedFrames)
         } else resolve({ result: latest, computeUnits, droppedFrames })
       })
       .on('error', (error) => {
@@ -71,10 +71,10 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
         fail(error, latest?.computeUnits ?? 0)
       })
 
-    function fail(error: EyePopError, computeUnits: number) {
+    function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {
       const failed: Result = { source, predictions: [], computeUnits, error }
       report('result', failed)
-      resolve({ result: failed, computeUnits })
+      resolve({ result: failed, computeUnits, droppedFrames })
     }
   })
 }

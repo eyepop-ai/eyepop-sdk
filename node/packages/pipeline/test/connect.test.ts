@@ -423,13 +423,12 @@ test('a list of livestreams ends with the frames EyePop skipped of all of them',
   run.on('end', ({ droppedFrames }) => skipped.push(droppedFrames))
   await settle()
 
-  for (const [nth, droppedFrames] of [5, 0].entries()) {
-    fake.socket(nth).says(start)
-    fake.socket(nth).says({ type: 'end', id, reason: 'eos', droppedFrames })
-  }
+  fake.socket(0).says({ type: 'end', id, reason: 'preempted', droppedFrames: 5 })
+  fake.socket(1).says(start)
+  fake.socket(1).says({ type: 'end', id, reason: 'eos', droppedFrames: 2 })
   await settle()
 
-  assert.deepEqual([skipped, finishes], [[5], ['end eos']])
+  assert.deepEqual([skipped, finishes], [[7], ['end eos']])
 })
 
 test('a livestream gives a retrying status before it reconnects', async (t) => {
