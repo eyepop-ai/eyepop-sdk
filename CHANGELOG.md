@@ -13,8 +13,11 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Changed
 
-- **Breaking, TypeScript and C#:** `mediaCacheMotionOnly` is now `recordMotionOnly`. EyePop renamed it and refuses a source with the old name. It encodes the recording again by itself, so `mediaCacheReencode` can be left out.
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
+
+### Fixed
+
+- TypeScript and C#: the option to record only around motion is `recordMotionOnly`, the name EyePop takes. It was `mediaCacheMotionOnly`, which EyePop refuses. It encodes the recording again by itself, so `mediaCacheReencode` can be left out.
 
 ## TypeScript 5.0.2 and C# 5.0.2 - 2026-12-28
 

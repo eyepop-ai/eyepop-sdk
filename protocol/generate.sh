@@ -16,11 +16,14 @@ schemas=("${wire[@]}" "${shared[@]}")
 quicktype --lang typescript --just-types --prefer-unions -o ../node/packages/pipeline/src/protocol.generated.ts
 quicktype --lang python --python-version 3.10 --no-nice-property-names -o ../python/src/eyepop/protocol.py
 quicktype --lang go --package protocol --enum-type-name-suffix --omit-empty -o ../go/internal/protocol/protocol.go
+# The header lists how to read and write every type. Go keeps its first line, which marks the file as generated.
+sed -i.bak '1,/^from /{/^#/d;}' ../python/src/eyepop/protocol.py && rm ../python/src/eyepop/protocol.py.bak
+sed -i.bak '2,/^package /{/^\/\//d;}' ../go/internal/protocol/protocol.go && rm ../go/internal/protocol/protocol.go.bak
 gofmt -w ../go/internal/protocol/protocol.go
 
 # Rust writes ErrorCode and StatusState by hand, each with Other(String) for a value EyePop adds later.
 schemas=("${wire[@]}" runResult runStatus runEnd config datasetStatus)
-quicktype --lang rust --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
+quicktype --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
 
 # C# writes the shared types by hand, with .NET types such as TimeSpan.
 schemas=("${wire[@]}")

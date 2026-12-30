@@ -1,23 +1,3 @@
-# To read and write JSON:
-#
-#   command = Commandfromdict(json.loads(text))
-#   text = json.dumps(Commandtodict(command))
-#   message = Messagefromdict(json.loads(text))
-#   text = json.dumps(Messagetodict(message))
-#   run_result = RunResultfromdict(json.loads(text))
-#   text = json.dumps(RunResulttodict(run_result))
-#   run_status = RunStatusfromdict(json.loads(text))
-#   text = json.dumps(RunStatustodict(run_status))
-#   run_end = RunEndfromdict(json.loads(text))
-#   text = json.dumps(RunEndtodict(run_end))
-#   config = Configfromdict(json.loads(text))
-#   text = json.dumps(Configtodict(config))
-#   dataset_status = DatasetStatusfromdict(json.loads(text))
-#   text = json.dumps(DatasetStatustodict(dataset_status))
-#   error_code = ErrorCodefromdict(json.loads(text))
-#   text = json.dumps(ErrorCodetodict(error_code))
-#   status_state = StatusStatefromdict(json.loads(text))
-#   text = json.dumps(StatusStatetodict(status_state))
 
 from enum import Enum
 from dataclasses import dataclass
