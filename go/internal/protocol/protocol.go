@@ -1075,7 +1075,10 @@ type RunResult struct {
 	// reported for the run.
 	ComputeUnits float64 `json:"computeUnits"`
 	// Why an item of a list failed. Only in a list, on an item that failed.
-	Error       interface{}  `json:"error"`
+	Error interface{} `json:"error"`
+	// The recording the predictions belong to. Only from a source that records. A livestream
+	// that reconnects starts a new recording, with a new id.
+	MediaID     *string      `json:"mediaId,omitempty"`
 	Predictions []Prediction `json:"predictions"`
 	// What was passed in: a photo, a group or `media`, alone or with its options.
 	Source interface{} `json:"source"`
@@ -1092,6 +1095,8 @@ type RunStatus struct {
 	// For `warning`: what the warning is about, as EyePop sent it, such as its code and what
 	// was measured.
 	Info *map[string]interface{} `json:"info,omitempty"`
+	// For `recording`: the id that reads the recording back.
+	MediaID *string `json:"mediaId,omitempty"`
 	// EyePop's words for the state, when it sent some.
 	Message *string `json:"message,omitempty"`
 	// For `retrying`: how long the SDK waits before the next try.
@@ -1105,6 +1110,9 @@ type RunEnd struct {
 	// The compute units EyePop reported for the run, or so far after `stop()`. A dropped
 	// connection can leave out its last few seconds.
 	ComputeUnits float64 `json:"computeUnits"`
+	// For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over
+	// every reconnect. Absent when it reported none.
+	DroppedFrames *int64 `json:"droppedFrames,omitempty"`
 	// `eos` when the run reached its end.
 	Reason RunEndReason `json:"reason"`
 }
@@ -2274,15 +2282,17 @@ func (x *ErrorCode) UnmarshalJSON(data []byte) error {
 	return invalidErrorCode(value)
 }
 
-// The known states of a run. `retrying`: a try failed, and the SDK tries again. `warning`:
-// EyePop tells of something that does not stop the run. `dropped`: EyePop left out
-// predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming` and
-// `processing`: an ability waits for its model. EyePop may add states, so the SDK's
+// The known states of a run. `retrying`: a try failed, and the SDK tries again.
+// `recording`: a source that records started, with the `mediaId` of its recording.
+// `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left
+// out predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming`
+// and `processing`: an ability waits for its model. EyePop may add states, so the SDK's
 // `Status.state` takes any string too.
 type StatusState string
 
 const (
 	RetryingStatusState   StatusState = "retrying"
+	RecordingStatusState  StatusState = "recording"
 	DroppedStatusState    StatusState = "dropped"
 	WarningStatusState    StatusState = "warning"
 	QueuedStatusState     StatusState = "queued"
@@ -2301,7 +2311,7 @@ func (x *StatusState) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch StatusState(value) {
-	case RetryingStatusState, DroppedStatusState, WarningStatusState, QueuedStatusState, ScalingStatusState, WarmingStatusState, ProcessingStatusState:
+	case RetryingStatusState, RecordingStatusState, DroppedStatusState, WarningStatusState, QueuedStatusState, ScalingStatusState, WarmingStatusState, ProcessingStatusState:
 		*x = StatusState(value)
 		return nil
 	}

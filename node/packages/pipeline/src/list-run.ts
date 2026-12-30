@@ -1,4 +1,5 @@
 import { type ErrorCode, EyePopError } from './error.ts'
+import { sumOfReported } from './playback.ts'
 import type { Played, Report } from './run-stream.ts'
 import type { Result, Run, Source } from './types.ts'
 
@@ -11,6 +12,7 @@ interface ListRun {
 interface Outcome {
   result: Result | undefined
   computeUnits: number
+  droppedFrames?: number | undefined
 }
 
 const codesThatFailEveryItem: string[] = [
@@ -38,8 +40,10 @@ export async function playList(
     const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
     const outcomes = await Promise.all(outcomesComing)
     const computeUnits = outcomes.reduce((sum, outcome) => sum + outcome.computeUnits, 0)
+    const droppedFrames = sumOfReported(...outcomes.map((outcome) => outcome.droppedFrames))
     const results = outcomes.flatMap(({ result }) => result ?? [])
-    return { end: { computeUnits, reason: stop.aborted ? 'stopped' : 'eos' }, value: results }
+    const reason = stop.aborted ? 'stopped' : 'eos'
+    return { end: { computeUnits, reason, ...(droppedFrames !== undefined && { droppedFrames }) }, value: results }
   } finally {
     listOver.abort()
   }
@@ -56,11 +60,11 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
         latest = result
         report('result', result)
       })
-      .on('end', ({ computeUnits, reason }) => {
+      .on('end', ({ computeUnits, reason, droppedFrames }) => {
         if (reason === 'preempted' && !latest) {
           const preemptedBeforeAnyResult = new EyePopError('stopped')
           fail(preemptedBeforeAnyResult, computeUnits)
-        } else resolve({ result: latest, computeUnits })
+        } else resolve({ result: latest, computeUnits, droppedFrames })
       })
       .on('error', (error) => {
         if (codesThatFailEveryItem.includes(error.code)) return reject(error)

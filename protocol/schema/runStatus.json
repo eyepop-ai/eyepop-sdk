@@ -34,6 +34,10 @@
       "type": "integer",
       "minimum": 0,
       "description": "For `dropped`: how many predictions EyePop left out."
+    },
+    "mediaId": {
+      "type": "string",
+      "description": "For `recording`: the id that reads the recording back."
     }
   },
   "required": [

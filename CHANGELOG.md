@@ -7,6 +7,8 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Added
 
 - Rust: `ErrorCode` and `StatusState` name the known error codes and states of a run, and keep a value EyePop adds later as `Other`.
+- TypeScript: a source that records gives a `recording` status with its `mediaId`, and the `mediaId` is on each `Result`. A livestream that reconnects starts a new recording, with a new id.
+- TypeScript: `droppedFrames` on `end` says how many frames of a livestream EyePop skipped to keep up.
 
 ### Changed
 
