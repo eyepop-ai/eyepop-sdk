@@ -1,18 +1,3 @@
-// To read and write JSON, add serde and serde_json:
-//
-//   let command: Command = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&command)?;
-//   let message: Message = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&message)?;
-//   let run_result: RunResult = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&run_result)?;
-//   let run_status: RunStatus = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&run_status)?;
-//   let run_end: RunEnd = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&run_end)?;
-//   let config: Config = serde_json::from_str(&json)?;
-//   let json = serde_json::to_string(&config)?;
-
 use serde::{Serialize, Deserialize};
 use std::collections::HashMap;
 
@@ -91,11 +76,6 @@ pub enum Command {
         #[serde(skip_serializing_if = "Option::is_none")]
         live: Option<bool>,
 
-        /// Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either
-        /// `mediaCacheSeconds` or `dataset`.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        media_cache_motion_only: Option<bool>,
-
         /// Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends
         /// keyframes too rarely.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -127,12 +107,14 @@ pub enum Command {
         motion_grid_y: Option<i32>,
 
         /// Seconds after motion is over through which frames are looked at, and recorded with
-        /// `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`.
+        /// `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from
+        /// `motionDetect` or the Pop.
         #[serde(skip_serializing_if = "Option::is_none")]
         motion_post_roll: Option<f64>,
 
         /// Seconds before motion began from which frames are looked at, and recorded with
-        /// `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`.
+        /// `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from
+        /// `motionDetect` or the Pop.
         #[serde(skip_serializing_if = "Option::is_none")]
         motion_pre_roll: Option<f64>,
 
@@ -162,6 +144,20 @@ pub enum Command {
         /// not paced without `paced`, so this changes nothing. Not with `paced`.
         #[serde(skip_serializing_if = "Option::is_none")]
         real_time: Option<bool>,
+
+        /// How much of the frames a recording keeps where EyePop encodes it, as with
+        /// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+        /// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+        /// faintest. `standard` by default.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recording_quality: Option<RecordingQuality>,
+
+        /// Records only around motion, to the media cache or a dataset. It needs motion detection,
+        /// from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes
+        /// the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not
+        /// take it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        record_motion_only: Option<bool>,
 
         #[serde(skip_serializing_if = "Option::is_none")]
         roi: Option<Roi>,
@@ -776,6 +772,16 @@ pub struct SourceDefaults {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion_grid_y: Option<i64>,
 
+    /// Seconds after motion is over through which frames are looked at, and recorded with a
+    /// source's `recordMotionOnly`. 0 by default. Only for a source with motion detection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion_post_roll: Option<f64>,
+
+    /// Seconds before motion began from which frames are looked at, and recorded with a source's
+    /// `recordMotionOnly`. 0.5 by default. Only for a source with motion detection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion_pre_roll: Option<f64>,
+
     /// How readily a grid cell counts as moved, from 0.0 to 1.0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion_sensitivity: Option<f64>,
@@ -1165,6 +1171,20 @@ pub struct ComponentParams {
     pub values: HashMap<String, Option<serde_json::Value>>,
 }
 
+/// How much of the frames a recording keeps where EyePop encodes it, as with
+/// `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened,
+/// `high` for small or faint detail, such as a dataset to train on, `highest` for the
+/// faintest. `standard` by default.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordingQuality {
+    Standard,
+
+    High,
+
+    Highest,
+}
+
 /// Scales the video or image down to fit inside this box before inference.
 ///
 /// A box that frames are scaled down to fit inside. The aspect ratio is kept, nothing is
@@ -1425,6 +1445,10 @@ pub struct Prediction {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub milli_compute_units: Option<i64>,
 
+    /// The motion the frame belongs to, on a source with motion detection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motions: Option<Vec<Motion>>,
+
     /// The objects found in the frame.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub objects: Option<Vec<PredictedObject>>,
@@ -1631,6 +1655,19 @@ pub struct Point {
     /// Model-relative depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub z: Option<f64>,
+}
+
+/// A stretch of motion in the media.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Motion {
+    /// When the motion began, in nanoseconds from the start of the media.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub begin_timestamp: Option<i64>,
+
+    /// When the motion was over, in nanoseconds from the start of the media. Absent while it
+    /// lasts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_timestamp: Option<i64>,
 }
 
 /// An object found in a frame. Its box is in source pixels, with the origin at the top left
@@ -1924,5 +1961,3 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<f64>,
 }
-
-// Generated by https://quicktype.io

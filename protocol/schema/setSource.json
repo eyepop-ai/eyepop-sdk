@@ -31,9 +31,10 @@
     "dataset": { "$ref": "dataset.json", "description": "Keeps the recording and its predictions in a dataset. It records for 3600 seconds unless `mediaCacheSeconds` says otherwise, which then must be at least 600." },
     "mediaCacheSeconds": { "type": "integer", "minimum": 0, "description": "Records the source and keeps the recording's last this many seconds." },
     "mediaCacheReencode": { "type": "boolean", "description": "Encodes the recording again, with a keyframe every 2 seconds, for a camera that sends keyframes too rarely." },
-    "mediaCacheMotionOnly": { "type": "boolean", "description": "Records only around motion. It needs `motionDetect`, `mediaCacheReencode` and either `mediaCacheSeconds` or `dataset`." },
-    "motionPreRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds before motion began from which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0.5 by default. Needs `motionDetect`." },
-    "motionPostRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds after motion is over through which frames are looked at, and recorded with `mediaCacheMotionOnly`. 0 by default. Needs `motionDetect`." }
+    "recordingQuality": { "enum": ["standard", "high", "highest"], "description": "How much of the frames a recording keeps where EyePop encodes it, as with `mediaCacheReencode` or `recordMotionOnly`: `standard` to watch back what happened, `high` for small or faint detail, such as a dataset to train on, `highest` for the faintest. `standard` by default." },
+    "recordMotionOnly": { "type": "boolean", "description": "Records only around motion, to the media cache or a dataset. It needs motion detection, from `motionDetect` or the Pop, and either `mediaCacheSeconds` or `dataset`. It encodes the recording again by itself, so `mediaCacheReencode` cannot be false. A group does not take it." },
+    "motionPreRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds before motion began from which frames are looked at, and recorded with `recordMotionOnly`. 0.5 by default, or what the Pop sets. Needs motion detection, from `motionDetect` or the Pop." },
+    "motionPostRoll": { "type": "number", "minimum": 0, "maximum": 60, "description": "Seconds after motion is over through which frames are looked at, and recorded with `recordMotionOnly`. 0 by default, or what the Pop sets. Needs motion detection, from `motionDetect` or the Pop." }
   },
   "required": ["type", "id"],
   "additionalProperties": false

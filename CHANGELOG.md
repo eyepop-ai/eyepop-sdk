@@ -7,10 +7,17 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 ### Added
 
 - Rust: `ErrorCode` and `StatusState` name the known error codes and states of a run, and keep a value EyePop adds later as `Other`.
+- TypeScript and C#: `recordingQuality` on a source (`standard`, `high` or `highest`) says how much of the frames a recording keeps where EyePop encodes it.
+- TypeScript and C#: `motionPreRoll` and `motionPostRoll` in the `defaults` of a Pop.
+- TypeScript and C#: `motions` on a prediction says when the motion around a frame began and was over.
 
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
+
+### Fixed
+
+- TypeScript and C#: the option to record only around motion is `recordMotionOnly`, the name EyePop takes. It was `mediaCacheMotionOnly`, which EyePop refuses. It encodes the recording again by itself, so `mediaCacheReencode` can be left out.
 
 ## TypeScript 5.0.2 and C# 5.0.2 - 2026-12-28
 

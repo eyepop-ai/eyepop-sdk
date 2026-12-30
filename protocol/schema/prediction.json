@@ -24,6 +24,7 @@
     "depth": { "$ref": "depth.json", "description": "The frame-level depth map." },
     "tokens": { "type": "array", "items": { "$ref": "predictedTokens.json" }, "description": "Model token sequences found in the frame." },
     "details": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Further results of the abilities, as raw JSON objects. The SDK does not type them." },
-    "track_events": { "type": "array", "items": { "$ref": "trackEvent.json" }, "description": "Tracks that started or ended at this frame." }
+    "track_events": { "type": "array", "items": { "$ref": "trackEvent.json" }, "description": "Tracks that started or ended at this frame." },
+    "motions": { "type": "array", "items": { "$ref": "motion.json" }, "description": "The motion the frame belongs to, on a source with motion detection." }
   }
 }

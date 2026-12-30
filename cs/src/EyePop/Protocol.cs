@@ -118,7 +118,8 @@ public partial record SetSource : ICommand
         Dataset = options.Dataset,
         MediaCacheSeconds = options.MediaCacheSeconds,
         MediaCacheReencode = options.MediaCacheReencode,
-        MediaCacheMotionOnly = options.MediaCacheMotionOnly,
+        RecordingQuality = options.RecordingQuality,
+        RecordMotionOnly = options.RecordMotionOnly,
         MotionPreRoll = options.MotionPreRoll,
         MotionPostRoll = options.MotionPostRoll,
     };
