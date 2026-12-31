@@ -19,6 +19,9 @@ public sealed record Result : RunEvent
 
     /// <summary>Set only in a list, on an item that failed.</summary>
     public EyePopException? Error { get; init; }
+
+    /// <summary>The recording the predictions belong to. Only from a source that records. A livestream that reconnects starts a new recording, with a new id.</summary>
+    public string? MediaId { get; init; }
 }
 
 /// <summary>What a run waits for, or a warning about it. It never ends the run.</summary>
@@ -44,6 +47,9 @@ public sealed record Status : RunEvent
 
     /// <summary>For <see cref="StatusState.Warning"/>: EyePop's details, such as its code and what was measured.</summary>
     public JsonObject? Info { get; init; }
+
+    /// <summary>For <see cref="StatusState.Recording"/>: the id that reads the recording back.</summary>
+    public string? MediaId { get; init; }
 }
 
 /// <summary>The known values of <see cref="Status.State"/>. EyePop may send others.</summary>
@@ -51,6 +57,9 @@ public static class StatusState
 {
     /// <summary>A try failed, and the SDK tries again.</summary>
     public const string Retrying = "retrying";
+
+    /// <summary>A source that records started. <see cref="Status.MediaId"/> names its recording.</summary>
+    public const string Recording = "recording";
 
     /// <summary>An ability waits in line for its model.</summary>
     public const string Queued = "queued";
@@ -79,6 +88,9 @@ public sealed record RunEnd : RunEvent
 
     /// <summary>Why the run is over.</summary>
     public required RunEndReason Reason { get; init; }
+
+    /// <summary>For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over every reconnect. Null when it reported none.</summary>
+    public long? DroppedFrames { get; init; }
 }
 
 /// <summary>Why a run is over.</summary>

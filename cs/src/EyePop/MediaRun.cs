@@ -13,6 +13,8 @@ internal sealed class MediaRun(
     private readonly UploadedMedia? uploadedMedia = UploadedMedia.Of(media, dependencies.OpenFile);
     private Playback playback = Playback.New;
 
+    public long? DroppedFrames => Playback.EndOf(playback).DroppedFrames;
+
     public async Task<RunEnd> PlayToEndAsync(CancellationToken stop)
     {
         try
@@ -146,10 +148,10 @@ internal sealed class MediaRun(
             uploader?.Advance(uploadEvent);
         var step = Playback.OnMessage(playback, message, source);
         playback = step.Playback;
-        if (step.RunEvent is { } runEvent)
-            await reportAsync(runEvent, askOver).ConfigureAwait(false);
         if (message.Start is not null)
             started.TrySetResult();
+        if (step.RunEvent is { } runEvent)
+            await reportAsync(runEvent, askOver).ConfigureAwait(false);
         return message.End is not null;
     }
 

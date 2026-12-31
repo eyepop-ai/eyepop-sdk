@@ -289,7 +289,8 @@ internal sealed class PipelineSocket
         if (asked is null)
             return;
 
-        if (FailureIn(message) is { } answeredFailure)
+        var answeredFailure = FailureIn(message);
+        if (answeredFailure is not null && message.End is null)
         {
             asked.LastAnswer.TrySetException(answeredFailure);
             return;
@@ -319,7 +320,9 @@ internal sealed class PipelineSocket
                 heardSinceLastBeat = true;
             }
         }
-        if (isLast)
+        if (answeredFailure is not null)
+            asked.LastAnswer.TrySetException(answeredFailure);
+        else if (isLast)
             asked.LastAnswer.TrySetResult();
     }
 

@@ -197,6 +197,79 @@ public class ListTests
     }
 
     [Fact]
+    public async Task The_end_of_a_list_sums_the_frames_skipped_of_its_livestreams()
+    {
+        Source[] sources = [Media.FromUrl("rtsp://front-door"), Media.FromUrl("rtsp://back-door"), Dog];
+        var reading = Client().RunStreamingAsync("eyepop.person:latest", sources, TestCancellation).ToListAsync(TestCancellation).AsTask();
+
+        for (var opened = 0; opened < sources.Length; opened++)
+        {
+            var server = await NextSocketWithPopAsync();
+            var (setSource, _) = await ReceiveSetSourceAsync(server);
+            var id = (string)setSource["id"]!;
+            await SendForAsync(server, id, "start");
+            var end = id == "source-1"
+                ? ""","reason":"preempted","droppedFrames":2"""
+                : ""","reason":"eos" """;
+            await SendForAsync(server, id, "end", end);
+        }
+        var events = await reading.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var runEnd = Assert.IsType<RunEnd>(events[^1]);
+        Assert.Equal(4, runEnd.DroppedFrames);
+    }
+
+    [Fact]
+    public async Task A_livestream_of_a_list_that_fails_keeps_its_media_id_and_its_skipped_frames()
+    {
+        Source[] sources = [Media.FromUrl("rtsp://front-door") with { MediaCacheSeconds = 60 }];
+        var reading = Client().RunStreamingAsync("eyepop.person:latest", sources, TestCancellation).ToListAsync(TestCancellation).AsTask();
+        var server = await NextSocketWithPopAsync();
+
+        await ReceiveSetSourceAsync(server);
+        await SendForAsync(server, "source-1", "start", ""","mediaId":"recorded" """);
+        await SendForAsync(server, "source-1", "end", ""","reason":"error","droppedFrames":4""");
+        var events = await reading.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var result = Assert.Single(events.OfType<Result>());
+        Assert.Equal((ErrorCode.SourceFailed, "recorded"), (result.Error!.Code, result.MediaId));
+        Assert.Equal(4, Assert.IsType<RunEnd>(events[^1]).DroppedFrames);
+    }
+
+    [Theory]
+    [InlineData("preempted", ErrorCode.Stopped)]
+    [InlineData("error", ErrorCode.SourceFailed)]
+    public async Task A_photo_of_a_list_that_ends_early_keeps_its_media_id(string reason, string code)
+    {
+        var recorded = Dog with { MediaCacheSeconds = 60 };
+        var running = Client().RunAsync("eyepop.person:latest", [recorded], cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+
+        await ReceiveSetSourceAsync(server);
+        await SendForAsync(server, "photo-1", "start", ""","mediaId":"recorded" """);
+        await SendForAsync(server, "photo-1", "end", $$""","reason":"{{reason}}" """);
+        var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var result = Assert.Single(results);
+        Assert.Equal((code, "recorded"), (result.Error!.Code, result.MediaId));
+    }
+
+    [Fact]
+    public async Task A_photo_that_records_has_its_media_id_on_its_result()
+    {
+        var recorded = Photo.FromAsset("asset-1") with { MediaCacheSeconds = 60 };
+        var running = Client().RunAsync("eyepop.person:latest", recorded, cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+
+        await ReceiveSetSourceAsync(server);
+        await SendForAsync(server, "photo-1", "start", ""","mediaId":"recorded" """);
+        await SendForAsync(server, "photo-1", "end", ""","reason":"eos" """);
+        var result = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal("recorded", result.MediaId);
+    }
+
+    [Fact]
     public async Task An_asset_goes_by_its_id_over_its_own_socket()
     {
         var asset = Photo.FromAsset("asset-1");

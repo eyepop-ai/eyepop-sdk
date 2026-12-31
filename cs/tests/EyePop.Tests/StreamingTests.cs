@@ -210,6 +210,56 @@ public partial class StreamingTests
     }
 
     [Fact]
+    public async Task A_livestream_that_records_gives_its_media_id_and_a_new_one_after_it_reconnects()
+    {
+        var recorded = Media.FromUrl(Camera) with { MediaCacheSeconds = 60 };
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", recorded, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        var first = NextAsync<Status>(run);
+        var server = await pipeline.NextSocketAsync();
+        await ReceiveSetSourceAsync(server);
+        await SendForSourceAsync(server, "start", ""","mediaId":"first" """);
+        await SendForSourceAsync(server, "prediction", ""","prediction":{}""");
+        var firstRecording = await first;
+        var firstResult = await NextAsync<Result>(run);
+
+        await server.CloseAsync("going_away");
+        await NextAsync<Status>(run);
+        var reconnected = await PassTimeUntilAnotherSocketAsync();
+        await ReceiveSetSourceAsync(reconnected);
+        await SendForSourceAsync(reconnected, "start", ""","mediaId":"second" """);
+        await SendForSourceAsync(reconnected, "prediction", ""","prediction":{}""");
+        var secondRecording = await NextAsync<Status>(run);
+        var secondResult = await NextAsync<Result>(run);
+
+        Assert.Equal((StatusState.Recording, "first", "first"), (firstRecording.State, firstRecording.MediaId, firstResult.MediaId));
+        Assert.Equal((StatusState.Recording, "second", "second"), (secondRecording.State, secondRecording.MediaId, secondResult.MediaId));
+    }
+
+    [Fact]
+    public async Task The_end_of_a_livestream_has_the_frames_skipped_on_every_connection()
+    {
+        await using var run = Client().RunStreamingAsync("eyepop.person:latest", Camera, TestCancellation).GetAsyncEnumerator(TestCancellation);
+        var first = NextAsync<Status>(run);
+        var server = await pipeline.NextSocketAsync();
+        await ReceiveSetSourceAsync(server);
+        await SendForSourceAsync(server, "start");
+        await SendForSourceAsync(server, "warning", ""","info":{"code":"frames_dropped","dropped":3,"total":3}""");
+        await SendForSourceAsync(server, "warning", ""","info":{"code":"frames_dropped","dropped":1,"total":4}""");
+        await first;
+        await NextAsync<Status>(run);
+
+        await server.CloseAsync("going_away");
+        await NextAsync<Status>(run);
+        var reconnected = await PassTimeUntilAnotherSocketAsync();
+        await ReceiveSetSourceAsync(reconnected);
+        await SendForSourceAsync(reconnected, "start");
+        await SendForSourceAsync(reconnected, "end", ""","reason":"eos","droppedFrames":2""");
+        var runEnd = await NextAsync<RunEnd>(run);
+
+        Assert.Equal(6, runEnd.DroppedFrames);
+    }
+
+    [Fact]
     public async Task A_livestream_that_does_not_start_in_one_try_is_stopped_and_tried_again_past_the_timeout()
     {
         var options = new EyePopOptions { Timeout = TimeSpan.FromSeconds(10) };
