@@ -2,7 +2,7 @@ import { type OnFailure, playList } from './list-run.ts'
 import { type Player, playMedia, type Retries } from './media-run.ts'
 import { playPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
-import { type Playable, type PlayableFile, type PlayableOverSocket, playableOf } from './playable.ts'
+import { isRecorded, type Playable, type PlayableFile, type PlayablePhoto, playableOf } from './playable.ts'
 import { retrying } from './retry.ts'
 import { type Play, type Report, startAwaitableRun, startRun } from './run-stream.ts'
 import type { Result, Run, Source } from './types.ts'
@@ -28,7 +28,7 @@ const wholeRun: Retries = (start, context, tries) =>
   retrying(async () => (await start()).ended, { ...context, timeoutMs: Infinity }, tries)
 
 async function playOverOwnSocket(
-  photo: PlayableOverSocket,
+  photo: PlayablePhoto,
   { openSender, closeSender }: Means,
   report: Report,
   stop: AbortSignal,
@@ -42,13 +42,15 @@ async function playOverOwnSocket(
   }
 }
 
-function startPhoto(photo: PlayableFile, { upload, pipelineClosing }: Means) {
+function startPhoto(photo: PlayableFile, means: Means) {
+  if (isRecorded(photo)) return startOverOwnSocket(photo, means)
+  const { upload, pipelineClosing } = means
   const send = (tries: PhotoTries) => upload(photo, tries)
   const play: Play<Result> = (report, stop) => playPhoto(send, report, stop)
   return startAwaitableRun(play, pipelineClosing)
 }
 
-function startOverOwnSocket(photo: PlayableOverSocket, means: Means) {
+function startOverOwnSocket(photo: PlayablePhoto, means: Means) {
   const play: Play<Result> = (report, stop) => playOverOwnSocket(photo, means, report, stop)
   return startAwaitableRun(play, means.pipelineClosing)
 }
