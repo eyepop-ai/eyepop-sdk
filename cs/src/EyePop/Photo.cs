@@ -13,7 +13,9 @@ public sealed record Photo : Source
 
     internal IReadOnlyList<Photo>? Members { get; private init; }
 
-    internal bool IsOnePlainRequest => Bytes is not null || Path is not null;
+    internal bool IsOnePlainRequest => (Bytes is not null || Path is not null) && !IsRecorded;
+
+    private bool IsRecorded => MediaCacheSeconds is not (null or 0) || Dataset is not null;
 
     private Photo()
     {
