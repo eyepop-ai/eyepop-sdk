@@ -364,6 +364,90 @@ test('a livestream read too slowly gives a dropped status with how many predicti
   assert.deepEqual(statuses, [{ state: 'dropped', count: 4 }])
 })
 
+test('a livestream that records gives its mediaId in a status and on each result, and a new one after it reconnects', async (t) => {
+  const wait = useFakeTime()
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, { media: camera, mediaCacheSeconds: 60 })
+  const { results } = record(t, run)
+  const recordings: unknown[] = []
+  run.on('status', (status) => status.state === 'recording' && recordings.push(status))
+  await settle()
+
+  fake.socket().says({ ...start, mediaId: 'first' })
+  fake.socket().says(prediction)
+  fake.socket().drops()
+  await wait(1000)
+  fake.socket(1).says({ ...start, mediaId: 'second' })
+  fake.socket(1).says(prediction)
+  await settle()
+
+  assert.deepEqual(recordings, [
+    { state: 'recording', mediaId: 'first' },
+    { state: 'recording', mediaId: 'second' },
+  ])
+  assert.deepEqual(
+    results.map(({ mediaId }) => mediaId),
+    ['first', 'second'],
+  )
+})
+
+test('a stopped livestream ends with the frames EyePop skipped on every connection', async (t) => {
+  const wait = useFakeTime()
+  const { socket, run } = await playing(t)
+  const skipped: unknown[] = []
+  run.on('end', ({ droppedFrames }) => skipped.push(droppedFrames))
+  const framesDropped = (total: number): Message => ({
+    type: 'warning',
+    id,
+    info: { code: 'frames_dropped', dropped: 1, total },
+  })
+
+  socket().says(framesDropped(3))
+  socket().says(framesDropped(4))
+  socket().drops()
+  await wait(1000)
+  socket(1).says(start)
+  socket(1).says(framesDropped(2))
+  await settle()
+  run.stop()
+  await settle()
+
+  assert.deepEqual(skipped, [6])
+})
+
+test('a list of livestreams ends with the frames EyePop skipped of all of them', async (t) => {
+  const fake = fakeServer()
+  const run = createRun(fake.dependencies)(ability, [camera, 'rtsp://back-door'])
+  const { finishes } = record(t, run)
+  const skipped: unknown[] = []
+  run.on('end', ({ droppedFrames }) => skipped.push(droppedFrames))
+  await settle()
+
+  fake.socket(0).says({ type: 'end', id, reason: 'preempted', droppedFrames: 5 })
+  fake.socket(1).says(start)
+  fake.socket(1).says({ type: 'end', id, reason: 'eos', droppedFrames: 2 })
+  await settle()
+
+  assert.deepEqual([skipped, finishes], [[7], ['end eos']])
+})
+
+test('a livestream of a list that fails keeps its mediaId and the frames EyePop skipped', async (t) => {
+  const { socket, run, results } = runList(t, [{ media: camera, mediaCacheSeconds: 60 }])
+  const skipped: unknown[] = []
+  run.on('end', ({ droppedFrames }) => skipped.push(droppedFrames))
+  await settle()
+
+  socket().says({ ...start, mediaId: 'recorded' })
+  socket().says({ type: 'end', id, reason: 'error', droppedFrames: 4 })
+  await settle()
+
+  assert.deepEqual(
+    results.map(({ error, mediaId }) => [error?.code, mediaId]),
+    [['source_failed', 'recorded']],
+  )
+  assert.deepEqual(skipped, [4])
+})
+
 test('a livestream gives a retrying status before it reconnects', async (t) => {
   const wait = useFakeTime()
   const { socket, run } = await playing(t)
@@ -779,6 +863,30 @@ test("EyePop's status and warning for a photo of a list reach the list run", asy
 
   assert.deepEqual(statuses, [{ state: 'warming' }, { state: 'warning', message: 'output "alerts" dropped 3 events' }])
 })
+
+test('a photo of a list that records has its mediaId on its result', async (t) => {
+  const list = runList(t, [{ file: photo, mediaCacheSeconds: 60 }])
+  const { says, ends } = await upload(list, 0, 0)
+
+  says({ type: 'start', mediaId: 'recorded' })
+  ends()
+  const results = await list.run
+
+  assert.equal(results[0]?.mediaId, 'recorded')
+})
+
+for (const reason of ['preempted', 'error']) {
+  test(`a photo of a list that ends with ${reason} keeps its mediaId`, async (t) => {
+    const list = runList(t, [{ file: photo, mediaCacheSeconds: 60 }])
+    const { says, ends } = await upload(list, 0, 0)
+
+    says({ type: 'start', mediaId: 'recorded' })
+    ends(reason)
+    const results = await list.run
+
+    assert.equal(results[0]?.mediaId, 'recorded')
+  })
+}
 
 test('the options of a photo in a list go with its source', async (t) => {
   const params = [{ componentId: 1, values: { prompt: 'a dog' } }]

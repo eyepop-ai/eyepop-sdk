@@ -6,6 +6,7 @@ export interface PhotoAnswer {
   readonly predictions: Prediction[]
   readonly milliComputeUnits: number
   readonly endReason?: EndReason
+  readonly mediaId?: string
 }
 
 type EndReason = Extract<Message, { type: 'end' }>['reason']
@@ -21,6 +22,7 @@ const total = (answer: PhotoAnswer, { milliComputeUnits = answer.milliComputeUni
 })
 
 const collectors: Collectors = {
+  start: (answer, { mediaId }) => (mediaId ? { ...answer, mediaId } : answer),
   prediction: (answer, { prediction }) => ({
     ...answer,
     predictions: [...answer.predictions, withObjects(prediction)],
@@ -37,6 +39,6 @@ export function collect(answer: PhotoAnswer, message: Message): PhotoAnswer {
   return (collectors[message.type] as On<Message>)(answer, message)
 }
 
-export function resultOf(source: Photo, { predictions, milliComputeUnits }: PhotoAnswer): Result {
-  return { source, predictions, computeUnits: milliComputeUnits / 1000 }
+export function resultOf(source: Photo, { predictions, milliComputeUnits, mediaId }: PhotoAnswer): Result {
+  return { source, predictions, computeUnits: milliComputeUnits / 1000, ...(mediaId && { mediaId }) }
 }

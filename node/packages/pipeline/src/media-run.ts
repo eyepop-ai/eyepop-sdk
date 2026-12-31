@@ -10,6 +10,7 @@ import type { Tries } from './retry.ts'
 import type { Played, Report } from './run-stream.ts'
 import { quit } from './socket.ts'
 import { playSource, type SourcePlay } from './source-play.ts'
+import type { RunEvents } from './types.ts'
 
 const sourceId = 'source-1'
 const untypedVideo = 'video/*'
@@ -18,6 +19,7 @@ type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
 
 export interface Player {
   connect(): Connection
+  onFailure?(soFar: RunEvents['end']): void
 }
 
 export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>
@@ -48,6 +50,10 @@ export async function playMedia(
     const streaming = stream(mediaRun, connection)
     const stoppedByUser = aborted(stop)
     await Promise.race([streaming, stoppedByUser])
+  } catch (error) {
+    const soFar = endOf(state.playback)
+    player.onFailure?.(soFar)
+    throw error
   } finally {
     closeConnection(connection)
   }

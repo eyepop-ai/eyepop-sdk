@@ -19,6 +19,10 @@
       "type": "number",
       "description": "The compute units used. For a video or a livestream, the total EyePop has reported so far, which can lag behind: the first results may show 0, and `end` gives the total EyePop reported for the run."
     },
+    "mediaId": {
+      "type": "string",
+      "description": "The recording the predictions belong to. Only from a source that records. A livestream that reconnects starts a new recording, with a new id."
+    },
     "error": {
       "description": "Why an item of a list failed. Only in a list, on an item that failed."
     }

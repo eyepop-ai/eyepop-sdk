@@ -1868,6 +1868,11 @@ pub struct RunResult {
     /// Why an item of a list failed. Only in a list, on an item that failed.
     pub error: Option<serde_json::Value>,
 
+    /// The recording the predictions belong to. Only from a source that records. A livestream
+    /// that reconnects starts a new recording, with a new id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_id: Option<String>,
+
     pub predictions: Vec<Prediction>,
 
     /// What was passed in: a photo, a group or `media`, alone or with its options.
@@ -1894,6 +1899,10 @@ pub struct RunStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub info: Option<HashMap<String, Option<serde_json::Value>>>,
 
+    /// For `recording`: the id that reads the recording back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_id: Option<String>,
+
     /// EyePop's words for the state, when it sent some.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -1913,6 +1922,11 @@ pub struct RunEnd {
     /// The compute units EyePop reported for the run, or so far after `stop()`. A dropped
     /// connection can leave out its last few seconds.
     pub compute_units: f64,
+
+    /// For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over
+    /// every reconnect. Absent when it reported none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dropped_frames: Option<i64>,
 
     /// `eos` when the run reached its end.
     pub reason: RunEndReason,

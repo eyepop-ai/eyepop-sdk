@@ -5,6 +5,7 @@ use std::fmt;
 #[non_exhaustive]
 pub enum StatusState {
     Retrying,
+    Recording,
     Dropped,
     Warning,
     Queued,
@@ -18,6 +19,7 @@ impl From<&str> for StatusState {
     fn from(state: &str) -> Self {
         match state {
             "retrying" => Self::Retrying,
+            "recording" => Self::Recording,
             "dropped" => Self::Dropped,
             "warning" => Self::Warning,
             "queued" => Self::Queued,
@@ -33,6 +35,7 @@ impl fmt::Display for StatusState {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str(match self {
             Self::Retrying => "retrying",
+            Self::Recording => "recording",
             Self::Dropped => "dropped",
             Self::Warning => "warning",
             Self::Queued => "queued",

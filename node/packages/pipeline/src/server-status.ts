@@ -10,6 +10,7 @@ export function statusOf(message: Message): Status | undefined {
     const { type, id, ...warning } = message
     return { ...warning, state: 'warning' }
   }
+  if (message.type === 'start' && message.mediaId) return { state: 'recording', mediaId: message.mediaId }
   if (message.type === 'dropped') return { state: 'dropped', count: message.count ?? 0 }
   return undefined
 }

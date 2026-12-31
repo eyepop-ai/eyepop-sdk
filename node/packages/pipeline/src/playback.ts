@@ -6,6 +6,9 @@ import type { Media, Result, RunEvents, Status } from './types.ts'
 export interface Playback {
   readonly unitsBefore: number
   readonly unitsNow: number
+  readonly framesDroppedBefore: number | undefined
+  readonly framesDroppedNow: number | undefined
+  readonly mediaId: string | undefined
   readonly reason: RunEvents['end']['reason']
   readonly stopped: boolean
 }
@@ -17,9 +20,18 @@ export interface Step {
 }
 
 type On<Heard extends Message> = (playback: Playback, message: Heard, source: Media) => Step
+type WarningMessage = Extract<Message, { type: 'warning' }>
 type Steps = { [Type in Message['type']]: On<Extract<Message, { type: Type }>> }
 
-export const newPlayback: Playback = { unitsBefore: 0, unitsNow: 0, reason: 'stopped', stopped: false }
+export const newPlayback: Playback = {
+  unitsBefore: 0,
+  unitsNow: 0,
+  framesDroppedBefore: undefined,
+  framesDroppedNow: undefined,
+  mediaId: undefined,
+  reason: 'stopped',
+  stopped: false,
+}
 
 const ignore: On<Message> = (playback) => ({ playback })
 
@@ -27,16 +39,28 @@ const told: On<Message> = (playback, message) => ({ playback, status: statusOf(m
 
 const steps: Steps = {
   usage: (playback, { milliComputeUnits }) => ({ playback: counted(playback, milliComputeUnits) }),
-  end: (playback, { milliComputeUnits, reason }) => ({
-    playback: { ...counted(playback, milliComputeUnits), reason: reason === 'error' ? playback.reason : reason },
+  end: (playback, { milliComputeUnits, droppedFrames = playback.framesDroppedNow, reason }) => ({
+    playback: {
+      ...counted(playback, milliComputeUnits),
+      framesDroppedNow: droppedFrames,
+      reason: reason === 'error' ? playback.reason : reason,
+    },
   }),
   status: told,
-  warning: told,
+  warning: (playback, warning) => ({
+    playback: { ...playback, framesDroppedNow: framesDroppedIn(warning) ?? playback.framesDroppedNow },
+    status: statusOf(warning),
+  }),
   prediction: (playback, { prediction }, source) => ({
     playback,
-    result: { source, predictions: [withObjects(prediction)], computeUnits: computeUnitsOf(playback) },
+    result: {
+      source,
+      predictions: [withObjects(prediction)],
+      computeUnits: computeUnitsOf(playback),
+      ...(playback.mediaId && { mediaId: playback.mediaId }),
+    },
   }),
-  start: ignore,
+  start: (playback, start) => ({ playback: { ...playback, mediaId: start.mediaId }, status: statusOf(start) }),
   dropped: told,
   result: ignore,
   send: ignore,
@@ -57,7 +81,13 @@ function isKnown(type: string): type is keyof Steps {
 }
 
 export function onDrop(playback: Playback): Playback {
-  return { ...playback, unitsBefore: playback.unitsBefore + playback.unitsNow, unitsNow: 0 }
+  return {
+    ...playback,
+    unitsBefore: playback.unitsBefore + playback.unitsNow,
+    unitsNow: 0,
+    framesDroppedBefore: sumOfReported(playback.framesDroppedBefore, playback.framesDroppedNow),
+    framesDroppedNow: undefined,
+  }
 }
 
 export function onStop(playback: Playback): Playback {
@@ -65,7 +95,21 @@ export function onStop(playback: Playback): Playback {
 }
 
 export function endOf(playback: Playback): RunEvents['end'] {
-  return { computeUnits: computeUnitsOf(playback), reason: playback.reason }
+  const droppedFrames = sumOfReported(playback.framesDroppedBefore, playback.framesDroppedNow)
+  return {
+    computeUnits: computeUnitsOf(playback),
+    reason: playback.reason,
+    ...(droppedFrames !== undefined && { droppedFrames }),
+  }
+}
+
+export function sumOfReported(...counts: (number | undefined)[]): number | undefined {
+  const reported = counts.filter((count) => count !== undefined)
+  return reported.length ? reported.reduce((sum, count) => sum + count, 0) : undefined
+}
+
+function framesDroppedIn({ info }: WarningMessage): number | undefined {
+  return info?.code === 'frames_dropped' && typeof info.total === 'number' ? info.total : undefined
 }
 
 function counted(playback: Playback, milliComputeUnits = playback.unitsNow): Playback {
