@@ -48,6 +48,10 @@ export function playableOf(source: Source | Source[]): Playable {
   return { kind: 'photo', source, file: source, options: {} }
 }
 
+export function isRecorded({ options }: PlayablePhoto): boolean {
+  return Boolean(options.mediaCacheSeconds || options.dataset)
+}
+
 function mediaOf(source: Media, media: string | Blob, options: SourceOptions): Playable {
   const isLivestream = options.live === true || (typeof media === 'string' && /^(rtsp|rtmp)s?:/i.test(media))
   return { kind: isLivestream ? 'livestream' : 'video', source, media, options }
