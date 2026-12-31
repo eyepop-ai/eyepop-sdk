@@ -1,4 +1,4 @@
-import { playList } from './list-run.ts'
+import { type OnFailure, playList } from './list-run.ts'
 import { type Player, playMedia, type Retries } from './media-run.ts'
 import { playPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
@@ -73,9 +73,9 @@ async function playListOverSharedSocket(sources: Source[], means: Means, report:
     connect,
     pipelineClosing,
   }
-  const startItem = (source: Source) => {
+  const startItem = (source: Source, onFailure: OnFailure) => {
     const playable = playableOf(source)
-    return runPlayable(playable, item)
+    return runPlayable(playable, { ...item, onFailure })
   }
   try {
     return await playList(sources, startItem, report, stop)

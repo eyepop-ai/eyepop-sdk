@@ -1823,7 +1823,12 @@ export interface RunResult {
     /**
      * Why an item of a list failed. Only in a list, on an item that failed.
      */
-    error?:      unknown;
+    error?: unknown;
+    /**
+     * The recording the predictions belong to. Only from a source that records. A livestream
+     * that reconnects starts a new recording, with a new id.
+     */
+    mediaId?:    string;
     predictions: Prediction[];
     /**
      * What was passed in: a photo, a group or `media`, alone or with its options.
@@ -1853,6 +1858,10 @@ export interface RunStatus {
      */
     info?: { [key: string]: unknown };
     /**
+     * For `recording`: the id that reads the recording back.
+     */
+    mediaId?: string;
+    /**
      * EyePop's words for the state, when it sent some.
      */
     message?: string;
@@ -1875,6 +1884,11 @@ export interface RunEnd {
      * connection can leave out its last few seconds.
      */
     computeUnits: number;
+    /**
+     * For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over
+     * every reconnect. Absent when it reported none.
+     */
+    droppedFrames?: number;
     /**
      * `eos` when the run reached its end.
      */
@@ -1927,10 +1941,11 @@ export interface Config {
 export type ErrorCode = "missing_api_key" | "unauthorized" | "forbidden" | "account_required" | "rate_limited" | "connection_failed" | "timed_out" | "unexpected_answer" | "stopped" | "pipeline_closed" | "path_unsupported" | "file_unreadable" | "invalid_request" | "invalid_pop" | "unsupported_pop" | "ability_unavailable" | "origin_not_allowed" | "no_caller" | "too_large" | "unsupported_media_type" | "not_a_single_image" | "source_failed" | "source_timeout" | "upload_stalled" | "asset_not_found" | "asset_not_ready" | "asset_unsupported" | "asset_unavailable" | "dataset_refused" | "dataset_unavailable" | "live_source_open" | "queue_full" | "overloaded" | "shutting_down" | "pipeline_start_failed" | "pipeline_stopped" | "internal_error";
 
 /**
- * The known states of a run. `retrying`: a try failed, and the SDK tries again. `warning`:
- * EyePop tells of something that does not stop the run. `dropped`: EyePop left out
- * predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming` and
- * `processing`: an ability waits for its model. EyePop may add states, so the SDK's
+ * The known states of a run. `retrying`: a try failed, and the SDK tries again.
+ * `recording`: a source that records started, with the `mediaId` of its recording.
+ * `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left
+ * out predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming`
+ * and `processing`: an ability waits for its model. EyePop may add states, so the SDK's
  * `Status.state` takes any string too.
  */
-export type StatusState = "retrying" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";
+export type StatusState = "retrying" | "recording" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";

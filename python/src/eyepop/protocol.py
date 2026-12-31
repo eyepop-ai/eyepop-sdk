@@ -3291,6 +3291,10 @@ class RunResult:
     error: Any = None
     """Why an item of a list failed. Only in a list, on an item that failed."""
 
+    mediaId: str | None = None
+    """The recording the predictions belong to. Only from a source that records. A livestream
+    that reconnects starts a new recording, with a new id.
+    """
     source: Any = None
     """What was passed in: a photo, a group or `media`, alone or with its options."""
 
@@ -3300,8 +3304,9 @@ class RunResult:
         computeUnits = from_float(obj["computeUnits"])
         predictions = from_list(Prediction.from_dict, obj["predictions"])
         error = obj.get("error")
+        mediaId = from_union([from_str, from_none], obj.get("mediaId"))
         source = obj["source"]
-        return RunResult(computeUnits, predictions, error, source)
+        return RunResult(computeUnits, predictions, error, mediaId, source)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -3309,6 +3314,8 @@ class RunResult:
         result["predictions"] = from_list(lambda x: to_class(Prediction, x), self.predictions)
         if self.error is not None:
             result["error"] = self.error
+        if self.mediaId is not None:
+            result["mediaId"] = from_union([from_str, from_none], self.mediaId)
         result["source"] = self.source
         return result
 
@@ -3333,6 +3340,9 @@ class RunStatus:
     """For `warning`: what the warning is about, as EyePop sent it, such as its code and what
     was measured.
     """
+    mediaId: str | None = None
+    """For `recording`: the id that reads the recording back."""
+
     message: str | None = None
     """EyePop's words for the state, when it sent some."""
 
@@ -3348,9 +3358,10 @@ class RunStatus:
         assert count is None or 0 <= count
         error = obj.get("error")
         info = from_union([lambda x: from_dict(lambda x: x, x), from_none], obj.get("info"))
+        mediaId = from_union([from_str, from_none], obj.get("mediaId"))
         message = from_union([from_str, from_none], obj.get("message"))
         retryInMs = from_union([from_float, from_none], obj.get("retryInMs"))
-        return RunStatus(state, ability, count, error, info, message, retryInMs)
+        return RunStatus(state, ability, count, error, info, mediaId, message, retryInMs)
 
     def to_dict(self) -> dict:
         result: dict = {}
@@ -3363,6 +3374,8 @@ class RunStatus:
             result["error"] = self.error
         if self.info is not None:
             result["info"] = from_union([lambda x: from_dict(lambda x: x, x), from_none], self.info)
+        if self.mediaId is not None:
+            result["mediaId"] = from_union([from_str, from_none], self.mediaId)
         if self.message is not None:
             result["message"] = from_union([from_str, from_none], self.message)
         if self.retryInMs is not None:
@@ -3389,17 +3402,26 @@ class RunEnd:
     reason: RunEndReason
     """`eos` when the run reached its end."""
 
+    droppedFrames: int | None = None
+    """For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over
+    every reconnect. Absent when it reported none.
+    """
+
     @staticmethod
     def from_dict(obj: Any) -> 'RunEnd':
         assert isinstance(obj, dict)
         computeUnits = from_float(obj["computeUnits"])
         reason = RunEndReason(obj["reason"])
-        return RunEnd(computeUnits, reason)
+        droppedFrames = from_union([from_int, from_none], obj.get("droppedFrames"))
+        assert droppedFrames is None or 0 <= droppedFrames
+        return RunEnd(computeUnits, reason, droppedFrames)
 
     def to_dict(self) -> dict:
         result: dict = {}
         result["computeUnits"] = to_float(self.computeUnits)
         result["reason"] = to_enum(RunEndReason, self.reason)
+        if self.droppedFrames is not None:
+            result["droppedFrames"] = from_union([from_int, from_none], self.droppedFrames)
         return result
 
 
@@ -3502,13 +3524,15 @@ class ErrorCode(Enum):
 
 
 class StatusState(Enum):
-    """The known states of a run. `retrying`: a try failed, and the SDK tries again. `warning`:
-    EyePop tells of something that does not stop the run. `dropped`: EyePop left out
-    predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming` and
-    `processing`: an ability waits for its model. EyePop may add states, so the SDK's
+    """The known states of a run. `retrying`: a try failed, and the SDK tries again.
+    `recording`: a source that records started, with the `mediaId` of its recording.
+    `warning`: EyePop tells of something that does not stop the run. `dropped`: EyePop left
+    out predictions of a livestream that was read too slowly. `queued`, `scaling`, `warming`
+    and `processing`: an ability waits for its model. EyePop may add states, so the SDK's
     `Status.state` takes any string too.
     """
     retrying = "retrying"
+    recording = "recording"
     dropped = "dropped"
     warning = "warning"
     queued = "queued"

@@ -64,8 +64,10 @@ export function ask(
     if (failedWith) return reject(failedWith)
     const receiveAnswer = (message: Message) => {
       const failure = failureIn(message)
+      if (failure && message.type !== 'end') return reject(failure)
+      const last = isLast(message)
       if (failure) reject(failure)
-      else if (isLast(message)) resolve()
+      else if (last) resolve()
     }
     asked.set(command.id, { receive: receiveAnswer, fail: reject })
     sendCommand(socket, command, media)

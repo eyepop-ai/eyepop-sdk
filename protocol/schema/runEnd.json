@@ -17,6 +17,11 @@
         "preempted"
       ],
       "description": "`eos` when the run reached its end."
+    },
+    "droppedFrames": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "For a livestream: the frames EyePop skipped to keep up, as far as it reported them, over every reconnect. Absent when it reported none."
     }
   },
   "required": [
