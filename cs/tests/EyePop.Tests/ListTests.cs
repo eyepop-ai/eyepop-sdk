@@ -266,11 +266,13 @@ public class ListTests
         var running = Client().RunAsync("eyepop.person:latest", recorded, cancellationToken: TestCancellation);
         var server = await NextSocketWithPopAsync();
 
-        await ReceiveSetSourceAsync(server);
+        var (setSource, _) = await ReceiveSetSourceAsync(server);
         await SendForAsync(server, "photo-1", "start", ""","mediaId":"recorded" """);
         await SendForAsync(server, "photo-1", "end", ""","reason":"eos" """);
         var result = await running.WaitAsync(RealTimeLimit, TestCancellation);
 
+        Assert.Equal(recorded.MediaCacheSeconds, (long?)setSource["mediaCacheSeconds"]);
+        Assert.Equal(recorded.Dataset?.Uuid, (string?)setSource["dataset"]?["uuid"]);
         Assert.Equal("recorded", result.MediaId);
     }
 
