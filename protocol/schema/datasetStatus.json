@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.eyepop.ai/pipeline-socket/v1/datasetStatus.json",
+  "title": "datasetStatus",
+  "description": "How the upload of a recording to its dataset is doing.",
+  "type": "object",
+  "properties": {
+    "mediaId": { "type": "string", "description": "The recording's id." },
+    "datasetUuid": { "type": "string", "description": "The UUID of the dataset that keeps the recording." },
+    "annotate": { "type": "boolean", "description": "Whether the predictions are attached to the recording as its annotation." },
+    "popName": { "type": "string", "description": "The annotation's label is `pop:<popName>`. A short hash of the Pop when the source gave no name." },
+    "streamId": { "type": "string", "description": "The source's `streamId`, when it gave one." },
+    "streamName": { "type": "string", "description": "The source's `streamName`, when it gave one." },
+    "credential": { "type": "string", "description": "Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's." },
+    "startedAt": { "type": "string", "description": "When the source started, as an ISO 8601 time." },
+    "endedAt": { "type": ["string", "null"], "description": "When the source ended, as an ISO 8601 time. `null` while it runs." },
+    "lastSeenAt": { "type": "string", "description": "When the recording was last seen running, as an ISO 8601 time. Refreshed every few minutes." },
+    "coveredNs": { "type": ["integer", "null"], "description": "The timestamp in nanoseconds up to which predictions are written. `null` before any are." },
+    "lostFlushes": { "type": "integer", "description": "Stretches of the recording that are uploaded without their predictions, because those were lost." },
+    "chunks": { "$ref": "datasetChunks.json" },
+    "drops": {
+      "type": "object",
+      "additionalProperties": { "type": "integer" },
+      "description": "How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`. Empty when none were."
+    },
+    "assets": { "type": "integer", "description": "The assets the recording has made in the dataset." },
+    "bytesUploaded": { "type": "integer", "description": "The bytes uploaded." }
+  },
+  "required": ["mediaId", "datasetUuid", "annotate", "popName", "credential", "startedAt", "endedAt", "lastSeenAt", "coveredNs", "lostFlushes", "chunks", "drops", "assets", "bytesUploaded"]
+}
