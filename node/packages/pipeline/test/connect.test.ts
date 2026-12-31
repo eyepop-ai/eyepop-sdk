@@ -943,6 +943,21 @@ test('an asset is sent over a socket as its id, with nothing uploaded, and gives
   assert.equal(result.source, asset)
 })
 
+for (const recording of [{ mediaCacheSeconds: 60 }, { dataset: { uuid: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' } }]) {
+  test(`one photo with ${Object.keys(recording)} goes over its own socket and has its mediaId`, async () => {
+    const fake = fakeServer()
+    const run = createRun(fake.dependencies)(ability, { file: photo, ...recording })
+
+    const { command, says, ends } = await upload(fake, 0, 0)
+    says({ type: 'start', mediaId: 'recorded' })
+    ends()
+    const result = await run
+
+    assert.deepEqual(command, { type: 'setSource', id: command.id, ...recording, upload: { contentType: 'image/*' } })
+    assert.deepEqual([result.mediaId, fake.socket().closed], ['recorded', true])
+  })
+}
+
 test('a stopped photo stops its source on the server', async (t) => {
   const list = photoSender(t)
   const stopping = new AbortController()
