@@ -1,6 +1,7 @@
 import type { EyePopError } from './error.ts'
 import type {
   Config,
+  DatasetStatus,
   Prediction as FramePrediction,
   Pop,
   PredictedObject,
@@ -11,7 +12,7 @@ import type {
   StatusState,
 } from './protocol.generated.ts'
 
-export type { Config, StatusState }
+export type { Config, DatasetStatus, StatusState }
 
 type WithOwnFieldTypes<Generated, Own> = {
   [Field in keyof Generated]: Field extends keyof Own ? Own[Field] : Generated[Field]
@@ -115,6 +116,32 @@ export interface Pipeline {
   close(): void
 }
 
+/** A recording, from `eyepop.recording`. Every time is in nanoseconds, as the `timestamp` of a prediction. */
+export interface Recording {
+  /** The first and the last moment EyePop holds now. */
+  range(): Promise<{ start: number; end: number }>
+  /**
+   * The frame at a moment, as a JPEG. A moment that is not recorded yet is tried again for up to 30 seconds.
+   *
+   * @param options `box` cuts the frame, such as to a predicted object. `maxWidth` and `maxHeight` shrink it to fit.
+   */
+  frame(
+    timestamp: number,
+    options?: {
+      box?: { x: number; y: number; width: number; height: number }
+      maxWidth?: number
+      maxHeight?: number
+    },
+  ): Promise<{ image: Blob; computeUnits: number }>
+  /** An MP4 that streams, with its real bounds. An end that is not recorded yet is tried again for up to 30 seconds. */
+  clip(
+    start: number,
+    end: number,
+  ): Promise<{ video: ReadableStream<Uint8Array>; start: number; end: number; computeUnits: number }>
+  /** How the upload to the dataset is doing, for a source with `dataset`. */
+  datasetStatus(): Promise<DatasetStatus>
+}
+
 /** The SDK. */
 export interface EyePop {
   /**
@@ -159,6 +186,13 @@ export interface EyePop {
    * @param pop An ability name, such as `'eyepop.person:latest'`, or a whole Pop.
    */
   connect(pop: string | Pop, config?: Config): Pipeline
+  /**
+   * Reads a recording back, during its run or later. It sends nothing until something is read.
+   *
+   * @param mediaId From a `Result` of a source with `mediaCacheSeconds` or `dataset`, or from its `recording` status.
+   * @example const { image } = await eyepop.recording(result.mediaId).frame(result.predictions[0].timestamp)
+   */
+  recording(mediaId: string, config?: Config): Recording
   /** The version of this package. */
   version(): string
 }

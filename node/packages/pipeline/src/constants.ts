@@ -8,6 +8,7 @@ export const authUrls = {
 export const paths = {
   exchange: '/v1/auth/authenticate',
   pipeline: '/api/v1/pipeline',
+  media: '/api/v1/media',
 }
 
 export const accountClaim = 'https://ident.eyepop.ai/account-uuid'
@@ -22,3 +23,5 @@ export const longestWaitMs = 30_000
 export const requestTimeoutMs = 180_000
 
 export const defaultTimeoutMs = 900_000
+
+export const notYetRecordedTimeoutMs = 30_000

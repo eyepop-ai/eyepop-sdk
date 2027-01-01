@@ -1938,7 +1938,7 @@ export interface Config {
  * The codes a program can act on. The server may add others, so `EyePopError.code` takes
  * any string too.
  */
-export type ErrorCode = "missing_api_key" | "unauthorized" | "forbidden" | "account_required" | "rate_limited" | "connection_failed" | "timed_out" | "unexpected_answer" | "stopped" | "pipeline_closed" | "path_unsupported" | "file_unreadable" | "invalid_request" | "invalid_pop" | "unsupported_pop" | "ability_unavailable" | "origin_not_allowed" | "no_caller" | "too_large" | "unsupported_media_type" | "not_a_single_image" | "source_failed" | "source_timeout" | "upload_stalled" | "asset_not_found" | "asset_not_ready" | "asset_unsupported" | "asset_unavailable" | "dataset_refused" | "dataset_unavailable" | "live_source_open" | "queue_full" | "overloaded" | "shutting_down" | "pipeline_start_failed" | "pipeline_stopped" | "internal_error";
+export type ErrorCode = "missing_api_key" | "unauthorized" | "forbidden" | "account_required" | "rate_limited" | "connection_failed" | "timed_out" | "unexpected_answer" | "stopped" | "pipeline_closed" | "path_unsupported" | "file_unreadable" | "invalid_request" | "invalid_pop" | "unsupported_pop" | "ability_unavailable" | "origin_not_allowed" | "no_caller" | "too_large" | "unsupported_media_type" | "not_a_single_image" | "source_failed" | "source_timeout" | "upload_stalled" | "asset_not_found" | "asset_not_ready" | "asset_unsupported" | "asset_unavailable" | "dataset_refused" | "dataset_unavailable" | "invalid_media_id" | "no_account" | "stream_not_found" | "media_expired" | "media_gap" | "media_not_yet_available" | "invalid_bbox" | "clip_too_long" | "media_cache_unreachable" | "media_cache_not_configured" | "extraction_failed" | "segment_busy" | "disk_full" | "dataset_recording_not_found" | "dataset_not_configured" | "live_source_open" | "queue_full" | "overloaded" | "shutting_down" | "pipeline_start_failed" | "pipeline_stopped" | "internal_error";
 
 /**
  * The known states of a run. `retrying`: a try failed, and the SDK tries again.
@@ -1949,3 +1949,95 @@ export type ErrorCode = "missing_api_key" | "unauthorized" | "forbidden" | "acco
  * `Status.state` takes any string too.
  */
 export type StatusState = "retrying" | "recording" | "dropped" | "warning" | "queued" | "scaling" | "warming" | "processing";
+
+/**
+ * How the upload of a recording to its dataset is doing.
+ */
+export interface DatasetStatus {
+    /**
+     * Whether the predictions are attached to the recording as its annotation.
+     */
+    annotate: boolean;
+    /**
+     * The assets the recording has made in the dataset.
+     */
+    assets: number;
+    /**
+     * The bytes uploaded.
+     */
+    bytesUploaded: number;
+    chunks:        DatasetChunks;
+    /**
+     * The timestamp in nanoseconds up to which predictions are written. `null` before any are.
+     */
+    coveredNs: number | null;
+    /**
+     * Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's.
+     */
+    credential: string;
+    /**
+     * The UUID of the dataset that keeps the recording.
+     */
+    datasetUuid: string;
+    /**
+     * How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`.
+     * Empty when none were.
+     */
+    drops: { [key: string]: number };
+    /**
+     * When the source ended, as an ISO 8601 time. `null` while it runs.
+     */
+    endedAt: null | string;
+    /**
+     * When the recording was last seen running, as an ISO 8601 time. Refreshed every few
+     * minutes.
+     */
+    lastSeenAt: string;
+    /**
+     * Stretches of the recording that are uploaded without their predictions, because those
+     * were lost.
+     */
+    lostFlushes: number;
+    /**
+     * The recording's id.
+     */
+    mediaId: string;
+    /**
+     * The annotation's label is `pop:<popName>`. A short hash of the Pop when the source gave
+     * no name.
+     */
+    popName: string;
+    /**
+     * When the source started, as an ISO 8601 time.
+     */
+    startedAt: string;
+    /**
+     * The source's `streamId`, when it gave one.
+     */
+    streamId?: string;
+    /**
+     * The source's `streamName`, when it gave one.
+     */
+    streamName?: string;
+    [property: string]: unknown;
+}
+
+/**
+ * The recording's chunks by state. The newest chunks of a running recording are not counted
+ * yet.
+ */
+export interface DatasetChunks {
+    /**
+     * Uploaded.
+     */
+    done: number;
+    /**
+     * Given up on. `drops` says why.
+     */
+    dropped: number;
+    /**
+     * Waiting to be uploaded, or to be tried again.
+     */
+    pending: number;
+    [property: string]: unknown;
+}

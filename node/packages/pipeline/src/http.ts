@@ -12,6 +12,11 @@ export async function post(
   return fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(requestTimeoutMs) }).catch(throwLost)
 }
 
+export async function get({ fetch }: Context, url: URL, bearer: string, signal: AbortSignal): Promise<Response> {
+  const headers = headersOrUnauthorized(bearer)
+  return fetch(url, { headers, signal }).catch(throwLost)
+}
+
 function headersOrUnauthorized(bearer: string): Headers {
   try {
     return new Headers({ Authorization: `Bearer ${bearer}` })
@@ -20,7 +25,7 @@ function headersOrUnauthorized(bearer: string): Headers {
   }
 }
 
-function throwLost(cause: unknown): never {
+export function throwLost(cause: unknown): never {
   const timedOut = cause instanceof Error && cause.name === 'TimeoutError'
   throw new EyePopError(timedOut ? 'timed_out' : 'connection_failed', undefined, cause)
 }
@@ -34,18 +39,20 @@ export async function answerOf<Answer>(response: Response): Promise<Partial<Answ
   }
 }
 
-export async function refusalOf(response: Response): Promise<Error> {
-  const { pipelineApiCode, message } = refusalIn(await response.text().catch(throwLost))
+export async function refusalOf(response: Response, codeField: 'error' | 'reason' = 'error'): Promise<Error> {
+  const text = await response.text().catch(throwLost)
+  const { pipelineApiCode, message } = refusalIn(text, codeField)
   const code = pipelineApiCode ?? codeOf(response.status)
   const error = new EyePopError(code, message, message)
   const waitMs = Number(response.headers.get('Retry-After')) * 1000
   return waitMs > 0 ? new AskedToWait(error, waitMs) : error
 }
 
-function refusalIn(text: string): { pipelineApiCode?: string; message: string } {
+function refusalIn(text: string, codeField: 'error' | 'reason'): { pipelineApiCode?: string; message: string } {
   try {
-    const { error, message } = JSON.parse(text)
-    if (isCode(error)) return { pipelineApiCode: error, message }
+    const refusal = JSON.parse(text)
+    const { [codeField]: code, error, message } = refusal
+    if (isCode(code)) return { pipelineApiCode: code, message }
     return { message: message ?? error?.message ?? text }
   } catch {
     return { message: text }

@@ -8,7 +8,7 @@ import { withObjects } from '../prediction.ts'
 import type { Prediction as FramePrediction, Pop } from '../protocol.generated.ts'
 import { retrying, type Tries } from '../retry.ts'
 import type { Result } from '../types.ts'
-import { refuseToken, type TokenStore, tokenFor } from './compute-api.ts'
+import { type TokenStore, withToken } from './compute-api.ts'
 
 export interface PipelineApi {
   readonly context: Context
@@ -30,18 +30,10 @@ export async function uploadPhoto(api: PipelineApi, pop: Pop, photo: PlayableFil
 }
 
 async function uploadedOnce(api: PipelineApi, form: FormData): Promise<Partial<UploadAnswer>> {
-  const response = await sent(api, form)
+  const { context, tokens, url } = api
+  const response = await withToken(tokens, context, (token) => post(context, url, token, form))
   if (!response.ok) throw await refusalOf(response)
   return answerOf<UploadAnswer>(response)
-}
-
-async function sent({ context, tokens, url }: PipelineApi, form: FormData): Promise<Response> {
-  const token = await tokenFor(tokens, context)
-  const response = await post(context, url, token, form)
-  if (response.status !== 401) return response
-  refuseToken(tokens, context, token)
-  const renewedToken = await tokenFor(tokens, context)
-  return post(context, url, renewedToken, form)
 }
 
 function photoForm(pop: Pop, { file, options }: PlayableFile): FormData {

@@ -41,6 +41,19 @@ export function refuseToken({ state }: TokenStore, context: Context, token: stri
   state.refused.set(keyOf(context), token)
 }
 
+export async function withToken(
+  store: TokenStore,
+  context: Context,
+  send: (token: string) => Promise<Response>,
+): Promise<Response> {
+  const token = await tokenFor(store, context)
+  const response = await send(token)
+  if (response.status !== 401) return response
+  refuseToken(store, context, token)
+  const renewedToken = await tokenFor(store, context)
+  return send(renewedToken)
+}
+
 function keyOf({ credential, accountUuid, authUrl }: Context): string {
   return JSON.stringify([credential, accountUuid, authUrl])
 }

@@ -87,6 +87,16 @@ func (r *StatusState) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+func UnmarshalDatasetStatus(data []byte) (DatasetStatus, error) {
+	var r DatasetStatus
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *DatasetStatus) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
 // Sets the Pop the pipeline runs. Answered with `result` once the pipeline runs it.
 type SetPop struct {
 	ID   string     `json:"id"`
@@ -1135,6 +1145,56 @@ type Config struct {
 	// takes at most 3 minutes, or `timeoutMs` if that is shorter, not counting the time a photo
 	// of a list waits in line or a video file uploads.
 	TimeoutMS *float64 `json:"timeoutMs,omitempty"`
+}
+
+// How the upload of a recording to its dataset is doing.
+type DatasetStatus struct {
+	// Whether the predictions are attached to the recording as its annotation.
+	Annotate bool `json:"annotate"`
+	// The assets the recording has made in the dataset.
+	Assets int64 `json:"assets"`
+	// The bytes uploaded.
+	BytesUploaded int64         `json:"bytesUploaded"`
+	Chunks        DatasetChunks `json:"chunks"`
+	// The timestamp in nanoseconds up to which predictions are written. `null` before any are.
+	CoveredNS *int64 `json:"coveredNs"`
+	// Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's.
+	Credential string `json:"credential"`
+	// The UUID of the dataset that keeps the recording.
+	DatasetUUID string `json:"datasetUuid"`
+	// How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`.
+	// Empty when none were.
+	Drops map[string]int64 `json:"drops"`
+	// When the source ended, as an ISO 8601 time. `null` while it runs.
+	EndedAt *string `json:"endedAt"`
+	// When the recording was last seen running, as an ISO 8601 time. Refreshed every few
+	// minutes.
+	LastSeenAt string `json:"lastSeenAt"`
+	// Stretches of the recording that are uploaded without their predictions, because those
+	// were lost.
+	LostFlushes int64 `json:"lostFlushes"`
+	// The recording's id.
+	MediaID string `json:"mediaId"`
+	// The annotation's label is `pop:<popName>`. A short hash of the Pop when the source gave
+	// no name.
+	PopName string `json:"popName"`
+	// When the source started, as an ISO 8601 time.
+	StartedAt string `json:"startedAt"`
+	// The source's `streamId`, when it gave one.
+	StreamID *string `json:"streamId,omitempty"`
+	// The source's `streamName`, when it gave one.
+	StreamName *string `json:"streamName,omitempty"`
+}
+
+// The recording's chunks by state. The newest chunks of a running recording are not counted
+// yet.
+type DatasetChunks struct {
+	// Uploaded.
+	Done int64 `json:"done"`
+	// Given up on. `drops` says why.
+	Dropped int64 `json:"dropped"`
+	// Waiting to be uploaded, or to be tried again.
+	Pending int64 `json:"pending"`
 }
 
 type ComponentFinderComponentType string
@@ -2226,43 +2286,58 @@ func (x *RunEndReason) UnmarshalJSON(data []byte) error {
 type ErrorCode string
 
 const (
-	MissingAPIKeyErrorCode        ErrorCode = "missing_api_key"
-	UnauthorizedErrorCode         ErrorCode = "unauthorized"
-	ForbiddenErrorCode            ErrorCode = "forbidden"
-	AccountRequiredErrorCode      ErrorCode = "account_required"
-	RateLimitedErrorCode          ErrorCode = "rate_limited"
-	ConnectionFailedErrorCode     ErrorCode = "connection_failed"
-	TimedOutErrorCode             ErrorCode = "timed_out"
-	UnexpectedAnswerErrorCode     ErrorCode = "unexpected_answer"
-	StoppedErrorCode              ErrorCode = "stopped"
-	PipelineClosedErrorCode       ErrorCode = "pipeline_closed"
-	PathUnsupportedErrorCode      ErrorCode = "path_unsupported"
-	FileUnreadableErrorCode       ErrorCode = "file_unreadable"
-	InvalidRequestErrorCode       ErrorCode = "invalid_request"
-	InvalidPopErrorCode           ErrorCode = "invalid_pop"
-	UnsupportedPopErrorCode       ErrorCode = "unsupported_pop"
-	AbilityUnavailableErrorCode   ErrorCode = "ability_unavailable"
-	OriginNotAllowedErrorCode     ErrorCode = "origin_not_allowed"
-	NoCallerErrorCode             ErrorCode = "no_caller"
-	TooLargeErrorCode             ErrorCode = "too_large"
-	UnsupportedMediaTypeErrorCode ErrorCode = "unsupported_media_type"
-	NotASingleImageErrorCode      ErrorCode = "not_a_single_image"
-	SourceFailedErrorCode         ErrorCode = "source_failed"
-	SourceTimeoutErrorCode        ErrorCode = "source_timeout"
-	UploadStalledErrorCode        ErrorCode = "upload_stalled"
-	AssetNotFoundErrorCode        ErrorCode = "asset_not_found"
-	AssetNotReadyErrorCode        ErrorCode = "asset_not_ready"
-	AssetUnsupportedErrorCode     ErrorCode = "asset_unsupported"
-	AssetUnavailableErrorCode     ErrorCode = "asset_unavailable"
-	DatasetRefusedErrorCode       ErrorCode = "dataset_refused"
-	DatasetUnavailableErrorCode   ErrorCode = "dataset_unavailable"
-	LiveSourceOpenErrorCode       ErrorCode = "live_source_open"
-	QueueFullErrorCode            ErrorCode = "queue_full"
-	OverloadedErrorCode           ErrorCode = "overloaded"
-	ShuttingDownErrorCode         ErrorCode = "shutting_down"
-	PipelineStartFailedErrorCode  ErrorCode = "pipeline_start_failed"
-	PipelineStoppedErrorCode      ErrorCode = "pipeline_stopped"
-	InternalErrorErrorCode        ErrorCode = "internal_error"
+	MissingAPIKeyErrorCode            ErrorCode = "missing_api_key"
+	UnauthorizedErrorCode             ErrorCode = "unauthorized"
+	ForbiddenErrorCode                ErrorCode = "forbidden"
+	AccountRequiredErrorCode          ErrorCode = "account_required"
+	RateLimitedErrorCode              ErrorCode = "rate_limited"
+	ConnectionFailedErrorCode         ErrorCode = "connection_failed"
+	TimedOutErrorCode                 ErrorCode = "timed_out"
+	UnexpectedAnswerErrorCode         ErrorCode = "unexpected_answer"
+	StoppedErrorCode                  ErrorCode = "stopped"
+	PipelineClosedErrorCode           ErrorCode = "pipeline_closed"
+	PathUnsupportedErrorCode          ErrorCode = "path_unsupported"
+	FileUnreadableErrorCode           ErrorCode = "file_unreadable"
+	InvalidRequestErrorCode           ErrorCode = "invalid_request"
+	InvalidPopErrorCode               ErrorCode = "invalid_pop"
+	UnsupportedPopErrorCode           ErrorCode = "unsupported_pop"
+	AbilityUnavailableErrorCode       ErrorCode = "ability_unavailable"
+	OriginNotAllowedErrorCode         ErrorCode = "origin_not_allowed"
+	NoCallerErrorCode                 ErrorCode = "no_caller"
+	TooLargeErrorCode                 ErrorCode = "too_large"
+	UnsupportedMediaTypeErrorCode     ErrorCode = "unsupported_media_type"
+	NotASingleImageErrorCode          ErrorCode = "not_a_single_image"
+	SourceFailedErrorCode             ErrorCode = "source_failed"
+	SourceTimeoutErrorCode            ErrorCode = "source_timeout"
+	UploadStalledErrorCode            ErrorCode = "upload_stalled"
+	AssetNotFoundErrorCode            ErrorCode = "asset_not_found"
+	AssetNotReadyErrorCode            ErrorCode = "asset_not_ready"
+	AssetUnsupportedErrorCode         ErrorCode = "asset_unsupported"
+	AssetUnavailableErrorCode         ErrorCode = "asset_unavailable"
+	DatasetRefusedErrorCode           ErrorCode = "dataset_refused"
+	DatasetUnavailableErrorCode       ErrorCode = "dataset_unavailable"
+	InvalidMediaIDErrorCode           ErrorCode = "invalid_media_id"
+	NoAccountErrorCode                ErrorCode = "no_account"
+	StreamNotFoundErrorCode           ErrorCode = "stream_not_found"
+	MediaExpiredErrorCode             ErrorCode = "media_expired"
+	MediaGapErrorCode                 ErrorCode = "media_gap"
+	MediaNotYetAvailableErrorCode     ErrorCode = "media_not_yet_available"
+	InvalidBboxErrorCode              ErrorCode = "invalid_bbox"
+	ClipTooLongErrorCode              ErrorCode = "clip_too_long"
+	MediaCacheUnreachableErrorCode    ErrorCode = "media_cache_unreachable"
+	MediaCacheNotConfiguredErrorCode  ErrorCode = "media_cache_not_configured"
+	ExtractionFailedErrorCode         ErrorCode = "extraction_failed"
+	SegmentBusyErrorCode              ErrorCode = "segment_busy"
+	DiskFullErrorCode                 ErrorCode = "disk_full"
+	DatasetRecordingNotFoundErrorCode ErrorCode = "dataset_recording_not_found"
+	DatasetNotConfiguredErrorCode     ErrorCode = "dataset_not_configured"
+	LiveSourceOpenErrorCode           ErrorCode = "live_source_open"
+	QueueFullErrorCode                ErrorCode = "queue_full"
+	OverloadedErrorCode               ErrorCode = "overloaded"
+	ShuttingDownErrorCode             ErrorCode = "shutting_down"
+	PipelineStartFailedErrorCode      ErrorCode = "pipeline_start_failed"
+	PipelineStoppedErrorCode          ErrorCode = "pipeline_stopped"
+	InternalErrorErrorCode            ErrorCode = "internal_error"
 )
 
 type invalidErrorCode string
@@ -2275,7 +2350,7 @@ func (x *ErrorCode) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch ErrorCode(value) {
-	case MissingAPIKeyErrorCode, UnauthorizedErrorCode, ForbiddenErrorCode, AccountRequiredErrorCode, RateLimitedErrorCode, ConnectionFailedErrorCode, TimedOutErrorCode, UnexpectedAnswerErrorCode, StoppedErrorCode, PipelineClosedErrorCode, PathUnsupportedErrorCode, FileUnreadableErrorCode, InvalidRequestErrorCode, InvalidPopErrorCode, UnsupportedPopErrorCode, AbilityUnavailableErrorCode, OriginNotAllowedErrorCode, NoCallerErrorCode, TooLargeErrorCode, UnsupportedMediaTypeErrorCode, NotASingleImageErrorCode, SourceFailedErrorCode, SourceTimeoutErrorCode, UploadStalledErrorCode, AssetNotFoundErrorCode, AssetNotReadyErrorCode, AssetUnsupportedErrorCode, AssetUnavailableErrorCode, DatasetRefusedErrorCode, DatasetUnavailableErrorCode, LiveSourceOpenErrorCode, QueueFullErrorCode, OverloadedErrorCode, ShuttingDownErrorCode, PipelineStartFailedErrorCode, PipelineStoppedErrorCode, InternalErrorErrorCode:
+	case MissingAPIKeyErrorCode, UnauthorizedErrorCode, ForbiddenErrorCode, AccountRequiredErrorCode, RateLimitedErrorCode, ConnectionFailedErrorCode, TimedOutErrorCode, UnexpectedAnswerErrorCode, StoppedErrorCode, PipelineClosedErrorCode, PathUnsupportedErrorCode, FileUnreadableErrorCode, InvalidRequestErrorCode, InvalidPopErrorCode, UnsupportedPopErrorCode, AbilityUnavailableErrorCode, OriginNotAllowedErrorCode, NoCallerErrorCode, TooLargeErrorCode, UnsupportedMediaTypeErrorCode, NotASingleImageErrorCode, SourceFailedErrorCode, SourceTimeoutErrorCode, UploadStalledErrorCode, AssetNotFoundErrorCode, AssetNotReadyErrorCode, AssetUnsupportedErrorCode, AssetUnavailableErrorCode, DatasetRefusedErrorCode, DatasetUnavailableErrorCode, InvalidMediaIDErrorCode, NoAccountErrorCode, StreamNotFoundErrorCode, MediaExpiredErrorCode, MediaGapErrorCode, MediaNotYetAvailableErrorCode, InvalidBboxErrorCode, ClipTooLongErrorCode, MediaCacheUnreachableErrorCode, MediaCacheNotConfiguredErrorCode, ExtractionFailedErrorCode, SegmentBusyErrorCode, DiskFullErrorCode, DatasetRecordingNotFoundErrorCode, DatasetNotConfiguredErrorCode, LiveSourceOpenErrorCode, QueueFullErrorCode, OverloadedErrorCode, ShuttingDownErrorCode, PipelineStartFailedErrorCode, PipelineStoppedErrorCode, InternalErrorErrorCode:
 		*x = ErrorCode(value)
 		return nil
 	}

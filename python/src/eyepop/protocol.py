@@ -3514,6 +3514,21 @@ class ErrorCode(Enum):
     assetunavailable = "asset_unavailable"
     datasetrefused = "dataset_refused"
     datasetunavailable = "dataset_unavailable"
+    invalidmediaid = "invalid_media_id"
+    noaccount = "no_account"
+    streamnotfound = "stream_not_found"
+    mediaexpired = "media_expired"
+    mediagap = "media_gap"
+    medianotyetavailable = "media_not_yet_available"
+    invalidbbox = "invalid_bbox"
+    cliptoolong = "clip_too_long"
+    mediacacheunreachable = "media_cache_unreachable"
+    mediacachenotconfigured = "media_cache_not_configured"
+    extractionfailed = "extraction_failed"
+    segmentbusy = "segment_busy"
+    diskfull = "disk_full"
+    datasetrecordingnotfound = "dataset_recording_not_found"
+    datasetnotconfigured = "dataset_not_configured"
     livesourceopen = "live_source_open"
     queuefull = "queue_full"
     overloaded = "overloaded"
@@ -3539,6 +3554,134 @@ class StatusState(Enum):
     scaling = "scaling"
     warming = "warming"
     processing = "processing"
+
+
+@dataclass
+class DatasetChunks:
+    """The recording's chunks by state. The newest chunks of a running recording are not counted
+    yet.
+    """
+    done: int
+    """Uploaded."""
+
+    dropped: int
+    """Given up on. `drops` says why."""
+
+    pending: int
+    """Waiting to be uploaded, or to be tried again."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'DatasetChunks':
+        assert isinstance(obj, dict)
+        done = from_int(obj["done"])
+        dropped = from_int(obj["dropped"])
+        pending = from_int(obj["pending"])
+        return DatasetChunks(done, dropped, pending)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["done"] = from_int(self.done)
+        result["dropped"] = from_int(self.dropped)
+        result["pending"] = from_int(self.pending)
+        return result
+
+
+@dataclass
+class DatasetStatus:
+    """How the upload of a recording to its dataset is doing."""
+
+    annotate: bool
+    """Whether the predictions are attached to the recording as its annotation."""
+
+    assets: int
+    """The assets the recording has made in the dataset."""
+
+    bytesUploaded: int
+    """The bytes uploaded."""
+
+    chunks: DatasetChunks
+    credential: str
+    """Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's."""
+
+    datasetUuid: str
+    """The UUID of the dataset that keeps the recording."""
+
+    drops: dict[str, int]
+    """How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`.
+    Empty when none were.
+    """
+    lastSeenAt: str
+    """When the recording was last seen running, as an ISO 8601 time. Refreshed every few
+    minutes.
+    """
+    lostFlushes: int
+    """Stretches of the recording that are uploaded without their predictions, because those
+    were lost.
+    """
+    mediaId: str
+    """The recording's id."""
+
+    popName: str
+    """The annotation's label is `pop:<popName>`. A short hash of the Pop when the source gave
+    no name.
+    """
+    startedAt: str
+    """When the source started, as an ISO 8601 time."""
+
+    coveredNs: int | None = None
+    """The timestamp in nanoseconds up to which predictions are written. `null` before any are."""
+
+    endedAt: str | None = None
+    """When the source ended, as an ISO 8601 time. `null` while it runs."""
+
+    streamId: str | None = None
+    """The source's `streamId`, when it gave one."""
+
+    streamName: str | None = None
+    """The source's `streamName`, when it gave one."""
+
+    @staticmethod
+    def from_dict(obj: Any) -> 'DatasetStatus':
+        assert isinstance(obj, dict)
+        annotate = from_bool(obj["annotate"])
+        assets = from_int(obj["assets"])
+        bytesUploaded = from_int(obj["bytesUploaded"])
+        chunks = DatasetChunks.from_dict(obj["chunks"])
+        credential = from_str(obj["credential"])
+        datasetUuid = from_str(obj["datasetUuid"])
+        drops = from_dict(from_int, obj["drops"])
+        lastSeenAt = from_str(obj["lastSeenAt"])
+        lostFlushes = from_int(obj["lostFlushes"])
+        mediaId = from_str(obj["mediaId"])
+        popName = from_str(obj["popName"])
+        startedAt = from_str(obj["startedAt"])
+        coveredNs = from_union([from_int, from_none], obj["coveredNs"])
+        endedAt = from_union([from_none, from_str], obj["endedAt"])
+        streamId = from_union([from_str, from_none], obj.get("streamId"))
+        streamName = from_union([from_str, from_none], obj.get("streamName"))
+        return DatasetStatus(annotate, assets, bytesUploaded, chunks, credential, datasetUuid, drops, lastSeenAt, lostFlushes, mediaId, popName, startedAt, coveredNs, endedAt, streamId, streamName)
+
+    def to_dict(self) -> dict:
+        result: dict = {}
+        result["annotate"] = from_bool(self.annotate)
+        result["assets"] = from_int(self.assets)
+        result["bytesUploaded"] = from_int(self.bytesUploaded)
+        result["chunks"] = to_class(DatasetChunks, self.chunks)
+        result["credential"] = from_str(self.credential)
+        result["datasetUuid"] = from_str(self.datasetUuid)
+        result["drops"] = from_dict(from_int, self.drops)
+        result["lastSeenAt"] = from_str(self.lastSeenAt)
+        result["lostFlushes"] = from_int(self.lostFlushes)
+        result["mediaId"] = from_str(self.mediaId)
+        result["popName"] = from_str(self.popName)
+        result["startedAt"] = from_str(self.startedAt)
+        result["coveredNs"] = from_union([from_int, from_none], self.coveredNs)
+        result["endedAt"] = from_union([from_none, from_str], self.endedAt)
+        if self.streamId is not None:
+            result["streamId"] = from_union([from_str, from_none], self.streamId)
+        if self.streamName is not None:
+            result["streamName"] = from_union([from_str, from_none], self.streamName)
+        return result
 
 
 def Commandfromdict(s: Any) -> SetPop | Ping | SetSource | Uploaded | StopSource | GetGraph | Quit:
@@ -3603,5 +3746,13 @@ def StatusStatefromdict(s: Any) -> StatusState:
 
 def StatusStatetodict(x: StatusState) -> Any:
     return to_enum(StatusState, x)
+
+
+def DatasetStatusfromdict(s: Any) -> DatasetStatus:
+    return DatasetStatus.from_dict(s)
+
+
+def DatasetStatustodict(x: DatasetStatus) -> Any:
+    return to_class(DatasetStatus, x)
 
 # Generated by https://quicktype.io
