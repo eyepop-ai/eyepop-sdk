@@ -81,7 +81,7 @@ function wholePixelsAround({ x, y, width, height }: NonNullable<FrameOptions['bo
 
 async function rangeIn(response: Response): Promise<{ start: number; end: number }> {
   const { start_ns: start, end_ns: end } = await answerOf<{ start_ns: number; end_ns: number }>(response)
-  if (start === undefined || end === undefined) throw new EyePopError('unexpected_answer')
+  if (typeof start !== 'number' || typeof end !== 'number') throw new EyePopError('unexpected_answer')
   return { start, end }
 }
 
@@ -91,10 +91,10 @@ async function frameIn(response: Response): Promise<Frame> {
 }
 
 async function clipIn(response: Response): Promise<Clip> {
-  const start = response.headers.get('X-Start-Ns')
-  const end = response.headers.get('X-End-Ns')
-  if (!response.body || start === null || end === null) throw new EyePopError('unexpected_answer')
-  return { video: response.body, start: Number(start), end: Number(end), computeUnits: computeUnitsOf(response) }
+  const start = Number.parseInt(response.headers.get('X-Start-Ns') ?? '', 10)
+  const end = Number.parseInt(response.headers.get('X-End-Ns') ?? '', 10)
+  if (!response.body || Number.isNaN(start) || Number.isNaN(end)) throw new EyePopError('unexpected_answer')
+  return { video: response.body, start, end, computeUnits: computeUnitsOf(response) }
 }
 
 async function datasetStatusIn(response: Response): Promise<DatasetStatus> {

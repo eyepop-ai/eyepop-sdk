@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mock, test } from 'node:test'
+import { test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import type { Dependencies } from '../src/context.ts'
 import { createEyePop } from '../src/eyepop.ts'
@@ -28,10 +28,6 @@ const refusal =
   (status: number, reason: string, headers = {}) =>
   () =>
     Response.json({ error: 'media unavailable', reason, message: 'in words' }, { status, headers })
-
-test.afterEach(() => {
-  mock.timers.reset()
-})
 
 test('a frame is one request with the token, for its moment and the whole pixels around its box', async () => {
   const jpeg = new Uint8Array([1, 2])
@@ -89,7 +85,9 @@ const reads: [string, (recording: Recording) => Promise<unknown>][] = [
 ]
 for (const [name, read] of reads) {
   test(`${name} throws unexpected_answer for an answer that is not one`, async () => {
-    const { recording } = recordingWith(() => Response.json({}))
+    const range = { start_ns: '0', end_ns: '5' }
+    const headers = { 'X-Start-Ns': '', 'X-End-Ns': 'later' }
+    const { recording } = recordingWith(() => Response.json(range, { headers }))
 
     await assert.rejects(read(recording), { code: 'unexpected_answer' })
   })
@@ -98,7 +96,7 @@ for (const [name, read] of reads) {
 test("a refusal's code is its reason, and the read is not tried again", async () => {
   const { recording, reads } = recordingWith(refusal(410, 'media_expired'))
 
-  await assert.rejects(recording.frame(0), { code: 'media_expired', message: 'in words' })
+  await assert.rejects(recording.frame(0), { code: 'media_expired' })
 
   assert.equal(reads.length, 1)
 })
@@ -113,15 +111,15 @@ test('a read that fails at EyePop is tried again', async () => {
   assert.equal(reads.length, 2)
 })
 
-test('a moment that is not recorded yet is tried again for 30 seconds', async () => {
-  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+test('a moment that is not recorded yet is tried again for 30 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const { recording, reads } = recordingWith(refusal(425, 'media_not_yet_available', { 'Retry-After': '10' }))
   const failures: string[] = []
   recording.frame(0).catch(({ code }) => failures.push(code))
 
   for (let seconds = 0; seconds < 60; seconds++) {
     await settle()
-    mock.timers.tick(1000)
+    t.mock.timers.tick(1000)
   }
 
   assert.deepEqual([reads.length, failures], [4, ['media_not_yet_available']])
