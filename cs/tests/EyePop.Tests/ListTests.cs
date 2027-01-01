@@ -254,18 +254,25 @@ public class ListTests
         Assert.Equal((code, "recorded"), (result.Error!.Code, result.MediaId));
     }
 
-    [Fact]
-    public async Task A_photo_that_records_has_its_media_id_on_its_result()
+    public static TheoryData<Photo> RecordedPhotos => new(
+        Photo.FromAsset("asset-1") with { MediaCacheSeconds = 60 },
+        Photo.FromBytes([1]) with { MediaCacheSeconds = 60 },
+        Photo.FromBytes([1]) with { Dataset = new Dataset { Uuid = "dataset-1" } });
+
+    [Theory]
+    [MemberData(nameof(RecordedPhotos))]
+    public async Task A_photo_that_records_has_its_media_id_on_its_result(Photo recorded)
     {
-        var recorded = Photo.FromAsset("asset-1") with { MediaCacheSeconds = 60 };
         var running = Client().RunAsync("eyepop.person:latest", recorded, cancellationToken: TestCancellation);
         var server = await NextSocketWithPopAsync();
 
-        await ReceiveSetSourceAsync(server);
+        var (setSource, _) = await ReceiveSetSourceAsync(server);
         await SendForAsync(server, "photo-1", "start", ""","mediaId":"recorded" """);
         await SendForAsync(server, "photo-1", "end", ""","reason":"eos" """);
         var result = await running.WaitAsync(RealTimeLimit, TestCancellation);
 
+        Assert.Equal(recorded.MediaCacheSeconds, (long?)setSource["mediaCacheSeconds"]);
+        Assert.Equal(recorded.Dataset?.Uuid, (string?)setSource["dataset"]?["uuid"]);
         Assert.Equal("recorded", result.MediaId);
     }
 
