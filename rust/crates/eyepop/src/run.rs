@@ -7,6 +7,7 @@ use bytes::Bytes;
 use futures_core::Stream;
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
+use tokio::task::JoinSet;
 
 use crate::http::BoxFuture;
 use crate::media_run::play_media;
@@ -26,7 +27,7 @@ impl<Output> Run<Output> {
         Playing: Future<Output = Result<(), Error>> + Send + 'static,
     {
         let (report, reported) = mpsc::channel(1);
-        let playing: BoxFuture<_> = Box::pin(play(report));
+        let playing: BoxFuture<_> = Box::pin(on_its_own(play(report)));
         Self {
             playing: Some(playing),
             reported,
@@ -34,6 +35,18 @@ impl<Output> Run<Output> {
             output: PhantomData,
         }
     }
+}
+
+/// Plays in a task of its own from the first poll on, so EyePop is answered while the app is
+/// busy. Dropping this ends the task.
+async fn on_its_own(
+    playing: impl Future<Output = Result<(), Error>> + Send + 'static,
+) -> Result<(), Error> {
+    let mut task = JoinSet::new();
+    task.spawn(playing);
+    let outcome = task.join_next().await.and_then(Result::ok);
+    let stopped = || Err(Error::own(ErrorCode::ConnectionFailed));
+    outcome.unwrap_or_else(stopped)
 }
 
 impl<Output> Stream for Run<Output> {

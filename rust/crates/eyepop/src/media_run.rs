@@ -54,6 +54,23 @@ impl Drop for OpenSource {
     }
 }
 
+/// What is left of a try. Only waits for EyePop use it up: a run also waits for the app to take
+/// its events, for as long as the app likes.
+struct TryTime(Duration);
+
+impl TryTime {
+    async fn wait_for<Answer>(
+        &mut self,
+        eyepop: impl Future<Output = Result<Answer, Error>>,
+    ) -> Result<Answer, Error> {
+        let waiting_since = Instant::now();
+        let try_ends_at = waiting_since + self.0;
+        let answer = try_until(try_ends_at, eyepop).await;
+        self.0 = self.0.saturating_sub(waiting_since.elapsed());
+        answer
+    }
+}
+
 async fn next_answer(answers: &mut Answers) -> Result<ServerMessage, Error> {
     let lost = || Err(Error::own(ErrorCode::ConnectionFailed));
     answers.recv().await.unwrap_or_else(lost)
@@ -124,17 +141,16 @@ struct Started {
 }
 
 impl MediaRun<'_> {
-    /// One try, from opening a socket until EyePop plays the source. Its time limits the waits
-    /// for EyePop, not the time the app takes to read what EyePop said meanwhile.
+    /// One try, from opening a socket until EyePop plays the source.
     async fn start(&mut self, try_timeout: Duration) -> Result<Started, Error> {
         let playback_so_far = self.playback.clone();
         self.playback = on_drop(playback_so_far);
-        let try_ends_at = Instant::now() + try_timeout;
+        let mut try_time = TryTime(try_timeout);
         let setting_the_source = self.set_source();
-        let mut open_source = try_until(try_ends_at, setting_the_source).await?;
+        let mut open_source = try_time.wait_for(setting_the_source).await?;
         loop {
             let next_message = open_source.next();
-            let received = try_until(try_ends_at, next_message).await?;
+            let received = try_time.wait_for(next_message).await?;
             let progress = self.tell(received).await?;
             if progress != Progress::Starting {
                 return Ok(Started {
@@ -172,6 +188,8 @@ impl MediaRun<'_> {
             let received = open_source.next().await?;
             progress = self.tell(received).await?;
         }
+        // The socket closes now, however long the app takes to read the end.
+        drop(open_source);
         let run_end = end_of(&self.playback);
         let _ = self.report.send(RunEvent::End(run_end)).await;
         Ok(())
