@@ -7,6 +7,7 @@ use tokio::io::AsyncRead;
 use crate::SourceOptions;
 use crate::local_file::{ByteStream, UNTYPED_VIDEO, content_type_of, path_of};
 use crate::protocol::{Command, SetSourceUpload};
+use crate::source_options::SetSourceOrigin;
 
 /// A video or a livestream.
 #[derive(Clone)]
@@ -100,33 +101,6 @@ impl Media {
     }
 
     pub(crate) fn set_source(&self, id: &str) -> Command {
-        let SourceOptions {
-            params,
-            fps,
-            roi,
-            camera,
-            live,
-            mode,
-            real_time,
-            paced,
-            video_mode,
-            target_resolution,
-            motion_detect,
-            motion_sensitivity,
-            motion_threshold,
-            motion_gap,
-            motion_grid_x,
-            motion_grid_y,
-            outputs,
-            events,
-            dataset,
-            media_cache_seconds,
-            media_cache_reencode,
-            recording_quality,
-            record_motion_only,
-            motion_pre_roll,
-            motion_post_roll,
-        } = self.options.clone();
         let (url, content_type) = match &self.origin {
             Origin::Address(address) => (Some(address.clone()), None),
             Origin::File(written_path) => {
@@ -138,42 +112,25 @@ impl Media {
         let upload = content_type.map(|content_type| SetSourceUpload {
             content_type: content_type.to_owned(),
         });
-        Command::SetSource {
-            id: id.to_owned(),
+        let origin = SetSourceOrigin {
             url,
-            asset_uuid: None,
-            group: None,
             upload,
-            params,
-            fps,
-            roi,
-            camera,
-            live,
-            mode,
-            real_time,
-            paced,
-            video_mode,
-            target_resolution,
-            motion_detect,
-            motion_sensitivity,
-            motion_threshold,
-            motion_gap,
-            motion_grid_x,
-            motion_grid_y,
-            outputs,
-            events,
-            dataset,
-            media_cache_seconds,
-            media_cache_reencode,
-            recording_quality,
-            record_motion_only,
-            motion_pre_roll,
-            motion_post_roll,
+            ..SetSourceOrigin::default()
+        };
+        self.options.set_source(id, origin)
+    }
+
+    /// The address or path this media was made from. A reader has none.
+    pub fn address(&self) -> Option<&str> {
+        match &self.origin {
+            Origin::Address(address) => Some(address),
+            Origin::File(path) => path.to_str(),
+            Origin::Reader(_) => None,
         }
     }
 }
 
-fn without_user_info_and_query(address: &str) -> String {
+pub(crate) fn without_user_info_and_query(address: &str) -> String {
     let (scheme, after_the_scheme) = match address.split_once("://") {
         Some((scheme, rest)) => (format!("{scheme}://"), rest),
         None => (String::new(), address),
@@ -194,7 +151,7 @@ fn without_user_info_and_query(address: &str) -> String {
 
 /// Whether the string is the path of a file, as one without a scheme is. One letter before a colon
 /// is a Windows drive.
-fn is_path(written: &str) -> bool {
+pub(crate) fn is_path(written: &str) -> bool {
     match scheme_of(written) {
         Some(scheme) => scheme.len() < 2 || scheme.eq_ignore_ascii_case("file"),
         None => true,

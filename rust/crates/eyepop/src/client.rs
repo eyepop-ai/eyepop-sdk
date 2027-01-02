@@ -2,10 +2,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::{env, fmt, io};
 
+use serde_json::json;
+
 use crate::http::{BoxFuture, Execute, Http, new_http, refusal_from};
 use crate::local_file::{ByteStream, OpenFile, bytes_of};
+use crate::open_source::{failure_in, next_answer};
+use crate::photo::Image;
 use crate::photo_answer::result_of;
-use crate::pipeline_api::upload_photo;
+use crate::photo_sender::send_over_own_socket;
+use crate::pipeline_api::{photo_request, upload_photo};
 use crate::retry::{Random, retrying, try_once};
 use crate::run::sealed::Connected;
 use crate::run_event::Report;
@@ -17,6 +22,8 @@ use crate::{Config, Error, IntoRun, Photo, Pipeline, PopInput, Recording, Run, S
 
 #[cfg(test)]
 mod tests;
+
+const POP_ID: &str = "pop";
 
 #[derive(Clone)]
 pub struct Client {
@@ -131,21 +138,39 @@ impl Client {
         photo: Photo,
         report: &Report,
     ) -> Result<crate::Result, Error> {
+        let local_image = match &photo.image {
+            Image::Local(local_image) if !photo.options.records() => local_image,
+            _ => return send_over_own_socket(self.clone(), pop, photo, report).await,
+        };
         let Service {
             settings,
             http,
             tokens,
             random,
         } = self.service()?;
-        let image = bytes_of(&photo.image, &self.state.open_file).await?;
-        let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
+        let image = bytes_of(local_image, &self.state.open_file).await?;
+        let request_json = photo_request(&pop, &photo.options)?;
+        let upload =
+            |token: String| upload_photo(http, settings, token, &request_json, image.clone());
         let attempt = || {
             let sending = tokens.with_token(http, settings, &upload);
             try_once(settings.try_timeout, sending)
         };
         let answer = retrying(settings.timeout, random, Some(report), attempt).await?;
-        let source = Source::Photo(photo);
+        let source = Source::Photo(Box::new(photo));
         result_of(source, answer)
+    }
+
+    /// A new socket, with its Pop set.
+    pub(crate) async fn open_pipeline(&self, pop: &PopInput) -> Result<Socket, Error> {
+        let socket = self.open_socket().await?;
+        let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": pop });
+        let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;
+        let pop_answer = next_answer(&mut pop_answers).await?;
+        match failure_in(&pop_answer.message) {
+            Some(refusal) => Err(refusal),
+            None => Ok(socket),
+        }
     }
 
     pub(crate) async fn open_socket(&self) -> Result<Socket, Error> {

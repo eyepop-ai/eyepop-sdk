@@ -1,32 +1,21 @@
 use std::future::pending;
 use std::time::Duration;
 
-use serde_json::json;
-use tokio::runtime::Handle;
 use tokio::sync::{oneshot, watch};
-use tokio::time::Instant;
 
 use crate::client::Service;
 use crate::http::BoxFuture;
+use crate::open_source::{OpenSource, TryTime, failure_in};
 use crate::playback::{Playback, end_of, on_drop, on_message};
-use crate::protocol::{Command, EndMessageReason, Message};
-use crate::retry::{Tries, try_until};
+use crate::protocol::Message;
+use crate::retry::Tries;
 use crate::run_event::Report;
 use crate::server_message::ServerMessage;
-use crate::socket::{Answers, Socket, UploadEvents, server_error};
+use crate::socket::UploadEvents;
 use crate::uploader::{MediaBytes, UploadedMedia, send_upload};
-use crate::{Client, Error, ErrorCode, Media, PopInput, RunEnd, RunEvent, Source};
+use crate::{Client, Error, Media, PopInput, RunEnd, RunEvent, Source};
 
 const SOURCE_ID: &str = "source-1";
-const POP_ID: &str = "pop";
-
-/// A source EyePop has not ended. Dropping it stops it.
-struct OpenSource {
-    socket: Socket,
-    answers: Answers,
-    runtime: Handle,
-    has_ended: bool,
-}
 
 /// A source that was set, and the upload that goes with it. The upload is a future of its own,
 /// run beside whatever reads the source's messages, so that it goes on while an event waits for
@@ -70,58 +59,6 @@ impl SentSource {
             uploaded: Some(uploaded),
         }
     }
-}
-
-impl OpenSource {
-    async fn next(&mut self) -> Result<ServerMessage, Error> {
-        let received = next_answer(&mut self.answers).await;
-        if let Ok(ServerMessage {
-            message: Message::End { .. } | Message::Error { .. },
-            ..
-        })
-        | Err(_) = &received
-        {
-            self.has_ended = true;
-        }
-        received
-    }
-}
-
-impl Drop for OpenSource {
-    fn drop(&mut self) {
-        if self.has_ended {
-            return;
-        }
-        let socket = self.socket.clone();
-        let stop_source = Command::StopSource {
-            id: SOURCE_ID.to_owned(),
-        };
-        // A socket that is already lost has no source left to stop.
-        self.runtime
-            .spawn(async move { socket.send(&stop_source).await });
-    }
-}
-
-/// What is left of a try. Only waits for EyePop use it up: a run also waits for the app to take
-/// its events, for as long as the app likes.
-struct TryTime(Duration);
-
-impl TryTime {
-    async fn wait_for<Answer>(
-        &mut self,
-        eyepop: impl Future<Output = Result<Answer, Error>>,
-    ) -> Result<Answer, Error> {
-        let waiting_since = Instant::now();
-        let try_ends_at = waiting_since + self.0;
-        let answer = try_until(try_ends_at, eyepop).await;
-        self.0 = self.0.saturating_sub(waiting_since.elapsed());
-        answer
-    }
-}
-
-async fn next_answer(answers: &mut Answers) -> Result<ServerMessage, Error> {
-    let lost = || Err(Error::own(ErrorCode::ConnectionFailed));
-    answers.recv().await.unwrap_or_else(lost)
 }
 
 pub(crate) async fn play_media(
@@ -259,20 +196,9 @@ impl MediaRun<'_> {
             }
             None => None,
         };
-        let socket = self.client.open_socket().await?;
-        let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": self.pop });
-        let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;
-        let pop_answer = next_answer(&mut pop_answers).await?;
-        if let Some(refusal) = failure_in(&pop_answer.message) {
-            return Err(refusal);
-        }
+        let socket = self.client.open_pipeline(&self.pop).await?;
         let set_source = self.media.set_source(SOURCE_ID);
-        let open_source = |answers| OpenSource {
-            socket: socket.clone(),
-            answers,
-            runtime: Handle::current(),
-            has_ended: false,
-        };
+        let open_source = |answers| OpenSource::new(socket.clone(), SOURCE_ID, answers);
         let Some(media_bytes) = media_bytes else {
             let answers = socket.ask(SOURCE_ID, &set_source).await?;
             return Ok(SentSource::new(open_source(answers)));
@@ -335,24 +261,5 @@ impl MediaRun<'_> {
             let _ = self.report.send(event).await;
         }
         Ok(progress)
-    }
-}
-
-fn failure_in(message: &Message) -> Option<Error> {
-    match message {
-        Message::Error { error, message, .. } => Some(server_error(error, message.as_deref())),
-        Message::End {
-            reason: EndMessageReason::Error,
-            message,
-            ..
-        } => {
-            let code = ErrorCode::SourceFailed;
-            let failure = match message {
-                Some(message) => Error::new(code, message.clone()),
-                None => Error::own(code),
-            };
-            Some(failure)
-        }
-        _ => None,
     }
 }

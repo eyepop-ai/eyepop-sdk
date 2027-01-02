@@ -20,6 +20,7 @@ use crate::socket_opening::OpenWebSocket;
 use crate::{Config, Error, ErrorCode, Photo};
 
 mod network;
+mod photos;
 mod pipeline;
 mod streaming;
 mod uploading;

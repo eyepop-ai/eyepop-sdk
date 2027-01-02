@@ -8,7 +8,7 @@ use reqwest::Url;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::http::BoxFuture;
-use crate::photo::Image;
+use crate::photo::LocalImage;
 use crate::{Error, ErrorCode};
 
 const FILE_SCHEME: &str = "file://";
@@ -18,13 +18,13 @@ pub(crate) type ByteStream = Pin<Box<dyn AsyncRead + Send>>;
 
 pub(crate) type OpenFile = Arc<dyn Fn(PathBuf) -> BoxFuture<io::Result<ByteStream>> + Send + Sync>;
 
-pub(crate) async fn bytes_of(image: &Image, open_file: &OpenFile) -> Result<Bytes, Error> {
+pub(crate) async fn bytes_of(image: &LocalImage, open_file: &OpenFile) -> Result<Bytes, Error> {
     match image {
-        Image::Bytes(bytes) => {
+        LocalImage::Bytes(bytes) => {
             let shared_bytes = bytes.clone();
             Ok(shared_bytes)
         }
-        Image::File(written_path) => {
+        LocalImage::File(written_path) => {
             let path = path_of(written_path);
             let mut file = open_file(path).await.map_err(unreadable)?;
             let mut file_bytes = Vec::new();

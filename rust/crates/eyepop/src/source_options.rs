@@ -4,8 +4,8 @@ use std::fmt;
 use reqwest::Url;
 
 use crate::protocol::{
-    Camera, ComponentParams, Dataset, Output, RecordingQuality, Roi, SetSourceEvent, SetSourceMode,
-    TargetResolution, VideoMode,
+    Camera, Command, ComponentParams, Dataset, GroupMember, Output, RecordingQuality, Roi,
+    SetSourceEvent, SetSourceMode, SetSourceUpload, TargetResolution, VideoMode,
 };
 
 /// Options for one source, sent as set. An unset one takes the Pop's default, else EyePop's.
@@ -38,6 +38,90 @@ pub struct SourceOptions {
     pub record_motion_only: Option<bool>,
     pub motion_pre_roll: Option<f64>,
     pub motion_post_roll: Option<f64>,
+}
+
+/// What a `setSource` says of where its source comes from: one of these.
+#[derive(Default)]
+pub(crate) struct SetSourceOrigin {
+    pub(crate) url: Option<String>,
+    pub(crate) asset_uuid: Option<String>,
+    pub(crate) group: Option<Vec<GroupMember>>,
+    pub(crate) upload: Option<SetSourceUpload>,
+}
+
+impl SourceOptions {
+    pub(crate) fn set_source(&self, id: &str, origin: SetSourceOrigin) -> Command {
+        let Self {
+            params,
+            fps,
+            roi,
+            camera,
+            live,
+            mode,
+            real_time,
+            paced,
+            video_mode,
+            target_resolution,
+            motion_detect,
+            motion_sensitivity,
+            motion_threshold,
+            motion_gap,
+            motion_grid_x,
+            motion_grid_y,
+            outputs,
+            events,
+            dataset,
+            media_cache_seconds,
+            media_cache_reencode,
+            recording_quality,
+            record_motion_only,
+            motion_pre_roll,
+            motion_post_roll,
+        } = self.clone();
+        let SetSourceOrigin {
+            url,
+            asset_uuid,
+            group,
+            upload,
+        } = origin;
+        Command::SetSource {
+            id: id.to_owned(),
+            url,
+            asset_uuid,
+            group,
+            upload,
+            params,
+            fps,
+            roi,
+            camera,
+            live,
+            mode,
+            real_time,
+            paced,
+            video_mode,
+            target_resolution,
+            motion_detect,
+            motion_sensitivity,
+            motion_threshold,
+            motion_gap,
+            motion_grid_x,
+            motion_grid_y,
+            outputs,
+            events,
+            dataset,
+            media_cache_seconds,
+            media_cache_reencode,
+            recording_quality,
+            record_motion_only,
+            motion_pre_roll,
+            motion_post_roll,
+        }
+    }
+
+    pub(crate) fn records(&self) -> bool {
+        let is_cached = self.media_cache_seconds.is_some_and(|seconds| seconds != 0);
+        is_cached || self.dataset.is_some()
+    }
 }
 
 impl fmt::Debug for SourceOptions {

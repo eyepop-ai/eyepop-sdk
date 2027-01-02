@@ -46,6 +46,11 @@ impl Tries {
         }
     }
 
+    /// Time the thing waited in line, which is no time spent trying it.
+    pub(crate) fn leave_out(&mut self, waited: Duration) {
+        self.started_at += waited;
+    }
+
     /// Waits, reporting `retrying` where a run listens, or gives the failure back when there is no
     /// next try.
     pub(crate) async fn wait_after(
