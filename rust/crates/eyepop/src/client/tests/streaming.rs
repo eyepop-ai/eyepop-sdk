@@ -471,6 +471,48 @@ async fn a_try_that_does_not_start_is_stopped_and_tried_again() {
     assert!(next_try.is_ok());
 }
 
+async fn send_statuses(server: &mut ServerSocket, states: &[&str]) {
+    for state in states {
+        let status = json!({ "type": "status", "state": state });
+        server.send_for_source(status).await;
+    }
+}
+
+/// Reads the first event, leaves the run unread for ten minutes, then reads the rest.
+async fn read_with_a_long_break(mut run: Run) -> Vec<Result<RunEvent, ErrorCode>> {
+    let first = run.next().await.unwrap();
+    sleep(Duration::from_secs(600)).await;
+    let mut events = vec![first.map_err(|failure| failure.code)];
+    events.extend(events_of(run).await);
+    events
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_video_that_started_while_the_app_was_not_reading_is_not_tried_again() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, VIDEO);
+    serving(pipeline, |mut server| async move {
+        server.accept_source().await;
+        send_statuses(&mut server, &["queued"]).await;
+        // The app has read `queued` and is away.
+        let pause = timeout(Duration::from_secs(1), server.command()).await;
+        assert!(pause.is_err());
+        send_statuses(&mut server, &["warming", "processing"]).await;
+        server.send_for_source(json!({ "type": "start" })).await;
+        server.end_source().await;
+        server.command().await;
+    });
+
+    let events = read_with_a_long_break(run).await;
+
+    let ended = matches!(events.last(), Some(Ok(RunEvent::End(_))));
+    assert!(ended, "{events:?}");
+    let retried = events.iter().filter_map(state_of);
+    let retried = retried.filter(|state| *state == StatusState::Retrying);
+    assert_eq!(retried.count(), 0, "{events:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_token_eyepop_says_has_expired_is_not_used_again() {
     let answers = [exchanged_for("first"), exchanged_for("second")];

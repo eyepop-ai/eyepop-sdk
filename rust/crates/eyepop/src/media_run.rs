@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use serde_json::json;
 use tokio::runtime::Handle;
+use tokio::time::Instant;
 
 use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::{Command, EndMessageReason, Message};
-use crate::retry::{Tries, try_once};
+use crate::retry::{Tries, try_until};
 use crate::run_event::Report;
 use crate::server_message::ServerMessage;
 use crate::socket::{Answers, Socket, server_error};
@@ -85,8 +86,7 @@ pub(crate) async fn play_media(
         playback: Playback::new(),
     };
     loop {
-        let starting = media_run.start();
-        let failure = match try_once(settings.try_timeout, starting).await {
+        let failure = match media_run.start(settings.try_timeout).await {
             Ok(started) => match media_run.play_to_end(started).await {
                 // A new connection plays a video from the start, so its predictions would come twice.
                 Err(failure) if is_livestream => failure,
@@ -121,27 +121,18 @@ struct Started {
 }
 
 impl MediaRun<'_> {
-    /// Opens a socket, sets the Pop and the source, and reads until EyePop plays it.
-    async fn start(&mut self) -> Result<Started, Error> {
+    /// One try, from opening a socket until EyePop plays the source. Its time limits the waits
+    /// for EyePop, not the time the app takes to read what EyePop said meanwhile.
+    async fn start(&mut self, try_timeout: Duration) -> Result<Started, Error> {
         let playback_so_far = self.playback.clone();
         self.playback = on_drop(playback_so_far);
-        let socket = self.client.open_socket().await?;
-        let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": self.pop });
-        let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;
-        let pop_answer = next_answer(&mut pop_answers).await?;
-        if let Some(refusal) = failure_in(&pop_answer.message) {
-            return Err(refusal);
-        }
-        let set_source = self.media.set_source(SOURCE_ID);
-        let answers = socket.ask(SOURCE_ID, &set_source).await?;
-        let mut open_source = OpenSource {
-            socket,
-            answers,
-            runtime: Handle::current(),
-            has_ended: false,
-        };
+        let try_ends_at = Instant::now() + try_timeout;
+        let setting_the_source = self.set_source();
+        let mut open_source = try_until(try_ends_at, setting_the_source).await?;
         loop {
-            let progress = self.hear(&mut open_source).await?;
+            let next_message = open_source.next();
+            let received = try_until(try_ends_at, next_message).await?;
+            let progress = self.tell(received).await?;
             if progress != Progress::Starting {
                 return Ok(Started {
                     open_source,
@@ -151,22 +142,40 @@ impl MediaRun<'_> {
         }
     }
 
+    async fn set_source(&self) -> Result<OpenSource, Error> {
+        let socket = self.client.open_socket().await?;
+        let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": self.pop });
+        let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;
+        let pop_answer = next_answer(&mut pop_answers).await?;
+        if let Some(refusal) = failure_in(&pop_answer.message) {
+            return Err(refusal);
+        }
+        let set_source = self.media.set_source(SOURCE_ID);
+        let answers = socket.ask(SOURCE_ID, &set_source).await?;
+        Ok(OpenSource {
+            socket,
+            answers,
+            runtime: Handle::current(),
+            has_ended: false,
+        })
+    }
+
     async fn play_to_end(&mut self, started: Started) -> Result<(), Error> {
         let Started {
             mut open_source,
             mut progress,
         } = started;
         while progress != Progress::Ended {
-            progress = self.hear(&mut open_source).await?;
+            let received = open_source.next().await?;
+            progress = self.tell(received).await?;
         }
         let run_end = end_of(&self.playback);
         let _ = self.report.send(RunEvent::End(run_end)).await;
         Ok(())
     }
 
-    /// Takes the source's next message and reports what it says.
-    async fn hear(&mut self, open_source: &mut OpenSource) -> Result<Progress, Error> {
-        let received = open_source.next().await?;
+    /// Reports what a message of the source says.
+    async fn tell(&mut self, received: ServerMessage) -> Result<Progress, Error> {
         if let Some(failure) = failure_in(&received.message) {
             return Err(failure);
         }

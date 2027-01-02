@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, sleep, timeout_at};
 
 use crate::run_event::{Report, Status};
 use crate::{Error, ErrorCode, RunEvent, StatusState};
@@ -83,8 +83,17 @@ pub(crate) async fn try_once<Answer>(
     try_timeout: Duration,
     trying: impl Future<Output = Result<Answer, Error>>,
 ) -> Result<Answer, Error> {
+    let try_ends_at = Instant::now() + try_timeout;
+    try_until(try_ends_at, trying).await
+}
+
+/// An answer that is there when polled wins, even when the try's time ran out before.
+pub(crate) async fn try_until<Answer>(
+    try_ends_at: Instant,
+    trying: impl Future<Output = Result<Answer, Error>>,
+) -> Result<Answer, Error> {
     let timed_out = |elapsed| Error::own(ErrorCode::TimedOut).caused_by(elapsed);
-    timeout(try_timeout, trying).await.map_err(timed_out)?
+    timeout_at(try_ends_at, trying).await.map_err(timed_out)?
 }
 
 fn wait_before_next_try(failures: u32, share: f64, retry_after: Duration) -> Duration {
