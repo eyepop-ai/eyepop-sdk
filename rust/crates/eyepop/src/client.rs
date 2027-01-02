@@ -9,7 +9,7 @@ use crate::pipeline_api::upload_photo;
 use crate::retry::{Random, retrying, try_once};
 use crate::settings::{Settings, settings_from};
 use crate::token_store::TokenStore;
-use crate::{Config, Error, IntoRun, Photo, PopInput, Run, Source};
+use crate::{Config, Error, IntoRun, Photo, PopInput, Recording, Run, Source};
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +25,13 @@ struct State {
     read_file: ReadFile,
     tokens: TokenStore,
     random: Random,
+}
+
+pub(crate) struct Service<'a> {
+    pub(crate) settings: &'a Settings,
+    pub(crate) http: &'a Http,
+    pub(crate) tokens: &'a TokenStore,
+    pub(crate) random: &'a Random,
 }
 
 pub(crate) struct Dependencies<Environment> {
@@ -79,21 +86,36 @@ impl Client {
         source.into_run(client, whole_pop)
     }
 
+    pub fn recording(&self, media_id: impl Into<String>) -> Recording {
+        let client = self.clone();
+        let whole_media_id = media_id.into();
+        Recording::new(client, whole_media_id)
+    }
+
+    pub(crate) fn service(&self) -> Result<Service<'_>, Error> {
+        let settings = self.state.settings.as_ref().map_err(Error::clone)?;
+        let http = self.state.http.as_ref().map_err(Error::clone)?;
+        let State { tokens, random, .. } = &*self.state;
+        Ok(Service {
+            settings,
+            http,
+            tokens,
+            random,
+        })
+    }
+
     pub(crate) async fn send_photo(
         &self,
         pop: PopInput,
         photo: Photo,
     ) -> Result<crate::Result, Error> {
-        let State {
+        let Service {
             settings,
             http,
-            read_file,
             tokens,
             random,
-        } = &*self.state;
-        let settings = settings.as_ref().map_err(Error::clone)?;
-        let http = http.as_ref().map_err(Error::clone)?;
-        let image = bytes_of(&photo.image, read_file).await?;
+        } = self.service()?;
+        let image = bytes_of(&photo.image, &self.state.read_file).await?;
         let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
         let attempt = || {
             let sending = tokens.with_token(http, settings, &upload);
