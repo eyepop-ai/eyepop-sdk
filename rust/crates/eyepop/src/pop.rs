@@ -35,8 +35,14 @@ impl From<&str> for PopInput {
 impl From<&str> for Pop {
     fn from(ability: &str) -> Self {
         let inference = PopComponent::inference(ability, None);
+        Self::from(inference)
+    }
+}
+
+impl From<PopComponent> for Pop {
+    fn from(component: PopComponent) -> Self {
         Self {
-            components: vec![inference],
+            components: vec![component],
             defaults: None,
             depth_map: None,
             post_transform: None,
@@ -103,12 +109,8 @@ mod tests {
     fn a_typed_crop_pop_is_sent_as_its_json_form() {
         let body_points = PopComponent::inference("eyepop.person.2d-body-points:1.0", None);
         let crop = PopForward::crop(vec![body_points]);
-        let pop = Pop {
-            components: vec![PopComponent::inference("eyepop.person", Some(crop))],
-            defaults: None,
-            depth_map: None,
-            post_transform: None,
-        };
+        let people = PopComponent::inference("eyepop.person", Some(crop));
+        let pop = Pop::from(people);
 
         let sent = serde_json::to_value(PopInput::from(pop)).unwrap();
 

@@ -53,12 +53,7 @@ fn body_points_pop() -> Pop {
     let body_points = PopComponent::inference("eyepop.person.2d-body-points", None);
     let crop_each_person = PopForward::crop(vec![body_points]);
     let people = PopComponent::inference("eyepop.person", Some(crop_each_person));
-    Pop {
-        components: vec![people],
-        defaults: None,
-        depth_map: None,
-        post_transform: None,
-    }
+    Pop::from(people)
 }
 ```
 
