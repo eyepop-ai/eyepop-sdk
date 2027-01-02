@@ -33,8 +33,8 @@ jobs:
         name: Validate tag for every ecosystem
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          # The languages a release may publish. Add python or rust once its registry is set up.
-          PUBLISH: node go cs
+          # The languages a release may publish. Add python once its registry is set up.
+          PUBLISH: node go cs rust
         run: |
           verified=$(scripts/verify-tag.sh "$TAG")
           echo "$verified" | tee -a "$GITHUB_OUTPUT"
