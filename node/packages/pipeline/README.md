@@ -114,8 +114,7 @@ Each `Result` then has a `mediaId`. Read the recording back with it, during the 
 const recording = eyepop.recording(mediaId)
 
 const { end } = await recording.range() // what EyePop holds now
-const box = { x: 20.8, y: 226.9, width: 215.7, height: 631.9 }
-const { image } = await recording.frame(timestamp, { box }) // a JPEG of one object
+const { image } = await recording.frame(timestamp, { box: person }) // a JPEG of one predicted object
 const { video } = await recording.clip(end - 10e9, end) // an MP4 of the last 10 seconds
 await writeFile('clip.mp4', video)
 ```

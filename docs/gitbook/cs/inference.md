@@ -56,8 +56,8 @@ var recording = eyepop.Recording(mediaId);
 
 var range = await recording.RangeAsync(); // what EyePop holds now
 
-var person = new FrameBox(X: 20.8, Y: 226.9, Width: 215.7, Height: 631.9);
-var frame = await recording.FrameAsync(timestamp, new FrameOptions { Box = person });
+var box = FrameBox.Around(person); // a predicted object
+var frame = await recording.FrameAsync(timestamp, new FrameOptions { Box = box });
 await File.WriteAllBytesAsync("person.jpg", frame.Image);
 
 using var clip = await recording.ClipAsync(range.End - 10_000_000_000, range.End); // the last 10 seconds
