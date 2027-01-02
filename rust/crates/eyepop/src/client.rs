@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::{env, io};
+use std::{env, fmt, io};
 
 use crate::http::{BoxFuture, Execute, Http, new_http};
 use crate::local_file::{ReadFile, bytes_of};
@@ -144,6 +144,12 @@ fn send_over_network(
 fn read_from_disk(path: PathBuf) -> BoxFuture<io::Result<Vec<u8>>> {
     let reading = tokio::fs::read(path);
     Box::pin(reading)
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.debug_struct("Client").finish_non_exhaustive()
+    }
 }
 
 impl Default for Client {

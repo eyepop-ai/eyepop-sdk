@@ -1,4 +1,4 @@
-use std::io;
+use std::{fmt, io};
 
 use bytes::Bytes;
 use futures_util::stream::try_unfold;
@@ -46,6 +46,26 @@ pub struct RecordingClip {
     pub start: i64,
     pub end: i64,
     pub compute_units: f64,
+}
+
+impl fmt::Debug for Recording {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter
+            .debug_struct("Recording")
+            .field("media_id", &self.media_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for RecordingClip {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter
+            .debug_struct("RecordingClip")
+            .field("start", &self.start)
+            .field("end", &self.end)
+            .field("compute_units", &self.compute_units)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Deserialize)]

@@ -1,11 +1,12 @@
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::future::pending;
+use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-use futures_util::stream::unfold;
+use futures_util::stream::{iter, unfold};
 use http_body::Frame;
 use http_body_util::{BodyExt, StreamBody};
 use serde_json::json;
@@ -145,7 +146,7 @@ async fn a_frame_is_one_request_with_the_token_for_its_moment_and_the_whole_pixe
     let options = FrameOptions {
         bbox: Some(FrameBox::around(&person).unwrap()),
         max_width: Some(640),
-        ..FrameOptions::default()
+        max_height: Some(480),
     };
 
     let frame = eyepop
@@ -154,8 +155,9 @@ async fn a_frame_is_one_request_with_the_token_for_its_moment_and_the_whole_pixe
         .await
         .unwrap();
 
-    let frame_url =
-        format!("{MEDIA_URL}/v1.abc/frame?timestamp=1500000000&bbox=20,226,217,633&maxWidth=640");
+    let frame_url = format!(
+        "{MEDIA_URL}/v1.abc/frame?timestamp=1500000000&bbox=20,226,217,633&maxWidth=640&maxHeight=480"
+    );
     assert_eq!(eyepop.read_urls(), [frame_url]);
     assert_eq!(eyepop.read_bearers(), ["Bearer token-1"]);
     assert_eq!(frame.image, jpeg);
@@ -196,6 +198,21 @@ async fn a_clip_has_its_real_bounds_and_streams_for_longer_than_a_try_may_take()
         (90, 210, 1.5)
     );
     assert_eq!(received, b"mp4");
+}
+
+#[tokio::test]
+async fn a_clip_whose_video_breaks_off_fails_the_read_of_it() {
+    let first_chunk = Ok(Frame::data(Bytes::from_static(b"mp4")));
+    let lost = Err(io::Error::from(io::ErrorKind::ConnectionReset));
+    let frames = iter([first_chunk, lost]);
+    let body = reqwest::Body::wrap(StreamBody::new(frames));
+    let eyepop = FakeEyePop::answering([clip(body, "0", "5")]);
+
+    let mut recorded = eyepop.recording().clip(0, 5).await.unwrap();
+    let mut received = Vec::new();
+    let outcome = recorded.video.read_to_end(&mut received).await;
+
+    assert!(outcome.is_err(), "{outcome:?}");
 }
 
 #[tokio::test]
