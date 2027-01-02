@@ -105,7 +105,7 @@ impl Socket {
         }
     }
 
-    /// The listener hears each source's message as it is received, before its reader has it. Only
+    /// The listener hears each message as it is received, before its reader has it. Only
     /// the first listener of a socket is kept.
     pub(crate) fn on_received(&self, listener: impl Fn(&Message) + Send + Sync + 'static) {
         let _ = self.listener.set(Box::new(listener));
@@ -361,12 +361,12 @@ impl SocketTask {
         let Some(received) = server_message_of(text)? else {
             return Ok(());
         };
+        if let Some(listener) = self.listener.get() {
+            listener(&received.message);
+        }
         let id = source_id_of(&received.message);
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));
-        }
-        if let Some(listener) = self.listener.get() {
-            listener(&received.message);
         }
         if let Some(sender) = id.and_then(|id| self.upload_event_senders.get(id))
             && let Some(event) = UploadEvent::of(&received.message)
