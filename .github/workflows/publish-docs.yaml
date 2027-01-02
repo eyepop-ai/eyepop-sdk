@@ -40,4 +40,5 @@ jobs:
         with:
           sources: |
             docs/gitbook/cs/:sdks/cs
+            docs/gitbook/rust/:sdks/rust
           token: ${{ secrets.GH_TOKEN }}

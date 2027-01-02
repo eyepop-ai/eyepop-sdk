@@ -63,6 +63,7 @@ jobs:
             rust:
               - '.github/workflows/ci.yaml'
               - 'rust/**'
+              - 'docs/gitbook/rust/**'
               - 'scripts/version.sh'
               - '.github/workflows/ci-rust.yaml'
               - '.github/actions/setup-rust/**'

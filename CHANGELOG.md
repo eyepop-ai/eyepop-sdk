@@ -6,6 +6,9 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- Rust: the `eyepop` crate, on Tokio. `Client::run` runs a photo, many photos, a video or a livestream, and `Client::connect` keeps a pipeline to run more on. A photo can be awaited, and every run can be read as a stream of results, statuses and its end.
+- Rust: a source that records gives a status with state `StatusState::Recording` and its `media_id`, and `Client::recording` reads it back: `range`, a `frame`, a `clip`, and `dataset_status`.
+- Rust: `Config` sets the API key or JWT, the account, the URLs, the timeout and the user agent.
 - Rust: `ErrorCode` and `StatusState` name the known error codes and states of a run, and keep a value EyePop adds later as `Other`.
 - TypeScript: a source that records gives a `recording` status with its `mediaId`, and the `mediaId` is on each `Result`. A livestream that reconnects starts a new recording, with a new id.
 - TypeScript: `droppedFrames` on `end` says how many frames of a livestream EyePop skipped to keep up.

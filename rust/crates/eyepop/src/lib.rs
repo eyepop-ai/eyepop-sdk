@@ -2,6 +2,20 @@
 #[allow(clippy::all)]
 pub mod protocol;
 
+#[cfg(doctest)]
+mod documentation {
+    #[doc = include_str!("../README.md")]
+    struct CrateReadme;
+    #[doc = include_str!("../../../../docs/gitbook/rust/README.md")]
+    struct Guide;
+    #[doc = include_str!("../../../../docs/gitbook/rust/inference.md")]
+    struct RunningInference;
+    #[doc = include_str!("../../../../docs/gitbook/rust/composable-pops.md")]
+    struct ComposablePops;
+    #[doc = include_str!("../../../../docs/gitbook/rust/configuration.md")]
+    struct Configuration;
+}
+
 mod account_jwt;
 mod client;
 mod config;
