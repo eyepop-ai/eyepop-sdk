@@ -194,6 +194,7 @@ fn video_of(response: Response) -> Box<dyn AsyncRead + Send + Unpin> {
 }
 
 fn compute_units_of(response: &Response) -> f64 {
+    // A frame or a clip that arrived is not lost over a cost that cannot be read.
     let milli_compute_units = number_in(response, "X-Milli-Compute-Units").unwrap_or_default();
     milli_compute_units as f64 / 1000.0
 }
