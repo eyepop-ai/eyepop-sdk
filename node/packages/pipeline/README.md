@@ -105,12 +105,16 @@ pipeline.close()
 Set `mediaCacheSeconds` to record a video or a livestream and keep its last seconds:
 
 ```ts
-const run = eyepop.run('eyepop.person:latest', { media: 'rtsp://front-door', mediaCacheSeconds: 3600 })
+const run = eyepop
+  .run('eyepop.person:latest', { media: 'rtsp://front-door', mediaCacheSeconds: 3600 })
+  .on('result', (result) => console.log(result.mediaId))
 ```
 
 Each `Result` then has a `mediaId`. Read the recording back with it, during the run or later:
 
 ```ts
+import { writeFile } from 'node:fs/promises'
+
 const recording = eyepop.recording(mediaId)
 
 const { end } = await recording.range() // what EyePop holds now

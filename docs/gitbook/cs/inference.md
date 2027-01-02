@@ -46,7 +46,11 @@ Set `MediaCacheSeconds` to record a video or a livestream and keep its last seco
 
 ```csharp
 var camera = Media.FromUrl("rtsp://front-door") with { MediaCacheSeconds = 3600 };
-var run = eyepop.RunStreamingAsync("eyepop.person:latest", camera, cancellationToken);
+await foreach (var runEvent in eyepop.RunStreamingAsync("eyepop.person:latest", camera, cancellationToken))
+{
+    if (runEvent is Result result)
+        Console.WriteLine(result.MediaId);
+}
 ```
 
 Each `Result` then has a `MediaId`. Read the recording back with it, during the run or later:
