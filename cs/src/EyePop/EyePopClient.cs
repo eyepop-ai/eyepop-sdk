@@ -102,10 +102,11 @@ public class EyePopClient
         Pop pop, IEnumerable<Photo> photos, IProgress<Status>? progress = null, CancellationToken cancellationToken = default)
     {
         var connection = new Connection(Settings, dependencies, tokenStore, pop);
-        var photoSender = new PhotoSender(connection, Settings, dependencies);
+        var listRun = new ListRun();
+        var photoSender = new PhotoSender(connection, Settings, dependencies, listRun);
         var reportStatusAsync = ReportTo(progress);
         var items = photos.Select(photo => (Func<CancellationToken, Task<Result>>)(itemCancellation =>
-            ListRun.PhotoItemAsync(
+            listRun.PhotoItemAsync(
                 photo,
                 reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, itemCancellation),
                 reportStatusAsync)));
@@ -189,11 +190,12 @@ public class EyePopClient
         CancellationToken cancellationToken)
     {
         var photoConnection = new Connection(Settings, dependencies, tokenStore, pop);
-        var photoSender = new PhotoSender(photoConnection, Settings, dependencies);
+        var listRun = new ListRun();
+        var photoSender = new PhotoSender(photoConnection, Settings, dependencies, listRun);
 
         async Task<ItemTotals> PlayPhotoAsync(Photo photo, CancellationToken itemCancellation)
         {
-            var result = await ListRun.PhotoItemAsync(
+            var result = await listRun.PhotoItemAsync(
                 photo,
                 reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, itemCancellation),
                 reportAsync).ConfigureAwait(false);
@@ -202,7 +204,7 @@ public class EyePopClient
         }
 
         Task<ItemTotals> PlayMediaItemAsync(Media media, CancellationToken itemCancellation) =>
-            ListRun.MediaItemAsync(
+            listRun.MediaItemAsync(
                 media,
                 reportItemAsync => NewMediaRun(pop, media, media, reportItemAsync),
                 reportAsync,

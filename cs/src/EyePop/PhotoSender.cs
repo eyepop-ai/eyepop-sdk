@@ -1,6 +1,7 @@
 namespace EyePop;
 
-internal sealed class PhotoSender(Connection connection, Settings settings, Dependencies dependencies)
+internal sealed class PhotoSender(
+    Connection connection, Settings settings, Dependencies dependencies, ListRun? listRun = null)
 {
     private readonly Room room = new();
     private long photosSent;
@@ -12,12 +13,30 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
         var origin = await PhotoOrigin.ReadAsync(photo, dependencies.OpenFile, cancellationToken).ConfigureAwait(false);
         return await Retry.RunSelfTimedTriesAsync(
             runCancellation => room.SendWhenRoomAsync(
-                () => SendOnceAsync(photo, origin, reportStatusAsync, runCancellation), runCancellation),
+                () => TryAsync(photo, origin, reportStatusAsync, runCancellation), runCancellation),
             settings.Timeout,
             dependencies,
             () => true,
             reportStatusAsync,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    // The list is told of a failure before the photo leaves the room, which wakes a photo waiting to be sent.
+    private async Task<Result> TryAsync(
+        Photo photo,
+        PhotoOrigin origin,
+        Func<Status, CancellationToken, ValueTask> reportStatusAsync,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SendOnceAsync(photo, origin, reportStatusAsync, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EyePopException failure)
+        {
+            listRun?.NoteFailure(failure);
+            throw;
+        }
     }
 
     private async Task<Result> SendOnceAsync(
@@ -27,8 +46,10 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        listRun?.ThrowIfNoMorePhotosShouldBeSent();
         var socket = await Retry.TryOnceAsync(
             connection.SocketAsync, settings.Timeout, dependencies.TimeProvider, cancellationToken).ConfigureAwait(false);
+        listRun?.ThrowIfNoMorePhotosShouldBeSent();
         var sourceId = $"photo-{Interlocked.Increment(ref photosSent)}";
         var setSource = SetSource.For(sourceId, photo) with
         {
@@ -47,6 +68,8 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
             {
                 answered.TrySetResult();
                 answer = PhotoAnswer.Collect(answer, message);
+                if (message.Prediction is not null || message.End is { Reason: Reason.Eos })
+                    listRun?.ItemWorked();
                 if (ServerStatus.StatusOf(message) is { } status)
                     await reportStatusAsync(status, askOver).ConfigureAwait(false);
                 if (message.Start is not null)
@@ -67,6 +90,10 @@ internal sealed class PhotoSender(Connection connection, Settings settings, Depe
             var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = sourceId };
             socket.SendIfThereIsRoom(stopSource);
             throw;
+        }
+        catch (EyePopException failure) when (answer.EndedInError)
+        {
+            return answer.ToFailedResult(photo, failure);
         }
         finally
         {

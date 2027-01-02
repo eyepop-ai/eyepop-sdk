@@ -23,6 +23,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
+### Fixed
+
+- C#: a failure that fails every item of a list, such as an expired JWT, no longer throws away a list that already has a result without an error. The item that met it gives a `Result` with that `Error`, what is already running goes on, and no more photos are sent.
+
 ## TypeScript 5.0.3 and C# 5.0.3 - 2026-12-29
 
 ### Added

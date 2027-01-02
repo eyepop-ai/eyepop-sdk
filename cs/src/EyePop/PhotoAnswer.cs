@@ -9,6 +9,7 @@ internal sealed record PhotoAnswer
     [JsonPropertyName("predictions")] public IReadOnlyList<Prediction>? Predictions { get; init; }
     [JsonPropertyName("milliComputeUnits")] public long MilliComputeUnits { get; init; }
     [JsonIgnore] public bool EndedEarly { get; init; }
+    [JsonIgnore] public bool EndedInError { get; init; }
     [JsonIgnore] public string? MediaId { get; init; }
 
     public static PhotoAnswer Collect(PhotoAnswer answer, Message message) =>
@@ -21,24 +22,27 @@ internal sealed record PhotoAnswer
             {
                 MilliComputeUnits = end.MilliComputeUnits ?? answer.MilliComputeUnits,
                 EndedEarly = end.Reason is Reason.Preempted or Reason.Stopped,
+                EndedInError = end.Reason is Reason.Error,
             },
             _ => answer,
         };
 
     public Result ToResult(object source)
     {
-        var computeUnits = MilliComputeUnits / 1000.0;
         if (EndedEarly)
-        {
-            var stopped = new EyePopException(ErrorCode.Stopped);
-            return new Result { Source = source, ComputeUnits = computeUnits, Error = stopped, MediaId = MediaId };
-        }
+            return ToFailedResult(source, new EyePopException(ErrorCode.Stopped));
+
         return new Result
         {
             Source = source,
             Predictions = [.. (Predictions ?? throw new EyePopException(ErrorCode.UnexpectedAnswer)).Select(prediction => prediction.WithObjectsListed())],
-            ComputeUnits = computeUnits,
+            ComputeUnits = ComputeUnits,
             MediaId = MediaId,
         };
     }
+
+    public Result ToFailedResult(object source, EyePopException failure) =>
+        new() { Source = source, ComputeUnits = ComputeUnits, Error = failure, MediaId = MediaId };
+
+    private double ComputeUnits => MilliComputeUnits / 1000.0;
 }

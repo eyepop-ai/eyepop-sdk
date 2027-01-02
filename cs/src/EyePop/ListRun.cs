@@ -1,7 +1,10 @@
 namespace EyePop;
 
-internal static class ListRun
+internal sealed class ListRun
 {
+    private volatile bool anItemWorked;
+    private EyePopException? firstFailureOfEveryItem;
+
     public static async Task<T[]> RunAllAsync<T>(
         IEnumerable<Func<CancellationToken, Task<T>>> items, CancellationToken cancellationToken)
     {
@@ -22,7 +25,21 @@ internal static class ListRun
         return await Task.WhenAll(running).ConfigureAwait(false);
     }
 
-    public static async Task<Result> PhotoItemAsync(
+    public void ItemWorked() => anItemWorked = true;
+
+    public void NoteFailure(EyePopException failure)
+    {
+        if (anItemWorked && FailsEveryItem(failure.Code))
+            Interlocked.CompareExchange(ref firstFailureOfEveryItem, failure, null);
+    }
+
+    public void ThrowIfNoMorePhotosShouldBeSent()
+    {
+        if (firstFailureOfEveryItem is { } failure)
+            throw failure;
+    }
+
+    public async Task<Result> PhotoItemAsync(
         Photo photo,
         Func<Func<Status, CancellationToken, ValueTask>, Task<Result>> sendAsync,
         Func<Status, CancellationToken, ValueTask> reportStatusAsync)
@@ -36,13 +53,13 @@ internal static class ListRun
                 return reportStatusAsync(status, reportOver);
             }).ConfigureAwait(false);
         }
-        catch (EyePopException failure) when (!FailsEveryItem(failure.Code))
+        catch (EyePopException failure) when (FailsOnlyItsItem(failure.Code))
         {
             return new Result { Source = photo, Error = failure, MediaId = mediaId };
         }
     }
 
-    public static async Task<ItemTotals> MediaItemAsync(
+    public async Task<ItemTotals> MediaItemAsync(
         Media media,
         Func<Func<RunEvent, CancellationToken, ValueTask>, MediaRun> newMediaRun,
         Func<RunEvent, CancellationToken, ValueTask> reportAsync,
@@ -57,7 +74,11 @@ internal static class ListRun
         {
             mediaRun = newMediaRun((runEvent, reportOver) =>
             {
-                latestResult = runEvent as Result ?? latestResult;
+                if (runEvent is Result result)
+                {
+                    latestResult = result;
+                    ItemWorked();
+                }
                 mediaId = (runEvent as Status)?.MediaId ?? mediaId;
                 return reportAsync(runEvent, reportOver);
             });
@@ -67,10 +88,12 @@ internal static class ListRun
                 return totals;
             itemFailure = new EyePopException(ErrorCode.Stopped);
         }
-        catch (EyePopException failure) when (!FailsEveryItem(failure.Code))
+        catch (EyePopException failure) when (FailsOnlyItsItem(failure.Code))
         {
+            NoteFailure(failure);
             itemFailure = failure;
-            totals = new ItemTotals(latestResult?.ComputeUnits ?? 0, mediaRun?.DroppedFrames);
+            var endSoFar = mediaRun?.EndSoFar;
+            totals = new ItemTotals(endSoFar?.ComputeUnits ?? 0, endSoFar?.DroppedFrames);
         }
         var failedItem = new Result
         {
@@ -82,6 +105,8 @@ internal static class ListRun
         await reportAsync(failedItem, cancellationToken).ConfigureAwait(false);
         return totals;
     }
+
+    private bool FailsOnlyItsItem(string code) => anItemWorked || !FailsEveryItem(code);
 
     private static bool FailsEveryItem(string code) => code is
         ErrorCode.MissingApiKey or
