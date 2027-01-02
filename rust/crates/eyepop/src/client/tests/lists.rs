@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
+use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
 use super::photos::{answer, send_for, set_source, socket_with_pop};
@@ -261,28 +262,77 @@ async fn refuse(server: &mut ServerSocket, id: &str) {
     send_for(server, id, refusal).await;
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_failure_of_every_item_after_a_result_keeps_it_and_fails_the_unfinished() {
+/// Runs photos as a list, and plays EyePop for the first `sent` of them.
+async fn photos_sent(
+    addresses: &[&str],
+    sent: usize,
+) -> (ServerSocket, JoinHandle<Vec<Option<ErrorCode>>>) {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
-    let photos = [DOG, CAT, DOG].map(Photo::url).to_vec();
+    let photos: Vec<_> = addresses.iter().copied().map(Photo::url).collect();
     let run = pipeline.client(&eyepop).run("eyepop.person", photos);
-    let awaiting = tokio::spawn(async move { run.await });
+    let awaiting = tokio::spawn(async move {
+        let results = run.await.unwrap();
+        let code_of = |result: crate::Result| result.error.map(|failure| failure.code);
+        results.into_iter().map(code_of).collect()
+    });
     let mut server = socket_with_pop(&mut pipeline).await;
-    for _ in 0..3 {
+    for _ in 0..sent {
         set_source(&mut server).await;
     }
+    (server, awaiting)
+}
+
+const REFUSED: Option<ErrorCode> = Some(ErrorCode::AbilityUnavailable);
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_of_every_item_after_a_result_keeps_it_and_sends_no_more_photos() {
+    let (mut server, awaiting) = photos_sent(&[DOG, CAT, "slow.jpg"], 2).await;
 
     answer(&mut server, "photo-1", 1).await;
     refuse(&mut server, "photo-2").await;
-    let results = awaiting.await.unwrap().unwrap();
+    let next_command = server.command().await;
+    let codes = awaiting.await.unwrap();
 
-    let codes: Vec<_> = results
-        .into_iter()
-        .map(|result| result.error.map(|failure| failure.code))
-        .collect();
-    let refused = Some(ErrorCode::AbilityUnavailable);
-    assert_eq!(codes, [None, refused.clone(), refused]);
+    assert_eq!(next_command["type"], "quit");
+    assert_eq!(codes, [None, REFUSED, REFUSED]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_not_sent_gets_the_first_failure_of_the_list() {
+    let (mut server, awaiting) = photos_sent(&[DOG, CAT, DOG, "slow.jpg"], 3).await;
+
+    answer(&mut server, "photo-1", 1).await;
+    refuse(&mut server, "photo-2").await;
+    let forbidden = json!({ "type": "error", "error": "forbidden" });
+    send_for(&mut server, "photo-3", forbidden).await;
+    let codes = awaiting.await.unwrap();
+
+    assert_eq!(codes[3], REFUSED);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_already_sent_ends_as_it_ends_after_a_failure_of_every_item() {
+    let (mut server, awaiting) = photos_sent(&[DOG, CAT, DOG], 3).await;
+
+    answer(&mut server, "photo-1", 1).await;
+    refuse(&mut server, "photo-2").await;
+    sleep(Duration::from_secs(1)).await;
+    answer(&mut server, "photo-3", 1).await;
+    let codes = awaiting.await.unwrap();
+
+    assert_eq!(codes, [None, REFUSED, None]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_that_ended_just_before_a_failure_counts_as_a_result() {
+    let (mut server, awaiting) = photos_sent(&[DOG, CAT], 2).await;
+
+    end(&mut server, "photo-2", json!({ "reason": "eos" })).await;
+    refuse(&mut server, "photo-1").await;
+    let codes = awaiting.await.unwrap();
+
+    assert_eq!(codes, [REFUSED, None]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -302,57 +352,57 @@ async fn a_failed_item_is_no_result_to_keep_so_the_list_still_fails_as_a_whole()
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_photo_not_yet_sent_when_the_list_stops_is_not_sent() {
+async fn a_livestream_goes_on_after_another_meets_a_failure_of_every_item() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
-    let photos = [DOG, CAT, "slow.jpg"].map(Photo::url).to_vec();
-    let run = pipeline.client(&eyepop).run("eyepop.person", photos);
-    tokio::spawn(async move { run.await });
-    let mut server = socket_with_pop(&mut pipeline).await;
-    set_source(&mut server).await;
-    set_source(&mut server).await;
+    let run = pipeline.run(&eyepop, vec![FRONT, BACK]);
+    let reading = tokio::spawn(events_of(run));
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut pipeline, [FRONT, BACK]).await;
+    let prediction = json!({ "type": "prediction", "prediction": {} });
 
-    answer(&mut server, "photo-1", 1).await;
-    refuse(&mut server, "photo-2").await;
+    send_for(&mut front, &front_id, prediction.clone()).await;
+    sleep(Duration::from_secs(1)).await;
+    refuse(&mut back, &back_id).await;
+    sleep(Duration::from_secs(1)).await;
+    send_for(&mut front, &front_id, prediction).await;
+    end(&mut front, &front_id, json!({ "reason": "eos" })).await;
+    let events = reading.await.unwrap();
 
-    assert_eq!(server.command().await["type"], "quit");
+    assert_eq!(
+        failures_of(&events),
+        [(Some(BACK), ErrorCode::AbilityUnavailable)]
+    );
+    assert_eq!(results_of(&events).count(), 3, "{events:?}");
+    assert!(matches!(events.last(), Some(Ok(RunEvent::End(_)))));
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_media_with_results_that_the_list_stops_keeps_its_media_id_and_units() {
+async fn a_prediction_the_app_has_not_come_to_counts_as_a_result() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
-    let sources = vec![
-        Source::from(Photo::url(DOG)),
-        Source::from(Media::url(FRONT)),
-    ];
-    let mut run = pipeline.run(&eyepop, sources);
+    let mut run = pipeline.run(&eyepop, vec![FRONT, BACK]);
     assert!(run.next().now_or_never().is_none());
-    let [(mut photos, dog_id), (mut camera, camera_id)] =
-        sockets_of(&mut pipeline, [DOG, FRONT]).await;
-    let messages = [
-        json!({ "type": "start", "mediaId": "recorded" }),
-        json!({ "type": "usage", "milliComputeUnits": 500 }),
-        json!({ "type": "prediction", "prediction": {} }),
-    ];
-    for message in messages {
-        send_for(&mut camera, &camera_id, message).await;
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut pipeline, [FRONT, BACK]).await;
+    // The app is away, so the statuses are ahead of the prediction.
+    for _ in 0..4 {
+        let loading = json!({ "type": "status", "state": "model_loading" });
+        send_for(&mut front, &front_id, loading).await;
     }
+    let prediction = json!({ "type": "prediction", "prediction": {} });
+    send_for(&mut front, &front_id, prediction).await;
     sleep(Duration::from_secs(1)).await;
 
-    refuse(&mut photos, &dog_id).await;
+    refuse(&mut back, &back_id).await;
+    sleep(Duration::from_secs(1)).await;
+    end(&mut front, &front_id, json!({ "reason": "eos" })).await;
     let events = events_of(run).await;
 
-    let stopped_camera = results_of(&events)
-        .filter(|result| matches!(result.source, Source::Media(_)))
-        .find(|result| result.error.is_some())
-        .map(|result| (result.media_id.as_deref(), result.compute_units));
-    assert_eq!(stopped_camera, Some((Some("recorded"), 0.5)), "{events:?}");
-    let list_end = match events.last() {
-        Some(Ok(RunEvent::End(end))) => Some((end.reason, end.compute_units)),
-        _ => None,
-    };
-    assert_eq!(list_end, Some((RunEndReason::Eos, 0.5)), "{events:?}");
+    assert_eq!(
+        failures_of(&events),
+        [(Some(BACK), ErrorCode::AbilityUnavailable)]
+    );
 }
 
 #[tokio::test]
