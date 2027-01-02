@@ -21,6 +21,7 @@ pub(crate) fn result_of(source: Source, answer: PhotoAnswer) -> Result<crate::Re
         predictions,
         predictions_json: answer.predictions,
         compute_units: answer.milli_compute_units / 1000.0,
+        media_id: None,
     })
 }
 
@@ -29,7 +30,7 @@ fn prediction_of(json: &Value) -> Result<Prediction, Error> {
     Ok(with_objects(prediction))
 }
 
-fn with_objects(prediction: Prediction) -> Prediction {
+pub(crate) fn with_objects(prediction: Prediction) -> Prediction {
     let objects = prediction.objects.unwrap_or_default();
     Prediction {
         objects: Some(objects),

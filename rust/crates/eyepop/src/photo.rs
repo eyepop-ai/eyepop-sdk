@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use bytes::Bytes;
 
+use crate::Media;
+
 #[derive(Debug, Clone)]
 pub struct Photo {
     pub(crate) image: Image,
@@ -17,6 +19,7 @@ pub(crate) enum Image {
 #[non_exhaustive]
 pub enum Source {
     Photo(Photo),
+    Media(Box<Media>),
 }
 
 impl Photo {

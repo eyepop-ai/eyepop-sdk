@@ -133,7 +133,7 @@ impl Recording {
             };
             try_once(settings.try_timeout, reading)
         };
-        retrying(settings.timeout, random, attempt).await
+        retrying(settings.timeout, random, None, attempt).await
     }
 }
 

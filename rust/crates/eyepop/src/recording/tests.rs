@@ -74,6 +74,7 @@ impl FakeEyePop {
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
+            open_web_socket: Arc::new(|_, _| unreachable!("a recording opens no socket")),
             read_file,
             random: Arc::new(|| 0.5),
         };

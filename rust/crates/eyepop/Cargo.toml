@@ -13,15 +13,18 @@ repository = "https://github.com/eyepop-ai/eyepop-sdk"
 base64 = "0.23.1"
 bytes = "1.12.2"
 fastrand = "2.5.0"
-futures-util = { version = "0.3.34", default-features = false }
+futures-core = "0.3.34"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.13.5", features = ["multipart"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1.55.1", features = ["fs", "sync", "time"] }
+tokio = { version = "1.55.1", features = ["fs", "macros", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 
 [dev-dependencies]
 http = "1.6.0"
 http-body = "1.1.0"
 http-body-util = "0.1.5"
-tokio = { version = "1.55.1", features = ["io-util", "macros", "rt", "test-util"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt", "test-util"] }

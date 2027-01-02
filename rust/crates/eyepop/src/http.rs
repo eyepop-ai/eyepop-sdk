@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, RETRY_AFTER, USER_AGENT};
 use reqwest::multipart::Form;
-use reqwest::{Request, RequestBuilder, Response, Url};
+use reqwest::{Request, RequestBuilder, Response, Url, redirect};
 use serde::de::DeserializeOwned;
 
 use crate::refusal::refusal_of;
@@ -17,6 +17,8 @@ pub(crate) type Execute =
 
 pub(crate) struct Http {
     pub(crate) client: reqwest::Client,
+    /// A socket is opened by an HTTP/1.1 upgrade, which a client that may pick HTTP/2 cannot do.
+    pub(crate) socket_client: reqwest::Client,
     pub(crate) execute: Execute,
     pub(crate) user_agent: Option<String>,
 }
@@ -24,8 +26,15 @@ pub(crate) struct Http {
 pub(crate) fn new_http(execute: Execute, user_agent: Option<String>) -> Result<Http, Error> {
     let client_builder = reqwest::Client::builder();
     let client = client_builder.build().map_err(lost)?;
+    // A redirect would carry the token, which is in the subprotocols, to another host.
+    let no_redirects = redirect::Policy::none();
+    let socket_client_builder = reqwest::Client::builder()
+        .http1_only()
+        .redirect(no_redirects);
+    let socket_client = socket_client_builder.build().map_err(lost)?;
     Ok(Http {
         client,
+        socket_client,
         execute,
         user_agent,
     })
@@ -76,17 +85,20 @@ impl Http {
         let request = named.build().map_err(unsendable)?;
         let client = self.client.clone();
         let response = (self.execute)(client, request).await.map_err(lost)?;
-        let status = response.status();
-        if status.is_success() {
+        if response.status().is_success() {
             return Ok(response);
         }
-        let retry_after_seconds = retry_after_seconds_of(response.headers());
-        let body = response.bytes().await;
-        let status_number = status.as_u16();
-        let refusal = refused(code_field, status_number, body);
-        let answered_refusal = refusal.answered_with(status_number);
-        Err(answered_refusal.asking_to_wait(retry_after_seconds))
+        Err(refusal_from(code_field, response).await)
     }
+}
+
+pub(crate) async fn refusal_from(code_field: &str, response: Response) -> Error {
+    let status = response.status().as_u16();
+    let retry_after_seconds = retry_after_seconds_of(response.headers());
+    let body = response.bytes().await;
+    let refusal = refused(code_field, status, body);
+    let answered_refusal = refusal.answered_with(status);
+    answered_refusal.asking_to_wait(retry_after_seconds)
 }
 
 fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
@@ -118,7 +130,7 @@ pub(crate) fn not_understood(cause: serde_json::Error) -> Error {
     Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause)
 }
 
-fn unsendable(cause: reqwest::Error) -> Error {
+pub(crate) fn unsendable(cause: reqwest::Error) -> Error {
     Error::own(ErrorCode::InvalidRequest).caused_by(cause)
 }
 

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, sleep, timeout_at};
 
-use crate::{Error, ErrorCode};
+use crate::run_event::{Report, Status};
+use crate::{Error, ErrorCode, RunEvent, StatusState};
 
 const FIRST_WAIT_UP_TO: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
@@ -14,27 +15,70 @@ pub(crate) type Random = Arc<dyn Fn() -> f64 + Send + Sync>;
 pub(crate) async fn retrying<Answer, Trying>(
     deadline: Duration,
     random: &Random,
+    report: Option<&Report>,
     attempt: impl Fn() -> Trying,
 ) -> Result<Answer, Error>
 where
     Trying: Future<Output = Result<Answer, Error>>,
 {
-    let started_at = Instant::now();
-    let mut failures = 0_u32;
+    let mut tries = Tries::within(deadline);
     loop {
-        let outcome = attempt().await;
-        let failure = match outcome {
-            Err(failure) if is_temporary(&failure.code) => failure,
-            final_outcome => return final_outcome,
-        };
-        let share = random();
-        let wait = wait_before_next_try(failures, share, failure.retry_after());
-        let longest = longest_trying(&failure.code, deadline);
-        if started_at.elapsed() + wait > longest {
+        match attempt().await {
+            Ok(answer) => return Ok(answer),
+            Err(failure) => tries.wait_after(failure, random, report).await?,
+        }
+    }
+}
+
+/// The failed tries of one thing, which set how long to wait before the next one.
+pub(crate) struct Tries {
+    deadline: Duration,
+    started_at: Instant,
+    failures: u32,
+}
+
+impl Tries {
+    pub(crate) fn within(deadline: Duration) -> Self {
+        Self {
+            deadline,
+            started_at: Instant::now(),
+            failures: 0,
+        }
+    }
+
+    /// Waits, reporting `retrying` where a run listens, or gives the failure back when there is no
+    /// next try.
+    pub(crate) async fn wait_after(
+        &mut self,
+        failure: Error,
+        random: &Random,
+        report: Option<&Report>,
+    ) -> Result<(), Error> {
+        if !is_temporary(&failure.code) {
             return Err(failure);
         }
-        sleep(wait).await;
-        failures = failures.saturating_add(1);
+        let share = random();
+        let wait = wait_before_next_try(self.failures, share, failure.retry_after());
+        let longest = longest_trying(&failure.code, self.deadline);
+        if self.started_at.elapsed() + wait > longest {
+            return Err(failure);
+        }
+        let waiting = sleep(wait);
+        if let Some(report) = report {
+            let retrying = Status {
+                error: Some(failure.clone()),
+                retry_in: Some(wait),
+                ..Status::of(StatusState::Retrying)
+            };
+            let _ = report.send(RunEvent::Status(retrying)).await;
+        }
+        waiting.await;
+        // A slow reader can hold the status back until the deadline has passed.
+        if self.started_at.elapsed() > longest {
+            return Err(failure);
+        }
+        self.failures = self.failures.saturating_add(1);
+        Ok(())
     }
 }
 
@@ -42,8 +86,17 @@ pub(crate) async fn try_once<Answer>(
     try_timeout: Duration,
     trying: impl Future<Output = Result<Answer, Error>>,
 ) -> Result<Answer, Error> {
+    let try_ends_at = Instant::now() + try_timeout;
+    try_until(try_ends_at, trying).await
+}
+
+/// An answer that is there when polled wins, even when the try's time ran out before.
+pub(crate) async fn try_until<Answer>(
+    try_ends_at: Instant,
+    trying: impl Future<Output = Result<Answer, Error>>,
+) -> Result<Answer, Error> {
     let timed_out = |elapsed| Error::own(ErrorCode::TimedOut).caused_by(elapsed);
-    timeout(try_timeout, trying).await.map_err(timed_out)?
+    timeout_at(try_ends_at, trying).await.map_err(timed_out)?
 }
 
 fn wait_before_next_try(failures: u32, share: f64, retry_after: Duration) -> Duration {
@@ -85,13 +138,16 @@ fn is_temporary(code: &ErrorCode) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::Arc;
     use std::time::Duration;
 
-    use tokio::time::Instant;
+    use tokio::sync::mpsc;
+    use tokio::time::{Instant, sleep};
 
     use super::{Random, is_temporary, retrying, wait_before_next_try};
-    use crate::{Error, ErrorCode};
+    use crate::run_event::Status;
+    use crate::{Error, ErrorCode, RunEvent, StatusState};
 
     #[test]
     fn every_failure_that_passes_is_tried_again() {
@@ -132,6 +188,31 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_slow_reader_cannot_push_the_next_try_past_the_deadline() {
+        let random: Random = Arc::new(|| 0.5);
+        let tries = Cell::new(0);
+        let unreachable = || async {
+            tries.set(tries.get() + 1);
+            let failure = Error::own(ErrorCode::ConnectionFailed);
+            Err::<(), _>(failure)
+        };
+        let (report, mut reported) = mpsc::channel(1);
+        let earlier_status = RunEvent::Status(Status::of(StatusState::Queued));
+        report.send(earlier_status).await.unwrap();
+        let deadline = Duration::from_secs(10);
+        let reading_late = async {
+            sleep(Duration::from_secs(60)).await;
+            reported.recv().await;
+        };
+        let trying = retrying(deadline, &random, Some(&report), unreachable);
+
+        let (outcome, ()) = tokio::join!(trying, reading_late);
+
+        assert!(outcome.is_err());
+        assert_eq!(tries.get(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_moment_not_recorded_yet_is_tried_for_30_seconds_at_most() {
         let random: Random = Arc::new(|| 0.5);
         let not_yet_available = || async {
@@ -141,7 +222,7 @@ mod tests {
         let deadline = Duration::from_secs(900);
         let started_at = Instant::now();
 
-        let outcome = retrying(deadline, &random, not_yet_available).await;
+        let outcome = retrying(deadline, &random, None, not_yet_available).await;
 
         let tried_for = started_at.elapsed();
         assert!(outcome.is_err());

@@ -2,12 +2,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::{env, fmt, io};
 
-use crate::http::{BoxFuture, Execute, Http, new_http};
+use crate::http::{BoxFuture, Execute, Http, new_http, refusal_from};
 use crate::local_file::{ReadFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
 use crate::retry::{Random, retrying, try_once};
+use crate::run_event::Report;
 use crate::settings::{Settings, settings_from};
+use crate::socket::Socket;
+use crate::socket_opening::{OpenWebSocket, Opened, open_over_network, socket_request};
 use crate::token_store::TokenStore;
 use crate::{Config, Error, IntoRun, Photo, PopInput, Recording, Run, Source};
 
@@ -22,6 +25,7 @@ pub struct Client {
 struct State {
     settings: Result<Settings, Error>,
     http: Result<Http, Error>,
+    open_web_socket: OpenWebSocket,
     read_file: ReadFile,
     tokens: TokenStore,
     random: Random,
@@ -37,6 +41,7 @@ pub(crate) struct Service<'a> {
 pub(crate) struct Dependencies<Environment> {
     pub(crate) environment: Environment,
     pub(crate) execute: Execute,
+    pub(crate) open_web_socket: OpenWebSocket,
     pub(crate) read_file: ReadFile,
     pub(crate) random: Random,
 }
@@ -51,6 +56,7 @@ impl Client {
         let dependencies = Dependencies {
             environment: environment_value,
             execute: Arc::new(send_over_network),
+            open_web_socket: Arc::new(open_over_network),
             read_file: Arc::new(read_from_disk),
             random: Arc::new(fastrand::f64),
         };
@@ -67,6 +73,7 @@ impl Client {
         let state = State {
             settings,
             http,
+            open_web_socket: dependencies.open_web_socket,
             read_file: dependencies.read_file,
             tokens: TokenStore::default(),
             random: dependencies.random,
@@ -108,6 +115,7 @@ impl Client {
         &self,
         pop: PopInput,
         photo: Photo,
+        report: &Report,
     ) -> Result<crate::Result, Error> {
         let Service {
             settings,
@@ -121,9 +129,31 @@ impl Client {
             let sending = tokens.with_token(http, settings, &upload);
             try_once(settings.try_timeout, sending)
         };
-        let answer = retrying(settings.timeout, random, attempt).await?;
+        let answer = retrying(settings.timeout, random, Some(report), attempt).await?;
         let source = Source::Photo(photo);
         result_of(source, answer)
+    }
+
+    pub(crate) async fn open_socket(&self) -> Result<Socket, Error> {
+        let Service {
+            settings,
+            http,
+            tokens,
+            ..
+        } = self.service()?;
+        let open = |token: String| async move {
+            let request = socket_request(http, settings, &token)?;
+            let socket_client = http.socket_client.clone();
+            let opened = (self.state.open_web_socket)(socket_client, request).await?;
+            let web_socket = match opened {
+                Opened::Socket(web_socket) => web_socket,
+                Opened::Refused(response) => return Err(refusal_from("error", response).await),
+            };
+            let client = self.clone();
+            let refuse_the_token = move || client.state.tokens.refuse(token);
+            Ok(Socket::over(web_socket, refuse_the_token))
+        };
+        tokens.with_token(http, settings, open).await
     }
 }
 
