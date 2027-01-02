@@ -7,7 +7,6 @@ use crate::photo_answer::{PhotoAnswer, collect, result_of};
 use crate::photo_origin::{PhotoOrigin, origin_of};
 use crate::playback::status_of;
 use crate::protocol::Message;
-use crate::relay::relayed;
 use crate::retry::Tries;
 use crate::room::Room;
 use crate::run_event::Report;
@@ -130,19 +129,4 @@ impl PhotoSender {
             }
         }
     }
-}
-
-/// A photo that the plain request cannot carry, over a socket of its own.
-pub(crate) async fn send_over_own_socket(
-    client: Client,
-    pop: PopInput,
-    photo: Photo,
-    report: &Report,
-) -> Result<crate::Result, Error> {
-    relayed(report, |report| async move {
-        let sender = PhotoSender::new(client, pop);
-        let mut answer = PhotoAnswer::default();
-        sender.send(&photo, &report, &mut answer).await
-    })
-    .await
 }

@@ -5,19 +5,20 @@ use crate::media_run::play_media;
 use crate::photo_answer::{PhotoAnswer, failed_result};
 use crate::photo_sender::PhotoSender;
 use crate::playback::{Playback, end_of};
-use crate::relay::relayed;
 use crate::run_event::Report;
 use crate::{
     Client, Error, ErrorCode, Media, Photo, PopInput, RunEnd, RunEndReason, RunEvent, Source,
 };
 
 /// Runs every source at once: the photos over the one socket they share, and each media over a
-/// connection of its own. `listed` takes the results of the photos, in their order.
+/// connection of its own. A photo's events and the list's end go to `kept`, which never makes a
+/// photo wait for the app. `listed` takes the results of the photos, in their order.
 pub(crate) async fn play_list(
     client: Client,
     pop: PopInput,
     sources: Vec<Source>,
     report: Report,
+    kept: Report,
     end_if_closed: watch::Sender<RunEnd>,
     listed: Option<oneshot::Sender<Vec<crate::Result>>>,
 ) -> Result<(), Error> {
@@ -31,23 +32,21 @@ pub(crate) async fn play_list(
         }
     }
     let tally = &end_if_closed;
-    let photo_client = client.clone();
-    let photo_pop = pop.clone();
-    let (results, media_ends) = relayed(&report, |events| {
-        let photos_playing = async move {
-            let sender = PhotoSender::new(photo_client, photo_pop);
-            let items = photos
-                .iter()
-                .map(|photo| photo_item(&sender, photo, &events, tally));
-            try_join_all(items).await
-        };
-        let media_items = media_sources
-            .into_iter()
-            .map(|media| media_item(&client, &pop, media, &report, tally));
-        let media_playing = try_join_all(media_items);
-        async { tokio::try_join!(photos_playing, media_playing) }
-    })
-    .await?;
+    let sender = PhotoSender::new(client.clone(), pop.clone());
+    let photos_playing = async {
+        let items = photos
+            .iter()
+            .map(|photo| photo_item(&sender, photo, &kept, tally));
+        let results = try_join_all(items).await;
+        // The photos' socket closes now, however long a camera plays on.
+        drop(sender);
+        results
+    };
+    let media_items = media_sources
+        .into_iter()
+        .map(|media| media_item(&client, &pop, media, &report, tally));
+    let media_playing = try_join_all(media_items);
+    let (results, media_ends) = tokio::try_join!(photos_playing, media_playing)?;
     let photo_units = results.iter().map(|result| result.compute_units);
     let media_units = media_ends.iter().map(|end| end.compute_units);
     let dropped_frames = media_ends
@@ -62,7 +61,7 @@ pub(crate) async fn play_list(
     if let Some(listed) = listed {
         let _ = listed.send(results);
     }
-    let _ = report.send(RunEvent::End(run_end)).await;
+    let _ = kept.send(RunEvent::End(run_end)).await;
     Ok(())
 }
 
