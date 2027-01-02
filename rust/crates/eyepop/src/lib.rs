@@ -24,6 +24,7 @@ mod run_event;
 mod server_message;
 mod settings;
 mod socket;
+mod socket_opening;
 mod source_options;
 mod status_state;
 mod token_store;

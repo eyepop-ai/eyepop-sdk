@@ -10,11 +10,12 @@ use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role};
-use tokio_tungstenite::tungstenite::{self, Message, http as web_http};
+use tokio_tungstenite::tungstenite::{Message, http as web_http};
 
 use super::{FakeEyePop, exchanged, exchanged_for, found_nothing, with_key, with_key_and_timeout};
 use crate::http::BoxFuture;
-use crate::socket::{OpenWebSocket, WebSocket};
+use crate::socket::WebSocket;
+use crate::socket_opening::{OpenWebSocket, Opened};
 use crate::{ErrorCode, Media, Photo, Run, RunEndReason, RunEvent, SourceOptions, StatusState};
 
 const VIDEO: &str = "https://example.com/clip.mp4";
@@ -41,17 +42,17 @@ impl FakePipeline {
     fn refusing_first(refusal: Option<u16>) -> Self {
         let (opening, opened) = mpsc::unbounded_channel();
         let refusal = std::sync::Mutex::new(refusal);
-        let open_web_socket: OpenWebSocket = Arc::new(move |request| {
+        let open_web_socket: OpenWebSocket = Arc::new(move |_, request| {
             if let Some(status) = refusal.lock().unwrap().take() {
                 let response = web_http::Response::builder()
                     .status(status)
                     .header("retry-after", 5);
-                let response = Box::new(response.body(None).unwrap());
-                let refused = tungstenite::Error::Http(response);
-                let refusing: BoxFuture<_> = Box::pin(async move { Err(refused) });
+                let response = response.body("").unwrap();
+                let refused = Opened::Refused(response.into());
+                let refusing: BoxFuture<_> = Box::pin(async move { Ok(refused) });
                 return refusing;
             }
-            let url = request.uri().to_string();
+            let url = request.url().to_string();
             let offered = &request.headers()["sec-websocket-protocol"];
             let subprotocols = offered.to_str().unwrap().to_owned();
             let opening = opening.clone();
@@ -67,7 +68,7 @@ impl FakePipeline {
                 };
                 opening.send(server).ok().unwrap();
                 let client: Box<dyn WebSocket> = Box::new(client);
-                Ok(client)
+                Ok(Opened::Socket(client))
             })
         });
         Self {
@@ -223,7 +224,7 @@ async fn the_socket_offers_the_token_and_sets_the_pop_before_the_source() {
     let mut server = pipeline.next_socket().await;
     let commands = server.accept_source().await;
 
-    assert_eq!(server.url, "wss://pipeline.eyepop.ai/api/v1/pipeline");
+    assert_eq!(server.url, "https://pipeline.eyepop.ai/api/v1/pipeline");
     assert_eq!(server.subprotocols, "eyepop.v1, eyepop.bearer.token");
     let ability = json!({ "ability": "eyepop.person:latest", "type": "inference" });
     let pop = json!({ "components": [ability] });

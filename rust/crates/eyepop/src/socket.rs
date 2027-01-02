@@ -1,16 +1,13 @@
 use std::collections::HashMap;
 use std::mem;
-use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{FutureExt, Sink, SinkExt, Stream, StreamExt};
 use serde::Serialize;
 use tokio::sync::mpsc::{self, OwnedPermit};
 use tokio::time::{self, Instant, Interval, MissedTickBehavior};
-use tokio_tungstenite::tungstenite::handshake::client::Request;
 use tokio_tungstenite::tungstenite::{self, Message as Frame};
 
-use crate::http::BoxFuture;
 use crate::protocol::{Command, Message};
 use crate::server_message::{ServerMessage, server_message_of, source_id_of};
 use crate::{Error, ErrorCode};
@@ -30,9 +27,6 @@ impl<Transport> WebSocket for Transport where
         + Unpin
 {
 }
-
-pub(crate) type OpenWebSocket =
-    Arc<dyn Fn(Request) -> BoxFuture<tungstenite::Result<Box<dyn WebSocket>>> + Send + Sync>;
 
 pub(crate) type Answers = mpsc::Receiver<Result<ServerMessage, Error>>;
 

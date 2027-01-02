@@ -17,6 +17,8 @@ pub(crate) type Execute =
 
 pub(crate) struct Http {
     pub(crate) client: reqwest::Client,
+    /// A socket is opened by an HTTP/1.1 upgrade, which a client that may pick HTTP/2 cannot do.
+    pub(crate) socket_client: reqwest::Client,
     pub(crate) execute: Execute,
     pub(crate) user_agent: Option<String>,
 }
@@ -24,8 +26,11 @@ pub(crate) struct Http {
 pub(crate) fn new_http(execute: Execute, user_agent: Option<String>) -> Result<Http, Error> {
     let client_builder = reqwest::Client::builder();
     let client = client_builder.build().map_err(lost)?;
+    let socket_client_builder = reqwest::Client::builder().http1_only();
+    let socket_client = socket_client_builder.build().map_err(lost)?;
     Ok(Http {
         client,
+        socket_client,
         execute,
         user_agent,
     })
@@ -60,21 +65,24 @@ impl Http {
         let request = complete.build().map_err(unsendable)?;
         let client = self.client.clone();
         let response = (self.execute)(client, request).await.map_err(lost)?;
-        let status = response.status();
-        let retry_after_seconds = retry_after_seconds_of(response.headers());
-        let body = response.bytes().await;
-        if status.is_success() {
-            let answer_bytes = body.map_err(lost)?;
+        if response.status().is_success() {
+            let answer_bytes = response.bytes().await.map_err(lost)?;
             return answer_of(&answer_bytes);
         }
-        let status_number = status.as_u16();
-        let refusal = refused(status_number, body);
-        let answered_refusal = refusal.answered_with(status_number);
-        Err(answered_refusal.asking_to_wait(retry_after_seconds))
+        Err(refusal_from(response).await)
     }
 }
 
-pub(crate) fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
+pub(crate) async fn refusal_from(response: Response) -> Error {
+    let status = response.status().as_u16();
+    let retry_after_seconds = retry_after_seconds_of(response.headers());
+    let body = response.bytes().await;
+    let refusal = refused(status, body);
+    let answered_refusal = refusal.answered_with(status);
+    answered_refusal.asking_to_wait(retry_after_seconds)
+}
+
+fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
     let header = headers.get(RETRY_AFTER);
     let text = header.and_then(|value| value.to_str().ok());
     // EyePop sends whole seconds. A value it does not send must not hide the refusal itself.
@@ -103,11 +111,11 @@ pub(crate) fn not_understood(cause: serde_json::Error) -> Error {
     Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause)
 }
 
-fn unsendable(cause: reqwest::Error) -> Error {
+pub(crate) fn unsendable(cause: reqwest::Error) -> Error {
     Error::own(ErrorCode::InvalidRequest).caused_by(cause)
 }
 
-fn lost(cause: reqwest::Error) -> Error {
+pub(crate) fn lost(cause: reqwest::Error) -> Error {
     let code = if cause.is_timeout() {
         ErrorCode::TimedOut
     } else {
