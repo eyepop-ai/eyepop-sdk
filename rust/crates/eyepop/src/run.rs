@@ -8,10 +8,11 @@ use std::task::{Context, Poll};
 use bytes::Bytes;
 use futures_core::Stream;
 use futures_util::StreamExt;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::http::BoxFuture;
+use crate::list_run::play_photos;
 use crate::media_run::play_media;
 use crate::playback::{Playback, end_of};
 use crate::run_event::Report;
@@ -23,6 +24,8 @@ pub struct Run<Output = ()> {
     playing: Option<BoxFuture<Result<(), Error>>>,
     reported: mpsc::Receiver<RunEvent>,
     failure: Option<Error>,
+    /// The results of a list of photos, in its order.
+    listed: Option<oneshot::Receiver<Vec<crate::Result>>>,
     output: PhantomData<fn() -> Output>,
 }
 
@@ -46,6 +49,7 @@ impl<Output> Run<Output> {
             playing: Some(playing),
             reported,
             failure: None,
+            listed: None,
             output: PhantomData,
         }
     }
@@ -133,6 +137,29 @@ impl IntoFuture for Run<crate::Result> {
     }
 }
 
+impl IntoFuture for Run<Vec<crate::Result>> {
+    type Output = Result<Vec<crate::Result>, Error>;
+    type IntoFuture = BoxFuture<Self::Output>;
+
+    fn into_future(mut self) -> Self::IntoFuture {
+        let answering = async move {
+            while let Some(event) = self.next().await {
+                if let RunEvent::End(end) = event?
+                    && end.reason == RunEndReason::Stopped
+                {
+                    return Err(Error::own(ErrorCode::Stopped));
+                }
+            }
+            let listed = self
+                .listed
+                .as_mut()
+                .and_then(|listed| listed.try_recv().ok());
+            listed.ok_or_else(|| Error::own(ErrorCode::Stopped))
+        };
+        Box::pin(answering)
+    }
+}
+
 pub trait IntoRun: sealed::Sealed {}
 
 impl<Given: sealed::Sealed> IntoRun for Given {}
@@ -195,6 +222,42 @@ impl sealed::Sealed for Bytes {
     fn into_run(self, connected: Connected) -> Run<Self::Output> {
         let photo = Photo::from(self);
         photo.into_run(connected)
+    }
+}
+
+impl sealed::Sealed for Vec<Photo> {
+    type Output = Vec<crate::Result>;
+
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        let Connected {
+            client,
+            pop,
+            pipeline,
+        } = connected;
+        let (listing, listed) = oneshot::channel();
+        let mut run = Run::new(pipeline, |report, end_if_closed| {
+            play_photos(client, pop, self, report, end_if_closed, listing)
+        });
+        run.listed = Some(listed);
+        run
+    }
+}
+
+impl sealed::Sealed for Vec<Vec<u8>> {
+    type Output = Vec<crate::Result>;
+
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        let photos: Vec<_> = self.into_iter().map(Photo::from).collect();
+        photos.into_run(connected)
+    }
+}
+
+impl sealed::Sealed for Vec<Bytes> {
+    type Output = Vec<crate::Result>;
+
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        let photos: Vec<_> = self.into_iter().map(Photo::from).collect();
+        photos.into_run(connected)
     }
 }
 

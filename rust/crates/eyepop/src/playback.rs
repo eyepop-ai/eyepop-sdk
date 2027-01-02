@@ -70,6 +70,7 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
                 predictions_json: prediction_json.into_iter().collect(),
                 compute_units: compute_units_of(&playback),
                 media_id: playback.media_id.clone(),
+                error: None,
             };
             let event = Some(RunEvent::Result(result));
             Step { playback, event }

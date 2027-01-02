@@ -9,9 +9,10 @@ use crate::playback::status_of;
 use crate::protocol::Message;
 use crate::relay::relayed;
 use crate::retry::Tries;
+use crate::room::Room;
 use crate::run_event::Report;
 use crate::shared_socket::SharedSocket;
-use crate::{Client, Error, Photo, PopInput, RunEvent, Source};
+use crate::{Client, Error, ErrorCode, Photo, PopInput, RunEvent, Source};
 
 /// Sends photos over the socket they share.
 pub(crate) struct PhotoSender {
@@ -20,6 +21,7 @@ pub(crate) struct PhotoSender {
     /// A photo is read and handed to the socket in its turn, so that only a few are ever open or
     /// in memory. It holds how many were sent.
     sending_turn: Mutex<u64>,
+    room: Room,
 }
 
 impl PhotoSender {
@@ -29,6 +31,7 @@ impl PhotoSender {
             client,
             shared_socket,
             sending_turn: Mutex::new(0),
+            room: Room::default(),
         }
     }
 
@@ -45,11 +48,24 @@ impl PhotoSender {
         let mut tries = Tries::within(settings.timeout);
         loop {
             *answer = PhotoAnswer::default();
+            let photos_left_before = self.room.enter();
             let sending = self.send_once(photo, report, answer, &mut tries);
             let failure = match sending.await {
-                Ok(()) => break,
+                Ok(()) => {
+                    self.room.leave();
+                    break;
+                }
                 Err(failure) => failure,
             };
+            if failure.code == ErrorCode::QueueFull
+                && let Some(room_freed) = self.room.refused(photos_left_before)
+            {
+                let waiting_since = Instant::now();
+                let _ = room_freed.await;
+                tries.leave_out(waiting_since.elapsed());
+                continue;
+            }
+            self.room.leave();
             tries.wait_after(failure, random, Some(report)).await?;
         }
         let source = Source::Photo(Box::new(photo.clone()));

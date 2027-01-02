@@ -41,6 +41,7 @@ const SILENCE: u16 = 0;
 struct FakeState {
     answers: VecDeque<(u16, Value)>,
     requests: Vec<SentRequest>,
+    opened_files: usize,
 }
 
 #[derive(Clone, Default)]
@@ -110,7 +111,11 @@ impl FakeEyePop {
             answer
         };
         let execute: Execute = Arc::new(execute);
-        let open_file: OpenFile = Arc::new(open_fake_file);
+        let opening = self.clone();
+        let open_file: OpenFile = Arc::new(move |path| {
+            opening.state.lock().unwrap().opened_files += 1;
+            open_fake_file(path)
+        });
         let random: Random = Arc::new(|| 0.5);
         let dependencies = Dependencies {
             environment: |_: &str| None,
@@ -120,6 +125,10 @@ impl FakeEyePop {
             random,
         };
         Client::with_dependencies(config, dependencies)
+    }
+
+    fn opened_files(&self) -> usize {
+        self.state.lock().unwrap().opened_files
     }
 
     fn sent_urls(&self) -> Vec<String> {
