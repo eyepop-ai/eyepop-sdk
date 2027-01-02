@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::OnceCell;
 use tokio::time::{Instant, sleep_until};
 
+use crate::open_source::TryTime;
 use crate::retry::wait_before_next_try;
 use crate::socket::Socket;
 use crate::{Client, Error, PopInput};
@@ -34,17 +35,18 @@ impl SharedSocket {
         }
     }
 
-    pub(crate) async fn socket(&self) -> Result<Socket, Error> {
-        let opening = self.current_opening();
-        let opened = opening.get_or_init(|| self.open_when_due());
-        opened.await.clone()
-    }
-
-    async fn open_when_due(&self) -> Result<Socket, Error> {
+    /// The wait a refused opening asked for is no part of the try.
+    pub(crate) async fn socket(&self, try_time: &mut TryTime) -> Result<Socket, Error> {
         let not_before = self.openings().not_before;
         if let Some(not_before) = not_before {
             sleep_until(not_before).await;
         }
+        let opening = self.current_opening();
+        let opened = async { opening.get_or_init(|| self.open()).await.clone() };
+        try_time.wait_for(opened).await
+    }
+
+    async fn open(&self) -> Result<Socket, Error> {
         let opened = self.client.open_pipeline(&self.pop).await;
         let random = self.client.service().map(|service| service.random);
         let mut openings = self.openings();
@@ -90,8 +92,10 @@ mod tests {
 
     use super::SharedSocket;
     use crate::client::{Client, Dependencies};
+    use crate::open_source::TryTime;
+    use crate::socket::Socket;
     use crate::socket_opening::Opened;
-    use crate::{Config, PopInput};
+    use crate::{Config, Error, ErrorCode, PopInput};
 
     /// A client whose every socket is refused with a wait of 5 seconds, by a JWT that needs no
     /// exchange.
@@ -117,15 +121,22 @@ mod tests {
         Client::with_dependencies(config, dependencies)
     }
 
+    async fn socket_within_a_second(shared_socket: &SharedSocket) -> Result<Socket, Error> {
+        let mut try_time = TryTime(Duration::from_secs(1));
+        shared_socket.socket(&mut try_time).await
+    }
+
     #[tokio::test(start_paused = true)]
     async fn after_a_refused_opening_the_next_waits_as_long_as_eyepop_asked() {
         let shared_socket = SharedSocket::new(refused_client(), PopInput::from("eyepop.person"));
         let started_at = Instant::now();
 
-        let first = shared_socket.socket().await;
-        let second = shared_socket.socket().await;
+        let first = socket_within_a_second(&shared_socket).await;
+        let second = socket_within_a_second(&shared_socket).await;
 
-        assert!(first.is_err() && second.is_err());
+        let codes = [first, second].map(|opened| opened.err().map(|failure| failure.code));
+        let refused = Some(ErrorCode::Overloaded);
+        assert_eq!(codes, [refused.clone(), refused]);
         assert_eq!(started_at.elapsed(), Duration::from_secs(5));
     }
 }
