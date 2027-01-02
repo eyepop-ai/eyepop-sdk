@@ -18,6 +18,8 @@ impl Pipeline {
         Self { client, pop, open }
     }
 
+    /// Only a run of photos can be awaited. A plain string or path is a video or a livestream, even
+    /// `photo.jpg`: for a photo, pass `Photo::file` or `Photo::url`.
     pub fn run<Given: IntoRun>(&self, source: Given) -> Run<Given::Output> {
         let connected = Connected {
             client: self.client.clone(),
