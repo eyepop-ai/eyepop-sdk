@@ -1,9 +1,8 @@
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
 
 use bytes::Bytes;
-use reqwest::header::USER_AGENT;
+use reqwest::header::{HeaderMap, RETRY_AFTER, USER_AGENT};
 use reqwest::multipart::Form;
 use reqwest::{Request, Response, Url};
 use serde::de::DeserializeOwned;
@@ -36,7 +35,6 @@ pub(crate) struct Post<'a> {
     pub(crate) url: Url,
     pub(crate) bearer: &'a str,
     pub(crate) form: Option<Form>,
-    pub(crate) timeout: Duration,
 }
 
 impl Http {
@@ -50,7 +48,7 @@ impl Http {
             return Err(unsendable);
         }
         let builder = self.client.post(post.url);
-        let authorized = builder.bearer_auth(post.bearer).timeout(post.timeout);
+        let authorized = builder.bearer_auth(post.bearer);
         let named = match &self.user_agent {
             Some(user_agent) => authorized.header(USER_AGENT, user_agent),
             None => authorized,
@@ -59,10 +57,11 @@ impl Http {
             Some(form) => named.multipart(form),
             None => named,
         };
-        let request = complete.build().map_err(lost)?;
+        let request = complete.build().map_err(unsendable)?;
         let client = self.client.clone();
         let response = (self.execute)(client, request).await.map_err(lost)?;
         let status = response.status();
+        let retry_after_seconds = retry_after_seconds_of(response.headers());
         let body = response.bytes().await;
         if status.is_success() {
             let answer_bytes = body.map_err(lost)?;
@@ -70,8 +69,16 @@ impl Http {
         }
         let status_number = status.as_u16();
         let refusal = refused(status_number, body);
-        Err(refusal.answered_with(status_number))
+        let answered_refusal = refusal.answered_with(status_number);
+        Err(answered_refusal.asking_to_wait(retry_after_seconds))
     }
+}
+
+fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
+    let header = headers.get(RETRY_AFTER);
+    let text = header.and_then(|value| value.to_str().ok());
+    let seconds = text.and_then(|written| written.parse().ok());
+    seconds.unwrap_or_default()
 }
 
 fn refused(status: u16, body: reqwest::Result<Bytes>) -> Error {
@@ -93,6 +100,10 @@ fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
 
 pub(crate) fn not_understood(cause: serde_json::Error) -> Error {
     Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause)
+}
+
+fn unsendable(cause: reqwest::Error) -> Error {
+    Error::own(ErrorCode::InvalidRequest).caused_by(cause)
 }
 
 fn lost(cause: reqwest::Error) -> Error {

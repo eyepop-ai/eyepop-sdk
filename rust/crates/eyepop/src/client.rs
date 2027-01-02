@@ -6,6 +6,7 @@ use crate::http::{BoxFuture, Execute, Http, new_http};
 use crate::local_file::{ReadFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
+use crate::retry::{Random, retrying, try_once};
 use crate::settings::{Settings, settings_from};
 use crate::token_store::TokenStore;
 use crate::{Config, Error, IntoRun, Photo, PopInput, Run, Source};
@@ -23,12 +24,14 @@ struct State {
     http: Result<Http, Error>,
     read_file: ReadFile,
     tokens: TokenStore,
+    random: Random,
 }
 
 pub(crate) struct Dependencies<Environment> {
     pub(crate) environment: Environment,
     pub(crate) execute: Execute,
     pub(crate) read_file: ReadFile,
+    pub(crate) random: Random,
 }
 
 impl Client {
@@ -42,6 +45,7 @@ impl Client {
             environment: environment_value,
             execute: Arc::new(send_over_network),
             read_file: Arc::new(read_from_disk),
+            random: Arc::new(fastrand::f64),
         };
         Self::with_dependencies(config, dependencies)
     }
@@ -58,6 +62,7 @@ impl Client {
             http,
             read_file: dependencies.read_file,
             tokens: TokenStore::default(),
+            random: dependencies.random,
         };
         Self {
             state: Arc::new(state),
@@ -84,12 +89,17 @@ impl Client {
             http,
             read_file,
             tokens,
+            random,
         } = &*self.state;
         let settings = settings.as_ref().map_err(Error::clone)?;
         let http = http.as_ref().map_err(Error::clone)?;
         let image = bytes_of(&photo.image, read_file).await?;
         let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
-        let answer = tokens.with_token(http, settings, upload).await?;
+        let attempt = || {
+            let sending = tokens.with_token(http, settings, &upload);
+            try_once(settings.try_timeout, sending)
+        };
+        let answer = retrying(settings.timeout, random, attempt).await?;
         let source = Source::Photo(photo);
         result_of(source, answer)
     }
