@@ -10,10 +10,12 @@ use tokio_tungstenite::tungstenite::{self, Message as Frame};
 
 use crate::protocol::{Command, Message};
 use crate::server_message::{ServerMessage, server_message_of, source_id_of};
+use crate::upload::UploadEvent;
 use crate::{Error, ErrorCode};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
 const ANSWERS_WAITING_TO_BE_READ: usize = 16;
+const CHUNK_OF_UPLOAD: u8 = 1;
 
 pub(crate) trait WebSocket:
     Stream<Item = tungstenite::Result<Frame>> + Sink<Frame, Error = tungstenite::Error> + Send + Unpin
@@ -32,13 +34,20 @@ pub(crate) type Answers = mpsc::Receiver<Result<ServerMessage, Error>>;
 
 type Answering = mpsc::Sender<Result<ServerMessage, Error>>;
 
+pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
+
+/// Where what the server says about an upload goes, which is past the reader of the answers.
+type UploadEventSender = mpsc::UnboundedSender<UploadEvent>;
+
 enum Outgoing {
     Ask {
         id: String,
         frame: Frame,
         answering: Answering,
+        upload_event_sender: Option<UploadEventSender>,
     },
     Send(Frame),
+    SendChunk(Frame),
 }
 
 /// A handle to the task that owns a socket. The socket says `quit` and closes once every handle
@@ -61,8 +70,10 @@ impl Socket {
         let task = SocketTask {
             web_socket,
             asked: HashMap::new(),
+            upload_event_senders: HashMap::new(),
             undelivered: None,
             heard_since_last_beat: true,
+            chunk_left_since_last_beat: false,
             on_credential_expired: Some(Box::new(on_credential_expired)),
         };
         tokio::spawn(task.run(queued, beats));
@@ -71,12 +82,36 @@ impl Socket {
 
     /// Sends a command and gives every message that comes back under its id.
     pub(crate) async fn ask(&self, id: &str, command: &impl Serialize) -> Result<Answers, Error> {
+        self.ask_with(id, command, None).await
+    }
+
+    /// As `ask`, for a source that uploads. Credit comes only with the upload's events, so that it
+    /// arrives while the answers wait to be read.
+    pub(crate) async fn ask_to_upload(
+        &self,
+        id: &str,
+        command: &impl Serialize,
+    ) -> Result<(Answers, UploadEvents), Error> {
+        let (upload_event_sender, upload_events) = mpsc::unbounded_channel();
+        let answers = self
+            .ask_with(id, command, Some(upload_event_sender))
+            .await?;
+        Ok((answers, upload_events))
+    }
+
+    async fn ask_with(
+        &self,
+        id: &str,
+        command: &impl Serialize,
+        upload_event_sender: Option<UploadEventSender>,
+    ) -> Result<Answers, Error> {
         let frame = frame_of(command)?;
         let (answering, answers) = mpsc::channel(ANSWERS_WAITING_TO_BE_READ);
         let ask = Outgoing::Ask {
             id: id.to_owned(),
             frame,
             answering,
+            upload_event_sender,
         };
         self.queue(ask).await?;
         Ok(answers)
@@ -85,6 +120,12 @@ impl Socket {
     pub(crate) async fn send(&self, command: &impl Serialize) -> Result<(), Error> {
         let frame = frame_of(command)?;
         self.queue(Outgoing::Send(frame)).await
+    }
+
+    pub(crate) async fn send_chunk(&self, file_slice: &[u8]) -> Result<(), Error> {
+        let chunk_bytes = [&[CHUNK_OF_UPLOAD], file_slice].concat();
+        let frame = Frame::binary(chunk_bytes);
+        self.queue(Outgoing::SendChunk(frame)).await
     }
 
     async fn queue(&self, outgoing: Outgoing) -> Result<(), Error> {
@@ -102,10 +143,13 @@ fn frame_of(command: &impl Serialize) -> Result<Frame, Error> {
 struct SocketTask {
     web_socket: Box<dyn WebSocket>,
     asked: HashMap<String, Answering>,
+    upload_event_senders: HashMap<String, UploadEventSender>,
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
     heard_since_last_beat: bool,
+    /// A long upload may be all that moves on a live connection.
+    chunk_left_since_last_beat: bool,
     on_credential_expired: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -138,11 +182,20 @@ impl SocketTask {
                 id,
                 frame,
                 answering,
+                upload_event_sender,
             } => {
+                if let Some(sender) = upload_event_sender {
+                    self.upload_event_senders.insert(id.clone(), sender);
+                }
                 self.asked.insert(id, answering);
                 self.send_frame(frame).await
             }
             Outgoing::Send(frame) => self.send_frame(frame).await,
+            Outgoing::SendChunk(frame) => {
+                self.send_frame(frame).await?;
+                self.chunk_left_since_last_beat = true;
+                Ok(())
+            }
         }
     }
 
@@ -182,6 +235,16 @@ impl SocketTask {
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));
         }
+        if let Some(sender) = id.and_then(|id| self.upload_event_senders.get(id))
+            && let Some(event) = UploadEvent::of(&received.message)
+        {
+            // An upload that is over listens no longer.
+            let _ = sender.send(event);
+        }
+        // Credit says nothing to the reader, who may be too busy to make room for it.
+        if matches!(received.message, Message::Credit { .. }) {
+            return Ok(());
+        }
         let is_last = matches!(
             received.message,
             Message::End { .. } | Message::Error { .. }
@@ -213,7 +276,8 @@ impl SocketTask {
             self.receive(frame)?;
         }
         let heard = mem::replace(&mut self.heard_since_last_beat, false);
-        if !heard && self.undelivered.is_none() {
+        let chunk_left = mem::replace(&mut self.chunk_left_since_last_beat, false);
+        if !heard && !chunk_left && self.undelivered.is_none() {
             return Err(Error::own(ErrorCode::ConnectionFailed));
         }
         let ping = Command::Ping {

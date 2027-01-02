@@ -30,6 +30,8 @@ mod socket_opening;
 mod source_options;
 mod status_state;
 mod token_store;
+mod upload;
+mod uploader;
 
 pub use client::Client;
 pub use config::Config;

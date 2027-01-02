@@ -1,6 +1,7 @@
 use std::future::IntoFuture;
 use std::marker::PhantomData;
 use std::panic::resume_unwind;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -166,6 +167,24 @@ impl sealed::Sealed for String {
 
     fn into_run(self, client: Client, pop: PopInput) -> Run {
         let media = Media::url(self);
+        media.into_run(client, pop)
+    }
+}
+
+impl sealed::Sealed for &Path {
+    type Output = ();
+
+    fn into_run(self, client: Client, pop: PopInput) -> Run {
+        let media = Media::path_or_address(self);
+        media.into_run(client, pop)
+    }
+}
+
+impl sealed::Sealed for PathBuf {
+    type Output = ();
+
+    fn into_run(self, client: Client, pop: PopInput) -> Run {
+        let media = Media::path_or_address(&self);
         media.into_run(client, pop)
     }
 }

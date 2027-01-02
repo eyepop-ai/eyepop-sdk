@@ -16,7 +16,7 @@ use tokio::time::advance;
 
 use crate::client::Dependencies;
 use crate::http::{BoxFuture, Execute};
-use crate::local_file::ReadFile;
+use crate::local_file::OpenFile;
 use crate::protocol::PredictedObject;
 use crate::{Client, Config, ErrorCode, FrameBox, FrameOptions, Recording, RecordingRange};
 
@@ -70,12 +70,12 @@ impl FakeEyePop {
             answer
         };
         let execute: Execute = Arc::new(execute);
-        let read_file: ReadFile = Arc::new(|_| unreachable!("a recording reads no file"));
+        let open_file: OpenFile = Arc::new(|_| unreachable!("a recording reads no file"));
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
             open_web_socket: Arc::new(|_, _| unreachable!("a recording opens no socket")),
-            read_file,
+            open_file,
             random: Arc::new(|| 0.5),
         };
         Client::with_dependencies(config, dependencies)

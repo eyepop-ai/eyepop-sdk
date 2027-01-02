@@ -14,13 +14,14 @@ use tokio::time::{Instant, advance};
 
 use super::{Client, Dependencies};
 use crate::http::{BoxFuture, Execute};
-use crate::local_file::ReadFile;
+use crate::local_file::{ByteStream, OpenFile};
 use crate::retry::Random;
 use crate::socket_opening::OpenWebSocket;
 use crate::{Config, Error, ErrorCode, Photo};
 
 mod network;
 mod streaming;
+mod uploading;
 
 const EXCHANGE_URL: &str = "https://compute.eyepop.ai/v1/auth/authenticate";
 const PHOTO_URL: &str = "https://pipeline.eyepop.ai/api/v1/pipeline";
@@ -107,13 +108,13 @@ impl FakeEyePop {
             answer
         };
         let execute: Execute = Arc::new(execute);
-        let read_file: ReadFile = Arc::new(read_fake_file);
+        let open_file: OpenFile = Arc::new(open_fake_file);
         let random: Random = Arc::new(|| 0.5);
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
             open_web_socket,
-            read_file,
+            open_file,
             random,
         };
         Client::with_dependencies(config, dependencies)
@@ -164,17 +165,20 @@ fn url_of(request: &SentRequest) -> String {
     request.url.clone()
 }
 
-fn read_fake_file(path: PathBuf) -> BoxFuture<io::Result<Vec<u8>>> {
-    let is_the_dog = path.to_str() == Some("photos/dog.jpg");
-    let found = if is_the_dog {
-        let dog_bytes = b"dog".to_vec();
-        Ok(dog_bytes)
-    } else {
-        let not_found = io::Error::from(io::ErrorKind::NotFound);
-        Err(not_found)
+const VIDEO_FILE_BYTES: &[u8] = b"0123456789";
+
+fn open_fake_file(path: PathBuf) -> BoxFuture<io::Result<ByteStream>> {
+    let found = match path.to_str() {
+        Some("photos/dog.jpg") => Ok(b"dog".as_slice()),
+        Some("/videos/clip.mov" | "clip.mp4") => Ok(VIDEO_FILE_BYTES),
+        _ => Err(io::Error::from(io::ErrorKind::NotFound)),
     };
-    let reading = async move { found };
-    Box::pin(reading)
+    let stream = found.map(|bytes| {
+        let stream: ByteStream = Box::pin(bytes);
+        stream
+    });
+    let opening = async move { stream };
+    Box::pin(opening)
 }
 
 fn with_key() -> Config {
