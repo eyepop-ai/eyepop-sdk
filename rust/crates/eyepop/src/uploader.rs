@@ -93,8 +93,9 @@ pub(crate) async fn send_upload(
             let room_length = credit.min(slice_room.len());
             let room = &mut slice_room[..room_length];
             let mut media = media_bytes.lock().await;
-            media.was_read = true;
             let byte_count = media.stream.read(room).await.map_err(unreadable)?;
+            // A read that is dropped while it waits has taken nothing, so the next try loses nothing.
+            media.was_read |= byte_count > 0;
             drop(media);
             let chunk_event = if byte_count == 0 {
                 UploadEvent::StreamEnded

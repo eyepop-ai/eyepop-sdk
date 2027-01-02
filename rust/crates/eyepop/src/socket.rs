@@ -1,6 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::future::ready;
 use std::mem;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -66,6 +68,7 @@ enum Outgoing {
 #[derive(Clone)]
 pub(crate) struct Socket {
     outgoing: mpsc::Sender<Outgoing>,
+    has_carried_a_source: Arc<AtomicBool>,
 }
 
 impl Socket {
@@ -90,7 +93,10 @@ impl Socket {
             on_credential_expired: Some(Box::new(on_credential_expired)),
         };
         tokio::spawn(task.run(queued, beats));
-        Self { outgoing }
+        Self {
+            outgoing,
+            has_carried_a_source: Arc::default(),
+        }
     }
 
     /// Sends a command and gives every message that comes back under its id.
@@ -158,6 +164,14 @@ impl Socket {
         let chunk_bytes = [&[CHUNK_OF_UPLOAD], file_slice].concat();
         let frame = Frame::binary(chunk_bytes);
         self.queue(Outgoing::SendChunk(frame)).await
+    }
+
+    pub(crate) fn carries_a_source(&self) {
+        self.has_carried_a_source.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn has_carried_a_source(&self) -> bool {
+        self.has_carried_a_source.load(Ordering::Relaxed)
     }
 
     pub(crate) fn is_closed(&self) -> bool {

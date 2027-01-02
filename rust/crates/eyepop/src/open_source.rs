@@ -63,6 +63,14 @@ impl Drop for OpenSource {
 pub(crate) struct TryTime(pub(crate) Duration);
 
 impl TryTime {
+    /// Takes the time from the try without cutting the wait off, for what limits itself.
+    pub(crate) async fn count<Answer>(&mut self, eyepop: impl Future<Output = Answer>) -> Answer {
+        let waiting_since = Instant::now();
+        let answer = eyepop.await;
+        self.0 = self.0.saturating_sub(waiting_since.elapsed());
+        answer
+    }
+
     pub(crate) async fn wait_for<Answer>(
         &mut self,
         eyepop: impl Future<Output = Result<Answer, Error>>,

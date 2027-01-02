@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::photos::{answer, send_for, set_source, socket_with_pop};
 use super::streaming::{FakePipeline, ServerSocket, events_of};
@@ -217,4 +217,24 @@ async fn a_list_without_an_api_key_fails_as_a_whole() {
         .unwrap_err();
 
     assert_eq!(failure.code, ErrorCode::MissingApiKey);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_result_of_a_failed_source_outlives_its_pipeline() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::new();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    let mut run = pipeline.run(vec![FRONT, BACK]);
+    assert!(run.next().now_or_never().is_none());
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut server_side, [FRONT, BACK]).await;
+    end(&mut front, &front_id, json!({ "reason": "error" })).await;
+    end(&mut back, &back_id, json!({ "reason": "error" })).await;
+    // The app is away while both fail.
+    sleep(Duration::from_secs(1)).await;
+
+    drop(pipeline);
+    let events = events_of(run).await;
+
+    assert_eq!(results_of(&events).count(), 2, "{events:?}");
 }
