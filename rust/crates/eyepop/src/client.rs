@@ -7,12 +7,13 @@ use crate::local_file::{ByteStream, OpenFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
 use crate::retry::{Random, retrying, try_once};
+use crate::run::sealed::Connected;
 use crate::run_event::Report;
 use crate::settings::{Settings, settings_from};
 use crate::socket::Socket;
 use crate::socket_opening::{OpenWebSocket, Opened, open_over_network, socket_request};
 use crate::token_store::TokenStore;
-use crate::{Config, Error, IntoRun, Photo, PopInput, Recording, Run, Source};
+use crate::{Config, Error, IntoRun, Photo, Pipeline, PopInput, Recording, Run, Source};
 
 #[cfg(test)]
 mod tests;
@@ -88,9 +89,18 @@ impl Client {
         pop: impl Into<PopInput>,
         source: Given,
     ) -> Run<Given::Output> {
+        let connected = Connected {
+            client: self.clone(),
+            pop: pop.into(),
+            pipeline: None,
+        };
+        source.into_run(connected)
+    }
+
+    pub fn connect(&self, pop: impl Into<PopInput>) -> Pipeline {
         let client = self.clone();
         let whole_pop = pop.into();
-        source.into_run(client, whole_pop)
+        Pipeline::new(client, whole_pop)
     }
 
     pub fn recording(&self, media_id: impl Into<String>) -> Recording {

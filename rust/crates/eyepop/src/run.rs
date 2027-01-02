@@ -8,12 +8,15 @@ use std::task::{Context, Poll};
 use bytes::Bytes;
 use futures_core::Stream;
 use futures_util::StreamExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use crate::http::BoxFuture;
 use crate::media_run::play_media;
-use crate::{Client, Error, ErrorCode, Media, Photo, PopInput, RunEnd, RunEndReason, RunEvent};
+use crate::playback::{Playback, end_of};
+use crate::run_event::Report;
+use crate::{Error, ErrorCode, Media, Photo, RunEnd, RunEndReason, RunEvent};
+use sealed::Connected;
 
 #[must_use = "a run does nothing until it is awaited or its stream is read"]
 pub struct Run<Output = ()> {
@@ -24,12 +27,21 @@ pub struct Run<Output = ()> {
 }
 
 impl<Output> Run<Output> {
-    fn new<Playing>(play: impl FnOnce(mpsc::Sender<RunEvent>) -> Playing) -> Self
+    fn new<Playing>(
+        pipeline: Option<watch::Receiver<()>>,
+        play: impl FnOnce(Report, watch::Sender<RunEnd>) -> Playing,
+    ) -> Self
     where
         Playing: Future<Output = Result<(), Error>> + Send + 'static,
     {
         let (report, reported) = mpsc::channel(1);
-        let playing: BoxFuture<_> = Box::pin(on_its_own(play(report)));
+        let nothing_played = end_of(&Playback::new());
+        let (end_if_closed, latest_end) = watch::channel(nothing_played);
+        let source_playing = play(report.clone(), end_if_closed);
+        let playing: BoxFuture<_> = match pipeline {
+            Some(pipeline) => Box::pin(in_pipeline(pipeline, source_playing, report, latest_end)),
+            None => Box::pin(on_its_own(source_playing)),
+        };
         Self {
             playing: Some(playing),
             reported,
@@ -52,6 +64,31 @@ async fn on_its_own(
         // The task was cancelled, as when its runtime shuts down.
         _ => Err(Error::own(ErrorCode::ConnectionFailed)),
     }
+}
+
+async fn in_pipeline(
+    mut pipeline: watch::Receiver<()>,
+    source_playing: impl Future<Output = Result<(), Error>> + Send + 'static,
+    report: Report,
+    end_if_closed: watch::Receiver<RunEnd>,
+) -> Result<(), Error> {
+    if pipeline.has_changed().is_err() {
+        return Err(Error::own(ErrorCode::PipelineClosed));
+    }
+    let playing_until_closed = async move {
+        let outcome = tokio::select! {
+            biased;
+            _ = pipeline.changed() => None,
+            outcome = source_playing => Some(outcome),
+        };
+        if let Some(outcome) = outcome {
+            return outcome;
+        }
+        let run_end = end_if_closed.borrow().clone();
+        let _ = report.send(RunEvent::End(run_end)).await;
+        Ok(())
+    };
+    on_its_own(playing_until_closed).await
 }
 
 impl<Output> Stream for Run<Output> {
@@ -81,8 +118,12 @@ impl IntoFuture for Run<crate::Result> {
     fn into_future(mut self) -> Self::IntoFuture {
         let answering = async move {
             while let Some(event) = self.next().await {
-                if let RunEvent::Result(result) = event? {
-                    return Ok(result);
+                match event? {
+                    RunEvent::Result(result) => return Ok(result),
+                    RunEvent::End(end) if end.reason == RunEndReason::Stopped => {
+                        return Err(Error::own(ErrorCode::Stopped));
+                    }
+                    _ => {}
                 }
             }
             let message = "The result of this run was already read from its stream.".to_owned();
@@ -97,31 +138,43 @@ pub trait IntoRun: sealed::Sealed {}
 impl<Given: sealed::Sealed> IntoRun for Given {}
 
 pub(crate) mod sealed {
+    use tokio::sync::watch;
+
     use super::Run;
     use crate::{Client, PopInput};
+
+    pub struct Connected {
+        pub(crate) client: Client,
+        pub(crate) pop: PopInput,
+        pub(crate) pipeline: Option<watch::Receiver<()>>,
+    }
 
     pub trait Sealed {
         type Output;
 
-        fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output>;
+        fn into_run(self, connected: Connected) -> Run<Self::Output>;
     }
 }
 
 impl sealed::Sealed for Photo {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
-        Run::new(|report| async move {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        let Connected {
+            client,
+            pop,
+            pipeline,
+        } = connected;
+        Run::new(pipeline, |report, end_if_closed| async move {
             let result = client.send_photo(pop, self, &report).await?;
             let run_end = RunEnd {
                 compute_units: result.compute_units,
                 reason: RunEndReason::Eos,
                 dropped_frames: None,
             };
-            let events = [RunEvent::Result(result), RunEvent::End(run_end)];
-            for event in events {
-                let _ = report.send(event).await;
-            }
+            let _ = report.send(RunEvent::Result(result)).await;
+            end_if_closed.send_replace(run_end.clone());
+            let _ = report.send(RunEvent::End(run_end)).await;
             Ok(())
         })
     }
@@ -130,62 +183,69 @@ impl sealed::Sealed for Photo {
 impl sealed::Sealed for Vec<u8> {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
         let photo = Photo::from(self);
-        photo.into_run(client, pop)
+        photo.into_run(connected)
     }
 }
 
 impl sealed::Sealed for Bytes {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
         let photo = Photo::from(self);
-        photo.into_run(client, pop)
+        photo.into_run(connected)
     }
 }
 
 impl sealed::Sealed for Media {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
-        Run::new(|report| play_media(client, pop, self, report))
+    fn into_run(self, connected: Connected) -> Run {
+        let Connected {
+            client,
+            pop,
+            pipeline,
+        } = connected;
+        Run::new(pipeline, |report, end_if_closed| {
+            play_media(client, pop, self, report, end_if_closed)
+        })
     }
 }
 
 impl sealed::Sealed for &str {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::url(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for String {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::url(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for &Path {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::path_or_address(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for PathBuf {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::path_or_address(&self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
@@ -204,7 +264,7 @@ mod tests {
     // A task lets go of its report sender before it counts as finished.
     #[tokio::test(start_paused = true)]
     async fn a_stream_does_not_end_before_the_runs_outcome_is_known() {
-        let run: Run = Run::new(|report| async move {
+        let run: Run = Run::new(None, |report, _| async move {
             drop(report);
             sleep(Duration::from_secs(1)).await;
             Err(Error::own(ErrorCode::SourceFailed))
@@ -224,7 +284,7 @@ mod tests {
     #[tokio::test]
     #[should_panic(expected = "a bug in the run")]
     async fn a_panic_in_a_run_reaches_the_app() {
-        let mut run: Run = Run::new(|_| panicking());
+        let mut run: Run = Run::new(None, |_, _| panicking());
 
         run.next().await;
     }
@@ -235,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_run_whose_runtime_shut_down_fails_with_connection_failed() {
-        let mut run: Run = Run::new(|_| pending());
+        let mut run: Run = Run::new(None, |_, _| pending());
         let first_runtime = runtime();
         let first = first_runtime.block_on(async { run.next().now_or_never() });
         drop(first_runtime);

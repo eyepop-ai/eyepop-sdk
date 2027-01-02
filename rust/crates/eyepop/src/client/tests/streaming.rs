@@ -16,7 +16,9 @@ use super::{FakeEyePop, exchanged, exchanged_for, found_nothing, with_key, with_
 use crate::http::BoxFuture;
 use crate::socket::WebSocket;
 use crate::socket_opening::{OpenWebSocket, Opened};
-use crate::{ErrorCode, Media, Photo, Run, RunEndReason, RunEvent, SourceOptions, StatusState};
+use crate::{
+    Client, ErrorCode, Media, Photo, Run, RunEndReason, RunEvent, SourceOptions, StatusState,
+};
 
 const VIDEO: &str = "https://example.com/clip.mp4";
 const CAMERA: &str = "rtsp://front-door";
@@ -78,8 +80,12 @@ impl FakePipeline {
     }
 
     pub(super) fn run(&self, eyepop: &FakeEyePop, source: impl crate::IntoRun<Output = ()>) -> Run {
-        let client = eyepop.client_with(with_key(), self.open_web_socket.clone());
+        let client = self.client(eyepop);
         client.run("eyepop.person", source)
+    }
+
+    pub(super) fn client(&self, eyepop: &FakeEyePop) -> Client {
+        eyepop.client_with(with_key(), self.open_web_socket.clone())
     }
 
     pub(super) async fn next_socket(&mut self) -> ServerSocket {
@@ -125,12 +131,12 @@ impl ServerSocket {
         [set_pop, set_source]
     }
 
-    async fn start_source(&mut self) {
+    pub(super) async fn start_source(&mut self) {
         self.accept_source().await;
         self.send_for_source(json!({ "type": "start" })).await;
     }
 
-    async fn send_prediction(&mut self, seconds: u32) {
+    pub(super) async fn send_prediction(&mut self, seconds: u32) {
         let prediction = json!({ "seconds": seconds });
         let message = json!({ "type": "prediction", "prediction": prediction });
         self.send_for_source(message).await;
