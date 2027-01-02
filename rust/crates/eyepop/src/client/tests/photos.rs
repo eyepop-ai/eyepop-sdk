@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
@@ -706,14 +707,18 @@ async fn photos_still_waiting_their_turn_when_the_connection_drops_are_not_count
     assert_eq!(reading.await.unwrap(), 1);
 }
 
+/// An EyePop that renews its token during the longer waits.
+fn renewing() -> FakeEyePop {
+    FakeEyePop::answering(std::array::from_fn::<_, 1000, _>(|_| exchanged()))
+}
+
 /// How long a list takes to end, and how often it opens a socket, once its socket is lost while
 /// `unsent` photos wait behind a big one, and every later socket fails as `refusal` says.
 async fn ending_after_a_lost_socket(
+    eyepop: FakeEyePop,
     unsent: usize,
     refusal: Option<(u16, Option<u32>)>,
 ) -> (Duration, usize) {
-    // A token is renewed during the longer waits.
-    let eyepop = FakeEyePop::answering(std::array::from_fn::<_, 1000, _>(|_| exchanged()));
     let (mut pipeline, later_openings) = FakePipeline::failing_all_but_the_first(refusal);
     let mut photos = vec![Photo::bytes(vec![0; 1024 * 1024])];
     photos.extend(vec![Photo::url(DOG); unsent]);
@@ -730,9 +735,9 @@ async fn ending_after_a_lost_socket(
 }
 
 async fn assert_unsent_photos_add_no_time(refusal: Option<(u16, Option<u32>)>) {
-    let (alone, openings_alone) = ending_after_a_lost_socket(0, refusal).await;
+    let (alone, openings_alone) = ending_after_a_lost_socket(renewing(), 0, refusal).await;
 
-    let (together, openings) = ending_after_a_lost_socket(200, refusal).await;
+    let (together, openings) = ending_after_a_lost_socket(renewing(), 200, refusal).await;
 
     assert!(
         together <= alone + Duration::from_secs(2),
@@ -762,4 +767,96 @@ async fn a_list_told_to_wait_past_its_deadline_ends_as_soon_as_one_photo_would()
 #[tokio::test(start_paused = true)]
 async fn a_list_whose_new_socket_never_opens_ends_as_soon_as_one_photo_would() {
     assert_unsent_photos_add_no_time(None).await;
+}
+
+async fn assert_unsent_photos_add_few_openings(refusal: Option<(u16, Option<u32>)>) {
+    let varied = || renewing().with_varied_jitter();
+    let (_, openings_alone) = ending_after_a_lost_socket(varied(), 0, refusal).await;
+
+    let (_, openings) = ending_after_a_lost_socket(varied(), 200, refusal).await;
+
+    assert!(
+        openings <= 2 * openings_alone,
+        "{openings}, alone {openings_alone}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn photos_out_of_step_open_about_as_often_as_one_when_told_to_wait() {
+    assert_unsent_photos_add_few_openings(Some((503, Some(1)))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn photos_out_of_step_open_about_as_often_as_one_when_told_nothing() {
+    assert_unsent_photos_add_few_openings(Some((503, None))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_dropped_socket_costs_only_the_photo_being_sent_a_try() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    // Too big for the pipe, so one photo at a time is on its way.
+    let photos = vec![Photo::bytes(vec![0; 64 * 1024]); 21];
+    let mut run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let retries = Arc::new(AtomicUsize::new(0));
+    let counted = retries.clone();
+    let reading = tokio::spawn(async move {
+        while let Some(event) = run.next().await {
+            if matches!(
+                event.unwrap(),
+                RunEvent::Status(status) if status.state == StatusState::Retrying
+            ) {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    });
+    let mut retries_by_drop = Vec::new();
+    for _ in 0..3 {
+        let server = socket_with_pop(&mut pipeline).await;
+        retries_by_drop.push(retries.load(Ordering::SeqCst));
+        sleep(Duration::from_secs(1)).await;
+        drop(server);
+    }
+
+    let mut server = socket_with_pop(&mut pipeline).await;
+    retries_by_drop.push(retries.load(Ordering::SeqCst));
+    for _ in 0..21 {
+        let (command, _) = set_source(&mut server).await;
+        let id = command["id"].as_str().unwrap().to_owned();
+        answer(&mut server, &id, 1).await;
+    }
+    reading.await.unwrap();
+
+    let by_drop: Vec<_> = retries_by_drop.windows(2).map(|at| at[1] - at[0]).collect();
+    assert_eq!(by_drop, [1, 1, 1]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sockets_that_close_before_a_photo_is_sent_are_opened_ever_less_often_until_it_gives_up() {
+    let mut pipeline = FakePipeline::new();
+    let mut run = running_list(&pipeline, &renewing(), vec![Photo::url(DOG); 20]);
+    let mut openings = 0;
+
+    let results = loop {
+        tokio::select! {
+            results = &mut run => break results,
+            server = socket_with_pop(&mut pipeline) => {
+                drop(server);
+                openings += 1;
+                assert!(openings < 100, "no end to the openings");
+            }
+        }
+    };
+
+    let failures = results
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|result| result.error);
+    let lost = failures.filter(|failure| {
+        failure
+            .as_ref()
+            .is_some_and(|failure| failure.code == ErrorCode::ConnectionFailed)
+    });
+    assert_eq!(lost.count(), 20);
 }

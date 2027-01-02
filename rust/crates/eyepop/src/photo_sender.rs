@@ -91,16 +91,16 @@ impl PhotoSender {
     ) -> Result<(), Error> {
         let Service { settings, .. } = self.client.service()?;
         let mut try_time = TryTime(settings.try_timeout);
-        let mut socket = try_time.count(self.shared_socket.socket()).await?;
         let mut open_source = {
-            let mut photos_sent = self.turn(tries).await;
-            // A socket lost while the photo waited is no failed try: it was never sent. The turn
-            // is given back first, so that no photo waits behind this one's opening.
-            if socket.is_closed() {
-                drop(photos_sent);
-                socket = try_time.count(self.shared_socket.socket()).await?;
-                photos_sent = self.turn(tries).await;
-            }
+            // A socket lost while the photo waited for its turn is no failed try: it was never
+            // sent. The turn is given back first, so that no photo waits behind this one's opening.
+            let (socket, mut photos_sent) = loop {
+                let socket = try_time.count(self.shared_socket.socket()).await?;
+                let photos_sent = self.turn(tries).await;
+                if !socket.is_closed() {
+                    break (socket, photos_sent);
+                }
+            };
             let open_file = self.client.open_file();
             let PhotoOrigin { set_source, media } = origin_of(&photo.image, open_file).await?;
             *photos_sent += 1;
@@ -108,6 +108,7 @@ impl PhotoSender {
             let command = photo.options.set_source(&id, set_source);
             let asking = socket.ask_with_media(&id, &command, media);
             let (answers, written) = try_time.wait_for(asking).await?;
+            socket.carries_a_source();
             let open_source = OpenSource::new(socket, id, answers);
             // The turn lasts until the photo has left, so that the next one's try does not count
             // the wait behind it. A socket that is lost says so in the answers.

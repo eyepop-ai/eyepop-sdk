@@ -104,7 +104,7 @@ pub(crate) async fn try_until<Answer>(
     timeout_at(try_ends_at, trying).await.map_err(timed_out)?
 }
 
-fn wait_before_next_try(failures: u32, share: f64, retry_after: Duration) -> Duration {
+pub(crate) fn wait_before_next_try(failures: u32, share: f64, retry_after: Duration) -> Duration {
     let doublings = 2_u32.saturating_pow(failures);
     let doubled = FIRST_WAIT_UP_TO.saturating_mul(doublings);
     let up_to = doubled.min(LONGEST_WAIT);
