@@ -18,6 +18,7 @@ use crate::socket::{OpenWebSocket, WebSocket};
 use crate::{ErrorCode, Media, Photo, Run, RunEndReason, RunEvent, SourceOptions, StatusState};
 
 const VIDEO: &str = "https://example.com/clip.mp4";
+const CAMERA: &str = "rtsp://front-door";
 
 struct ServerSocket {
     url: String,
@@ -390,6 +391,68 @@ async fn a_started_video_fails_when_its_connection_drops() {
     assert_eq!(failures, [ErrorCode::ConnectionFailed]);
     let mut pipeline = serving.await.unwrap();
     assert!(pipeline.opened.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_livestream_connects_again_and_keeps_counting_compute_units() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, CAMERA);
+    tokio::spawn(async move {
+        let mut first_server = pipeline.next_socket().await;
+        first_server.start_source().await;
+        let usage = json!({ "type": "usage", "milliComputeUnits": 500 });
+        first_server.send_for_source(usage).await;
+        first_server.close("pipeline_stopped").await;
+        let mut second_server = pipeline.next_socket().await;
+        second_server.start_source().await;
+        let usage = json!({ "type": "usage", "milliComputeUnits": 250 });
+        second_server.send_for_source(usage).await;
+        second_server.end_source().await;
+        sleep(Duration::from_secs(600)).await;
+    });
+
+    let events = events_of(run).await;
+
+    assert_eq!(state_of(&events[0]), Some(StatusState::Retrying));
+    let compute_units = match events.last() {
+        Some(Ok(RunEvent::End(end))) => Some(end.compute_units),
+        _ => None,
+    };
+    assert_eq!(compute_units, Some(0.75), "{events:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_livestream_keeps_trying_past_the_timeout() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let config = with_key_and_timeout(5);
+    let client = eyepop.client_with(config, pipeline.open_web_socket.clone());
+    let run = client.run("eyepop.person", CAMERA);
+    tokio::spawn(events_of(run));
+    let started_at = Instant::now();
+
+    while started_at.elapsed() < Duration::from_secs(20) {
+        let mut server = pipeline.next_socket().await;
+        server.accept_source().await;
+    }
+}
+
+#[tokio::test]
+async fn a_camera_failure_fails_even_a_livestream() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, CAMERA);
+    serving(pipeline, |mut server| async move {
+        server.start_source().await;
+        let end = json!({ "type": "end", "reason": "error", "message": "no signal" });
+        server.send_for_source(end).await;
+    });
+
+    let events = events_of(run).await;
+
+    let failures: Vec<_> = events.iter().filter_map(failure_of).collect();
+    assert_eq!(failures, [ErrorCode::SourceFailed]);
 }
 
 #[tokio::test(start_paused = true)]

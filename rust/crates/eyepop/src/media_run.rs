@@ -1,7 +1,9 @@
+use std::time::Duration;
+
 use serde_json::json;
 use tokio::runtime::Handle;
 
-use crate::playback::{Playback, end_of, on_message};
+use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::{Command, EndMessageReason, Message};
 use crate::retry::{Tries, try_once};
 use crate::run_event::Report;
@@ -66,7 +68,13 @@ pub(crate) async fn play_media(
         return Err(Error::new(ErrorCode::PathUnsupported, message));
     }
     let settings = client.service()?.settings;
-    let mut tries = Tries::within(settings.timeout);
+    let is_livestream = media.is_livestream();
+    let deadline = if is_livestream {
+        Duration::MAX
+    } else {
+        settings.timeout
+    };
+    let mut tries = Tries::within(deadline);
     let source = Source::Media(Box::new(media.clone()));
     let mut media_run = MediaRun {
         client: &client,
@@ -78,13 +86,16 @@ pub(crate) async fn play_media(
     };
     loop {
         let starting = media_run.start();
-        match try_once(settings.try_timeout, starting).await {
-            Ok(started) => return media_run.play_to_end(started).await,
-            Err(failure) => {
-                let report = &media_run.report;
-                tries.wait_after(failure, client.random(), report).await?;
-            }
-        }
+        let failure = match try_once(settings.try_timeout, starting).await {
+            Ok(started) => match media_run.play_to_end(started).await {
+                // A new connection plays a video from the start, so its predictions would come twice.
+                Err(failure) if is_livestream => failure,
+                outcome => return outcome,
+            },
+            Err(failure) => failure,
+        };
+        let report = &media_run.report;
+        tries.wait_after(failure, client.random(), report).await?;
     }
 }
 
@@ -112,6 +123,8 @@ struct Started {
 impl MediaRun<'_> {
     /// Opens a socket, sets the Pop and the source, and reads until EyePop plays it.
     async fn start(&mut self) -> Result<Started, Error> {
+        let playback_so_far = self.playback.clone();
+        self.playback = on_drop(playback_so_far);
         let socket = self.client.open_socket().await?;
         let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": self.pop });
         let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;

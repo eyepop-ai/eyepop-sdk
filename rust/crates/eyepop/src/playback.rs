@@ -138,6 +138,17 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
     }
 }
 
+/// A new connection counts compute units and dropped frames from zero.
+pub(crate) fn on_drop(playback: Playback) -> Playback {
+    Playback {
+        units_before: playback.units_before + playback.units_now,
+        units_now: 0,
+        frames_dropped_before: dropped_frames_of(&playback),
+        frames_dropped_now: None,
+        ..playback
+    }
+}
+
 pub(crate) fn end_of(playback: &Playback) -> RunEnd {
     RunEnd {
         compute_units: compute_units_of(playback),
@@ -184,7 +195,7 @@ fn frames_dropped_in(info: &Map<String, Value>) -> Option<i64> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Playback, end_of, on_message};
+    use super::{Playback, end_of, on_drop, on_message};
     use crate::server_message::server_message_of;
     use crate::{Media, RunEndReason, RunEvent, Source, StatusState};
 
@@ -258,6 +269,26 @@ mod tests {
         let (playback, _) = played([warning]);
 
         assert_eq!(end_of(&playback).dropped_frames, Some(7));
+    }
+
+    #[test]
+    fn the_end_of_a_livestream_has_the_frames_skipped_on_every_connection() {
+        let info = json!({ "code": "frames_dropped", "total": 7 });
+        let warning = json!({ "type": "warning", "info": info });
+        let end = json!({ "type": "end", "reason": "eos", "droppedFrames": 5 });
+        let (first_connection, _) = played([warning]);
+        let reconnected = on_drop(first_connection);
+        let text = {
+            let mut end = end;
+            end["id"] = "source-1".into();
+            end.to_string()
+        };
+        let received = server_message_of(&text).unwrap().unwrap();
+        let source = Source::Media(Box::new(Media::url("rtsp://front-door")));
+
+        let step = on_message(reconnected, received, &source);
+
+        assert_eq!(end_of(&step.playback).dropped_frames, Some(12));
     }
 
     #[test]

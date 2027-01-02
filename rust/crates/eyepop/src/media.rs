@@ -25,6 +25,16 @@ impl Media {
         }
     }
 
+    pub(crate) fn is_livestream(&self) -> bool {
+        let has_a_livestream_scheme = || {
+            let scheme = scheme_of(&self.address).unwrap_or_default();
+            ["rtsp", "rtsps", "rtmp", "rtmps"]
+                .iter()
+                .any(|live| scheme.eq_ignore_ascii_case(live))
+        };
+        self.options.live.unwrap_or_else(has_a_livestream_scheme)
+    }
+
     pub(crate) fn set_source(&self, id: &str) -> Command {
         let SourceOptions {
             params,
@@ -114,5 +124,26 @@ mod tests {
         let paths = written.map(is_path);
 
         assert_eq!(paths, [true, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_livestream_is_told_by_its_scheme_or_the_live_option() {
+        let told = [
+            ("rtsp://front-door", None, true),
+            ("RTMPS://front-door", None, true),
+            ("https://example.com/clip.mp4", None, false),
+            ("https://example.com/camera", Some(true), true),
+            ("rtsp://front-door", Some(false), false),
+        ];
+        let is_livestream = |(address, live, _): (&str, Option<bool>, bool)| {
+            let mut media = Media::url(address);
+            media.options.live = live;
+            media.is_livestream()
+        };
+
+        let livestreams = told.map(is_livestream);
+
+        let expected = told.map(|(_, _, livestream)| livestream);
+        assert_eq!(livestreams, expected);
     }
 }
