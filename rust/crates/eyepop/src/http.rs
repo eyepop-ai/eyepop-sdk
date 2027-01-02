@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, RETRY_AFTER, USER_AGENT};
 use reqwest::multipart::Form;
-use reqwest::{Request, RequestBuilder, Response, Url};
+use reqwest::{Request, RequestBuilder, Response, Url, redirect};
 use serde::de::DeserializeOwned;
 
 use crate::refusal::refusal_of;
@@ -26,7 +26,11 @@ pub(crate) struct Http {
 pub(crate) fn new_http(execute: Execute, user_agent: Option<String>) -> Result<Http, Error> {
     let client_builder = reqwest::Client::builder();
     let client = client_builder.build().map_err(lost)?;
-    let socket_client_builder = reqwest::Client::builder().http1_only();
+    // A redirect would carry the token, which is in the subprotocols, to another host.
+    let no_redirects = redirect::Policy::none();
+    let socket_client_builder = reqwest::Client::builder()
+        .http1_only()
+        .redirect(no_redirects);
     let socket_client = socket_client_builder.build().map_err(lost)?;
     Ok(Http {
         client,

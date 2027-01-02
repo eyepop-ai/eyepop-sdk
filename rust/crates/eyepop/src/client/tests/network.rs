@@ -4,6 +4,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::StreamExt;
 use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_hdr_async;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
@@ -66,4 +67,31 @@ async fn a_tls_socket_with_two_crypto_providers_compiled_in_fails_without_a_pani
 
     let code = failure.map(|failure| failure.code);
     assert_eq!(code, Some(ErrorCode::ConnectionFailed));
+}
+
+// The subprotocols of the opening hold the token, and reqwest only strips `Authorization` from a
+// request it sends on to another host.
+#[tokio::test]
+async fn a_redirected_socket_is_not_followed() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let other_host = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = client_of("http", &listener);
+    let location = other_host.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut connection, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        let received = connection.read(&mut request).await.unwrap();
+        assert!(received > 0);
+        let redirect = format!(
+            "HTTP/1.1 302 Found\r\nlocation: http://{location}/\r\ncontent-length: 0\r\n\r\n"
+        );
+        connection.write_all(redirect.as_bytes()).await.unwrap();
+    });
+    let followed = tokio::spawn(async move { drop(other_host.accept().await) });
+
+    let failure = client.open_socket().await.err();
+
+    let code = failure.map(|failure| failure.code);
+    assert_eq!(code, Some(ErrorCode::UnexpectedAnswer));
+    assert!(!followed.is_finished());
 }
