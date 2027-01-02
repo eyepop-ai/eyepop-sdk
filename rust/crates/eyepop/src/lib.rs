@@ -9,15 +9,22 @@ mod error;
 mod error_code;
 mod http;
 mod local_file;
+mod media;
+mod media_run;
 mod photo;
 mod photo_answer;
 mod pipeline_api;
+mod playback;
 mod pop;
 mod refusal;
 mod result;
 mod retry;
 mod run;
+mod run_event;
+mod server_message;
 mod settings;
+mod socket;
+mod source_options;
 mod status_state;
 mod token_store;
 
@@ -25,11 +32,14 @@ pub use client::Client;
 pub use config::Config;
 pub use error::Error;
 pub use error_code::ErrorCode;
+pub use media::Media;
 pub use photo::{Photo, Source};
 pub use pop::PopInput;
 pub use protocol::Pop;
 pub use result::Result;
 pub use run::{IntoRun, Run};
+pub use run_event::{RunEnd, RunEndReason, RunEvent, Status};
+pub use source_options::SourceOptions;
 pub use status_state::StatusState;
 
 pub fn version() -> &'static str {

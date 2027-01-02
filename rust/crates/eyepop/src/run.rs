@@ -1,21 +1,74 @@
 use std::future::IntoFuture;
+use std::marker::PhantomData;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 use bytes::Bytes;
+use futures_core::Stream;
+use futures_util::StreamExt;
+use tokio::sync::mpsc;
 
 use crate::http::BoxFuture;
-use crate::{Client, Error, Photo, PopInput};
+use crate::media_run::play_media;
+use crate::{Client, Error, ErrorCode, Media, Photo, PopInput, RunEnd, RunEndReason, RunEvent};
 
-#[must_use = "a run does nothing until it is awaited"]
-pub struct Run<Output> {
-    playing: BoxFuture<Result<Output, Error>>,
+#[must_use = "a run does nothing until it is awaited or its stream is read"]
+pub struct Run<Output = ()> {
+    playing: Option<BoxFuture<Result<(), Error>>>,
+    reported: mpsc::Receiver<RunEvent>,
+    failure: Option<Error>,
+    output: PhantomData<fn() -> Output>,
+}
+
+impl<Output> Run<Output> {
+    fn new<Playing>(play: impl FnOnce(mpsc::Sender<RunEvent>) -> Playing) -> Self
+    where
+        Playing: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        let (report, reported) = mpsc::channel(1);
+        let playing: BoxFuture<_> = Box::pin(play(report));
+        Self {
+            playing: Some(playing),
+            reported,
+            failure: None,
+            output: PhantomData,
+        }
+    }
+}
+
+impl<Output> Stream for Run<Output> {
+    type Item = Result<RunEvent, Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context) -> Poll<Option<Self::Item>> {
+        if let Some(playing) = &mut self.playing
+            && let Poll::Ready(outcome) = playing.as_mut().poll(context)
+        {
+            self.playing = None;
+            self.failure = outcome.err();
+        }
+        match self.reported.poll_recv(context) {
+            Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
+            Poll::Ready(None) => Poll::Ready(self.failure.take().map(Err)),
+            Poll::Pending => Poll::Pending,
+        }
+    }
 }
 
 impl IntoFuture for Run<crate::Result> {
     type Output = Result<crate::Result, Error>;
     type IntoFuture = BoxFuture<Self::Output>;
 
-    fn into_future(self) -> Self::IntoFuture {
-        self.playing
+    fn into_future(mut self) -> Self::IntoFuture {
+        let answering = async move {
+            while let Some(event) = self.next().await {
+                if let RunEvent::Result(result) = event? {
+                    return Ok(result);
+                }
+            }
+            let message = "The result of this run was already read from its stream.".to_owned();
+            Err(Error::new(ErrorCode::InvalidRequest, message))
+        };
+        Box::pin(answering)
     }
 }
 
@@ -38,9 +91,19 @@ impl sealed::Sealed for Photo {
     type Output = crate::Result;
 
     fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
-        let sending = async move { client.send_photo(pop, self).await };
-        let playing = Box::pin(sending);
-        Run { playing }
+        Run::new(|report| async move {
+            let result = client.send_photo(pop, self, &report).await?;
+            let run_end = RunEnd {
+                compute_units: result.compute_units,
+                reason: RunEndReason::Eos,
+                dropped_frames: None,
+            };
+            let events = [RunEvent::Result(result), RunEvent::End(run_end)];
+            for event in events {
+                let _ = report.send(event).await;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -59,5 +122,31 @@ impl sealed::Sealed for Bytes {
     fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
         let photo = Photo::from(self);
         photo.into_run(client, pop)
+    }
+}
+
+impl sealed::Sealed for Media {
+    type Output = ();
+
+    fn into_run(self, client: Client, pop: PopInput) -> Run {
+        Run::new(|report| play_media(client, pop, self, report))
+    }
+}
+
+impl sealed::Sealed for &str {
+    type Output = ();
+
+    fn into_run(self, client: Client, pop: PopInput) -> Run {
+        let media = Media::url(self);
+        media.into_run(client, pop)
+    }
+}
+
+impl sealed::Sealed for String {
+    type Output = ();
+
+    fn into_run(self, client: Client, pop: PopInput) -> Run {
+        let media = Media::url(self);
+        media.into_run(client, pop)
     }
 }

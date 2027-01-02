@@ -16,7 +16,10 @@ use super::{Client, Dependencies};
 use crate::http::{BoxFuture, Execute};
 use crate::local_file::ReadFile;
 use crate::retry::Random;
+use crate::socket::OpenWebSocket;
 use crate::{Config, Error, ErrorCode, Photo};
+
+mod streaming;
 
 const EXCHANGE_URL: &str = "https://compute.eyepop.ai/v1/auth/authenticate";
 const PHOTO_URL: &str = "https://pipeline.eyepop.ai/api/v1/pipeline";
@@ -91,6 +94,11 @@ impl FakeEyePop {
     }
 
     fn client(&self, config: Config) -> Client {
+        let no_pipeline: OpenWebSocket = Arc::new(|_| unreachable!("no socket in this test"));
+        self.client_with(config, no_pipeline)
+    }
+
+    fn client_with(&self, config: Config, open_web_socket: OpenWebSocket) -> Client {
         let fake = self.clone();
         let execute = move |_: reqwest::Client, request: reqwest::Request| {
             let answering = fake.clone().answer(request);
@@ -103,6 +111,7 @@ impl FakeEyePop {
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
+            open_web_socket,
             read_file,
             random,
         };

@@ -100,7 +100,7 @@ impl TokenStore {
         state.exchange.clone()
     }
 
-    fn refuse(&self, token: String) {
+    pub(crate) fn refuse(&self, token: String) {
         self.state().refused.insert(token);
     }
 
