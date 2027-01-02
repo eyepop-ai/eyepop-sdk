@@ -155,7 +155,7 @@ async fn a_long_upload_is_not_taken_for_a_silent_socket() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stalled_upload_is_taken_for_a_silent_socket() {
+async fn a_chunk_sent_earlier_does_not_keep_a_silent_socket_open() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
     let (mut camera, reader) = duplex(64);
@@ -166,13 +166,13 @@ async fn a_stalled_upload_is_taken_for_a_silent_socket() {
     server.give_send(100).await;
     camera.write_all(b"frame").await.unwrap();
     server.chunk().await;
-    let stalled_at = Instant::now();
+    let last_chunk_at = Instant::now();
 
     let events = playing.await.unwrap();
 
     let failures: Vec<_> = events.iter().filter_map(failure_of).collect();
     assert_eq!(failures, [ErrorCode::ConnectionFailed]);
-    assert!(stalled_at.elapsed() <= Duration::from_secs(60));
+    assert!(last_chunk_at.elapsed() <= Duration::from_secs(60));
 }
 
 #[tokio::test(start_paused = true)]
