@@ -21,8 +21,8 @@ public sealed record FrameOptions
 public sealed record FrameBox(double X, double Y, double Width, double Height)
 {
     /// <summary>The box of a predicted object.</summary>
-    /// <param name="predicted">An object of a prediction, such as a person.</param>
-    /// <exception cref="EyePopException">The object has no box.</exception>
+    /// <param name="predicted">An object with its X, Y, Width and Height set, such as a person.</param>
+    /// <exception cref="EyePopException">One of the four is missing: <see cref="ErrorCode.InvalidRequest"/>.</exception>
     public static FrameBox Around(PredictedObject predicted) =>
         predicted is { X: { } x, Y: { } y, Width: { } width, Height: { } height }
             ? new FrameBox(x, y, width, height)
