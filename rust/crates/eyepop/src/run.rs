@@ -3,6 +3,7 @@ use std::marker::PhantomData;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
@@ -381,7 +382,7 @@ impl sealed::Sealed for Media {
             pipeline,
         } = connected;
         Run::new(pipeline, |report, end_if_closed| {
-            play_media(client, pop, self, report, end_if_closed)
+            play_media(client, pop, self, report, end_if_closed, Arc::default())
         })
     }
 }

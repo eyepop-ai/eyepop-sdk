@@ -142,7 +142,7 @@ impl Client {
             Image::Local(local_image) if !photo.options.records() => local_image,
             // The plain request cannot carry it, so it goes over a socket of its own.
             _ => {
-                let sender = PhotoSender::new(self.clone(), pop);
+                let sender = PhotoSender::new(self.clone(), pop, Arc::default());
                 let mut answer = PhotoAnswer::default();
                 return sender.send(&photo, report, &mut answer).await;
             }
