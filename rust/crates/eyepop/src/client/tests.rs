@@ -11,6 +11,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use serde_json::{Value, json};
+use tokio::time::sleep;
 use tokio::time::{Instant, advance};
 
 use super::{Client, Dependencies};
@@ -202,7 +203,15 @@ fn open_fake_file(path: PathBuf) -> BoxFuture<io::Result<ByteStream>> {
         let stream: ByteStream = Box::pin(bytes);
         stream
     });
-    let opening = async move { stream };
+    let is_slow = path.ends_with("slow.jpg");
+    let opening = async move {
+        if is_slow {
+            sleep(Duration::from_secs(5)).await;
+            let dog: ByteStream = Box::pin(b"dog".as_slice());
+            return Ok(dog);
+        }
+        stream
+    };
     Box::pin(opening)
 }
 

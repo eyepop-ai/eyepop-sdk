@@ -40,6 +40,18 @@ struct Openings {
     failed_in_a_row: u32,
 }
 
+impl Openings {
+    /// Counts one more failed opening, which sets when the next may follow.
+    fn refusal(&mut self, failure: Error, share: f64) -> Refusal {
+        let wait = wait_before_next_try(self.failed_in_a_row, share, failure.retry_after());
+        self.failed_in_a_row = self.failed_in_a_row.saturating_add(1);
+        Refusal {
+            not_before: Instant::now() + wait.max(LEAST_BETWEEN_OPENINGS),
+            failure,
+        }
+    }
+}
+
 impl SharedSocket {
     pub(crate) fn new(client: Client, pop: PopInput) -> Self {
         Self {
@@ -64,20 +76,16 @@ impl SharedSocket {
             try_once(try_timeout, self.client.open_pipeline(&self.pop)).await
         };
         let opened = opening.await;
-        opened.map_err(|failure| self.refusal(failure, &mut self.openings().failed_in_a_row))
+        opened.map_err(|failure| {
+            let share = self.share();
+            self.openings().refusal(failure, share)
+        })
     }
 
-    fn refusal(&self, failure: Error, failed_in_a_row: &mut u32) -> Refusal {
-        let share = self
-            .client
-            .service()
-            .map_or(1.0, |service| (service.random)());
-        let wait = wait_before_next_try(*failed_in_a_row, share, failure.retry_after());
-        *failed_in_a_row = failed_in_a_row.saturating_add(1);
-        Refusal {
-            not_before: Instant::now() + wait.max(LEAST_BETWEEN_OPENINGS),
-            failure,
-        }
+    /// A random share of the longest wait.
+    fn share(&self) -> f64 {
+        let service = self.client.service();
+        service.map_or(1.0, |service| (service.random)())
     }
 
     fn current_opening(&self) -> Opening {
@@ -88,7 +96,7 @@ impl SharedSocket {
                     *openings = Openings::default();
                 } else {
                     let lost = Error::own(ErrorCode::ConnectionFailed);
-                    let refusal = self.refusal(lost, &mut openings.failed_in_a_row);
+                    let refusal = openings.refusal(lost, self.share());
                     openings.latest = Arc::new(OnceCell::new_with(Some(Err(refusal))));
                 }
             }

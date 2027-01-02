@@ -861,6 +861,58 @@ async fn sockets_that_close_before_a_photo_is_sent_are_opened_ever_less_often_un
     assert_eq!(lost.count(), 20);
 }
 
+/// Runs three photos until one has ended and the socket is lost, with every later Pop refused as
+/// `queue_full`.
+async fn results_when_each_later_pop_finds_the_queue_full() -> Vec<crate::Result> {
+    let mut pipeline = FakePipeline::new();
+    let run = running_list(&pipeline, &renewing(), vec![Photo::url(DOG); 3]);
+    let mut server = socket_with_pop(&mut pipeline).await;
+    let first_id = photo_id(&mut server, DOG).await;
+    for _ in 0..2 {
+        photo_id(&mut server, DOG).await;
+    }
+    answer(&mut server, &first_id, 1).await;
+    sleep(Duration::from_millis(100)).await;
+    drop(server);
+
+    let mut run = run;
+    loop {
+        tokio::select! {
+            results = &mut run => return results.unwrap().unwrap(),
+            mut refusing = pipeline.next_socket() => {
+                refusing.command().await;
+                let queue_full = json!({ "type": "error", "error": "queue_full" });
+                send_for(&mut refusing, "pop", queue_full).await;
+            }
+        }
+    }
+}
+
+/// A photo that waits for room without ever pausing would hang the test, so it runs on a thread
+/// of its own that the test gives up on.
+#[test]
+fn a_photo_that_was_never_sent_does_not_wait_for_room() {
+    let (ended, outcome) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        let results = runtime.block_on(results_when_each_later_pop_finds_the_queue_full());
+        ended.send(results).unwrap();
+    });
+
+    let results = outcome.recv_timeout(Duration::from_secs(20)).unwrap();
+
+    let codes: Vec<_> = results
+        .into_iter()
+        .map(|result| result.error.map(|failure| failure.code))
+        .collect();
+    let refused = Some(ErrorCode::QueueFull);
+    assert_eq!(codes, [None, refused.clone(), refused]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn every_unit_the_end_of_a_dropped_pipeline_counts_has_its_result() {
     let eyepop = FakeEyePop::answering([exchanged()]);
@@ -894,4 +946,35 @@ async fn every_unit_the_end_of_a_dropped_pipeline_counts_has_its_result() {
     }
 
     assert_eq!(of_results, of_end);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_whose_socket_is_lost_while_its_file_is_read_is_not_counted_as_failed() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let photos = vec![Photo::url(DOG), Photo::file("photos/slow.jpg")];
+    let mut run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let reading = tokio::spawn(async move {
+        let mut retries = 0;
+        while let Some(event) = run.next().await {
+            retries += usize::from(matches!(
+                event.unwrap(),
+                RunEvent::Status(status) if status.state == StatusState::Retrying
+            ));
+        }
+        retries
+    });
+    let mut server = socket_with_pop(&mut pipeline).await;
+    photo_id(&mut server, DOG).await;
+    sleep(Duration::from_secs(1)).await;
+    drop(server);
+
+    let mut reconnected = socket_with_pop(&mut pipeline).await;
+    for _ in 0..2 {
+        let (command, _) = set_source(&mut reconnected).await;
+        let id = command["id"].as_str().unwrap().to_owned();
+        answer(&mut reconnected, &id, 1).await;
+    }
+
+    assert_eq!(reading.await.unwrap(), 1);
 }
