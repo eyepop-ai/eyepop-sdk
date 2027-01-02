@@ -1172,15 +1172,16 @@ test('a photo that fails gives a result with its error, and the others succeed',
   assert.equal(list.results.length, 2)
 })
 
-test('a failure that stops every item keeps the results of a list that had finished and fails the rest', async (t) => {
-  const list = runList(t, [new Uint8Array([0]), new Uint8Array([1]), new Uint8Array([2])])
+test('a failure for the whole list keeps the finished results and does not send a photo that waits for room', async (t) => {
+  const list = runList(t, numbered(3))
   const one = await upload(list, 0, 0)
   const two = await upload(list, 0, 1)
-  ;(await upload(list, 0, 2)).takes()
-
+  ;(await upload(list, 0, 2)).refused('queue_full')
   one.sees('one')
   one.ends()
+  ;(await upload(list, 0, 3)).refused('queue_full')
   await settle()
+
   two.refused('unauthorized')
   const results = await list.run
   await settle()
@@ -1190,61 +1191,110 @@ test('a failure that stops every item keeps the results of a list that had finis
     [undefined, 'unauthorized', 'unauthorized'],
   )
   assert.deepEqual(await labelsOf(results), [['one'], [], []])
-  assert.equal(list.results.length, 3)
-  assert.deepEqual([list.finishes, list.sockets.length], [['end eos'], 1])
+  assert.equal(list.socket().sent('setSource').length, 4)
+  assert.deepEqual([list.results.length, list.finishes], [3, ['end eos']])
 })
 
-test('a livestream of a list that had results keeps its mediaId and compute units when such a failure stops it', async (t) => {
-  const list = runList(t, [{ media: camera, mediaCacheSeconds: 60 }, 'rtsp://back-door'])
-  const totals: number[] = []
-  list.run.on('end', ({ computeUnits }) => totals.push(computeUnits))
-  await settle()
-
-  list.socket(0).says({ ...start, mediaId: 'recorded' })
-  list.socket(0).says({ type: 'usage', id, milliComputeUnits: 500 })
-  list.socket(0).says(prediction)
-  await settle()
-  list.socket(1).says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
-  await settle()
-
-  const stopped = list.results.find(({ source, error }) => error && source !== 'rtsp://back-door')
-  assert.deepEqual([stopped?.error?.code, stopped?.mediaId, stopped?.computeUnits], ['unauthorized', 'recorded', 0.5])
-  assert.deepEqual([list.results.length, totals, list.finishes], [3, [0.5], ['end eos']])
-})
-
-test('a photo whose end arrived just before such a failure keeps its result and counts as the list having worked', async (t) => {
+test('a photo with a prediction counts as worked and goes on after a failure for the whole list', async (t) => {
   const list = runList(t, [...twoPhotos()])
   const one = await upload(list, 0, 0)
   const two = await upload(list, 0, 1)
 
   one.sees('one')
+  two.refused('unauthorized')
+  await settle()
+  one.ends()
+  const results = await list.run
+
+  assert.deepEqual(
+    results.map(({ error }) => error?.code),
+    [undefined, 'unauthorized'],
+  )
+  assert.deepEqual(await labelsOf(results), [['one'], []])
+})
+
+test('a photo whose end arrived just before a failure for the whole list counts as worked', async (t) => {
+  const list = runList(t, [...twoPhotos()])
+  const one = await upload(list, 0, 0)
+  const two = await upload(list, 0, 1)
+
   one.ends()
   two.refused('unauthorized')
   const results = await list.run
 
   assert.deepEqual(
-    results.map(({ error, computeUnits }) => [error?.code, computeUnits]),
-    [
-      [undefined, 1],
-      ['unauthorized', 0],
-    ],
+    results.map(({ error }) => error?.code),
+    [undefined, 'unauthorized'],
   )
 })
 
-test('a photo waiting after queue_full is not sent again once such a failure stops the list', async (t) => {
-  const list = runList(t, numbered(3))
+test('a livestream of a list goes on after a failure for the whole list, and the list ends when it does', async (t) => {
+  const list = runList(t, [camera, 'rtsp://back-door'])
+  const totals: number[] = []
+  list.run.on('end', ({ computeUnits }) => totals.push(computeUnits))
+  await settle()
+  list.socket(0).says(start)
+  list.socket(0).says(prediction)
+  await settle()
+
+  list.socket(1).says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
+  await settle()
+  list.socket(0).says(prediction)
+  await settle()
+  const beforeItsEnd = [...list.finishes]
+  list.socket(0).says({ type: 'end', id, reason: 'eos', milliComputeUnits: 800 })
+  await settle()
+
+  assert.deepEqual(
+    list.results.map(({ error }) => error?.code),
+    [undefined, 'unauthorized', undefined],
+  )
+  assert.deepEqual([beforeItsEnd, list.finishes, totals], [[], ['end eos'], [0.8]])
+})
+
+test('a photo still waiting for its socket to open is not sent after a failure for the whole list', async (t) => {
+  const unanswered: Message = { type: 'pong', id: 'pop' }
+  const list = runList(t, [camera, photo], { refusedPop: unanswered })
+  await settle()
+  const answerPop = (socket: number) => list.socket(socket).says({ type: 'result', id: 'pop' })
+  answerPop(0)
+  await settle()
+  list.socket(0).says(start)
+  list.socket(0).says(prediction)
+  list.socket(0).says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
+  await settle()
+
+  answerPop(1)
+  await settle()
+
+  assert.deepEqual(list.socket(1).sent('setSource'), [])
+})
+
+test('a photo waiting to be sent again does not connect again after a failure for the whole list', async (t) => {
+  const wait = useFakeTime()
+  const list = runList(t, [camera, photo])
+  await upload(list, 1, 0)
+  list.socket(0).says(start)
+  list.socket(0).says(prediction)
+  list.socket(0).says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
+  await settle()
+
+  list.socket(1).drops()
+  await wait(1000)
+
+  assert.equal(list.sockets.length, 2)
+})
+
+test('a failure for the whole list after only failed items still fails the list', async (t) => {
+  const list = runList(t, [...twoPhotos()])
   const one = await upload(list, 0, 0)
   const two = await upload(list, 0, 1)
-  ;(await upload(list, 0, 2)).refused('queue_full')
-  one.ends()
-  ;(await upload(list, 0, 3)).refused('queue_full')
-  await settle()
 
+  one.ends('error')
+  await settle()
   two.refused('unauthorized')
-  await list.run
-  await settle()
 
-  assert.equal(list.socket().sent('setSource').length, 4)
+  await assert.rejects(list.run, { code: 'unauthorized' })
 })
 
 test('a Pop that no item could use fails the whole list with one error', async (t) => {

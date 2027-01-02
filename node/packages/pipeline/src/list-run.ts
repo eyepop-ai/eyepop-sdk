@@ -1,23 +1,24 @@
 import { type ErrorCode, EyePopError } from './error.ts'
 import type { Player } from './media-run.ts'
-import type { PhotoListener } from './photo-sender.ts'
 import { sumOfReported } from './playback.ts'
 import type { Played, Report } from './run-stream.ts'
 import type { Result, Run, Source } from './types.ts'
 
-export type ItemListener = PhotoListener & Required<Pick<Player, 'onFailure'>>
-type StartItem = (source: Source, listener: ItemListener) => Run
+export type OnFailure = NonNullable<Player['onFailure']>
+type StartItem = (source: Source, onFailure: OnFailure) => Run
+
+export interface ListSoFar {
+  readonly state: { anyItemWorked: boolean; failure?: EyePopError }
+}
 
 interface ListRun {
   readonly start: StartItem
   readonly report: Report
   readonly itemsStop: AbortSignal
-  readonly listFailure: AbortController
-  readonly state: { anyItemWorked: boolean }
+  readonly listSoFar: ListSoFar
 }
 
 interface ItemState {
-  photoAnswered?: boolean
   latest?: Result
   mediaId?: string
   droppedBeforeFailure?: number | undefined
@@ -41,7 +42,23 @@ const codesThatFailEveryItem: string[] = [
   'ability_unavailable',
 ] satisfies ErrorCode[]
 
-function failsEveryItem(error: unknown): boolean {
+export function newListSoFar(): ListSoFar {
+  return { state: { anyItemWorked: false } }
+}
+
+export function noteWorked({ state }: ListSoFar): void {
+  state.anyItemWorked = true
+}
+
+export function noteFailure({ state }: ListSoFar, error: unknown): void {
+  if (state.anyItemWorked && failsEveryItem(error)) state.failure ??= error
+}
+
+export function throwIfListFailed({ state }: ListSoFar): void {
+  if (state.failure) throw state.failure
+}
+
+function failsEveryItem(error: unknown): error is EyePopError {
   return error instanceof EyePopError && codesThatFailEveryItem.includes(error.code)
 }
 
@@ -50,12 +67,11 @@ export async function playList(
   start: StartItem,
   report: Report,
   stop: AbortSignal,
+  listSoFar: ListSoFar,
 ): Promise<Played<Result[]>> {
-  const listFailure = new AbortController()
   const listOver = new AbortController()
   const itemsStop = AbortSignal.any([stop, listOver.signal])
-  const state = { anyItemWorked: false }
-  const listRun: ListRun = { start, report, itemsStop, listFailure, state }
+  const listRun: ListRun = { start, report, itemsStop, listSoFar }
   try {
     const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
     const outcomes = await Promise.all(outcomesComing)
@@ -69,27 +85,13 @@ export async function playList(
   }
 }
 
-function outcomeOf(listRun: ListRun, source: Source): Promise<Outcome> {
-  const { start, report, itemsStop, listFailure } = listRun
+function outcomeOf({ start, report, itemsStop, listSoFar }: ListRun, source: Source): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const state: ItemState = {}
-    const item = start(source, {
-      onFailure: ({ droppedFrames }) => {
-        state.droppedBeforeFailure = droppedFrames
-      },
-      onPhotoAnswered: () => {
-        state.photoAnswered = true
-        listRun.state.anyItemWorked = true
-      },
-      onTryFailed: (error) => {
-        if (listRun.state.anyItemWorked && failsEveryItem(error)) listFailure.abort(error)
-      },
+    const item = start(source, ({ droppedFrames }) => {
+      state.droppedBeforeFailure = droppedFrames
     })
     itemsStop.addEventListener('abort', () => item.stop(), { once: true })
-    const stopUnlessAnswered = () => {
-      if (!state.photoAnswered) item.stop()
-    }
-    listFailure.signal.addEventListener('abort', stopUnlessAnswered, { once: true })
     item
       .on('status', (status) => {
         if (status.mediaId) state.mediaId = status.mediaId
@@ -97,23 +99,19 @@ function outcomeOf(listRun: ListRun, source: Source): Promise<Outcome> {
       })
       .on('result', (result) => {
         state.latest = result
-        listRun.state.anyItemWorked = true
+        noteWorked(listSoFar)
         report('result', result)
       })
       .on('end', ({ computeUnits, reason, droppedFrames }) => {
-        if (reason === 'stopped' && listFailure.signal.aborted) {
-          fail(listFailure.signal.reason, computeUnits, droppedFrames)
-        } else if (reason === 'preempted' && !state.latest) {
+        if (reason === 'preempted' && !state.latest) {
           const preemptedBeforeAnyResult = new EyePopError('stopped')
           fail(preemptedBeforeAnyResult, computeUnits, droppedFrames)
         } else resolve({ result: state.latest, computeUnits, droppedFrames })
       })
       .on('error', (error) => {
-        const endsTheList = failsEveryItem(error)
-        if (endsTheList && !listRun.state.anyItemWorked) return reject(error)
-        if (endsTheList) listFailure.abort(error)
-        const itemError = endsTheList ? listFailure.signal.reason : error
-        fail(itemError, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
+        if (failsEveryItem(error) && !listSoFar.state.anyItemWorked) return reject(error)
+        noteFailure(listSoFar, error)
+        fail(error, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
       })
 
     function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {
