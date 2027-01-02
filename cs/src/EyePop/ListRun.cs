@@ -2,30 +2,19 @@ namespace EyePop;
 
 internal sealed class ListRun
 {
-    private readonly CancellationTokenSource stopping;
-    private readonly CancellationToken appCancellation;
     private volatile bool anItemWorked;
-    private EyePopException? failureOfEveryItem;
-
-    private ListRun(CancellationTokenSource stopping, CancellationToken appCancellation)
-    {
-        this.stopping = stopping;
-        this.appCancellation = appCancellation;
-    }
-
-    public CancellationToken ItemCancellation => stopping.Token;
+    private EyePopException? firstFailureOfEveryItem;
 
     public static async Task<T[]> RunAllAsync<T>(
-        IEnumerable<Func<ListRun, Task<T>>> items, CancellationToken cancellationToken)
+        IEnumerable<Func<CancellationToken, Task<T>>> items, CancellationToken cancellationToken)
     {
         var listedItems = items.ToArray();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var listRun = new ListRun(stopping, cancellationToken);
         var running = listedItems.Select(async item =>
         {
             try
             {
-                return await item(listRun).ConfigureAwait(false);
+                return await item(stopping.Token).ConfigureAwait(false);
             }
             catch
             {
@@ -36,6 +25,20 @@ internal sealed class ListRun
         return await Task.WhenAll(running).ConfigureAwait(false);
     }
 
+    public void ItemWorked() => anItemWorked = true;
+
+    public void NoteFailure(EyePopException failure)
+    {
+        if (anItemWorked && FailsEveryItem(failure.Code))
+            Interlocked.CompareExchange(ref firstFailureOfEveryItem, failure, null);
+    }
+
+    public void ThrowIfNoMorePhotosShouldBeSent()
+    {
+        if (firstFailureOfEveryItem is { } failure)
+            throw failure;
+    }
+
     public async Task<Result> PhotoItemAsync(
         Photo photo,
         Func<Func<Status, CancellationToken, ValueTask>, Task<Result>> sendAsync,
@@ -44,27 +47,23 @@ internal sealed class ListRun
         string? mediaId = null;
         try
         {
-            var result = await sendAsync((status, reportOver) =>
+            return await sendAsync((status, reportOver) =>
             {
                 mediaId = status.MediaId ?? mediaId;
                 return reportStatusAsync(status, reportOver);
             }).ConfigureAwait(false);
-            anItemWorked |= result.Error is null;
-            return result;
         }
-        catch (Exception failure)
+        catch (EyePopException failure) when (FailsOnlyItsItem(failure.Code))
         {
-            var itemFailure = await FailureOfItemAsync(failure).ConfigureAwait(false);
-            if (itemFailure is null)
-                throw;
-            return new Result { Source = photo, Error = itemFailure, MediaId = mediaId };
+            return new Result { Source = photo, Error = failure, MediaId = mediaId };
         }
     }
 
     public async Task<ItemTotals> MediaItemAsync(
         Media media,
         Func<Func<RunEvent, CancellationToken, ValueTask>, MediaRun> newMediaRun,
-        Func<RunEvent, CancellationToken, ValueTask> reportAsync)
+        Func<RunEvent, CancellationToken, ValueTask> reportAsync,
+        CancellationToken cancellationToken)
     {
         MediaRun? mediaRun = null;
         Result? latestResult = null;
@@ -78,24 +77,23 @@ internal sealed class ListRun
                 if (runEvent is Result result)
                 {
                     latestResult = result;
-                    anItemWorked = true;
+                    ItemWorked();
                 }
                 mediaId = (runEvent as Status)?.MediaId ?? mediaId;
                 return reportAsync(runEvent, reportOver);
             });
-            var runEnd = await mediaRun.PlayToEndAsync(ItemCancellation).ConfigureAwait(false);
+            var runEnd = await mediaRun.PlayToEndAsync(cancellationToken).ConfigureAwait(false);
             totals = new ItemTotals(runEnd.ComputeUnits, runEnd.DroppedFrames);
             if (runEnd.Reason != RunEndReason.Preempted || latestResult is not null)
                 return totals;
             itemFailure = new EyePopException(ErrorCode.Stopped);
         }
-        catch (Exception failure)
+        catch (EyePopException failure) when (FailsOnlyItsItem(failure.Code))
         {
-            var failureOfThisItem = await FailureOfItemAsync(failure).ConfigureAwait(false);
-            if (failureOfThisItem is null)
-                throw;
-            itemFailure = failureOfThisItem;
-            totals = new ItemTotals(latestResult?.ComputeUnits ?? 0, mediaRun?.DroppedFrames);
+            NoteFailure(failure);
+            itemFailure = failure;
+            var endSoFar = mediaRun?.EndSoFar;
+            totals = new ItemTotals(endSoFar?.ComputeUnits ?? 0, endSoFar?.DroppedFrames);
         }
         var failedItem = new Result
         {
@@ -104,28 +102,11 @@ internal sealed class ListRun
             Error = itemFailure,
             MediaId = mediaId,
         };
-        await reportAsync(failedItem, appCancellation).ConfigureAwait(false);
+        await reportAsync(failedItem, cancellationToken).ConfigureAwait(false);
         return totals;
     }
 
-    // Null means the failure is not one item's to report: it ends the whole list.
-    private async Task<EyePopException?> FailureOfItemAsync(Exception failure)
-    {
-        if (failure is OperationCanceledException && appCancellation.IsCancellationRequested)
-            return null;
-        if (failureOfEveryItem is { } earlier && failure is EyePopException or OperationCanceledException)
-            return earlier;
-        if (failure is not EyePopException eyePopFailure)
-            return null;
-        if (!FailsEveryItem(eyePopFailure.Code))
-            return eyePopFailure;
-        if (!anItemWorked)
-            return null;
-
-        Interlocked.CompareExchange(ref failureOfEveryItem, eyePopFailure, null);
-        await stopping.CancelAsync().ConfigureAwait(false);
-        return failureOfEveryItem;
-    }
+    private bool FailsOnlyItsItem(string code) => anItemWorked || !FailsEveryItem(code);
 
     private static bool FailsEveryItem(string code) => code is
         ErrorCode.MissingApiKey or

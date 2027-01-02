@@ -25,7 +25,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
-- C#: a failure that no item of a list could survive, such as an expired JWT, no longer throws away the results the list already has. The unfinished items are stopped and give a `Result` with that `Error`.
+- C#: a failure that fails every item of a list, such as an expired JWT, no longer throws away a list that already has a result without an error. The item that met it gives a `Result` with that `Error`, what is already running goes on, and no more photos are sent.
 
 ## TypeScript 5.0.3 and C# 5.0.3 - 2026-12-29
 

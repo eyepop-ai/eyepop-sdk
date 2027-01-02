@@ -147,67 +147,136 @@ public class ListTests
         Assert.Equal(ErrorCode.AbilityUnavailable, failure.Code);
     }
 
-    [Fact]
-    public async Task A_refusal_after_a_result_keeps_it_and_gives_the_unfinished_photos_the_error()
+    private async Task<(FakeServerSocket Server, string DogId, string CatId, string BirdId)> ReceiveThreePhotosAsync()
     {
-        Photo[] photos = [Dog, Cat, Bird];
-        var running = Client().RunAsync("eyepop.person:latest", photos, cancellationToken: TestCancellation);
         var server = await NextSocketWithPopAsync();
         var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
         var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
-        await ReceivePhotoIdAsync(server, "https://example.com/bird.jpg");
-        await SendForAsync(server, catId, "error", ""","error":"queue_full","message":"" """);
-        await AnswerAsync(server, dogId, 1);
-        var resentId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+        var birdId = await ReceivePhotoIdAsync(server, "https://example.com/bird.jpg");
+        return (server, dogId, catId, birdId);
+    }
 
-        await SendForAsync(server, resentId, "error", ""","error":"unauthorized","message":"" """);
+    private static Task RefuseAsync(FakeServerSocket server, string id, string error = ErrorCode.Unauthorized) =>
+        SendForAsync(server, id, "error", $$""","error":"{{error}}","message":"" """);
+
+    [Fact]
+    public async Task A_refusal_after_a_result_without_an_error_keeps_it_and_the_unsent_photo_is_not_sent()
+    {
+        Photo[] photos = [Dog, Cat, Bird];
+        var running = Client().RunAsync("eyepop.person:latest", photos, cancellationToken: TestCancellation);
+        var (server, dogId, catId, birdId) = await ReceiveThreePhotosAsync();
+
+        await RefuseAsync(server, birdId, "queue_full");
+        await AnswerAsync(server, dogId, 1);
+        var resentId = await ReceivePhotoIdAsync(server, "https://example.com/bird.jpg");
+        await RefuseAsync(server, resentId, "queue_full");
+        await RefuseAsync(server, catId);
         var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
 
         Assert.Equal(photos, results.Select(result => (Photo)result.Source));
         Assert.Equal([null, ErrorCode.Unauthorized, ErrorCode.Unauthorized], results.Select(result => result.Error?.Code));
-        Assert.Equal("stopSource", await server.ReceiveCommandAsync());
         Assert.Equal("quit", await server.ReceiveCommandAsync());
-        Assert.False(pipeline.OpenedAnother);
     }
 
     [Fact]
-    public async Task A_refusal_after_a_livestream_gave_results_stops_the_others_and_ends_the_list()
+    public async Task A_running_photo_that_ends_after_a_refusal_keeps_its_result()
     {
-        var front = Media.FromUrl("rtsp://front-door") with { MediaCacheSeconds = 60 };
-        Source[] sources = [front, Media.FromUrl("rtsp://back-door"), Dog];
-        var events = new List<RunEvent>();
-        var firstResult = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var results = new List<Result>();
+        var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var looping = Task.Run(async () =>
         {
-            await foreach (var runEvent in Client().RunStreamingAsync("eyepop.person:latest", sources, TestCancellation))
+            await foreach (var runEvent in Client().RunStreamingAsync("eyepop.person:latest", [Dog, Cat, Bird], TestCancellation))
+            {
+                if (runEvent is not Result result)
+                    continue;
+                results.Add(result);
+                if (result.Error is not null)
+                    refused.TrySetResult();
+            }
+        }, TestCancellation);
+        var (server, dogId, catId, birdId) = await ReceiveThreePhotosAsync();
+
+        await AnswerAsync(server, dogId, 1);
+        await RefuseAsync(server, catId);
+        await refused.Task.WaitAsync(RealTimeLimit, TestCancellation);
+        await AnswerAsync(server, birdId, 3);
+        await looping.WaitAsync(RealTimeLimit, TestCancellation);
+
+        var refusedResult = Assert.Single(results, result => result.Error is not null);
+        Assert.Equal((3, ErrorCode.Unauthorized), (results.Count, refusedResult.Error!.Code));
+    }
+
+    [Fact]
+    public async Task A_photo_that_ended_right_before_a_refusal_counts_as_worked()
+    {
+        var running = Client().RunAsync("eyepop.person:latest", [Dog, Cat], cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+
+        await SendForAsync(server, dogId, "end", ""","reason":"eos" """);
+        await RefuseAsync(server, catId);
+        var results = await running.WaitAsync(RealTimeLimit, TestCancellation);
+
+        Assert.Equal([null, ErrorCode.Unauthorized], results.Select(result => result.Error?.Code));
+    }
+
+    [Fact]
+    public async Task A_refusal_after_only_failed_items_fails_the_whole_list()
+    {
+        var running = Client().RunAsync("eyepop.person:latest", [Dog, Cat], cancellationToken: TestCancellation);
+        var server = await NextSocketWithPopAsync();
+        var dogId = await ReceivePhotoIdAsync(server, "https://example.com/dog.jpg");
+        var catId = await ReceivePhotoIdAsync(server, "https://example.com/cat.jpg");
+
+        await SendForAsync(server, dogId, "end", ""","reason":"error" """);
+        await RefuseAsync(server, catId);
+
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => running.WaitAsync(RealTimeLimit, TestCancellation));
+        Assert.Equal(ErrorCode.Unauthorized, failure.Code);
+    }
+
+    [Fact]
+    public async Task A_livestream_refused_after_a_prediction_fails_alone_and_the_others_go_on()
+    {
+        var front = Media.FromUrl("rtsp://front-door");
+        var back = Media.FromUrl("rtsp://back-door") with { MediaCacheSeconds = 60 };
+        var events = new List<RunEvent>();
+        var backFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var looping = Task.Run(async () =>
+        {
+            await foreach (var runEvent in Client().RunStreamingAsync("eyepop.person:latest", [front, back], TestCancellation))
             {
                 events.Add(runEvent);
-                if (runEvent is Result)
-                    firstResult.TrySetResult();
+                if (runEvent is Result { Error: not null })
+                    backFailed.TrySetResult();
             }
         }, TestCancellation);
         var servers = new Dictionary<string, FakeServerSocket>();
-        for (var opened = 0; opened < sources.Length; opened++)
+        for (var opened = 0; opened < 2; opened++)
         {
             var server = await NextSocketWithPopAsync();
             var (setSource, _) = await ReceiveSetSourceAsync(server);
             servers[(string)setSource["url"]!] = server;
         }
         var frontServer = servers["rtsp://front-door"];
-        await SendForAsync(frontServer, "source-1", "start", ""","mediaId":"recorded" """);
-        await SendForAsync(frontServer, "source-1", "usage", ""","milliComputeUnits":1000""");
-        await SendForAsync(frontServer, "source-1", "prediction", ""","prediction":{"seconds":1}""");
-        await firstResult.Task.WaitAsync(RealTimeLimit, TestCancellation);
+        var backServer = servers["rtsp://back-door"];
 
-        await SendForAsync(servers["rtsp://back-door"], "source-1", "error", ""","error":"unauthorized","message":"" """);
+        await SendForAsync(backServer, "source-1", "start", ""","mediaId":"recorded" """);
+        await SendForAsync(backServer, "source-1", "usage", ""","milliComputeUnits":500""");
+        await SendForAsync(backServer, "source-1", "prediction", ""","prediction":{"seconds":1}""");
+        await SendForAsync(backServer, "source-1", "usage", ""","milliComputeUnits":800""");
+        await RefuseAsync(backServer, "source-1");
+        await backFailed.Task.WaitAsync(RealTimeLimit, TestCancellation);
+        await AnswerAsync(frontServer, "source-1", 2);
         await looping.WaitAsync(RealTimeLimit, TestCancellation);
 
-        var failed = events.OfType<Result>().Where(result => result.Error is not null).ToDictionary(result => result.Source);
-        Assert.Equal(sources.Length, failed.Count);
-        Assert.All(failed.Values, result => Assert.Equal(ErrorCode.Unauthorized, result.Error!.Code));
-        Assert.Equal(("recorded", 1.0), (failed[front].MediaId, failed[front].ComputeUnits));
+        var results = events.OfType<Result>().ToArray();
+        var failed = Assert.Single(results, result => result.Error is not null);
+        Assert.Equal((back, "recorded", 0.8), (failed.Source, failed.MediaId, failed.ComputeUnits));
+        Assert.Contains(results, result => result.Source.Equals(front) && result.Predictions.Count == 1);
         var runEnd = Assert.IsType<RunEnd>(events[^1]);
-        Assert.Equal((RunEndReason.Eos, 1.0), (runEnd.Reason, runEnd.ComputeUnits));
+        Assert.Equal((RunEndReason.Eos, 1.8), (runEnd.Reason, runEnd.ComputeUnits));
     }
 
     [Fact]
