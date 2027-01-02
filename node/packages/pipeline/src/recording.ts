@@ -30,7 +30,7 @@ export function openRecording(client: Client, mediaId: string, config: Config = 
   const opened: OpenedRecording = { client, mediaId, config }
   return {
     range: () => read(opened, { route: 'range', answerIn: rangeIn }),
-    frame: (timestamp, options) =>
+    frame: async (timestamp, options) =>
       read(opened, { route: 'frame', query: frameQuery(timestamp, options), answerIn: frameIn }),
     clip: (start, end) => read(opened, { route: 'clip', query: { start, end }, answerIn: clipIn }),
     datasetStatus: () => read(opened, { route: 'dataset', answerIn: datasetStatusIn }),
@@ -72,6 +72,9 @@ function frameQuery(timestamp: number, { box, maxWidth, maxHeight }: FrameOption
 }
 
 function wholePixelsAround({ x, y, width, height }: NonNullable<FrameOptions['box']>): string {
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    throw new EyePopError('invalid_request', 'A box needs its x, y, width and height.')
+  }
   const left = Math.floor(x)
   const top = Math.floor(y)
   const right = Math.ceil(x + width)

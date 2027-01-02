@@ -123,12 +123,12 @@ export interface Recording {
   /**
    * The frame at a moment, as a JPEG. A moment that is not recorded yet is tried again for up to 30 seconds.
    *
-   * @param options `box` cuts the frame, such as to a predicted object. `maxWidth` and `maxHeight` shrink it to fit.
+   * @param options `box` cuts the frame to a predicted object, or to any `x`, `y`, `width` and `height`. `maxWidth` and `maxHeight` shrink it to fit.
    */
   frame(
     timestamp: number,
     options?: {
-      box?: { x: number; y: number; width: number; height: number }
+      box?: { x?: number; y?: number; width?: number; height?: number }
       maxWidth?: number
       maxHeight?: number
     },
