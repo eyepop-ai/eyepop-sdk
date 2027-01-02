@@ -130,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pipeline_on_eyepop_xyz_signs_in_on_staging() {
+    fn a_pipeline_on_eyepop_xyz_signs_in_on_the_compute_host_beside_it() {
         let api_key = "key".to_owned();
         let pipeline_url = "https://pipeline.staging.eyepop.xyz".to_owned();
         let config = Config {

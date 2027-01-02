@@ -1,8 +1,9 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::http::not_understood;
 use crate::protocol::Prediction;
-use crate::{Error, ErrorCode, Source};
+use crate::{Error, Source};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,8 +25,6 @@ pub(crate) fn result_of(source: Source, answer: PhotoAnswer) -> Result<crate::Re
 }
 
 fn prediction_of(json: &Value) -> Result<Prediction, Error> {
-    let not_understood =
-        |cause: serde_json::Error| Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause);
     let prediction = Prediction::deserialize(json).map_err(not_understood)?;
     Ok(with_objects(prediction))
 }

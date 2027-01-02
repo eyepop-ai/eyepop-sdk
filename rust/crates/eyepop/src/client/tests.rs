@@ -299,6 +299,18 @@ async fn a_result_carries_its_predictions_as_eyepop_sent_them() {
 }
 
 #[tokio::test]
+async fn a_prediction_that_cannot_be_read_fails_the_run() {
+    let unreadable = json!({ "predictions": [{ "objects": "none" }] });
+    let answers = [exchanged(), (200, unreadable)];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::UnexpectedAnswer);
+}
+
+#[tokio::test]
 async fn an_empty_frame_lists_no_objects() {
     let frame = json!({ "predictions": [{ "source_width": 4, "source_height": 3 }] });
     let answers = [exchanged(), (200, frame)];
