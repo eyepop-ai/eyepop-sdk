@@ -33,7 +33,12 @@ public class RecordingTests
     public async Task A_frame_is_one_request_with_the_token_for_its_moment_and_the_whole_pixels_around_its_box()
     {
         byte[] jpeg = [1, 2];
-        eyePop.AnswerRead = () => new HttpResponseMessage { Content = new ByteArrayContent(jpeg) };
+        eyePop.AnswerRead = () =>
+        {
+            var answer = new HttpResponseMessage { Content = new ByteArrayContent(jpeg) };
+            answer.Headers.Add("X-Milli-Compute-Units", "3");
+            return answer;
+        };
         var options = new FrameOptions { Box = new FrameBox(20.8, 226.9, 215.7, 631.9), MaxWidth = 640 };
 
         var frame = await Recording.FrameAsync(1_500_000_000, options, TestCancellation);
@@ -41,7 +46,8 @@ public class RecordingTests
         var sent = Assert.Single(eyePop.Reads);
         Assert.Equal("/api/v1/media/v1.abc/frame?timestamp=1500000000&bbox=20,226,217,633&maxWidth=640", sent.Url.PathAndQuery);
         Assert.Equal("token-1", sent.Bearer);
-        Assert.Equal(jpeg, frame);
+        Assert.Equal(jpeg, frame.Image);
+        Assert.Equal(0.003, frame.ComputeUnits);
     }
 
     [Fact]

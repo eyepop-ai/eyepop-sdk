@@ -33,7 +33,8 @@ public class Recording
     /// <param name="options">Cuts and shrinks the frame.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <exception cref="EyePopException">EyePop or the network failed.</exception>
-    public virtual Task<byte[]> FrameAsync(long timestamp, FrameOptions? options = null, CancellationToken cancellationToken = default)
+    public virtual Task<RecordingFrame> FrameAsync(
+        long timestamp, FrameOptions? options = null, CancellationToken cancellationToken = default)
     {
         var query = FrameQuery(timestamp, options ?? new FrameOptions());
         return api.GetAsync($"{escapedMediaId}/frame?{query}", ReadFrameAsync, cancellationToken);
@@ -84,10 +85,11 @@ public class Recording
         return new RecordingRange(range.StartNs, range.EndNs);
     }
 
-    private static async Task<byte[]> ReadFrameAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<RecordingFrame> ReadFrameAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
+        var computeUnits = ComputeUnitsOf(response);
         var answer = await Answer.ReadToEndAsync(response, cancellationToken).ConfigureAwait(false);
-        return answer.Body;
+        return new RecordingFrame { Image = answer.Body, ComputeUnits = computeUnits };
     }
 
     private static async Task<DatasetStatus> ReadDatasetStatusAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -105,8 +107,13 @@ public class Recording
         }
 
         var video = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return new RecordingClip { Video = video, Start = start, End = end, ComputeUnits = ComputeUnitsOf(response) };
+    }
+
+    private static double ComputeUnitsOf(HttpResponseMessage response)
+    {
         var milliComputeUnits = NumberIn(response, "X-Milli-Compute-Units") ?? 0;
-        return new RecordingClip { Video = video, Start = start, End = end, ComputeUnits = milliComputeUnits / 1000.0 };
+        return milliComputeUnits / 1000.0;
     }
 
     private static long? NumberIn(HttpResponseMessage response, string header) =>
