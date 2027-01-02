@@ -137,7 +137,6 @@ async fn exchange_credential(http: &Http, settings: &Settings) -> Result<Token, 
         url,
         bearer: &settings.credential,
         form: None,
-        timeout: settings.request_timeout,
     };
     let answer: ExchangeAnswer = http.post(post).await?;
     if answer.access_token.is_empty() {

@@ -15,6 +15,7 @@ mod pipeline_api;
 mod pop;
 mod refusal;
 mod result;
+mod retry;
 mod run;
 mod settings;
 mod status_state;

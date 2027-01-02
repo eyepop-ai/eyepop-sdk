@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 use std::{error, fmt};
 
 use crate::ErrorCode;
@@ -11,6 +12,7 @@ pub struct Error {
     pub code: ErrorCode,
     pub message: String,
     status: Option<u16>,
+    retry_after_seconds: u32,
     source: Option<Cause>,
 }
 
@@ -20,6 +22,7 @@ impl Error {
             code,
             message,
             status: None,
+            retry_after_seconds: 0,
             source: None,
         }
     }
@@ -34,6 +37,17 @@ impl Error {
             status: Some(status),
             ..self
         }
+    }
+
+    pub(crate) fn asking_to_wait(self, retry_after_seconds: u32) -> Self {
+        Self {
+            retry_after_seconds,
+            ..self
+        }
+    }
+
+    pub(crate) fn retry_after(&self) -> Duration {
+        Duration::from_secs(self.retry_after_seconds.into())
     }
 
     pub(crate) fn refuses_the_token(&self) -> bool {

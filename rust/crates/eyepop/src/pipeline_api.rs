@@ -23,7 +23,6 @@ pub(crate) async fn upload_photo(
         url,
         bearer: &token,
         form: Some(form),
-        timeout: settings.request_timeout,
     };
     http.post(post).await
 }

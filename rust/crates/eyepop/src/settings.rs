@@ -6,14 +6,16 @@ use crate::{Config, Error, ErrorCode};
 
 const PRODUCTION_PIPELINE_URL: &str = "https://pipeline.eyepop.ai";
 const PRODUCTION_AUTH_URL: &str = "https://compute.eyepop.ai";
-const LONGEST_REQUEST: Duration = Duration::from_secs(180);
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+const LONGEST_TRY: Duration = Duration::from_secs(3 * 60);
 
 pub(crate) struct Settings {
     pub(crate) credential: String,
     pub(crate) account_uuid: Option<String>,
     pub(crate) pipeline_url: Url,
     pub(crate) auth_url: Url,
-    pub(crate) request_timeout: Duration,
+    pub(crate) timeout: Duration,
+    pub(crate) try_timeout: Duration,
 }
 
 pub(crate) fn settings_from(
@@ -43,14 +45,15 @@ pub(crate) fn settings_from(
     let credential = set_credential.ok_or_else(missing_api_key)?;
     let environment_account_uuid = environment("EYEPOP_ACCOUNT_UUID");
     let account_uuid = first_set([config.account_uuid, environment_account_uuid]);
-    let capped = |timeout: Duration| timeout.min(LONGEST_REQUEST);
-    let request_timeout = config.timeout.map_or(LONGEST_REQUEST, capped);
+    let timeout = config.timeout.unwrap_or(DEFAULT_TIMEOUT);
+    let try_timeout = timeout.min(LONGEST_TRY);
     Ok(Settings {
         credential,
         account_uuid,
         pipeline_url,
         auth_url,
-        request_timeout,
+        timeout,
+        try_timeout,
     })
 }
 
@@ -84,6 +87,8 @@ fn auth_url_matching(pipeline_url: &Url) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::settings_from;
     use crate::Config;
 
@@ -127,6 +132,17 @@ mod tests {
 
         assert_eq!(from_config, "config jwt");
         assert_eq!(from_environment, "environment EYEPOP_JWT");
+    }
+
+    #[test]
+    fn eyepop_is_tried_for_15_minutes_unless_the_config_says_otherwise() {
+        let nothing_set = Config::default();
+
+        let settings = settings_from(nothing_set, environment_credential).ok();
+
+        let timeout = settings.map(|settings| settings.timeout);
+        let fifteen_minutes = Duration::from_secs(900);
+        assert_eq!(timeout, Some(fifteen_minutes));
     }
 
     #[test]

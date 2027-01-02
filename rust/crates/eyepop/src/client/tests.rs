@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::future::pending;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -9,11 +10,12 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use serde_json::{Value, json};
-use tokio::time::advance;
+use tokio::time::{Instant, advance};
 
 use super::{Client, Dependencies};
 use crate::http::{BoxFuture, Execute};
 use crate::local_file::ReadFile;
+use crate::retry::Random;
 use crate::{Config, Error, ErrorCode, Photo};
 
 const EXCHANGE_URL: &str = "https://compute.eyepop.ai/v1/auth/authenticate";
@@ -25,6 +27,8 @@ struct SentRequest {
     user_agent: Option<String>,
     body: String,
 }
+
+const SILENCE: u16 = 0;
 
 #[derive(Default)]
 struct FakeState {
@@ -65,15 +69,25 @@ impl FakeEyePop {
             user_agent,
             body,
         };
-        let mut state = self.state.lock().unwrap();
-        state.requests.push(sent_request);
-        let next_answer = state.answers.pop_front();
-        let (status, answer) = next_answer.expect("no answer left");
+        let (status, answer) = self.next_answer_to(sent_request);
+        if status == SILENCE {
+            pending::<()>().await;
+        }
         let answer_body = body_of_answer(&answer);
-        let response_builder = http::Response::builder().status(status);
+        let mut response_builder = http::Response::builder().status(status);
+        if let Some(seconds) = answer["retry_after"].as_u64() {
+            response_builder = response_builder.header("retry-after", seconds);
+        }
         let response = response_builder.body(answer_body).unwrap();
         let received = response.into();
         Ok(received)
+    }
+
+    fn next_answer_to(&self, sent_request: SentRequest) -> (u16, Value) {
+        let mut state = self.state.lock().unwrap();
+        state.requests.push(sent_request);
+        let next_answer = state.answers.pop_front();
+        next_answer.expect("no answer left")
     }
 
     fn client(&self, config: Config) -> Client {
@@ -85,10 +99,12 @@ impl FakeEyePop {
         };
         let execute: Execute = Arc::new(execute);
         let read_file: ReadFile = Arc::new(read_fake_file);
+        let random: Random = Arc::new(|| 0.5);
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
             read_file,
+            random,
         };
         Client::with_dependencies(config, dependencies)
     }
@@ -178,6 +194,25 @@ fn expired() -> (u16, Value) {
 
 fn refused_with_a_lost_body() -> (u16, Value) {
     (403, Value::Null)
+}
+
+fn overloaded_asking_to_wait(seconds: u64) -> (u16, Value) {
+    (
+        503,
+        json!({ "error": "overloaded", "retry_after": seconds }),
+    )
+}
+
+fn no_answer() -> (u16, Value) {
+    (SILENCE, Value::Null)
+}
+
+fn with_key_and_timeout(seconds: u64) -> Config {
+    let timeout = Duration::from_secs(seconds);
+    Config {
+        timeout: Some(timeout),
+        ..with_key()
+    }
 }
 
 fn signed_in() -> FakeEyePop {
@@ -614,4 +649,89 @@ async fn an_unreadable_file_is_the_source_of_the_error() {
     let source = std::error::Error::source(&failure);
     let has_a_source = source.is_some();
     assert!(has_a_source);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_temporary_failure_is_retried_no_sooner_than_retry_after() {
+    let answers = [exchanged(), overloaded_asking_to_wait(20), found_nothing()];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+    let started_at = Instant::now();
+
+    run_cat_with(&eyepop, config).await.unwrap();
+
+    let waited = started_at.elapsed();
+    assert!(waited >= Duration::from_secs(20), "{waited:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_exchange_is_retried_within_the_run() {
+    let answers = [overloaded_asking_to_wait(1), exchanged(), found_nothing()];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    run_cat_with(&eyepop, config).await.unwrap();
+
+    let urls = eyepop.sent_urls();
+    assert_eq!(urls, [EXCHANGE_URL, EXCHANGE_URL, PHOTO_URL]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_of_the_request_is_not_retried() {
+    let invalid_pop = (400, json!({ "error": "invalid_pop" }));
+    let eyepop = FakeEyePop::answering([exchanged(), invalid_pop]);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::InvalidPop);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_error_is_given_when_the_next_wait_would_pass_the_deadline() {
+    let answers = [exchanged(), overloaded_asking_to_wait(11)];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key_and_timeout(10);
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::Overloaded);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_try_without_an_answer_times_out() {
+    let eyepop = FakeEyePop::answering([exchanged(), no_answer()]);
+    let config = with_key_and_timeout(10);
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::TimedOut);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_try_is_given_up_after_3_minutes_and_made_again() {
+    let answers = [exchanged(), no_answer(), found_nothing()];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+    let started_at = Instant::now();
+
+    run_cat_with(&eyepop, config).await.unwrap();
+
+    let waited = started_at.elapsed();
+    let one_try_and_a_short_wait = Duration::from_secs(180)..Duration::from_secs(182);
+    assert!(one_try_and_a_short_wait.contains(&waited), "{waited:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_agent_that_cannot_be_sent_is_an_invalid_request() {
+    let eyepop = FakeEyePop::default();
+    let app_name = "my\napp".to_owned();
+    let config = Config {
+        user_agent: Some(app_name),
+        ..with_key()
+    };
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::InvalidRequest);
 }
