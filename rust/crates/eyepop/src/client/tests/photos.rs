@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::streaming::{FakePipeline, ServerSocket};
 use super::{FakeEyePop, exchanged, found_nothing, with_key};
-use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions};
+use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions, StatusState};
 
 const DOG: &str = "https://example.com/dog.jpg";
 const CAT: &str = "https://example.com/cat.jpg";
@@ -669,4 +669,37 @@ async fn a_photo_that_finished_before_another_left_for_the_server_is_no_new_room
     answer(&mut server, &resent_id, 3).await;
 
     run.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn photos_still_waiting_their_turn_when_the_connection_drops_are_not_counted_as_failed() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let big_photo = Photo::bytes(vec![0; 1024 * 1024]);
+    let mut photos = vec![big_photo];
+    photos.extend(vec![Photo::url(DOG); 5]);
+    let mut run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let reading = tokio::spawn(async move {
+        let mut retries = 0;
+        while let Some(event) = run.next().await {
+            retries += usize::from(matches!(
+                event.unwrap(),
+                RunEvent::Status(status) if status.state == StatusState::Retrying
+            ));
+        }
+        retries
+    });
+    // The server reads nothing of the big photo, so the others wait, and then it is gone.
+    let server = socket_with_pop(&mut pipeline).await;
+    sleep(Duration::from_secs(1)).await;
+    drop(server);
+
+    let mut reconnected = socket_with_pop(&mut pipeline).await;
+    for _ in 0..6 {
+        let (command, _) = set_source(&mut reconnected).await;
+        let id = command["id"].as_str().unwrap().to_owned();
+        answer(&mut reconnected, &id, 1).await;
+    }
+
+    assert_eq!(reading.await.unwrap(), 1);
 }

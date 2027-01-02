@@ -83,11 +83,15 @@ impl PhotoSender {
     ) -> Result<(), Error> {
         let Service { settings, .. } = self.client.service()?;
         let mut try_time = TryTime(settings.try_timeout);
-        let socket = try_time.wait_for(self.shared_socket.socket()).await?;
+        let mut socket = try_time.wait_for(self.shared_socket.socket()).await?;
         let mut open_source = {
             let waiting_since = Instant::now();
             let mut photos_sent = self.sending_turn.lock().await;
             tries.leave_out(waiting_since.elapsed());
+            // A socket lost while the photo waited is no failed try: it was never sent.
+            if socket.is_closed() {
+                socket = try_time.wait_for(self.shared_socket.socket()).await?;
+            }
             let open_file = self.client.open_file();
             let PhotoOrigin { set_source, media } = origin_of(&photo.image, open_file).await?;
             *photos_sent += 1;
