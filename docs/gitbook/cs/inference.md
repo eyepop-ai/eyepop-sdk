@@ -53,15 +53,16 @@ await foreach (var runEvent in eyepop.RunStreamingAsync("eyepop.person:latest", 
 }
 ```
 
-Each `Result` then has a `MediaId`. Read the recording back with it, during the run or later:
+Each `Result` then has a `MediaId`. Read the recording back from a `result`, during the run or later:
 
 ```csharp
-var recording = eyepop.Recording(mediaId);
+var recording = eyepop.Recording(result.MediaId!);
+var prediction = result.Predictions[0];
 
 var range = await recording.RangeAsync(); // what EyePop holds now
 
-var box = FrameBox.Around(person); // a predicted object
-var frame = await recording.FrameAsync(timestamp, new FrameOptions { Box = box });
+var box = FrameBox.Around(prediction.Objects![0]); // the first person
+var frame = await recording.FrameAsync(prediction.Timestamp!.Value, new FrameOptions { Box = box });
 await File.WriteAllBytesAsync("person.jpg", frame.Image);
 
 using var clip = await recording.ClipAsync(range.End - 10_000_000_000, range.End); // the last 10 seconds

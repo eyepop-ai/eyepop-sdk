@@ -110,15 +110,16 @@ const run = eyepop
   .on('result', (result) => console.log(result.mediaId))
 ```
 
-Each `Result` then has a `mediaId`. Read the recording back with it, during the run or later:
+Each `Result` then has a `mediaId`. Read the recording back from a `result`, during the run or later:
 
 ```ts
 import { writeFile } from 'node:fs/promises'
 
-const recording = eyepop.recording(mediaId)
+const recording = eyepop.recording(result.mediaId!)
+const { timestamp, objects } = result.predictions[0]!
 
 const { end } = await recording.range() // what EyePop holds now
-const { image } = await recording.frame(timestamp, { box: person }) // a JPEG of one predicted object
+const { image } = await recording.frame(timestamp!, { box: objects[0]! }) // a JPEG of the first person
 const { video } = await recording.clip(end - 10e9, end) // an MP4 of the last 10 seconds
 await writeFile('clip.mp4', video)
 ```
