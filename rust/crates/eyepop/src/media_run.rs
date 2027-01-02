@@ -195,7 +195,6 @@ impl MediaRun<'_> {
         Ok(())
     }
 
-    /// Reports what a message of the source says.
     async fn tell(&mut self, received: ServerMessage) -> Result<Progress, Error> {
         if let Some(failure) = failure_in(&received.message) {
             return Err(failure);
