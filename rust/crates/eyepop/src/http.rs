@@ -70,7 +70,7 @@ impl Http {
         }
         let status_number = status.as_u16();
         let refusal = refused(status_number, body);
-        Err(refusal)
+        Err(refusal.answered_with(status_number))
     }
 }
 

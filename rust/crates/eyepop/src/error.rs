@@ -10,6 +10,7 @@ type Cause = Arc<dyn error::Error + Send + Sync>;
 pub struct Error {
     pub code: ErrorCode,
     pub message: String,
+    status: Option<u16>,
     source: Option<Cause>,
 }
 
@@ -18,6 +19,7 @@ impl Error {
         Self {
             code,
             message,
+            status: None,
             source: None,
         }
     }
@@ -25,6 +27,17 @@ impl Error {
     pub(crate) fn own(code: ErrorCode) -> Self {
         let message = own_message(&code);
         Self::new(code, message)
+    }
+
+    pub(crate) fn answered_with(self, status: u16) -> Self {
+        Self {
+            status: Some(status),
+            ..self
+        }
+    }
+
+    pub(crate) fn refuses_the_token(&self) -> bool {
+        self.status == Some(401)
     }
 
     pub(crate) fn caused_by(self, cause: impl error::Error + Send + Sync + 'static) -> Self {

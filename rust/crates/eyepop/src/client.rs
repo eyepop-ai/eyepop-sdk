@@ -88,8 +88,8 @@ impl Client {
         let settings = settings.as_ref().map_err(Error::clone)?;
         let http = http.as_ref().map_err(Error::clone)?;
         let image = bytes_of(&photo.image, read_file).await?;
-        let token = tokens.token(http, settings).await?;
-        let answer = upload_photo(http, settings, &token, &pop, image).await?;
+        let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
+        let answer = tokens.with_token(http, settings, upload).await?;
         let source = Source::Photo(photo);
         result_of(source, answer)
     }

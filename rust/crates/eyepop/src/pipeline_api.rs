@@ -11,7 +11,7 @@ use crate::{Error, ErrorCode};
 pub(crate) async fn upload_photo(
     http: &Http,
     settings: &Settings,
-    token: &str,
+    token: String,
     pop: &PopInput,
     image: Bytes,
 ) -> Result<PhotoAnswer, Error> {
@@ -21,7 +21,7 @@ pub(crate) async fn upload_photo(
     let form = photo_form(pop, image)?;
     let post = Post {
         url,
-        bearer: token,
+        bearer: &token,
         form: Some(form),
         timeout: settings.request_timeout,
     };
