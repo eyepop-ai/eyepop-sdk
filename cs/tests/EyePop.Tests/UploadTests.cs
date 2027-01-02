@@ -62,6 +62,22 @@ public partial class StreamingTests
         Assert.Null(step.Action);
     }
 
+    [Fact]
+    public void A_file_address_with_no_leading_slash_is_a_path_from_the_working_directory()
+    {
+        var path = LocalFile.PathOf("file://foo.jpg");
+
+        Assert.Equal("foo.jpg", path);
+    }
+
+    [Fact]
+    public void A_file_address_of_a_drive_has_its_escapes_decoded()
+    {
+        var path = LocalFile.PathOf("file://C:/media/my%20clip.mov");
+
+        Assert.EndsWith("my clip.mov", path);
+    }
+
     [Theory]
     [InlineData("clip.MP4", "clip.MP4", "video/mp4")]
     [InlineData("file:///videos/clip.mov", "/videos/clip.mov", "video/quicktime")]
