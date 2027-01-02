@@ -354,3 +354,38 @@ async fn a_media_with_results_that_the_list_stops_keeps_its_media_id_and_units()
     };
     assert_eq!(list_end, Some((RunEndReason::Eos, 0.5)), "{events:?}");
 }
+
+#[tokio::test]
+async fn every_result_of_a_mixed_list_says_its_place_in_it() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let sources = vec![
+        Source::from(Media::url(FRONT)),
+        Source::from(Photo::url(DOG)),
+        Source::from(Photo::file("missing.jpg")),
+    ];
+    let run = pipeline.run(&eyepop, sources);
+    let reading = tokio::spawn(events_of(run));
+    let [(mut camera, camera_id), (mut photos, dog_id)] =
+        sockets_of(&mut pipeline, [FRONT, DOG]).await;
+
+    let prediction = json!({ "type": "prediction", "prediction": {} });
+    send_for(&mut camera, &camera_id, prediction).await;
+    end(&mut camera, &camera_id, json!({ "reason": "error" })).await;
+    answer(&mut photos, &dog_id, 1).await;
+    let events = reading.await.unwrap();
+
+    let mut places: Vec<_> = results_of(&events)
+        .map(|result| (result.index, result.error.is_some()))
+        .collect();
+    places.sort();
+    assert_eq!(
+        places,
+        [
+            (Some(0), false),
+            (Some(0), true),
+            (Some(1), false),
+            (Some(2), true)
+        ]
+    );
+}

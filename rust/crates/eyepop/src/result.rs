@@ -7,6 +7,8 @@ use crate::{Error, Source};
 #[non_exhaustive]
 pub struct Result {
     pub source: Source,
+    /// The source's place in the list it was run with. `None` outside a list.
+    pub index: Option<usize>,
     pub predictions: Vec<Prediction>,
     /// The same predictions as EyePop sent them, with what `Prediction` has no member for.
     pub predictions_json: Vec<Value>,

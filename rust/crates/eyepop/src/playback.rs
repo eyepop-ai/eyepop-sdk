@@ -66,6 +66,7 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
         Message::Prediction { prediction, .. } => {
             let result = crate::Result {
                 source: source.clone(),
+                index: None,
                 predictions: vec![with_objects(prediction)],
                 predictions_json: prediction_json.into_iter().collect(),
                 compute_units: compute_units_of(&playback),

@@ -70,6 +70,7 @@ pub(crate) fn failed_result(
 ) -> crate::Result {
     crate::Result {
         source,
+        index: None,
         predictions: Vec::new(),
         predictions_json: Vec::new(),
         compute_units,
@@ -86,6 +87,7 @@ pub(crate) fn result_of(source: Source, answer: PhotoAnswer) -> Result<crate::Re
     let predictions = typed_predictions.collect::<Result<_, _>>()?;
     Ok(crate::Result {
         source,
+        index: None,
         predictions,
         predictions_json: answer.predictions,
         compute_units: answer.milli_compute_units / 1000.0,
