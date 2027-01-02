@@ -46,7 +46,7 @@ If you read a livestream too slowly, EyePop leaves out predictions and says so w
 
 ## Several cameras
 
-A list runs each video or livestream on its own connection. One that fails gives a `Result` with its `error`, and does not affect the others:
+A list runs each video or livestream on its own connection. One that fails gives a `Result` with its `error`, and does not affect the others. A failure that none could get past, such as a refused API key, fails the whole run.
 
 ```rust
 use eyepop::{Client, RunEvent, Source};
@@ -88,7 +88,7 @@ async fn many_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-Awaited results are in the order of the list. A stream gives them as they finish, and `result.source` says which is which. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams.
+Awaited results are in the order of the list. A stream gives them as they finish, and `result.source` has the path or address each came from. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams.
 
 ## A pipeline to keep
 
