@@ -50,8 +50,9 @@ impl Client {
         config: Config,
         dependencies: Dependencies<Environment>,
     ) -> Self {
+        let user_agent = config.user_agent.clone();
         let settings = settings_from(config, dependencies.environment);
-        let http = new_http(dependencies.execute);
+        let http = new_http(dependencies.execute, user_agent);
         let state = State {
             settings,
             http,

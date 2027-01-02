@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use reqwest::header::USER_AGENT;
 use reqwest::multipart::Form;
 use reqwest::{Request, Response, Url};
 use serde::de::DeserializeOwned;
@@ -18,12 +19,17 @@ pub(crate) type Execute =
 pub(crate) struct Http {
     pub(crate) client: reqwest::Client,
     pub(crate) execute: Execute,
+    pub(crate) user_agent: Option<String>,
 }
 
-pub(crate) fn new_http(execute: Execute) -> Result<Http, Error> {
+pub(crate) fn new_http(execute: Execute, user_agent: Option<String>) -> Result<Http, Error> {
     let client_builder = reqwest::Client::builder();
     let client = client_builder.build().map_err(lost)?;
-    Ok(Http { client, execute })
+    Ok(Http {
+        client,
+        execute,
+        user_agent,
+    })
 }
 
 pub(crate) struct Post<'a> {
@@ -45,9 +51,13 @@ impl Http {
         }
         let builder = self.client.post(post.url);
         let authorized = builder.bearer_auth(post.bearer).timeout(post.timeout);
-        let complete = match post.form {
-            Some(form) => authorized.multipart(form),
+        let named = match &self.user_agent {
+            Some(user_agent) => authorized.header(USER_AGENT, user_agent),
             None => authorized,
+        };
+        let complete = match post.form {
+            Some(form) => named.multipart(form),
+            None => named,
         };
         let request = complete.build().map_err(lost)?;
         let client = self.client.clone();
