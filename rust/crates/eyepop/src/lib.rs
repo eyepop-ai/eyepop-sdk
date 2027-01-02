@@ -1,11 +1,11 @@
+#![doc = include_str!("../README.md")]
+
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod protocol;
 
 #[cfg(doctest)]
 mod documentation {
-    #[doc = include_str!("../README.md")]
-    struct CrateReadme;
     #[doc = include_str!("../../../../docs/gitbook/rust/README.md")]
     struct Guide;
     #[doc = include_str!("../../../../docs/gitbook/rust/inference.md")]

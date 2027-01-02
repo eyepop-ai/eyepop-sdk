@@ -9,7 +9,7 @@ The EyePop Rust SDK runs EyePop inference on photos, videos, and livestreams, in
 
 ```shell
 cargo add eyepop futures-util
-cargo add tokio --features macros,rt-multi-thread
+cargo add tokio --features macros,rt-multi-thread,fs,io-util
 ```
 
 ## A photo
@@ -38,9 +38,9 @@ async fn main() -> Result<(), eyepop::Error> {
 
 Make one `Client` and share it: a clone is cheap and safe to use from any task.
 
-The first argument is an ability name or a whole [Pop](composable-pops.md). For one photo the second is a `Vec<u8>`, `Bytes`, or one of `Photo::file`, `Photo::url`, `Photo::asset` and `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
+The first argument is an ability name, a model that EyePop runs, or a whole [Pop](composable-pops.md), which chains several. A name in a `String` is passed as `name.as_str()`. For one photo the second is a `Vec<u8>`, `Bytes`, or one of `Photo::file`, `Photo::url`, `Photo::asset` (an image in an EyePop dataset) and `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
 
-Every run gives each answer as a `Result`, the same shape for every source: `source`, `predictions` and `compute_units`. `objects` is always there, empty when nothing was found. `predictions_json` holds the predictions as EyePop sent them.
+Every run gives each answer as a `Result`, the same shape for every source: `source`, `predictions` and `compute_units`, the measure of the work EyePop did. On a photo that is the photo's total. A prediction always has its `objects`, empty when nothing was found. Its type is an `Option`, so the examples use `.iter().flatten()`. `predictions_json` holds the predictions as EyePop sent them.
 
 ## Next
 

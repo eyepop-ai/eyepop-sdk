@@ -19,3 +19,19 @@ fn client_for(api_key: String) -> Client {
     })
 }
 ```
+
+| Setting        | Environment variable  | Default                      |
+| -------------- | --------------------- | ---------------------------- |
+| `api_key`      | `EYEPOP_API_KEY`      |                              |
+| `jwt`          | `EYEPOP_JWT`          |                              |
+| `account_uuid` | `EYEPOP_ACCOUNT_UUID` | the key's account            |
+| `pipeline_url` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai` |
+| `auth_url`     | `EYEPOP_AUTH_URL`     | `https://compute.eyepop.ai`  |
+| `timeout`      |                       | 15 minutes                   |
+| `user_agent`   |                       |                              |
+
+The first of `config.jwt`, `config.api_key`, `EYEPOP_JWT` and `EYEPOP_API_KEY` that is set is used. A JWT that already names an account is used as it is, and `account_uuid` has no effect on it.
+
+A `pipeline_url` of your own does not change where the SDK signs in: your key or JWT still goes to `auth_url`.
+
+The SDK starts no new try once `timeout` has passed. One try takes at most 3 minutes, or `timeout` if that is shorter, not counting a wait in line or an upload. A video that is playing and a livestream are not limited.

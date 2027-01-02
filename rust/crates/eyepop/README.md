@@ -33,7 +33,7 @@ async fn main() -> Result<(), eyepop::Error> {
 }
 ```
 
-The first argument is an ability name or a whole Pop. The second is what to look at. For one photo that is a `Vec<u8>`, `Bytes`, or `Photo::file`, `Photo::url`, `Photo::asset` or `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
+The first argument is an ability name, a model that EyePop runs, or a whole Pop, which chains several. A name in a `String` is passed as `name.as_str()`. The second is what to look at. For one photo that is a `Vec<u8>`, `Bytes`, or `Photo::file`, `Photo::url`, `Photo::asset` (an image in an EyePop dataset) or `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
 
 ## Many photos
 
@@ -54,7 +54,7 @@ async fn many_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-Results come in the same order. A photo that failed has its `error` on its `Result`, and costs the others nothing. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished.
+Awaited results are in the order of the list. A stream gives them as they finish, and `result.source` says which is which. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished.
 
 ## A video or a livestream
 
@@ -77,7 +77,11 @@ async fn livestream(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-A run starts when you first read it. Drop it to stop it: leaving the loop is not enough while you still hold the run. A livestream plays until then, and reconnects by itself when the connection drops.
+A livestream is an `rtsp`, `rtsps`, `rtmp` or `rtmps` address. For an `https` stream, set `options.live = Some(true)` on a `Media::url`.
+
+A run starts when you first read it. A livestream plays until you drop the run, EyePop ends it or it fails for good. **While you hold the run it keeps playing and costing, even if you stop reading.** `timeout` does not limit it.
+
+Compute units measure the work EyePop did. Each `Result` here holds one prediction and the total so far, so do not add them up. `end.compute_units` is the run's total.
 
 ## A pipeline to keep
 
@@ -94,11 +98,11 @@ async fn two_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-A pipeline has the same `run`, with its Pop already set. Dropping it stops every run of the pipeline. A run cut short this way ends with reason `Stopped`, and awaiting it fails with `ErrorCode::Stopped`. To keep the results of the photos of a list that had finished, read the run as a stream.
+A pipeline has the same `run`, with its Pop already set. `connect` opens no connection by itself. Keep the pipeline as long as its runs: one first read after the pipeline was dropped fails with `ErrorCode::PipelineClosed`. Dropping it stops every run of the pipeline. A run cut short this way ends with reason `Stopped`, and awaiting it fails with `ErrorCode::Stopped`. To keep the results of the photos of a list that had finished, read the run as a stream.
 
 ## Errors
 
-Every failure is an `eyepop::Error` with a `code` and a `message`. The SDK tries again by itself when EyePop is busy or the network drops.
+Every failure is an `eyepop::Error` with a `code` and a `message`. When EyePop is busy or the network drops, the SDK tries again by itself: a photo, the start of a video, a livestream and a recording read. A video that fails while it plays is not run again.
 
 ```rust,no_run
 use eyepop::{Client, ErrorCode, Photo};
@@ -131,18 +135,6 @@ fn client_for(api_key: String) -> Client {
 }
 ```
 
-| Setting        | Environment variable  | Default                          |
-| -------------- | --------------------- | -------------------------------- |
-| `api_key`      | `EYEPOP_API_KEY`      |                                  |
-| `jwt`          | `EYEPOP_JWT`          |                                  |
-| `account_uuid` | `EYEPOP_ACCOUNT_UUID` | the key's account                |
-| `pipeline_url` | `EYEPOP_URL`          | `https://pipeline.eyepop.ai`     |
-| `auth_url`     | `EYEPOP_AUTH_URL`     | picked from `pipeline_url`       |
-| `timeout`      |                       | 15 minutes of trying             |
-| `user_agent`   |                       |                                  |
+`timeout`, 15 minutes by default, is how long the SDK keeps trying. Make one `Client` and share it: a clone is cheap and safe to use from any task.
 
-The first of `config.jwt`, `config.api_key`, `EYEPOP_JWT` and `EYEPOP_API_KEY` that is set is used.
-
-Make one `Client` and share it: a clone is cheap and safe to use from any task.
-
-Videos, recordings, Pops and more: [docs.eyepop.ai/sdks/rust](https://docs.eyepop.ai/sdks/rust).
+All settings, cameras, recordings, Pops and more: [docs.eyepop.ai/sdks/rust](https://docs.eyepop.ai/sdks/rust).
