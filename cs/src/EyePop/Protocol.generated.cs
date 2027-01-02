@@ -2673,6 +2673,136 @@ public partial record ErrorMessage
     public required ErrorMessageType Type { get; init; }
 }
 
+/// <summary>
+/// How the upload of a recording to its dataset is doing.
+/// </summary>
+public partial record DatasetStatus
+{
+    /// <summary>
+    /// Whether the predictions are attached to the recording as its annotation.
+    /// </summary>
+    [JsonPropertyName("annotate")]
+    public required bool Annotate { get; init; }
+
+    /// <summary>
+    /// The assets the recording has made in the dataset.
+    /// </summary>
+    [JsonPropertyName("assets")]
+    public required long Assets { get; init; }
+
+    /// <summary>
+    /// The bytes uploaded.
+    /// </summary>
+    [JsonPropertyName("bytesUploaded")]
+    public required long BytesUploaded { get; init; }
+
+    [JsonPropertyName("chunks")]
+    public required DatasetChunks Chunks { get; init; }
+
+    /// <summary>
+    /// The timestamp in nanoseconds up to which predictions are written. `null` before any are.
+    /// </summary>
+    [JsonPropertyName("coveredNs")]
+    public required long? CoveredNs { get; init; }
+
+    /// <summary>
+    /// Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's.
+    /// </summary>
+    [JsonPropertyName("credential")]
+    public required string Credential { get; init; }
+
+    /// <summary>
+    /// The UUID of the dataset that keeps the recording.
+    /// </summary>
+    [JsonPropertyName("datasetUuid")]
+    public required string DatasetUuid { get; init; }
+
+    /// <summary>
+    /// How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`.
+    /// Empty when none were.
+    /// </summary>
+    [JsonPropertyName("drops")]
+    public required Dictionary<string, long> Drops { get; init; }
+
+    /// <summary>
+    /// When the source ended, as an ISO 8601 time. `null` while it runs.
+    /// </summary>
+    [JsonPropertyName("endedAt")]
+    public required string? EndedAt { get; init; }
+
+    /// <summary>
+    /// When the recording was last seen running, as an ISO 8601 time. Refreshed every few
+    /// minutes.
+    /// </summary>
+    [JsonPropertyName("lastSeenAt")]
+    public required string LastSeenAt { get; init; }
+
+    /// <summary>
+    /// Stretches of the recording that are uploaded without their predictions, because those
+    /// were lost.
+    /// </summary>
+    [JsonPropertyName("lostFlushes")]
+    public required long LostFlushes { get; init; }
+
+    /// <summary>
+    /// The recording's id.
+    /// </summary>
+    [JsonPropertyName("mediaId")]
+    public required string MediaId { get; init; }
+
+    /// <summary>
+    /// The annotation's label is `pop:&lt;popName&gt;`. A short hash of the Pop when the source gave
+    /// no name.
+    /// </summary>
+    [JsonPropertyName("popName")]
+    public required string PopName { get; init; }
+
+    /// <summary>
+    /// When the source started, as an ISO 8601 time.
+    /// </summary>
+    [JsonPropertyName("startedAt")]
+    public required string StartedAt { get; init; }
+
+    /// <summary>
+    /// The source's `streamId`, when it gave one.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("streamId")]
+    public string? StreamId { get; init; }
+
+    /// <summary>
+    /// The source's `streamName`, when it gave one.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("streamName")]
+    public string? StreamName { get; init; }
+}
+
+/// <summary>
+/// The recording's chunks by state. The newest chunks of a running recording are not counted
+/// yet.
+/// </summary>
+public partial record DatasetChunks
+{
+    /// <summary>
+    /// Uploaded.
+    /// </summary>
+    [JsonPropertyName("done")]
+    public required long Done { get; init; }
+
+    /// <summary>
+    /// Given up on. `drops` says why.
+    /// </summary>
+    [JsonPropertyName("dropped")]
+    public required long Dropped { get; init; }
+
+    /// <summary>
+    /// Waiting to be uploaded, or to be tried again.
+    /// </summary>
+    [JsonPropertyName("pending")]
+    public required long Pending { get; init; }
+}
+
 public enum ComponentFinderComponentType { ComponentFinder };
 
 /// <summary>

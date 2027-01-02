@@ -8,6 +8,7 @@ public class EyePopClient
     private readonly Dependencies dependencies;
     private readonly TokenStore tokenStore;
     private readonly PipelineApi pipelineApi;
+    private readonly RecordingApi recordingApi;
 
     /// <summary>The package's release version, such as <c>5.0.0-dev.3</c>, without the commit suffix the build appends.</summary>
     public static string Version =>
@@ -30,6 +31,7 @@ public class EyePopClient
         dependencies = null!;
         tokenStore = null!;
         pipelineApi = null!;
+        recordingApi = null!;
         Settings = null!;
     }
 
@@ -39,11 +41,16 @@ public class EyePopClient
         Settings = Settings.From(options ?? new EyePopOptions(), dependencies.ReadEnvironment);
         tokenStore = new TokenStore(Settings, dependencies.HttpClient, dependencies.TimeProvider);
         pipelineApi = new PipelineApi(Settings.PipelineUrl, dependencies.HttpClient, tokenStore);
+        recordingApi = new RecordingApi(Settings, dependencies, tokenStore);
     }
 
     /// <summary>Keeps a Pop to run many sources on.</summary>
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>
     public virtual Pipeline Connect(Pop pop) => new(this, pop);
+
+    /// <summary>Reads back what a source with <see cref="SourceOptions.MediaCacheSeconds"/> or <see cref="SourceOptions.Dataset"/> recorded, during its run or later. Sends nothing by itself.</summary>
+    /// <param name="mediaId">The <see cref="Result.MediaId"/> of a result, or the <see cref="Status.MediaId"/> of a status.</param>
+    public virtual Recording Recording(string mediaId) => new(recordingApi, mediaId);
 
     /// <summary>Finds what the Pop asks for in one photo.</summary>
     /// <param name="pop">An ability name, such as <c>eyepop.person:latest</c>, or a whole Pop.</param>

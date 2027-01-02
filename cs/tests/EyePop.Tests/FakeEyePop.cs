@@ -11,10 +11,13 @@ internal sealed class FakeEyePop : HttpMessageHandler
     private readonly Lock gate = new();
     private readonly List<SentRequest> exchanges = [];
     private readonly List<SentRequest> photos = [];
+    private readonly List<SentRequest> reads = [];
 
     public IReadOnlyList<SentRequest> Exchanges => Snapshot(exchanges);
 
     public IReadOnlyList<SentRequest> Photos => Snapshot(photos);
+
+    public IReadOnlyList<SentRequest> Reads => Snapshot(reads);
 
     public FakeTimeProvider Time { get; } = new();
 
@@ -22,6 +25,8 @@ internal sealed class FakeEyePop : HttpMessageHandler
 
     public Func<SentRequest, CancellationToken, Task<HttpResponseMessage>> AnswerPhoto { get; set; } =
         (_, _) => Task.FromResult(Predictions());
+
+    public Func<HttpResponseMessage> AnswerRead { get; set; } = () => Json("{}");
 
     public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
@@ -60,6 +65,11 @@ internal sealed class FakeEyePop : HttpMessageHandler
         {
             var token = $"token-{Record(exchanges, sent)}";
             return await (AnswerExchange?.Invoke(cancellationToken) ?? Task.FromResult(Token(token)));
+        }
+        if (request.RequestUri!.AbsolutePath.StartsWith("/api/v1/media/", StringComparison.Ordinal))
+        {
+            Record(reads, sent);
+            return AnswerRead();
         }
         Record(photos, sent);
         return await AnswerPhoto(sent, cancellationToken);
