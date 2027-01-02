@@ -13,7 +13,6 @@ use crate::run_event::Report;
 use crate::shared_socket::SharedSocket;
 use crate::{Client, Error, ErrorCode, Photo, PopInput, RunEvent, Source};
 
-/// Sends photos over the socket they share.
 /// A try that did not end with the photo's end.
 struct FailedTry {
     failure: Error,
@@ -28,6 +27,7 @@ struct SentPhoto {
     departures_when_sent: u64,
 }
 
+/// Sends photos over the socket they share.
 pub(crate) struct PhotoSender {
     client: Client,
     shared_socket: SharedSocket,
