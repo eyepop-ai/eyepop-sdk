@@ -8,7 +8,7 @@ use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
 use crate::settings::{Settings, settings_from};
 use crate::token_store::TokenStore;
-use crate::{Config, Error, IntoRun, Photo, Pop, Run, Source};
+use crate::{Config, Error, IntoRun, Photo, PopInput, Run, Source};
 
 #[cfg(test)]
 mod tests;
@@ -64,13 +64,21 @@ impl Client {
         }
     }
 
-    pub fn run<Given: IntoRun>(&self, pop: impl Into<Pop>, source: Given) -> Run<Given::Output> {
+    pub fn run<Given: IntoRun>(
+        &self,
+        pop: impl Into<PopInput>,
+        source: Given,
+    ) -> Run<Given::Output> {
         let client = self.clone();
         let whole_pop = pop.into();
         source.into_run(client, whole_pop)
     }
 
-    pub(crate) async fn send_photo(&self, pop: Pop, photo: Photo) -> Result<crate::Result, Error> {
+    pub(crate) async fn send_photo(
+        &self,
+        pop: PopInput,
+        photo: Photo,
+    ) -> Result<crate::Result, Error> {
         let State {
             settings,
             http,
@@ -83,8 +91,7 @@ impl Client {
         let token = tokens.token(http, settings).await?;
         let answer = upload_photo(http, settings, &token, &pop, image).await?;
         let source = Source::Photo(photo);
-        let result = result_of(source, answer);
-        Ok(result)
+        result_of(source, answer)
     }
 }
 
