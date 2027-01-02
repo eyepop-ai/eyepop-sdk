@@ -1,8 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::future::ready;
 use std::mem;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -51,6 +51,8 @@ pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
 /// Where what the server says about an upload goes, which is past the reader of the answers.
 type UploadEventSender = mpsc::UnboundedSender<UploadEvent>;
 
+type Listener = Box<dyn Fn(&Message) + Send + Sync>;
+
 enum Outgoing {
     Ask {
         id: String,
@@ -69,6 +71,7 @@ enum Outgoing {
 pub(crate) struct Socket {
     outgoing: mpsc::Sender<Outgoing>,
     has_carried_a_source: Arc<AtomicBool>,
+    listener: Arc<OnceLock<Listener>>,
 }
 
 impl Socket {
@@ -81,8 +84,10 @@ impl Socket {
         let mut beats = time::interval_at(first_beat, HEARTBEAT_INTERVAL);
         // Beats missed while the runtime was busy must not come at once and read as silence.
         beats.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let listener = Arc::<OnceLock<Listener>>::default();
         let task = SocketTask {
             web_socket,
+            listener: listener.clone(),
             asked: HashMap::new(),
             upload_event_senders: HashMap::new(),
             unsent_fragments: VecDeque::new(),
@@ -96,7 +101,14 @@ impl Socket {
         Self {
             outgoing,
             has_carried_a_source: Arc::default(),
+            listener,
         }
+    }
+
+    /// The listener hears each message as it is received, before its reader has it. Only
+    /// the first listener of a socket is kept.
+    pub(crate) fn on_received(&self, listener: impl Fn(&Message) + Send + Sync + 'static) {
+        let _ = self.listener.set(Box::new(listener));
     }
 
     /// Sends a command and gives every message that comes back under its id.
@@ -237,6 +249,7 @@ struct SocketTask {
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
+    listener: Arc<OnceLock<Listener>>,
     heard_since_last_beat: bool,
     /// A long upload may be all that moves on a live connection.
     chunk_left_since_last_beat: bool,
@@ -348,6 +361,9 @@ impl SocketTask {
         let Some(received) = server_message_of(text)? else {
             return Ok(());
         };
+        if let Some(listener) = self.listener.get() {
+            listener(&received.message);
+        }
         let id = source_id_of(&received.message);
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));

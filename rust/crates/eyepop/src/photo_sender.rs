@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::Instant;
 
 use crate::client::Service;
+use crate::list_run::ListProgress;
 use crate::open_source::{OpenSource, TryTime, failure_in};
 use crate::photo_answer::{PhotoAnswer, collect, result_of};
 use crate::photo_origin::{PhotoOrigin, origin_of};
@@ -34,16 +37,18 @@ pub(crate) struct PhotoSender {
     /// out. It holds how many were sent.
     sending_turn: Mutex<u64>,
     room: Room,
+    list: Arc<ListProgress>,
 }
 
 impl PhotoSender {
-    pub(crate) fn new(client: Client, pop: PopInput) -> Self {
+    pub(crate) fn new(client: Client, pop: PopInput, list: Arc<ListProgress>) -> Self {
         let shared_socket = SharedSocket::new(client.clone(), pop);
         Self {
             client,
             shared_socket,
             sending_turn: Mutex::new(0),
             room: Room::default(),
+            list,
         }
     }
 
@@ -130,6 +135,7 @@ impl PhotoSender {
         // was read, is no failed try. The turn is given back first, so that no photo waits behind
         // this one's opening. Looking before reading too spares a read for a socket that is gone.
         let (socket, mut photos_sent, origin) = loop {
+            self.list.may_send()?;
             let socket = try_time.count(self.shared_socket.socket()).await?;
             let photos_sent = self.turn(tries).await;
             if socket.is_closed() {
@@ -140,6 +146,8 @@ impl PhotoSender {
                 break (socket, photos_sent, origin);
             }
         };
+        self.list.may_send()?;
+        self.list.watch_photos(&socket);
         let PhotoOrigin { set_source, media } = origin;
         *photos_sent += 1;
         let id = format!("photo-{photos_sent}");

@@ -1,10 +1,12 @@
 use std::future::pending;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{oneshot, watch};
 
 use crate::client::Service;
 use crate::http::BoxFuture;
+use crate::list_run::ListProgress;
 use crate::open_source::{OpenSource, TryTime, failure_in};
 use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::Message;
@@ -67,6 +69,7 @@ pub(crate) async fn play_media(
     media: Media,
     report: Report,
     end_if_closed: watch::Sender<RunEnd>,
+    list: Arc<ListProgress>,
 ) -> Result<(), Error> {
     let Service {
         settings, random, ..
@@ -88,6 +91,7 @@ pub(crate) async fn play_media(
         source,
         report,
         end_if_closed,
+        list,
         playback: Playback::new(),
     };
     loop {
@@ -115,6 +119,7 @@ struct MediaRun<'a> {
     source: Source,
     report: Report,
     end_if_closed: watch::Sender<RunEnd>,
+    list: Arc<ListProgress>,
     playback: Playback,
 }
 
@@ -197,6 +202,7 @@ impl MediaRun<'_> {
             None => None,
         };
         let socket = self.client.open_pipeline(&self.pop).await?;
+        self.list.watch_media(&socket);
         let set_source = self.media.set_source(SOURCE_ID);
         let open_source = |answers| OpenSource::new(socket.clone(), SOURCE_ID, answers);
         let Some(media_bytes) = media_bytes else {
