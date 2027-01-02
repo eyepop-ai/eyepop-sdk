@@ -99,6 +99,23 @@ impl Drop for OpenSource {
     }
 }
 
+/// What is left of a try. Only waits for EyePop use it up: a run also waits for the app to take
+/// its events, for as long as the app likes.
+struct TryTime(Duration);
+
+impl TryTime {
+    async fn wait_for<Answer>(
+        &mut self,
+        eyepop: impl Future<Output = Result<Answer, Error>>,
+    ) -> Result<Answer, Error> {
+        let waiting_since = Instant::now();
+        let try_ends_at = waiting_since + self.0;
+        let answer = try_until(try_ends_at, eyepop).await;
+        self.0 = self.0.saturating_sub(waiting_since.elapsed());
+        answer
+    }
+}
+
 async fn next_answer(answers: &mut Answers) -> Result<ServerMessage, Error> {
     let lost = || Err(Error::own(ErrorCode::ConnectionFailed));
     answers.recv().await.unwrap_or_else(lost)
@@ -176,9 +193,9 @@ impl MediaRun<'_> {
     async fn start(&mut self, try_timeout: Duration) -> Result<Started, Error> {
         let playback_so_far = self.playback.clone();
         self.playback = on_drop(playback_so_far);
-        let mut try_ends_at = Instant::now() + try_timeout;
+        let mut try_time = TryTime(try_timeout);
         let setting_the_source = self.set_source();
-        let mut open_source = try_until(try_ends_at, setting_the_source).await?;
+        let mut open_source = try_time.wait_for(setting_the_source).await?;
         let mut is_answered = false;
         loop {
             let is_untimed = is_answered && open_source.is_uploading();
@@ -186,11 +203,11 @@ impl MediaRun<'_> {
             let received = if is_untimed {
                 next_message.await?
             } else {
-                try_until(try_ends_at, next_message).await?
+                try_time.wait_for(next_message).await?
             };
             let Some(received) = received else {
                 // The upload is over, so EyePop has a whole try's time to play it.
-                try_ends_at = Instant::now() + try_timeout;
+                try_time = TryTime(try_timeout);
                 continue;
             };
             is_answered = true;
@@ -249,12 +266,13 @@ impl MediaRun<'_> {
                 progress = self.tell(received).await?;
             }
         }
+        // The socket closes now, however long the app takes to read the end.
+        drop(open_source);
         let run_end = end_of(&self.playback);
         let _ = self.report.send(RunEvent::End(run_end)).await;
         Ok(())
     }
 
-    /// Reports what a message of the source says.
     async fn tell(&mut self, received: ServerMessage) -> Result<Progress, Error> {
         if let Some(failure) = failure_in(&received.message) {
             return Err(failure);

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,19 +17,18 @@ pub struct Media {
 
 impl fmt::Debug for Media {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        let origin = match &self.origin {
-            Origin::Address(address) => without_user_info(address),
+        let address = match &self.origin {
+            Origin::Address(address) => without_user_info_and_query(address),
             Origin::File(path) => {
                 let written = path.to_string_lossy();
-                without_user_info(&written)
+                without_user_info_and_query(&written)
             }
             Origin::Reader(_) => "reader".to_owned(),
         };
-        let options = without_webhook_secrets(&self.options);
         formatter
             .debug_struct("Media")
-            .field("origin", &origin)
-            .field("options", &options)
+            .field("address", &address)
+            .field("options", &self.options)
             .finish()
     }
 }
@@ -175,29 +173,22 @@ impl Media {
     }
 }
 
-fn without_webhook_secrets(options: &SourceOptions) -> SourceOptions {
-    let mut shown = options.clone();
-    for output in shown.outputs.iter_mut().flatten() {
-        output.webhook.url = without_user_info(&output.webhook.url);
-        let header_values = output
-            .webhook
-            .headers
-            .iter_mut()
-            .flat_map(HashMap::values_mut);
-        header_values.for_each(|value| *value = "***".to_owned());
-    }
-    shown
-}
-
-/// A camera's password may hold any character unescaped, so all up to the last `@` is taken
-/// for the user info.
-fn without_user_info(address: &str) -> String {
-    let Some((up_to_the_host, from_the_host)) = address.rsplit_once('@') else {
-        return address.to_owned();
+fn without_user_info_and_query(address: &str) -> String {
+    let (scheme, after_the_scheme) = match address.split_once("://") {
+        Some((scheme, rest)) => (format!("{scheme}://"), rest),
+        None => (String::new(), address),
     };
-    match up_to_the_host.split_once("://") {
-        Some((scheme, _)) => format!("{scheme}://***@{from_the_host}"),
-        None => format!("***@{from_the_host}"),
+    let before_the_query = |text: &str| {
+        let query_starts = text.find(['?', '#']).unwrap_or(text.len());
+        text[..query_starts].to_owned()
+    };
+    // A camera's password may hold any character unescaped, so all up to the last `@` is taken
+    // for the user info. After a `?` or `#`, that `@` may as well be the query's, and what
+    // follows it a secret.
+    match after_the_scheme.rsplit_once('@') {
+        None => scheme + &before_the_query(after_the_scheme),
+        Some((user_info, _)) if user_info.contains(['?', '#']) => scheme + "***",
+        Some((_, from_the_host)) => scheme + "***@" + &before_the_query(from_the_host),
     }
 }
 
@@ -219,11 +210,7 @@ fn scheme_of(address: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use serde::Deserialize;
-    use serde_json::json;
-
     use super::{Media, is_path};
-    use crate::protocol::Output;
 
     #[test]
     fn a_path_is_a_string_without_a_scheme_a_drive_or_a_file_url() {
@@ -240,14 +227,16 @@ mod tests {
         assert_eq!(paths, [true, true, true, true, false, false]);
     }
 
+    fn printed(address: &str) -> String {
+        format!("{:?}", Media::url(address))
+    }
+
     #[test]
     fn a_printed_media_never_shows_the_user_info_of_its_address() {
         let addresses = [
             "rtsp://admin:hunter2@camera/stream",
-            "rtsp://admin:hunter2/@#?@camera/stream",
             "admin:hunter2@camera/stream",
         ];
-        let printed = |address| format!("{:?}", Media::url(address));
 
         let shown = addresses.map(printed);
 
@@ -259,21 +248,27 @@ mod tests {
     }
 
     #[test]
-    fn a_printed_media_never_shows_the_secrets_of_its_webhooks() {
-        let webhook = json!({
-            "url": "https://admin:hunter2@example.com/hook",
-            "headers": { "Authorization": "Bearer swordfish" }
-        });
-        let output = json!({ "name": "alerts", "type": "webhook", "webhook": webhook });
-        let output = Output::deserialize(output).unwrap();
-        let mut media = Media::url("rtsp://camera");
-        media.options.outputs = Some(vec![output]);
+    fn a_printed_media_never_shows_the_query_of_its_address() {
+        let address = "https://example.com/clip.mp4?user=admin&password=hunter2#swordfish";
 
-        let printed = format!("{media:?}");
+        let text = printed(address);
 
-        assert!(!printed.contains("hunter2"), "{printed}");
-        assert!(!printed.contains("swordfish"), "{printed}");
-        assert!(printed.contains("Authorization"), "{printed}");
+        assert!(text.contains("https://example.com/clip.mp4\""), "{text}");
+    }
+
+    // Unescaped, a `?` may belong to a password and an `@` to a query, and nothing tells which.
+    #[test]
+    fn a_printed_media_shows_no_part_of_an_address_that_can_be_read_two_ways() {
+        let addresses = [
+            "rtsp://admin:hunter2/@#?@camera/stream",
+            "https://example.com/clip.mp4?token=abc@hunter2",
+        ];
+
+        let shown = addresses.map(printed);
+
+        for text in shown {
+            assert!(!text.contains("hunter2"), "{text}");
+        }
     }
 
     #[test]

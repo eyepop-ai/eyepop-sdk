@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
@@ -92,6 +92,12 @@ impl FakePipeline {
 impl ServerSocket {
     /// The next command that is not a heartbeat. Each heartbeat on the way is answered.
     pub(super) async fn command(&mut self) -> Value {
+        // Longer than any try or wait, so a command that never comes fails the test.
+        let next_command = timeout(Duration::from_secs(600), self.next_command());
+        next_command.await.unwrap()
+    }
+
+    async fn next_command(&mut self) -> Value {
         loop {
             let frame = self.web_socket.next().await.unwrap().unwrap();
             let command: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
@@ -144,7 +150,7 @@ impl ServerSocket {
     }
 }
 
-/// Plays the server beside the run, which only moves while the test reads it.
+/// Plays the server beside the run, which the test reads.
 fn serving<Served: Future<Output = ()> + Send + 'static>(
     mut pipeline: FakePipeline,
     serve: impl FnOnce(ServerSocket) -> Served + Send + 'static,
@@ -499,7 +505,11 @@ async fn a_video_that_started_while_the_app_was_not_reading_is_not_tried_again()
         // The app has read `queued` and is away.
         let pause = timeout(Duration::from_secs(1), server.command()).await;
         assert!(pause.is_err());
-        send_statuses(&mut server, &["warming", "processing"]).await;
+        // More than the socket holds for a run, so the rest waits behind them for the app.
+        send_statuses(&mut server, &["warming"; 25]).await;
+        // EyePop starts just after the app is back, long after a try's time has passed.
+        let until_started = timeout(Duration::from_secs(600), server.next_command()).await;
+        assert!(until_started.is_err());
         server.send_for_source(json!({ "type": "start" })).await;
         server.end_source().await;
         server.command().await;
@@ -573,4 +583,49 @@ async fn a_photos_run_streams_its_result_and_its_end() {
     assert!(matches!(first, Some(Ok(RunEvent::Result(_)))), "{first:?}");
     assert!(matches!(second, Some(Ok(RunEvent::End(_)))), "{second:?}");
     assert!(third.is_none(), "{third:?}");
+}
+
+#[tokio::test]
+async fn a_run_that_is_never_read_opens_no_socket() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+
+    let _run = pipeline.run(&eyepop, VIDEO);
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(pipeline.opened.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_goes_on_while_the_app_is_not_reading_it() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let mut run = pipeline.run(&eyepop, VIDEO);
+
+    let first = run.next().now_or_never();
+    let mut server = pipeline.next_socket().await;
+    let [_, set_source] = server.accept_source().await;
+
+    assert!(first.is_none());
+    assert_eq!(set_source["type"], "setSource");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_ends_quits_before_the_app_reads_its_end() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let mut run = pipeline.run(&eyepop, VIDEO);
+
+    let first = run.next().now_or_never();
+    let mut server = pipeline.next_socket().await;
+    server.start_source().await;
+    // The app reads nothing, so this result is all the run has room for.
+    server.send_prediction(1).await;
+    server.end_source().await;
+    let next_command = server.command().await;
+
+    assert!(first.is_none());
+    assert_eq!(next_command["type"], "quit");
 }
