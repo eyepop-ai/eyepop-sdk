@@ -1,14 +1,14 @@
 use std::time::Duration;
 
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::streaming::{FakePipeline, ServerSocket};
 use super::{FakeEyePop, exchanged, found_nothing, with_key};
-use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions};
+use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions, StatusState};
 
 const DOG: &str = "https://example.com/dog.jpg";
 const CAT: &str = "https://example.com/cat.jpg";
@@ -579,4 +579,127 @@ async fn the_next_photo_of_a_list_is_not_read_until_the_one_before_has_left() {
     }
 
     assert_eq!(eyepop.opened_files(), 0);
+}
+
+#[tokio::test]
+async fn results_the_app_has_not_read_yet_outlive_their_pipeline() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::new();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    let mut run = pipeline.run(vec![Photo::url(DOG); 4]);
+    let reading = tokio::spawn(async move {
+        let first = run.next().await;
+        (first, run)
+    });
+    let mut server = socket_with_pop(&mut server_side).await;
+    let mut ids = Vec::new();
+    for _ in 0..4 {
+        ids.push(photo_id(&mut server, DOG).await);
+    }
+    for (seconds, id) in (1..).zip(&ids[..3]) {
+        answer(&mut server, id, seconds).await;
+    }
+    let (first, mut run) = reading.await.unwrap();
+    // A pong says that all before it was read.
+    let _ = timeout(Duration::from_millis(100), server.command()).await;
+
+    drop(pipeline);
+    let stopped = server.command().await;
+
+    assert_eq!(stopped, json!({ "type": "stopSource", "id": "photo-4" }));
+    let mut events = vec![first.unwrap().unwrap()];
+    while let Some(event) = run.next().await {
+        events.push(event.unwrap());
+    }
+    let seconds: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            RunEvent::Result(result) => result.predictions[0].seconds,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seconds, [1.0, 2.0, 3.0]);
+    let ended = matches!(
+        events.last(),
+        Some(RunEvent::End(end)) if end.reason == RunEndReason::Stopped && end.compute_units == 3.0
+    );
+    assert!(ended, "{events:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_result_of_a_photo_behind_an_unread_status_outlives_its_pipeline() {
+    let busy = (503, json!({ "error": "overloaded" }));
+    let eyepop = FakeEyePop::answering([exchanged(), busy, found_nothing()]);
+    let pipeline = eyepop.client(with_key()).connect("eyepop.person");
+    let mut run = pipeline.run(Photo::bytes("cat"));
+    assert!(run.next().now_or_never().is_none());
+    // The app is away while the photo is tried again and answered.
+    sleep(Duration::from_secs(60)).await;
+
+    drop(pipeline);
+
+    let mut results = 0;
+    while let Some(event) = run.next().await {
+        results += usize::from(matches!(event, Ok(RunEvent::Result(_))));
+    }
+    assert_eq!(results, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_that_finished_before_another_left_for_the_server_is_no_new_room() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    // Long enough that the dog's end is read while it is still being sent.
+    let big_photo = Photo::bytes(vec![0; 4 * 1024 * 1024]);
+    let photos = vec![Photo::url(DOG), big_photo, Photo::url(CAT)];
+    let run = running_list(&pipeline, &eyepop, photos);
+    let mut server = socket_with_pop(&mut pipeline).await;
+    let dog_id = photo_id(&mut server, DOG).await;
+    answer(&mut server, &dog_id, 1).await;
+    let (big, _) = set_source(&mut server).await;
+    let big_id = big["id"].as_str().unwrap().to_owned();
+    let cat_id = photo_id(&mut server, CAT).await;
+
+    let queue_full = json!({ "type": "error", "error": "queue_full" });
+    send_for(&mut server, &cat_id, queue_full).await;
+    let early = timeout(Duration::from_secs(1), server.command()).await;
+    assert!(early.is_err(), "{early:?}");
+    answer(&mut server, &big_id, 2).await;
+    let resent_id = photo_id(&mut server, CAT).await;
+    answer(&mut server, &resent_id, 3).await;
+
+    run.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn photos_still_waiting_their_turn_when_the_connection_drops_are_not_counted_as_failed() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let big_photo = Photo::bytes(vec![0; 1024 * 1024]);
+    let mut photos = vec![big_photo];
+    photos.extend(vec![Photo::url(DOG); 5]);
+    let mut run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let reading = tokio::spawn(async move {
+        let mut retries = 0;
+        while let Some(event) = run.next().await {
+            retries += usize::from(matches!(
+                event.unwrap(),
+                RunEvent::Status(status) if status.state == StatusState::Retrying
+            ));
+        }
+        retries
+    });
+    // The server reads nothing of the big photo, so the others wait, and then it is gone.
+    let server = socket_with_pop(&mut pipeline).await;
+    sleep(Duration::from_secs(1)).await;
+    drop(server);
+
+    let mut reconnected = socket_with_pop(&mut pipeline).await;
+    for _ in 0..6 {
+        let (command, _) = set_source(&mut reconnected).await;
+        let id = command["id"].as_str().unwrap().to_owned();
+        answer(&mut reconnected, &id, 1).await;
+    }
+
+    assert_eq!(reading.await.unwrap(), 1);
 }

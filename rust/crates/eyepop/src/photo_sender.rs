@@ -7,7 +7,6 @@ use crate::photo_answer::{PhotoAnswer, collect, result_of};
 use crate::photo_origin::{PhotoOrigin, origin_of};
 use crate::playback::status_of;
 use crate::protocol::Message;
-use crate::relay::relayed;
 use crate::retry::Tries;
 use crate::room::Room;
 use crate::run_event::Report;
@@ -48,8 +47,10 @@ impl PhotoSender {
         let mut tries = Tries::within(settings.timeout);
         loop {
             *answer = PhotoAnswer::default();
-            let photos_left_before = self.room.enter();
-            let sending = self.send_once(photo, report, answer, &mut tries);
+            self.room.enter();
+            let mut photos_left_before = 0;
+            let sending =
+                self.send_once(photo, report, answer, &mut tries, &mut photos_left_before);
             let failure = match sending.await {
                 Ok(()) => {
                     self.room.leave();
@@ -78,14 +79,19 @@ impl PhotoSender {
         report: &Report,
         answer: &mut PhotoAnswer,
         tries: &mut Tries,
+        photos_left_before: &mut u64,
     ) -> Result<(), Error> {
         let Service { settings, .. } = self.client.service()?;
         let mut try_time = TryTime(settings.try_timeout);
-        let socket = try_time.wait_for(self.shared_socket.socket()).await?;
+        let mut socket = self.shared_socket.socket(&mut try_time).await?;
         let mut open_source = {
             let waiting_since = Instant::now();
             let mut photos_sent = self.sending_turn.lock().await;
             tries.leave_out(waiting_since.elapsed());
+            // A socket lost while the photo waited is no failed try: it was never sent.
+            if socket.is_closed() {
+                socket = self.shared_socket.socket(&mut try_time).await?;
+            }
             let open_file = self.client.open_file();
             let PhotoOrigin { set_source, media } = origin_of(&photo.image, open_file).await?;
             *photos_sent += 1;
@@ -101,6 +107,7 @@ impl PhotoSender {
                 Ok(())
             };
             try_time.wait_for(leaving).await?;
+            *photos_left_before = self.room.photos_left();
             open_source
         };
         let mut is_in_line = false;
@@ -130,19 +137,4 @@ impl PhotoSender {
             }
         }
     }
-}
-
-/// A photo that the plain request cannot carry, over a socket of its own.
-pub(crate) async fn send_over_own_socket(
-    client: Client,
-    pop: PopInput,
-    photo: Photo,
-    report: &Report,
-) -> Result<crate::Result, Error> {
-    relayed(report, |report| async move {
-        let sender = PhotoSender::new(client, pop);
-        let mut answer = PhotoAnswer::default();
-        sender.send(&photo, &report, &mut answer).await
-    })
-    .await
 }

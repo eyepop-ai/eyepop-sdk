@@ -8,8 +8,8 @@ use crate::http::{BoxFuture, Execute, Http, new_http, refusal_from};
 use crate::local_file::{ByteStream, OpenFile, bytes_of};
 use crate::open_source::{failure_in, next_answer};
 use crate::photo::Image;
-use crate::photo_answer::result_of;
-use crate::photo_sender::send_over_own_socket;
+use crate::photo_answer::{PhotoAnswer, result_of};
+use crate::photo_sender::PhotoSender;
 use crate::pipeline_api::{photo_request, upload_photo};
 use crate::retry::{Random, retrying, try_once};
 use crate::run::sealed::Connected;
@@ -140,7 +140,12 @@ impl Client {
     ) -> Result<crate::Result, Error> {
         let local_image = match &photo.image {
             Image::Local(local_image) if !photo.options.records() => local_image,
-            _ => return send_over_own_socket(self.clone(), pop, photo, report).await,
+            // The plain request cannot carry it, so it goes over a socket of its own.
+            _ => {
+                let sender = PhotoSender::new(self.clone(), pop);
+                let mut answer = PhotoAnswer::default();
+                return sender.send(&photo, report, &mut answer).await;
+            }
         };
         let Service {
             settings,

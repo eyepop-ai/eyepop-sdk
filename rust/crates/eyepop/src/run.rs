@@ -15,6 +15,7 @@ use crate::http::BoxFuture;
 use crate::list_run::play_list;
 use crate::media_run::play_media;
 use crate::playback::{Playback, end_of};
+use crate::relay::relayed;
 use crate::run_event::Report;
 use crate::{Error, ErrorCode, Media, Photo, RunEnd, RunEndReason, RunEvent, Source};
 use sealed::Connected;
@@ -41,10 +42,33 @@ impl<Output> Run<Output> {
         let nothing_played = end_of(&Playback::new());
         let (end_if_closed, latest_end) = watch::channel(nothing_played);
         let source_playing = play(report.clone(), end_if_closed);
-        let playing: BoxFuture<_> = match pipeline {
-            Some(pipeline) => Box::pin(in_pipeline(pipeline, source_playing, report, latest_end)),
-            None => Box::pin(on_its_own(source_playing)),
+        let playing = under(pipeline, source_playing, report, latest_end);
+        Self::reading(playing, reported)
+    }
+
+    /// A run whose results wait for the app apart from what plays, so that closing the pipeline
+    /// loses none of them. `play` also gets the report they go to, which never makes it wait.
+    fn keeping_results<Playing>(
+        pipeline: Option<watch::Receiver<()>>,
+        play: impl FnOnce(Report, Report, watch::Sender<RunEnd>) -> Playing + Send + 'static,
+    ) -> Self
+    where
+        Playing: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        let (report, reported) = mpsc::channel(1);
+        let nothing_played = end_of(&Playback::new());
+        let (end_if_closed, latest_end) = watch::channel(nothing_played);
+        let playing = async move {
+            relayed(&report, |kept| {
+                let source_playing = play(report.clone(), kept.clone(), end_if_closed);
+                under(pipeline, source_playing, kept, latest_end)
+            })
+            .await
         };
+        Self::reading(Box::pin(playing), reported)
+    }
+
+    fn reading(playing: BoxFuture<Result<(), Error>>, reported: mpsc::Receiver<RunEvent>) -> Self {
         Self {
             playing: Some(playing),
             reported,
@@ -52,6 +76,23 @@ impl<Output> Run<Output> {
             listed: None,
             output: PhantomData,
         }
+    }
+}
+
+fn under(
+    pipeline: Option<watch::Receiver<()>>,
+    source_playing: impl Future<Output = Result<(), Error>> + Send + 'static,
+    end_report: Report,
+    latest_end: watch::Receiver<RunEnd>,
+) -> BoxFuture<Result<(), Error>> {
+    match pipeline {
+        Some(pipeline) => Box::pin(in_pipeline(
+            pipeline,
+            source_playing,
+            end_report,
+            latest_end,
+        )),
+        None => Box::pin(on_its_own(source_playing)),
     }
 }
 
@@ -189,16 +230,16 @@ fn photo_run<Output>(connected: Connected, photo: Photo) -> Run<Output> {
         pop,
         pipeline,
     } = connected;
-    Run::new(pipeline, |report, end_if_closed| async move {
-        let result = client.send_photo(pop, photo, &report).await?;
+    Run::keeping_results(pipeline, |_, kept, end_if_closed| async move {
+        let result = client.send_photo(pop, photo, &kept).await?;
         let run_end = RunEnd {
             compute_units: result.compute_units,
             reason: RunEndReason::Eos,
             dropped_frames: None,
         };
-        let _ = report.send(RunEvent::Result(result)).await;
+        let _ = kept.send(RunEvent::Result(result)).await;
         end_if_closed.send_replace(run_end.clone());
-        let _ = report.send(RunEvent::End(run_end)).await;
+        let _ = kept.send(RunEvent::End(run_end)).await;
         Ok(())
     })
 }
@@ -231,8 +272,8 @@ impl sealed::Sealed for Vec<Source> {
             pop,
             pipeline,
         } = connected;
-        Run::new(pipeline, |report, end_if_closed| {
-            play_list(client, pop, self, report, end_if_closed, None)
+        Run::keeping_results(pipeline, |report, kept, end_if_closed| {
+            play_list(client, pop, self, report, kept, end_if_closed, None)
         })
     }
 }
@@ -303,8 +344,9 @@ impl sealed::Sealed for Vec<Photo> {
         } = connected;
         let (listing, listed) = oneshot::channel();
         let sources = self.into_iter().map(Source::from).collect();
-        let mut run = Run::new(pipeline, |report, end_if_closed| {
-            play_list(client, pop, sources, report, end_if_closed, Some(listing))
+        let mut run = Run::keeping_results(pipeline, |report, kept, end_if_closed| {
+            let listing = Some(listing);
+            play_list(client, pop, sources, report, kept, end_if_closed, listing)
         });
         run.listed = Some(listed);
         run
