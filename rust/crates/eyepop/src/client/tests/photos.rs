@@ -364,7 +364,7 @@ async fn a_failed_item_gives_a_result_with_its_error_and_the_list_end_sums_the_o
     assert!(ended, "{events:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_photo_refused_as_queue_full_is_sent_again_once_another_finishes() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
@@ -562,4 +562,21 @@ async fn a_photo_of_a_list_that_ends_early_keeps_its_media_id() {
         .map(|failure| failure.code.clone());
     assert_eq!(code, Some(ErrorCode::Stopped));
     assert_eq!(results[0].media_id.as_deref(), Some("recorded"));
+}
+
+#[tokio::test]
+async fn the_next_photo_of_a_list_is_not_read_until_the_one_before_has_left() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let big_photo = Photo::bytes(vec![0; 100 * 1024]);
+    let photos = vec![big_photo, Photo::file("photos/dog.jpg")];
+    let _run = running_list(&pipeline, &eyepop, photos);
+    let _server = socket_with_pop(&mut pipeline).await;
+
+    // The server reads no photo, so the first one cannot leave.
+    for _ in 0..2000 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(eyepop.opened_files(), 0);
 }
