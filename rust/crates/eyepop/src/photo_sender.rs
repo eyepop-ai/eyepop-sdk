@@ -21,7 +21,6 @@ struct FailedTry {
     departures_when_sent: Option<u64>,
 }
 
-/// A photo that is on the socket.
 struct SentPhoto {
     open_source: OpenSource,
     departures_when_sent: u64,

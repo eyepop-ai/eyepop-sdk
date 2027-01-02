@@ -62,7 +62,6 @@ pub(crate) fn collect(answer: &mut PhotoAnswer, received: ServerMessage) {
     }
 }
 
-/// The result of an item of a list that failed.
 pub(crate) fn failed_result(
     source: Source,
     compute_units: f64,

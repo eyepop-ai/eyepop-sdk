@@ -41,7 +41,7 @@ impl FakePipeline {
         Self::built(1024, None)
     }
 
-    /// Takes what is sent at once, however much it is.
+    /// Holds a whole burst of answers before the client reads any, so that they arrive together.
     pub(super) fn with_room_for_a_burst() -> Self {
         Self::built(1 << 20, None)
     }
