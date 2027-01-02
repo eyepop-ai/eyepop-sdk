@@ -88,7 +88,6 @@ async fn photo_item(
     Ok(result)
 }
 
-/// What the app was told about one media of a list.
 #[derive(Default)]
 struct Told {
     has_result: bool,
@@ -119,7 +118,12 @@ async fn media_item(
     let counting = count_into(latest_end, tally);
     let (outcome, told, run_end) = tokio::join!(playing, telling, counting);
     let failure = match outcome {
-        Ok(()) if run_end.reason == RunEndReason::Preempted && !told.has_result => {
+        Ok(())
+            if matches!(
+                run_end.reason,
+                RunEndReason::Preempted | RunEndReason::Stopped
+            ) && !told.has_result =>
+        {
             Error::own(ErrorCode::Stopped)
         }
         Ok(()) => return Ok(run_end),

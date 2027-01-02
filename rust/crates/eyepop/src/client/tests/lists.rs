@@ -174,6 +174,21 @@ async fn a_media_preempted_before_any_result_fails_its_item_as_stopped() {
 }
 
 #[tokio::test]
+async fn a_media_stopped_before_any_result_fails_its_item_as_stopped() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, vec![FRONT]);
+    let reading = tokio::spawn(events_of(run));
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+
+    end(&mut server, "source-1", json!({ "reason": "stopped" })).await;
+    let events = reading.await.unwrap();
+
+    assert_eq!(failures_of(&events), [(Some(FRONT), ErrorCode::Stopped)]);
+}
+
+#[tokio::test]
 async fn a_list_of_cameras_closed_with_its_pipeline_ends_with_the_units_they_used() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut server_side = FakePipeline::new();

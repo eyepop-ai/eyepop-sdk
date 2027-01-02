@@ -730,6 +730,7 @@ async fn ending_after_a_lost_socket(
 
     let results = run.await.unwrap().unwrap();
 
+    assert_eq!(results.len(), unsent + 1);
     assert!(results.iter().all(|result| result.error.is_some()));
     (lost_at.elapsed(), later_openings.load(Ordering::SeqCst))
 }

@@ -109,7 +109,6 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
     }
 }
 
-/// What a message tells the app about a wait or a warning.
 pub(crate) fn status_of(message: &Message) -> Option<Status> {
     match message {
         Message::Start { media_id, .. } => {
