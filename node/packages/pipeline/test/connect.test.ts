@@ -1212,6 +1212,41 @@ test('a livestream of a list that had results keeps its mediaId and compute unit
   assert.deepEqual([list.results.length, totals, list.finishes], [3, [0.5], ['end eos']])
 })
 
+test('a photo whose end arrived just before such a failure keeps its result and counts as the list having worked', async (t) => {
+  const list = runList(t, [...twoPhotos()])
+  const one = await upload(list, 0, 0)
+  const two = await upload(list, 0, 1)
+
+  one.sees('one')
+  one.ends()
+  two.refused('unauthorized')
+  const results = await list.run
+
+  assert.deepEqual(
+    results.map(({ error, computeUnits }) => [error?.code, computeUnits]),
+    [
+      [undefined, 1],
+      ['unauthorized', 0],
+    ],
+  )
+})
+
+test('a photo waiting after queue_full is not sent again once such a failure stops the list', async (t) => {
+  const list = runList(t, numbered(3))
+  const one = await upload(list, 0, 0)
+  const two = await upload(list, 0, 1)
+  ;(await upload(list, 0, 2)).refused('queue_full')
+  one.ends()
+  ;(await upload(list, 0, 3)).refused('queue_full')
+  await settle()
+
+  two.refused('unauthorized')
+  await list.run
+  await settle()
+
+  assert.equal(list.socket().sent('setSource').length, 4)
+})
+
 test('a Pop that no item could use fails the whole list with one error', async (t) => {
   const [first, second] = twoPhotos()
   const refusedPop: Message = { type: 'error', id: 'pop', error: 'ability_unavailable', message: 'no such ability' }

@@ -12,7 +12,13 @@ import { statusOf } from './server-status.ts'
 import { playSource, type SourcePlay } from './source-play.ts'
 import type { Result } from './types.ts'
 
+export interface PhotoListener {
+  onPhotoAnswered(): void
+  onTryFailed(error: unknown): void
+}
+
 export interface PhotoSender {
+  readonly listener?: PhotoListener
   readonly connection: Connection
   readonly room: Room
   readonly state: { photosSent: number }
@@ -74,7 +80,12 @@ export function newPhotoSender(connection: Connection): PhotoSender {
 export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: PhotoTries): Promise<Result> {
   const { connection, room } = sender
   const upload = await uploadOf(photo, connection.context.readFile)
-  const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, upload, tries))
+  const sendAndTellOfFailure = () =>
+    sendOnce(sender, photo, upload, tries).catch((error) => {
+      sender.listener?.onTryFailed(error)
+      throw error
+    })
+  const attempt = () => sendWhenRoom(room, sendAndTellOfFailure)
   return retrying(attempt, connection.context, tries)
 }
 
@@ -88,7 +99,7 @@ async function sendOnce(
   { origin, media }: Upload,
   { stop, onStatus, onPreempted }: PhotoTries,
 ): Promise<Result> {
-  const { connection, state } = sender
+  const { connection, state, listener } = sender
   stop.throwIfAborted()
   const socket = await socketOf(connection)
   state.photosSent++
@@ -100,6 +111,7 @@ async function sendOnce(
     file: media,
     onMessage: (message) => {
       answer = collect(answer, message)
+      if (message.type === 'end' && answer.endReason === 'eos') listener?.onPhotoAnswered()
       const status = statusOf(message)
       if (status) onStatus(status)
     },
