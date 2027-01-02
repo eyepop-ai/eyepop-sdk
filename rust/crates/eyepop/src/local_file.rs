@@ -37,8 +37,8 @@ pub(crate) async fn bytes_of(image: &LocalImage, open_file: &OpenFile) -> Result
     }
 }
 
-/// The path to open. `file://` is taken off, and what then starts with a slash is read as a URL's
-/// path, so `%20` is a space.
+/// The path to open. `file://` is taken off, and a URL that names this machine is read as a URL,
+/// so `%20` is a space.
 pub(crate) fn path_of(written_path: &Path) -> PathBuf {
     let Some(written) = written_path.to_str() else {
         return written_path.to_owned();
@@ -46,12 +46,9 @@ pub(crate) fn path_of(written_path: &Path) -> PathBuf {
     let Some(after_scheme) = after_file_scheme(written) else {
         return written_path.to_owned();
     };
-    let url = after_scheme
-        .starts_with('/')
-        .then(|| Url::parse(written).ok());
+    let url = is_local(after_scheme).then(|| Url::parse(written).ok());
     let url_path = url.flatten().and_then(|url| url.to_file_path().ok());
-    let path = url_path.unwrap_or_else(|| PathBuf::from(after_scheme));
-    without_slash_before_drive(path)
+    url_path.unwrap_or_else(|| PathBuf::from(after_scheme))
 }
 
 pub(crate) fn content_type_of(path: &Path) -> &'static str {
@@ -92,13 +89,10 @@ fn after_file_scheme(written: &str) -> Option<&str> {
     scheme.eq_ignore_ascii_case(FILE_SCHEME).then_some(path)
 }
 
-/// A file URL writes a Windows drive as `/C:`, which Windows refuses as a path.
-fn without_slash_before_drive(path: PathBuf) -> PathBuf {
-    let after_slash = path.to_str().and_then(|written| written.strip_prefix('/'));
-    match after_slash {
-        Some(drive_path) if matches!(drive_path.as_bytes(), [_, b':', ..]) => drive_path.into(),
-        _ => path,
-    }
+/// Whether the URL names this machine: by no host, or by `localhost`.
+fn is_local(after_scheme: &str) -> bool {
+    let host = after_scheme.split_once('/').map(|(host, _)| host);
+    host.is_some_and(|host| host.is_empty() || host.eq_ignore_ascii_case("localhost"))
 }
 
 #[cfg(test)]
@@ -107,26 +101,43 @@ mod tests {
 
     use super::{content_type_of, path_of};
 
+    fn assert_paths_of<const COUNT: usize>(cases: [(&str, &str); COUNT]) {
+        let paths = cases.map(|(written, _)| path_of(Path::new(written)));
+
+        let expected = cases.map(|(_, path)| Path::new(path));
+        assert_eq!(paths, expected);
+    }
+
     #[test]
-    fn a_file_url_names_the_path_to_open() {
-        let written = [
-            "file:///videos/clip.mov",
-            "FILE:///videos/my%20clip.mov",
-            "file:///C:/videos/clip.mp4",
-            "file://clip.webm",
-            "videos/my%20clip.mov",
-        ];
+    fn a_file_url_without_a_host_is_only_taken_off() {
+        assert_paths_of([
+            ("file://clip.webm", "clip.webm"),
+            ("videos/my%20clip.mov", "videos/my%20clip.mov"),
+        ]);
+    }
 
-        let paths = written.map(|written| path_of(Path::new(written)));
+    #[cfg(not(windows))]
+    #[test]
+    fn a_local_file_url_names_the_path_to_open() {
+        assert_paths_of([
+            ("file:///videos/clip.mov", "/videos/clip.mov"),
+            ("FILE:///videos/my%20clip.mov", "/videos/my clip.mov"),
+            (
+                "file://LocalHost/videos/my%20clip.mov",
+                "/videos/my clip.mov",
+            ),
+            ("file:///C:/videos/clip.mp4", "/C:/videos/clip.mp4"),
+        ]);
+    }
 
-        let expected = [
-            "/videos/clip.mov",
-            "/videos/my clip.mov",
-            "C:/videos/clip.mp4",
-            "clip.webm",
-            "videos/my%20clip.mov",
-        ];
-        assert_eq!(paths, expected.map(Path::new));
+    #[cfg(windows)]
+    #[test]
+    fn a_local_file_url_names_the_path_to_open() {
+        assert_paths_of([
+            ("file:///C:/videos/clip.mp4", r"C:\videos\clip.mp4"),
+            ("FILE:///C:/videos/my%20clip.mov", r"C:\videos\my clip.mov"),
+            ("file://LocalHost/C:/videos/clip.mp4", r"C:\videos\clip.mp4"),
+        ]);
     }
 
     #[test]

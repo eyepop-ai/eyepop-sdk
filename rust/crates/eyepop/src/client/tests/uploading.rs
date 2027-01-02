@@ -320,6 +320,28 @@ async fn a_reader_that_was_not_read_is_tried_again() {
     assert_eq!(second_server.chunk().await, "frames");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_reader_that_has_given_nothing_yet_is_tried_again() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let (mut camera, reader) = duplex(64);
+    let run = pipeline.run(&eyepop, Media::reader(reader));
+    tokio::spawn(events_of(run));
+    let mut first_server = pipeline.next_socket().await;
+    first_server.accept_source().await;
+    first_server.give_send(100).await;
+    // Time for the upload to be waiting on the reader.
+    sleep(Duration::from_secs(1)).await;
+
+    first_server.close("pipeline_stopped").await;
+    let mut second_server = pipeline.next_socket().await;
+    second_server.accept_source().await;
+    camera.write_all(b"frame").await.unwrap();
+    second_server.give_send(100).await;
+
+    assert_eq!(second_server.chunk().await, "frame");
+}
+
 #[tokio::test]
 async fn a_reader_that_was_run_cannot_be_run_again() {
     let eyepop = FakeEyePop::answering([exchanged()]);
