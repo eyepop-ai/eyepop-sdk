@@ -2,12 +2,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::io::AsyncReadExt;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::Mutex;
 
 use crate::local_file::{ByteStream, OpenFile, path_of, unreadable};
 use crate::media::Origin;
 use crate::protocol::Command;
-use crate::socket::Socket;
+use crate::socket::{Socket, UploadEvents};
 use crate::upload::{Upload, UploadAction, UploadEvent, on_upload};
 use crate::{Error, ErrorCode};
 
@@ -81,7 +81,7 @@ pub(crate) async fn send_upload(
     socket: Socket,
     source_id: &'static str,
     media_bytes: MediaBytes,
-    mut events: mpsc::UnboundedReceiver<UploadEvent>,
+    mut events: UploadEvents,
 ) -> Result<(), Error> {
     let mut upload = Upload::new();
     let mut slice_room = vec![0; FILE_SLICE_BYTES];

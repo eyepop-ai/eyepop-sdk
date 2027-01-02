@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::{self, Message as Frame};
 
 use crate::protocol::{Command, Message};
 use crate::server_message::{ServerMessage, server_message_of, source_id_of};
+use crate::upload::UploadEvent;
 use crate::{Error, ErrorCode};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
@@ -33,11 +34,17 @@ pub(crate) type Answers = mpsc::Receiver<Result<ServerMessage, Error>>;
 
 type Answering = mpsc::Sender<Result<ServerMessage, Error>>;
 
+pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
+
+/// Where what the server says about an upload goes, which is past the reader of the answers.
+type Uploading = mpsc::UnboundedSender<UploadEvent>;
+
 enum Outgoing {
     Ask {
         id: String,
         frame: Frame,
         answering: Answering,
+        uploading: Option<Uploading>,
     },
     Send(Frame),
     SendChunk(Frame),
@@ -63,6 +70,7 @@ impl Socket {
         let task = SocketTask {
             web_socket,
             asked: HashMap::new(),
+            uploading: HashMap::new(),
             undelivered: None,
             heard_since_last_beat: true,
             uploaded_since_last_beat: false,
@@ -74,12 +82,34 @@ impl Socket {
 
     /// Sends a command and gives every message that comes back under its id.
     pub(crate) async fn ask(&self, id: &str, command: &impl Serialize) -> Result<Answers, Error> {
+        self.ask_with(id, command, None).await
+    }
+
+    /// As `ask`, for a source that uploads. Credit comes only with the upload's events, so that it
+    /// arrives while the answers wait to be read.
+    pub(crate) async fn ask_to_upload(
+        &self,
+        id: &str,
+        command: &impl Serialize,
+    ) -> Result<(Answers, UploadEvents), Error> {
+        let (uploading, upload_events) = mpsc::unbounded_channel();
+        let answers = self.ask_with(id, command, Some(uploading)).await?;
+        Ok((answers, upload_events))
+    }
+
+    async fn ask_with(
+        &self,
+        id: &str,
+        command: &impl Serialize,
+        uploading: Option<Uploading>,
+    ) -> Result<Answers, Error> {
         let frame = frame_of(command)?;
         let (answering, answers) = mpsc::channel(ANSWERS_WAITING_TO_BE_READ);
         let ask = Outgoing::Ask {
             id: id.to_owned(),
             frame,
             answering,
+            uploading,
         };
         self.queue(ask).await?;
         Ok(answers)
@@ -111,6 +141,7 @@ fn frame_of(command: &impl Serialize) -> Result<Frame, Error> {
 struct SocketTask {
     web_socket: Box<dyn WebSocket>,
     asked: HashMap<String, Answering>,
+    uploading: HashMap<String, Uploading>,
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
@@ -149,7 +180,11 @@ impl SocketTask {
                 id,
                 frame,
                 answering,
+                uploading,
             } => {
+                if let Some(uploading) = uploading {
+                    self.uploading.insert(id.clone(), uploading);
+                }
                 self.asked.insert(id, answering);
                 self.send_frame(frame).await
             }
@@ -194,6 +229,16 @@ impl SocketTask {
         let id = source_id_of(&received.message);
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));
+        }
+        if let Some(uploading) = id.and_then(|id| self.uploading.get(id))
+            && let Some(event) = UploadEvent::of(&received.message)
+        {
+            // An upload that is over listens no longer.
+            let _ = uploading.send(event);
+        }
+        // Credit says nothing to the reader, who may be too busy to make room for it.
+        if matches!(received.message, Message::Credit { .. }) {
+            return Ok(());
         }
         let is_last = matches!(
             received.message,
