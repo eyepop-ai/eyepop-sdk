@@ -46,6 +46,7 @@ internal sealed class PhotoSender(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        listRun?.ThrowIfNoMorePhotosShouldBeSent();
         var socket = await Retry.TryOnceAsync(
             connection.SocketAsync, settings.Timeout, dependencies.TimeProvider, cancellationToken).ConfigureAwait(false);
         listRun?.ThrowIfNoMorePhotosShouldBeSent();
@@ -89,6 +90,10 @@ internal sealed class PhotoSender(
             var stopSource = new StopSource { Type = StopSourceType.StopSource, Id = sourceId };
             socket.SendIfThereIsRoom(stopSource);
             throw;
+        }
+        catch (EyePopException failure) when (answer.EndedInError)
+        {
+            return answer.ToFailedResult(photo, failure);
         }
         finally
         {
