@@ -37,14 +37,14 @@ type Answering = mpsc::Sender<Result<ServerMessage, Error>>;
 pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
 
 /// Where what the server says about an upload goes, which is past the reader of the answers.
-type Uploading = mpsc::UnboundedSender<UploadEvent>;
+type UploadEventSender = mpsc::UnboundedSender<UploadEvent>;
 
 enum Outgoing {
     Ask {
         id: String,
         frame: Frame,
         answering: Answering,
-        uploading: Option<Uploading>,
+        upload_event_sender: Option<UploadEventSender>,
     },
     Send(Frame),
     SendChunk(Frame),
@@ -70,10 +70,10 @@ impl Socket {
         let task = SocketTask {
             web_socket,
             asked: HashMap::new(),
-            uploading: HashMap::new(),
+            upload_event_senders: HashMap::new(),
             undelivered: None,
             heard_since_last_beat: true,
-            uploaded_since_last_beat: false,
+            chunk_left_since_last_beat: false,
             on_credential_expired: Some(Box::new(on_credential_expired)),
         };
         tokio::spawn(task.run(queued, beats));
@@ -92,8 +92,10 @@ impl Socket {
         id: &str,
         command: &impl Serialize,
     ) -> Result<(Answers, UploadEvents), Error> {
-        let (uploading, upload_events) = mpsc::unbounded_channel();
-        let answers = self.ask_with(id, command, Some(uploading)).await?;
+        let (upload_event_sender, upload_events) = mpsc::unbounded_channel();
+        let answers = self
+            .ask_with(id, command, Some(upload_event_sender))
+            .await?;
         Ok((answers, upload_events))
     }
 
@@ -101,7 +103,7 @@ impl Socket {
         &self,
         id: &str,
         command: &impl Serialize,
-        uploading: Option<Uploading>,
+        upload_event_sender: Option<UploadEventSender>,
     ) -> Result<Answers, Error> {
         let frame = frame_of(command)?;
         let (answering, answers) = mpsc::channel(ANSWERS_WAITING_TO_BE_READ);
@@ -109,7 +111,7 @@ impl Socket {
             id: id.to_owned(),
             frame,
             answering,
-            uploading,
+            upload_event_sender,
         };
         self.queue(ask).await?;
         Ok(answers)
@@ -141,13 +143,13 @@ fn frame_of(command: &impl Serialize) -> Result<Frame, Error> {
 struct SocketTask {
     web_socket: Box<dyn WebSocket>,
     asked: HashMap<String, Answering>,
-    uploading: HashMap<String, Uploading>,
+    upload_event_senders: HashMap<String, UploadEventSender>,
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
     heard_since_last_beat: bool,
     /// A long upload may be all that moves on a live connection.
-    uploaded_since_last_beat: bool,
+    chunk_left_since_last_beat: bool,
     on_credential_expired: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -180,10 +182,10 @@ impl SocketTask {
                 id,
                 frame,
                 answering,
-                uploading,
+                upload_event_sender,
             } => {
-                if let Some(uploading) = uploading {
-                    self.uploading.insert(id.clone(), uploading);
+                if let Some(sender) = upload_event_sender {
+                    self.upload_event_senders.insert(id.clone(), sender);
                 }
                 self.asked.insert(id, answering);
                 self.send_frame(frame).await
@@ -191,7 +193,7 @@ impl SocketTask {
             Outgoing::Send(frame) => self.send_frame(frame).await,
             Outgoing::SendChunk(frame) => {
                 self.send_frame(frame).await?;
-                self.uploaded_since_last_beat = true;
+                self.chunk_left_since_last_beat = true;
                 Ok(())
             }
         }
@@ -199,10 +201,13 @@ impl SocketTask {
 
     async fn send_frame(&mut self, frame: Frame) -> Result<(), Error> {
         let sending = self.web_socket.send(frame);
-        match time::timeout(HEARTBEAT_INTERVAL, sending).await {
-            Ok(sent) => sent.map_err(lost),
-            Err(_) => Err(Error::own(ErrorCode::ConnectionFailed)),
-        }
+        let failure = match time::timeout(HEARTBEAT_INTERVAL, sending).await {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(cause)) => lost(cause),
+            Err(_) => Error::own(ErrorCode::ConnectionFailed),
+        };
+        self.hand_over_what_has_arrived().await;
+        Err(failure)
     }
 
     fn receive(&mut self, frame: Option<tungstenite::Result<Frame>>) -> Result<(), Error> {
@@ -230,11 +235,11 @@ impl SocketTask {
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));
         }
-        if let Some(uploading) = id.and_then(|id| self.uploading.get(id))
+        if let Some(sender) = id.and_then(|id| self.upload_event_senders.get(id))
             && let Some(event) = UploadEvent::of(&received.message)
         {
             // An upload that is over listens no longer.
-            let _ = uploading.send(event);
+            let _ = sender.send(event);
         }
         // Credit says nothing to the reader, who may be too busy to make room for it.
         if matches!(received.message, Message::Credit { .. }) {
@@ -271,8 +276,8 @@ impl SocketTask {
             self.receive(frame)?;
         }
         let heard = mem::replace(&mut self.heard_since_last_beat, false);
-        let uploaded = mem::replace(&mut self.uploaded_since_last_beat, false);
-        if !heard && !uploaded && self.undelivered.is_none() {
+        let chunk_left = mem::replace(&mut self.chunk_left_since_last_beat, false);
+        if !heard && !chunk_left && self.undelivered.is_none() {
             return Err(Error::own(ErrorCode::ConnectionFailed));
         }
         let ping = Command::Ping {
@@ -295,7 +300,6 @@ impl SocketTask {
     }
 
     async fn fail(mut self, failure: Error) {
-        self.hand_over_what_has_arrived().await;
         for (_, answering) in self.asked.drain() {
             let _ = answering.send(Err(failure.clone())).await;
         }
@@ -380,6 +384,7 @@ mod tests {
     use tokio_tungstenite::tungstenite::{self, Message as Frame};
 
     use super::Socket;
+    use crate::ErrorCode;
     use crate::protocol::{Command, Message};
 
     /// A server whose pong is there to be read from `pong_at` on, with nothing to wake the reader
@@ -504,18 +509,19 @@ mod tests {
         assert_eq!(frames_sent.load(Ordering::Relaxed), 1);
     }
 
-    /// Takes one frame. The write of a second fails, and only then is what the server sent seen
-    /// to have arrived.
-    struct Broken {
+    /// What the server sent is seen to have arrived with the write `arrives_with_write`.
+    struct Scripted {
         arrived: Vec<&'static str>,
+        arrives_with_write: usize,
+        failing_write: Option<usize>,
         writes: usize,
     }
 
-    impl Stream for Broken {
+    impl Stream for Scripted {
         type Item = tungstenite::Result<Frame>;
 
         fn poll_next(mut self: Pin<&mut Self>, _: &mut Context) -> Poll<Option<Self::Item>> {
-            if self.writes < 2 {
+            if self.writes < self.arrives_with_write {
                 return Poll::Pending;
             }
             let has_arrived = !self.arrived.is_empty();
@@ -523,7 +529,7 @@ mod tests {
         }
     }
 
-    impl Sink<Frame> for Broken {
+    impl Sink<Frame> for Scripted {
         type Error = tungstenite::Error;
 
         fn poll_ready(self: Pin<&mut Self>, _: &mut Context) -> Poll<tungstenite::Result<()>> {
@@ -532,10 +538,10 @@ mod tests {
 
         fn start_send(mut self: Pin<&mut Self>, _: Frame) -> tungstenite::Result<()> {
             self.writes += 1;
-            match self.writes {
-                1 => Ok(()),
-                _ => Err(tungstenite::Error::ConnectionClosed),
+            if self.failing_write == Some(self.writes) {
+                return Err(tungstenite::Error::ConnectionClosed);
             }
+            Ok(())
         }
 
         fn poll_flush(self: Pin<&mut Self>, _: &mut Context) -> Poll<tungstenite::Result<()>> {
@@ -549,11 +555,13 @@ mod tests {
 
     #[tokio::test]
     async fn what_has_arrived_is_handed_over_when_a_write_fails() {
-        let server = Broken {
+        let server = Scripted {
             arrived: vec![
                 r#"{"type":"start","id":"source-1"}"#,
                 r#"{"type":"end","id":"source-1","reason":"eos"}"#,
             ],
+            arrives_with_write: 2,
+            failing_write: Some(2),
             writes: 0,
         };
         let socket = Socket::over(Box::new(server), || {});
@@ -575,5 +583,28 @@ mod tests {
             ),
             "{received:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn nothing_is_read_after_an_unreadable_message() {
+        let server = Scripted {
+            arrived: vec![
+                "not a message",
+                r#"{"type":"end","id":"source-1","reason":"eos"}"#,
+            ],
+            arrives_with_write: 1,
+            failing_write: None,
+            writes: 0,
+        };
+        let socket = Socket::over(Box::new(server), || {});
+        let ping = Command::Ping {
+            id: "ping".to_owned(),
+        };
+        let mut answers = socket.ask("source-1", &ping).await.unwrap();
+
+        let first = answers.recv().await;
+
+        let code = first.and_then(Result::err).map(|failure| failure.code);
+        assert_eq!(code, Some(ErrorCode::UnexpectedAnswer));
     }
 }
