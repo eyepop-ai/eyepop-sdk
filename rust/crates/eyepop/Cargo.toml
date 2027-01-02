@@ -5,9 +5,12 @@ edition = "2024"
 # Keep at or below the channel in rust/rust-toolchain.toml.
 rust-version = "1.100"
 license = "MIT"
-description = "EyePop SDK for Rust"
+description = "Run EyePop inference on photos, videos, and livestreams."
+homepage = "https://docs.eyepop.ai/sdks/rust"
 readme = "README.md"
 repository = "https://github.com/eyepop-ai/eyepop-sdk"
+keywords = ["eyepop", "computer-vision", "sdk"]
+categories = ["computer-vision", "api-bindings"]
 
 [dependencies]
 base64 = "0.23.1"
@@ -27,4 +30,4 @@ http = "1.6.0"
 http-body = "1.1.0"
 http-body-util = "0.1.5"
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt", "test-util"] }
+tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util"] }
