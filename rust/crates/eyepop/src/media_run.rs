@@ -5,6 +5,7 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::client::Service;
 use crate::http::BoxFuture;
 use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::{Command, EndMessageReason, Message};
@@ -109,7 +110,9 @@ pub(crate) async fn play_media(
     media: Media,
     report: Report,
 ) -> Result<(), Error> {
-    let settings = client.service()?.settings;
+    let Service {
+        settings, random, ..
+    } = client.service()?;
     let is_livestream = media.is_livestream();
     let deadline = if is_livestream {
         Duration::MAX
@@ -141,7 +144,7 @@ pub(crate) async fn play_media(
             return Err(failure);
         }
         let report = &media_run.report;
-        tries.wait_after(failure, client.random(), report).await?;
+        tries.wait_after(failure, random, Some(report)).await?;
     }
 }
 

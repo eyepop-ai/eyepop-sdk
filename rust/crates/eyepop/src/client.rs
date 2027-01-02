@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::{env, io};
+use std::{env, fmt, io};
 
 use crate::http::{BoxFuture, Execute, Http, new_http, refusal_from};
 use crate::local_file::{ByteStream, OpenFile, bytes_of};
@@ -12,7 +12,7 @@ use crate::settings::{Settings, settings_from};
 use crate::socket::Socket;
 use crate::socket_opening::{OpenWebSocket, Opened, open_over_network, socket_request};
 use crate::token_store::TokenStore;
-use crate::{Config, Error, IntoRun, Photo, PopInput, Run, Source};
+use crate::{Config, Error, IntoRun, Photo, PopInput, Recording, Run, Source};
 
 #[cfg(test)]
 mod tests;
@@ -35,6 +35,7 @@ pub(crate) struct Service<'a> {
     pub(crate) settings: &'a Settings,
     pub(crate) http: &'a Http,
     pub(crate) tokens: &'a TokenStore,
+    pub(crate) random: &'a Random,
 }
 
 pub(crate) struct Dependencies<Environment> {
@@ -92,23 +93,26 @@ impl Client {
         source.into_run(client, whole_pop)
     }
 
+    pub fn recording(&self, media_id: impl Into<String>) -> Recording {
+        let client = self.clone();
+        let whole_media_id = media_id.into();
+        Recording::new(client, whole_media_id)
+    }
+
     pub(crate) fn service(&self) -> Result<Service<'_>, Error> {
         let settings = self.state.settings.as_ref().map_err(Error::clone)?;
         let http = self.state.http.as_ref().map_err(Error::clone)?;
-        let tokens = &self.state.tokens;
+        let State { tokens, random, .. } = &*self.state;
         Ok(Service {
             settings,
             http,
             tokens,
+            random,
         })
     }
 
     pub(crate) fn open_file(&self) -> &OpenFile {
         &self.state.open_file
-    }
-
-    pub(crate) fn random(&self) -> &Random {
-        &self.state.random
     }
 
     pub(crate) async fn send_photo(
@@ -121,6 +125,7 @@ impl Client {
             settings,
             http,
             tokens,
+            random,
         } = self.service()?;
         let image = bytes_of(&photo.image, &self.state.open_file).await?;
         let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
@@ -128,7 +133,7 @@ impl Client {
             let sending = tokens.with_token(http, settings, &upload);
             try_once(settings.try_timeout, sending)
         };
-        let answer = retrying(settings.timeout, self.random(), report, attempt).await?;
+        let answer = retrying(settings.timeout, random, Some(report), attempt).await?;
         let source = Source::Photo(photo);
         result_of(source, answer)
     }
@@ -138,6 +143,7 @@ impl Client {
             settings,
             http,
             tokens,
+            ..
         } = self.service()?;
         let open = |token: String| async move {
             let request = socket_request(http, settings, &token)?;
@@ -145,7 +151,7 @@ impl Client {
             let opened = (self.state.open_web_socket)(socket_client, request).await?;
             let web_socket = match opened {
                 Opened::Socket(web_socket) => web_socket,
-                Opened::Refused(response) => return Err(refusal_from(response).await),
+                Opened::Refused(response) => return Err(refusal_from("error", response).await),
             };
             let client = self.clone();
             let refuse_the_token = move || client.state.tokens.refuse(token);
@@ -180,6 +186,12 @@ fn open_from_disk(path: PathBuf) -> BoxFuture<io::Result<ByteStream>> {
         Ok(stream)
     };
     Box::pin(opening)
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.debug_struct("Client").finish_non_exhaustive()
+    }
 }
 
 impl Default for Client {

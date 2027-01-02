@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, RETRY_AFTER, USER_AGENT};
 use reqwest::multipart::Form;
-use reqwest::{Request, Response, Url};
+use reqwest::{Request, RequestBuilder, Response, Url};
 use serde::de::DeserializeOwned;
 
 use crate::refusal::refusal_of;
@@ -47,37 +47,52 @@ impl Http {
         &self,
         post: Post<'_>,
     ) -> Result<Answer, Error> {
-        let is_sendable = post.bearer.as_bytes().iter().all(u8::is_ascii_graphic);
+        let builder = self.client.post(post.url);
+        let complete = match post.form {
+            Some(form) => builder.multipart(form),
+            None => builder,
+        };
+        let response = self.send(complete, post.bearer, "error").await?;
+        let answer_bytes = response.bytes().await.map_err(lost)?;
+        answer_of(&answer_bytes)
+    }
+
+    pub(crate) async fn get(&self, url: Url, bearer: &str) -> Result<Response, Error> {
+        let builder = self.client.get(url);
+        self.send(builder, bearer, "reason").await
+    }
+
+    async fn send(
+        &self,
+        builder: RequestBuilder,
+        bearer: &str,
+        code_field: &str,
+    ) -> Result<Response, Error> {
+        let is_sendable = bearer.as_bytes().iter().all(u8::is_ascii_graphic);
         if !is_sendable {
             let unsendable = Error::own(ErrorCode::Unauthorized);
             return Err(unsendable);
         }
-        let builder = self.client.post(post.url);
-        let authorized = builder.bearer_auth(post.bearer);
+        let authorized = builder.bearer_auth(bearer);
         let named = match &self.user_agent {
             Some(user_agent) => authorized.header(USER_AGENT, user_agent),
             None => authorized,
         };
-        let complete = match post.form {
-            Some(form) => named.multipart(form),
-            None => named,
-        };
-        let request = complete.build().map_err(unsendable)?;
+        let request = named.build().map_err(unsendable)?;
         let client = self.client.clone();
         let response = (self.execute)(client, request).await.map_err(lost)?;
         if response.status().is_success() {
-            let answer_bytes = response.bytes().await.map_err(lost)?;
-            return answer_of(&answer_bytes);
+            return Ok(response);
         }
-        Err(refusal_from(response).await)
+        Err(refusal_from(code_field, response).await)
     }
 }
 
-pub(crate) async fn refusal_from(response: Response) -> Error {
+pub(crate) async fn refusal_from(code_field: &str, response: Response) -> Error {
     let status = response.status().as_u16();
     let retry_after_seconds = retry_after_seconds_of(response.headers());
     let body = response.bytes().await;
-    let refusal = refused(status, body);
+    let refusal = refused(code_field, status, body);
     let answered_refusal = refusal.answered_with(status);
     answered_refusal.asking_to_wait(retry_after_seconds)
 }
@@ -90,20 +105,20 @@ fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
     seconds.unwrap_or_default()
 }
 
-fn refused(status: u16, body: reqwest::Result<Bytes>) -> Error {
+fn refused(code_field: &str, status: u16, body: reqwest::Result<Bytes>) -> Error {
     match body {
         Ok(refusal_bytes) => {
             let text = String::from_utf8_lossy(&refusal_bytes);
-            refusal_of(status, &text)
+            refusal_of(code_field, status, &text)
         }
         Err(cause) => {
-            let refusal = refusal_of(status, "");
+            let refusal = refusal_of(code_field, status, "");
             refusal.caused_by(cause)
         }
     }
 }
 
-fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
+pub(crate) fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
     serde_json::from_slice(body).map_err(not_understood)
 }
 

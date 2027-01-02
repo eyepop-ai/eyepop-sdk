@@ -226,6 +226,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "http",
+ "http-body",
  "http-body-util",
  "reqwest",
  "rustls",
@@ -233,6 +234,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
+ "tokio-util",
 ]
 
 [[package]]

@@ -25,7 +25,7 @@ sed -i.bak '1,/^from /{/^#/d;}' ../python/src/eyepop/protocol.py && rm ../python
 sed -i.bak '2,/^package /{/^\/\//d;}' ../go/internal/protocol/protocol.go && rm ../go/internal/protocol/protocol.go.bak
 gofmt -w ../go/internal/protocol/protocol.go
 
-quicktype "${wire[@]}" runResult runStatus runEnd config -- --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
+quicktype "${wire[@]}" runResult runStatus runEnd config datasetStatus -- --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
 
 # C# writes the other shared types by hand, with .NET types such as TimeSpan.
 quicktype "${wire[@]}" datasetStatus -- --lang cs --namespace EyePop.Protocol --csharp-version 14 --framework SystemTextJson --array-type list --features attributes-only --no-dateonly-timeonly-converters -o ../cs/src/EyePop/Protocol.generated.cs
