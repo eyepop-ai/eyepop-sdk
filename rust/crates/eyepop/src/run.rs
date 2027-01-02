@@ -12,11 +12,11 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::http::BoxFuture;
-use crate::list_run::play_photos;
+use crate::list_run::play_list;
 use crate::media_run::play_media;
 use crate::playback::{Playback, end_of};
 use crate::run_event::Report;
-use crate::{Error, ErrorCode, Media, Photo, RunEnd, RunEndReason, RunEvent};
+use crate::{Error, ErrorCode, Media, Photo, RunEnd, RunEndReason, RunEvent, Source};
 use sealed::Connected;
 
 #[must_use = "a run does nothing until it is awaited or its stream is read"]
@@ -183,27 +183,94 @@ pub(crate) mod sealed {
     }
 }
 
+fn photo_run<Output>(connected: Connected, photo: Photo) -> Run<Output> {
+    let Connected {
+        client,
+        pop,
+        pipeline,
+    } = connected;
+    Run::new(pipeline, |report, end_if_closed| async move {
+        let result = client.send_photo(pop, photo, &report).await?;
+        let run_end = RunEnd {
+            compute_units: result.compute_units,
+            reason: RunEndReason::Eos,
+            dropped_frames: None,
+        };
+        let _ = report.send(RunEvent::Result(result)).await;
+        end_if_closed.send_replace(run_end.clone());
+        let _ = report.send(RunEvent::End(run_end)).await;
+        Ok(())
+    })
+}
+
 impl sealed::Sealed for Photo {
     type Output = crate::Result;
 
     fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        photo_run(connected, self)
+    }
+}
+
+impl sealed::Sealed for Source {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
+        match self {
+            Source::Photo(photo) => photo_run(connected, *photo),
+            Source::Media(media) => media.into_run(connected),
+        }
+    }
+}
+
+impl sealed::Sealed for Vec<Source> {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
         let Connected {
             client,
             pop,
             pipeline,
         } = connected;
-        Run::new(pipeline, |report, end_if_closed| async move {
-            let result = client.send_photo(pop, self, &report).await?;
-            let run_end = RunEnd {
-                compute_units: result.compute_units,
-                reason: RunEndReason::Eos,
-                dropped_frames: None,
-            };
-            let _ = report.send(RunEvent::Result(result)).await;
-            end_if_closed.send_replace(run_end.clone());
-            let _ = report.send(RunEvent::End(run_end)).await;
-            Ok(())
+        Run::new(pipeline, |report, end_if_closed| {
+            play_list(client, pop, self, report, end_if_closed, None)
         })
+    }
+}
+
+impl sealed::Sealed for Vec<Media> {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
+        let sources: Vec<_> = self.into_iter().map(Source::from).collect();
+        sources.into_run(connected)
+    }
+}
+
+impl sealed::Sealed for Vec<&str> {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
+        let media_sources: Vec<_> = self.into_iter().map(Media::url).collect();
+        media_sources.into_run(connected)
+    }
+}
+
+impl sealed::Sealed for Vec<String> {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
+        let media_sources: Vec<_> = self.into_iter().map(Media::url).collect();
+        media_sources.into_run(connected)
+    }
+}
+
+impl sealed::Sealed for Vec<PathBuf> {
+    type Output = ();
+
+    fn into_run(self, connected: Connected) -> Run {
+        let as_media = |path: PathBuf| Media::path_or_address(&path);
+        let media_sources: Vec<_> = self.into_iter().map(as_media).collect();
+        media_sources.into_run(connected)
     }
 }
 
@@ -235,8 +302,9 @@ impl sealed::Sealed for Vec<Photo> {
             pipeline,
         } = connected;
         let (listing, listed) = oneshot::channel();
+        let sources = self.into_iter().map(Source::from).collect();
         let mut run = Run::new(pipeline, |report, end_if_closed| {
-            play_photos(client, pop, self, report, end_if_closed, listing)
+            play_list(client, pop, sources, report, end_if_closed, Some(listing))
         });
         run.listed = Some(listed);
         run

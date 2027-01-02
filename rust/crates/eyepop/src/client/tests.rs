@@ -19,6 +19,7 @@ use crate::retry::Random;
 use crate::socket_opening::OpenWebSocket;
 use crate::{Config, Error, ErrorCode, Photo};
 
+mod lists;
 mod network;
 mod photos;
 mod pipeline;

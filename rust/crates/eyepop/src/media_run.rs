@@ -245,9 +245,7 @@ impl MediaRun<'_> {
     }
 
     async fn tell(&mut self, received: ServerMessage) -> Result<Progress, Error> {
-        if let Some(failure) = failure_in(&received.message) {
-            return Err(failure);
-        }
+        let failure = failure_in(&received.message);
         let progress = match received.message {
             Message::Start { .. } => Progress::Playing,
             Message::End { .. } => Progress::Ended,
@@ -256,7 +254,11 @@ impl MediaRun<'_> {
         let playback = self.playback.clone();
         let step = on_message(playback, received, &self.source);
         self.playback = step.playback;
+        // A source that fails has used compute units and dropped frames too.
         self.end_if_closed.send_replace(end_of(&self.playback));
+        if let Some(failure) = failure {
+            return Err(failure);
+        }
         if let Some(event) = step.event {
             let _ = self.report.send(event).await;
         }

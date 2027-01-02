@@ -27,16 +27,9 @@ impl PhotoAnswer {
         self.is_answered
     }
 
-    /// The result of an item of a list that failed.
     pub(crate) fn failed_result(self, source: Source, failure: Error) -> crate::Result {
-        crate::Result {
-            source,
-            predictions: Vec::new(),
-            predictions_json: Vec::new(),
-            compute_units: self.milli_compute_units / 1000.0,
-            media_id: recording_of(self.media_id),
-            error: Some(failure),
-        }
+        let compute_units = self.milli_compute_units / 1000.0;
+        failed_result(source, compute_units, self.media_id, failure)
     }
 }
 
@@ -66,6 +59,23 @@ pub(crate) fn collect(answer: &mut PhotoAnswer, received: ServerMessage) {
             );
         }
         _ => {}
+    }
+}
+
+/// The result of an item of a list that failed.
+pub(crate) fn failed_result(
+    source: Source,
+    compute_units: f64,
+    media_id: Option<String>,
+    failure: Error,
+) -> crate::Result {
+    crate::Result {
+        source,
+        predictions: Vec::new(),
+        predictions_json: Vec::new(),
+        compute_units,
+        media_id: recording_of(media_id),
+        error: Some(failure),
     }
 }
 

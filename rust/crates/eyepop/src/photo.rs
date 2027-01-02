@@ -113,6 +113,18 @@ impl fmt::Debug for Photo {
     }
 }
 
+impl From<Photo> for Source {
+    fn from(photo: Photo) -> Self {
+        Self::Photo(Box::new(photo))
+    }
+}
+
+impl From<Media> for Source {
+    fn from(media: Media) -> Self {
+        Self::Media(Box::new(media))
+    }
+}
+
 impl From<Vec<u8>> for Photo {
     fn from(bytes: Vec<u8>) -> Self {
         Self::bytes(bytes)

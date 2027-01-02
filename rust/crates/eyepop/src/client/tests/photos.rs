@@ -14,7 +14,7 @@ const DOG: &str = "https://example.com/dog.jpg";
 const CAT: &str = "https://example.com/cat.jpg";
 
 /// A `setSource` and the bytes that came with it, if any.
-async fn set_source(server: &mut ServerSocket) -> (Value, Vec<u8>) {
+pub(super) async fn set_source(server: &mut ServerSocket) -> (Value, Vec<u8>) {
     let next_frame = async {
         loop {
             match server.web_socket.next().await.unwrap().unwrap() {
@@ -39,7 +39,7 @@ async fn set_source(server: &mut ServerSocket) -> (Value, Vec<u8>) {
     frame.await.unwrap()
 }
 
-async fn socket_with_pop(pipeline: &mut FakePipeline) -> ServerSocket {
+pub(super) async fn socket_with_pop(pipeline: &mut FakePipeline) -> ServerSocket {
     let mut server = pipeline.next_socket().await;
     let set_pop = server.command().await;
     assert_eq!(set_pop["type"], "setPop");
@@ -47,12 +47,12 @@ async fn socket_with_pop(pipeline: &mut FakePipeline) -> ServerSocket {
     server
 }
 
-async fn send_for(server: &mut ServerSocket, id: &str, mut message: Value) {
+pub(super) async fn send_for(server: &mut ServerSocket, id: &str, mut message: Value) {
     message["id"] = id.into();
     server.send(message).await;
 }
 
-async fn answer(server: &mut ServerSocket, id: &str, seconds: u32) {
+pub(super) async fn answer(server: &mut ServerSocket, id: &str, seconds: u32) {
     let prediction = json!({ "seconds": seconds });
     let messages = [
         json!({ "type": "result" }),
