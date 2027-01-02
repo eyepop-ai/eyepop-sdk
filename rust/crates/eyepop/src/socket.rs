@@ -14,6 +14,7 @@ use crate::{Error, ErrorCode};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
 const ANSWERS_WAITING_TO_BE_READ: usize = 16;
+const CHUNK_OF_UPLOAD: u8 = 1;
 
 pub(crate) trait WebSocket:
     Stream<Item = tungstenite::Result<Frame>> + Sink<Frame, Error = tungstenite::Error> + Send + Unpin
@@ -39,6 +40,7 @@ enum Outgoing {
         answering: Answering,
     },
     Send(Frame),
+    SendChunk(Frame),
 }
 
 /// A handle to the task that owns a socket. The socket says `quit` and closes once every handle
@@ -63,6 +65,7 @@ impl Socket {
             asked: HashMap::new(),
             undelivered: None,
             heard_since_last_beat: true,
+            uploaded_since_last_beat: false,
             on_credential_expired: Some(Box::new(on_credential_expired)),
         };
         tokio::spawn(task.run(queued, beats));
@@ -87,6 +90,12 @@ impl Socket {
         self.queue(Outgoing::Send(frame)).await
     }
 
+    pub(crate) async fn send_chunk(&self, file_slice: &[u8]) -> Result<(), Error> {
+        let chunk_bytes = [&[CHUNK_OF_UPLOAD], file_slice].concat();
+        let frame = Frame::binary(chunk_bytes);
+        self.queue(Outgoing::SendChunk(frame)).await
+    }
+
     async fn queue(&self, outgoing: Outgoing) -> Result<(), Error> {
         let queued = self.outgoing.send(outgoing).await;
         queued.map_err(|_| Error::own(ErrorCode::ConnectionFailed))
@@ -106,6 +115,8 @@ struct SocketTask {
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
     heard_since_last_beat: bool,
+    /// A long upload may be all that moves on a live connection.
+    uploaded_since_last_beat: bool,
     on_credential_expired: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -143,6 +154,11 @@ impl SocketTask {
                 self.send_frame(frame).await
             }
             Outgoing::Send(frame) => self.send_frame(frame).await,
+            Outgoing::SendChunk(frame) => {
+                self.send_frame(frame).await?;
+                self.uploaded_since_last_beat = true;
+                Ok(())
+            }
         }
     }
 
@@ -210,7 +226,8 @@ impl SocketTask {
             self.receive(frame)?;
         }
         let heard = mem::replace(&mut self.heard_since_last_beat, false);
-        if !heard && self.undelivered.is_none() {
+        let uploaded = mem::replace(&mut self.uploaded_since_last_beat, false);
+        if !heard && !uploaded && self.undelivered.is_none() {
             return Err(Error::own(ErrorCode::ConnectionFailed));
         }
         let ping = Command::Ping {

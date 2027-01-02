@@ -2,14 +2,18 @@ use std::time::Duration;
 
 use serde_json::json;
 use tokio::runtime::Handle;
+use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::http::BoxFuture;
 use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::{Command, EndMessageReason, Message};
 use crate::retry::{Tries, try_until};
 use crate::run_event::Report;
 use crate::server_message::ServerMessage;
 use crate::socket::{Answers, Socket, server_error};
+use crate::upload::UploadEvent;
+use crate::uploader::{MediaBytes, UploadedMedia, send_upload};
 use crate::{Client, Error, ErrorCode, Media, PopInput, RunEvent, Source};
 
 const SOURCE_ID: &str = "source-1";
@@ -19,13 +23,43 @@ const POP_ID: &str = "pop";
 struct OpenSource {
     socket: Socket,
     answers: Answers,
+    upload: Option<OpenUpload>,
     runtime: Handle,
     has_ended: bool,
 }
 
+/// An upload that has not sent all its bytes.
+struct OpenUpload {
+    events: mpsc::UnboundedSender<UploadEvent>,
+    sending: BoxFuture<Result<(), Error>>,
+}
+
+impl OpenUpload {
+    fn over(socket: &Socket, media_bytes: MediaBytes) -> Self {
+        let (events, received_events) = mpsc::unbounded_channel();
+        let socket = socket.clone();
+        let sending = send_upload(socket, SOURCE_ID, media_bytes, received_events);
+        Self {
+            events,
+            sending: Box::pin(sending),
+        }
+    }
+}
+
 impl OpenSource {
-    async fn next(&mut self) -> Result<ServerMessage, Error> {
-        let received = next_answer(&mut self.answers).await;
+    /// The source's next message, or `None` once its upload is over. The upload is sent while
+    /// this waits.
+    async fn next(&mut self) -> Result<Option<ServerMessage>, Error> {
+        let received = match &mut self.upload {
+            Some(upload) => tokio::select! {
+                received = next_answer(&mut self.answers) => received,
+                sent = &mut upload.sending => {
+                    self.upload = None;
+                    return sent.map(|()| None);
+                }
+            },
+            None => next_answer(&mut self.answers).await,
+        };
         if let Ok(ServerMessage {
             message: Message::End { .. } | Message::Error { .. },
             ..
@@ -34,7 +68,18 @@ impl OpenSource {
         {
             self.has_ended = true;
         }
-        received
+        let received = received?;
+        if let Some(upload) = &self.upload
+            && let Some(event) = UploadEvent::of(&received.message)
+        {
+            // An upload that is over listens no longer.
+            let _ = upload.events.send(event);
+        }
+        Ok(Some(received))
+    }
+
+    fn is_uploading(&self) -> bool {
+        self.upload.is_some()
     }
 }
 
@@ -64,10 +109,6 @@ pub(crate) async fn play_media(
     media: Media,
     report: Report,
 ) -> Result<(), Error> {
-    if media.is_path() {
-        let message = "This version of the SDK does not read local files.".to_owned();
-        return Err(Error::new(ErrorCode::PathUnsupported, message));
-    }
     let settings = client.service()?.settings;
     let is_livestream = media.is_livestream();
     let deadline = if is_livestream {
@@ -76,11 +117,13 @@ pub(crate) async fn play_media(
         settings.timeout
     };
     let mut tries = Tries::within(deadline);
+    let uploaded_media = UploadedMedia::of(&media.origin)?;
     let source = Source::Media(Box::new(media.clone()));
     let mut media_run = MediaRun {
         client: &client,
         pop,
         media,
+        uploaded_media,
         source,
         report,
         playback: Playback::new(),
@@ -94,6 +137,9 @@ pub(crate) async fn play_media(
             },
             Err(failure) => failure,
         };
+        if !media_run.can_be_sent_again().await {
+            return Err(failure);
+        }
         let report = &media_run.report;
         tries.wait_after(failure, client.random(), report).await?;
     }
@@ -103,6 +149,7 @@ struct MediaRun<'a> {
     client: &'a Client,
     pop: PopInput,
     media: Media,
+    uploaded_media: Option<UploadedMedia>,
     source: Source,
     report: Report,
     playback: Playback,
@@ -122,16 +169,28 @@ struct Started {
 
 impl MediaRun<'_> {
     /// One try, from opening a socket until EyePop plays the source. Its time limits the waits
-    /// for EyePop, not the time the app takes to read what EyePop said meanwhile.
+    /// for EyePop, not an upload, nor the time the app takes to read what EyePop said meanwhile.
     async fn start(&mut self, try_timeout: Duration) -> Result<Started, Error> {
         let playback_so_far = self.playback.clone();
         self.playback = on_drop(playback_so_far);
-        let try_ends_at = Instant::now() + try_timeout;
+        let mut try_ends_at = Instant::now() + try_timeout;
         let setting_the_source = self.set_source();
         let mut open_source = try_until(try_ends_at, setting_the_source).await?;
+        let mut is_answered = false;
         loop {
+            let is_untimed = is_answered && open_source.is_uploading();
             let next_message = open_source.next();
-            let received = try_until(try_ends_at, next_message).await?;
+            let received = if is_untimed {
+                next_message.await?
+            } else {
+                try_until(try_ends_at, next_message).await?
+            };
+            let Some(received) = received else {
+                // The upload is over, so EyePop has a whole try's time to play it.
+                try_ends_at = Instant::now() + try_timeout;
+                continue;
+            };
+            is_answered = true;
             let progress = self.tell(received).await?;
             if progress != Progress::Starting {
                 return Ok(Started {
@@ -142,7 +201,15 @@ impl MediaRun<'_> {
         }
     }
 
+    /// A file is opened first, so that one that cannot be read never reaches EyePop.
     async fn set_source(&self) -> Result<OpenSource, Error> {
+        let media_bytes = match &self.uploaded_media {
+            Some(uploaded_media) => {
+                let open_file = self.client.open_file();
+                Some(uploaded_media.open(open_file).await?)
+            }
+            None => None,
+        };
         let socket = self.client.open_socket().await?;
         let set_pop = json!({ "type": "setPop", "id": POP_ID, "pop": self.pop });
         let mut pop_answers = socket.ask(POP_ID, &set_pop).await?;
@@ -152,12 +219,21 @@ impl MediaRun<'_> {
         }
         let set_source = self.media.set_source(SOURCE_ID);
         let answers = socket.ask(SOURCE_ID, &set_source).await?;
+        let upload = media_bytes.map(|media_bytes| OpenUpload::over(&socket, media_bytes));
         Ok(OpenSource {
             socket,
             answers,
+            upload,
             runtime: Handle::current(),
             has_ended: false,
         })
+    }
+
+    async fn can_be_sent_again(&self) -> bool {
+        match &self.uploaded_media {
+            Some(uploaded_media) => uploaded_media.can_be_sent_again().await,
+            None => true,
+        }
     }
 
     async fn play_to_end(&mut self, started: Started) -> Result<(), Error> {
@@ -166,8 +242,9 @@ impl MediaRun<'_> {
             mut progress,
         } = started;
         while progress != Progress::Ended {
-            let received = open_source.next().await?;
-            progress = self.tell(received).await?;
+            if let Some(received) = open_source.next().await? {
+                progress = self.tell(received).await?;
+            }
         }
         let run_end = end_of(&self.playback);
         let _ = self.report.send(RunEvent::End(run_end)).await;

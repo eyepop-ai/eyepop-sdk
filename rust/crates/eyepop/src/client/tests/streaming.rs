@@ -21,20 +21,20 @@ use crate::{ErrorCode, Media, Photo, Run, RunEndReason, RunEvent, SourceOptions,
 const VIDEO: &str = "https://example.com/clip.mp4";
 const CAMERA: &str = "rtsp://front-door";
 
-struct ServerSocket {
+pub(super) struct ServerSocket {
     url: String,
     subprotocols: String,
-    web_socket: WebSocketStream<DuplexStream>,
+    pub(super) web_socket: WebSocketStream<DuplexStream>,
 }
 
 /// Opens sockets to servers that the test plays. A refusal answers the opening instead, once.
-struct FakePipeline {
-    opened: mpsc::UnboundedReceiver<ServerSocket>,
+pub(super) struct FakePipeline {
+    pub(super) opened: mpsc::UnboundedReceiver<ServerSocket>,
     open_web_socket: OpenWebSocket,
 }
 
 impl FakePipeline {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self::refusing_first(None)
     }
 
@@ -77,12 +77,12 @@ impl FakePipeline {
         }
     }
 
-    fn run(&self, eyepop: &FakeEyePop, source: impl crate::IntoRun<Output = ()>) -> Run {
+    pub(super) fn run(&self, eyepop: &FakeEyePop, source: impl crate::IntoRun<Output = ()>) -> Run {
         let client = eyepop.client_with(with_key(), self.open_web_socket.clone());
         client.run("eyepop.person", source)
     }
 
-    async fn next_socket(&mut self) -> ServerSocket {
+    pub(super) async fn next_socket(&mut self) -> ServerSocket {
         // Longer than any try or wait, so a socket that never opens fails the test.
         let opening = timeout(Duration::from_secs(600), self.opened.recv());
         opening.await.unwrap().unwrap()
@@ -91,7 +91,7 @@ impl FakePipeline {
 
 impl ServerSocket {
     /// The next command that is not a heartbeat. Each heartbeat on the way is answered.
-    async fn command(&mut self) -> Value {
+    pub(super) async fn command(&mut self) -> Value {
         loop {
             let frame = self.web_socket.next().await.unwrap().unwrap();
             let command: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
@@ -102,17 +102,17 @@ impl ServerSocket {
         }
     }
 
-    async fn send(&mut self, message: Value) {
+    pub(super) async fn send(&mut self, message: Value) {
         let frame = Message::text(message.to_string());
         self.web_socket.send(frame).await.unwrap();
     }
 
-    async fn send_for_source(&mut self, mut message: Value) {
+    pub(super) async fn send_for_source(&mut self, mut message: Value) {
         message["id"] = "source-1".into();
         self.send(message).await;
     }
 
-    async fn accept_source(&mut self) -> [Value; 2] {
+    pub(super) async fn accept_source(&mut self) -> [Value; 2] {
         let set_pop = self.command().await;
         self.send(json!({ "type": "result", "id": "pop" })).await;
         let set_source = self.command().await;
@@ -130,12 +130,12 @@ impl ServerSocket {
         self.send_for_source(message).await;
     }
 
-    async fn end_source(&mut self) {
+    pub(super) async fn end_source(&mut self) {
         let end = json!({ "type": "end", "reason": "eos" });
         self.send_for_source(end).await;
     }
 
-    async fn close(&mut self, reason: &'static str) {
+    pub(super) async fn close(&mut self, reason: &'static str) {
         let close = CloseFrame {
             code: CloseCode::Policy,
             reason: reason.into(),
@@ -156,7 +156,7 @@ fn serving<Served: Future<Output = ()> + Send + 'static>(
     })
 }
 
-async fn events_of(mut run: Run) -> Vec<Result<RunEvent, ErrorCode>> {
+pub(super) async fn events_of(mut run: Run) -> Vec<Result<RunEvent, ErrorCode>> {
     let mut events = Vec::new();
     while let Some(event) = run.next().await {
         events.push(event.map_err(|failure| failure.code));
@@ -171,14 +171,14 @@ fn seconds_of(event: &Result<RunEvent, ErrorCode>) -> Option<f64> {
     }
 }
 
-fn state_of(event: &Result<RunEvent, ErrorCode>) -> Option<StatusState> {
+pub(super) fn state_of(event: &Result<RunEvent, ErrorCode>) -> Option<StatusState> {
     match event {
         Ok(RunEvent::Status(status)) => Some(status.state.clone()),
         _ => None,
     }
 }
 
-fn failure_of(event: &Result<RunEvent, ErrorCode>) -> Option<ErrorCode> {
+pub(super) fn failure_of(event: &Result<RunEvent, ErrorCode>) -> Option<ErrorCode> {
     event.as_ref().err().cloned()
 }
 
@@ -573,16 +573,4 @@ async fn a_photos_run_streams_its_result_and_its_end() {
     assert!(matches!(first, Some(Ok(RunEvent::Result(_)))), "{first:?}");
     assert!(matches!(second, Some(Ok(RunEvent::End(_)))), "{second:?}");
     assert!(third.is_none(), "{third:?}");
-}
-
-#[tokio::test]
-async fn a_string_without_a_scheme_is_not_sent_to_eyepop() {
-    let eyepop = FakeEyePop::default();
-    let pipeline = FakePipeline::new();
-    let run = pipeline.run(&eyepop, "clip.mp4");
-
-    let events = events_of(run).await;
-
-    let failures: Vec<_> = events.iter().filter_map(failure_of).collect();
-    assert_eq!(failures, [ErrorCode::PathUnsupported]);
 }

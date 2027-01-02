@@ -1,48 +1,99 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tokio::io::AsyncRead;
 
 use crate::SourceOptions;
-use crate::protocol::Command;
+use crate::local_file::{ByteStream, UNTYPED_VIDEO, content_type_of, path_of};
+use crate::protocol::{Command, SetSourceUpload};
 
 /// A video or a livestream.
 #[derive(Clone)]
 pub struct Media {
-    pub(crate) address: String,
+    pub(crate) origin: Origin,
     pub options: SourceOptions,
 }
 
 impl fmt::Debug for Media {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        let address = without_user_info(&self.address);
+        let origin = match &self.origin {
+            Origin::Address(address) => without_user_info(address),
+            Origin::File(path) => {
+                let written = path.to_string_lossy();
+                without_user_info(&written)
+            }
+            Origin::Reader(_) => "reader".to_owned(),
+        };
         let options = without_webhook_secrets(&self.options);
         formatter
             .debug_struct("Media")
-            .field("address", &address)
+            .field("origin", &origin)
             .field("options", &options)
             .finish()
     }
 }
 
+#[derive(Clone)]
+pub(crate) enum Origin {
+    Address(String),
+    File(PathBuf),
+    Reader(AppReader),
+}
+
+/// The reader an app gave, which the first run takes.
+#[derive(Clone)]
+pub(crate) struct AppReader(Arc<Mutex<Option<ByteStream>>>);
+
+impl AppReader {
+    pub(crate) fn take(&self) -> Option<ByteStream> {
+        let mut stream = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        stream.take()
+    }
+}
+
 impl Media {
+    /// A string without a scheme is the path of a file.
     pub fn url(address: impl Into<String>) -> Self {
-        Self {
-            address: address.into(),
-            options: SourceOptions::default(),
+        let written = address.into();
+        if is_path(&written) {
+            return Self::file(written);
+        }
+        Self::of(Origin::Address(written))
+    }
+
+    pub fn file(path: impl Into<PathBuf>) -> Self {
+        let owned_path = path.into();
+        Self::of(Origin::File(owned_path))
+    }
+
+    pub fn reader(reader: impl AsyncRead + Send + 'static) -> Self {
+        let stream: ByteStream = Box::pin(reader);
+        let shared_stream = Arc::new(Mutex::new(Some(stream)));
+        Self::of(Origin::Reader(AppReader(shared_stream)))
+    }
+
+    pub(crate) fn path_or_address(path: &Path) -> Self {
+        match path.to_str() {
+            Some(written) => Self::url(written),
+            None => Self::file(path),
         }
     }
 
-    /// Whether the address is the path of a file, as a string without a scheme is. One letter
-    /// before a colon is a Windows drive.
-    pub(crate) fn is_path(&self) -> bool {
-        match scheme_of(&self.address) {
-            Some(scheme) => scheme.len() < 2 || scheme.eq_ignore_ascii_case("file"),
-            None => true,
+    fn of(origin: Origin) -> Self {
+        Self {
+            origin,
+            options: SourceOptions::default(),
         }
     }
 
     pub(crate) fn is_livestream(&self) -> bool {
         let has_a_livestream_scheme = || {
-            let scheme = scheme_of(&self.address).unwrap_or_default();
+            let Origin::Address(address) = &self.origin else {
+                return false;
+            };
+            let scheme = scheme_of(address).unwrap_or_default();
             ["rtsp", "rtsps", "rtmp", "rtmps"]
                 .iter()
                 .any(|live| scheme.eq_ignore_ascii_case(live))
@@ -78,12 +129,23 @@ impl Media {
             motion_pre_roll,
             motion_post_roll,
         } = self.options.clone();
+        let (url, content_type) = match &self.origin {
+            Origin::Address(address) => (Some(address.clone()), None),
+            Origin::File(written_path) => {
+                let path = path_of(written_path);
+                (None, Some(content_type_of(&path)))
+            }
+            Origin::Reader(_) => (None, Some(UNTYPED_VIDEO)),
+        };
+        let upload = content_type.map(|content_type| SetSourceUpload {
+            content_type: content_type.to_owned(),
+        });
         Command::SetSource {
             id: id.to_owned(),
-            url: Some(self.address.clone()),
+            url,
             asset_uuid: None,
             group: None,
-            upload: None,
+            upload,
             params,
             fps,
             roi,
@@ -139,6 +201,15 @@ fn without_user_info(address: &str) -> String {
     }
 }
 
+/// Whether the string is the path of a file, as one without a scheme is. One letter before a colon
+/// is a Windows drive.
+fn is_path(written: &str) -> bool {
+    match scheme_of(written) {
+        Some(scheme) => scheme.len() < 2 || scheme.eq_ignore_ascii_case("file"),
+        None => true,
+    }
+}
+
 fn scheme_of(address: &str) -> Option<&str> {
     let (scheme, _) = address.split_once(':')?;
     let is_of_a_scheme = |letter: char| letter.is_ascii_alphanumeric() || "+.-".contains(letter);
@@ -151,7 +222,7 @@ mod tests {
     use serde::Deserialize;
     use serde_json::json;
 
-    use super::Media;
+    use super::{Media, is_path};
     use crate::protocol::Output;
 
     #[test]
@@ -164,8 +235,6 @@ mod tests {
             "https://example.com/clip.mp4",
             "rtsp://front-door",
         ];
-        let is_path = |address| Media::url(address).is_path();
-
         let paths = written.map(is_path);
 
         assert_eq!(paths, [true, true, true, true, false, false]);

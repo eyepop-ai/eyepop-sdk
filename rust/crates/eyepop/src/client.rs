@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::{env, io};
 
 use crate::http::{BoxFuture, Execute, Http, new_http, refusal_from};
-use crate::local_file::{ReadFile, bytes_of};
+use crate::local_file::{ByteStream, OpenFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
 use crate::retry::{Random, retrying, try_once};
@@ -26,7 +26,7 @@ struct State {
     settings: Result<Settings, Error>,
     http: Result<Http, Error>,
     open_web_socket: OpenWebSocket,
-    read_file: ReadFile,
+    open_file: OpenFile,
     tokens: TokenStore,
     random: Random,
 }
@@ -41,7 +41,7 @@ pub(crate) struct Dependencies<Environment> {
     pub(crate) environment: Environment,
     pub(crate) execute: Execute,
     pub(crate) open_web_socket: OpenWebSocket,
-    pub(crate) read_file: ReadFile,
+    pub(crate) open_file: OpenFile,
     pub(crate) random: Random,
 }
 
@@ -56,7 +56,7 @@ impl Client {
             environment: environment_value,
             execute: Arc::new(send_over_network),
             open_web_socket: Arc::new(open_over_network),
-            read_file: Arc::new(read_from_disk),
+            open_file: Arc::new(open_from_disk),
             random: Arc::new(fastrand::f64),
         };
         Self::with_dependencies(config, dependencies)
@@ -73,7 +73,7 @@ impl Client {
             settings,
             http,
             open_web_socket: dependencies.open_web_socket,
-            read_file: dependencies.read_file,
+            open_file: dependencies.open_file,
             tokens: TokenStore::default(),
             random: dependencies.random,
         };
@@ -103,6 +103,10 @@ impl Client {
         })
     }
 
+    pub(crate) fn open_file(&self) -> &OpenFile {
+        &self.state.open_file
+    }
+
     pub(crate) fn random(&self) -> &Random {
         &self.state.random
     }
@@ -118,7 +122,7 @@ impl Client {
             http,
             tokens,
         } = self.service()?;
-        let image = bytes_of(&photo.image, &self.state.read_file).await?;
+        let image = bytes_of(&photo.image, &self.state.open_file).await?;
         let upload = |token: String| upload_photo(http, settings, token, &pop, image.clone());
         let attempt = || {
             let sending = tokens.with_token(http, settings, &upload);
@@ -165,9 +169,17 @@ fn send_over_network(
     Box::pin(sending)
 }
 
-fn read_from_disk(path: PathBuf) -> BoxFuture<io::Result<Vec<u8>>> {
-    let reading = tokio::fs::read(path);
-    Box::pin(reading)
+fn open_from_disk(path: PathBuf) -> BoxFuture<io::Result<ByteStream>> {
+    let opening = async move {
+        let file = tokio::fs::File::open(path).await?;
+        // A folder opens, and would only fail once its upload had begun.
+        if file.metadata().await?.is_dir() {
+            return Err(io::Error::from(io::ErrorKind::IsADirectory));
+        }
+        let stream: ByteStream = Box::pin(file);
+        Ok(stream)
+    };
+    Box::pin(opening)
 }
 
 impl Default for Client {
