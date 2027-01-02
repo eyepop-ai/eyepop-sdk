@@ -7,7 +7,9 @@ icon: play
 
 ## A video or a livestream
 
-Pass a path, such as `"clip.mp4"`, or an address, such as `"rtsp://front-door"` or `"https://example.com/clip.mp4"`, and read the run as a stream:
+A plain string or path is always a video or a livestream, even `"photo.jpg"`, so it cannot be awaited: `eyepop.run(pop, "photo.jpg").await` does not compile, and the compiler says that `Run` is not a future. For a photo, pass `Photo::file("photo.jpg")` or `Photo::url(address)`.
+
+For a video or a livestream, pass a path, such as `"clip.mp4"`, or an address, such as `"rtsp://front-door"` or `"https://example.com/clip.mp4"`, and read the run as a stream:
 
 ```rust
 use eyepop::{Client, RunEvent};
@@ -88,7 +90,7 @@ async fn many_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-Awaited results are in the order of the list. A stream gives them as they finish. For a photo from a file or an address, `result.source` has its path or address. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list if nothing in it has a result without an error yet. Otherwise the photo that met it has that `error`, what is running goes on, and a photo not yet sent gets the same `error` without being sent. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams.
+Awaited results are in the order of the list. A stream gives them as they finish. `result.index` is the place of the photo, video or livestream in the list, also when it failed, so it tells apart photos made from bytes. For a photo from a file or an address, `result.source` has its path or address. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list if nothing in it has a result without an error yet. Otherwise the photo that met it has that `error`, what is running goes on, and a photo not yet sent gets the same `error` without being sent. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams, and each one opens a connection of its own.
 
 ## A pipeline to keep
 

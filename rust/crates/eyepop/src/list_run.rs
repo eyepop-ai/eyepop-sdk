@@ -30,19 +30,23 @@ pub(crate) async fn play_list(
     client.service()?;
     let mut photos = Vec::new();
     let mut media_sources = Vec::new();
-    for source in sources {
+    for (index, source) in sources.into_iter().enumerate() {
         match source {
-            Source::Photo(photo) => photos.push(*photo),
-            Source::Media(media) => media_sources.push(*media),
+            Source::Photo(photo) => photos.push((index, *photo)),
+            Source::Media(media) => media_sources.push((index, *media)),
         }
     }
-    let tally = &end_if_closed;
-    let progress = Arc::new(ListProgress::default());
-    let sender = PhotoSender::new(client.clone(), pop.clone(), progress.clone());
+    let list = List {
+        report: &report,
+        kept: &kept,
+        tally: &end_if_closed,
+        progress: Arc::default(),
+    };
+    let sender = PhotoSender::new(client.clone(), pop.clone(), list.progress.clone());
     let photos_playing = async {
         let items = photos
             .iter()
-            .map(|photo| photo_item(&sender, photo, &kept, tally, &progress));
+            .map(|(index, photo)| photo_item(&list, &sender, *index, photo));
         let results = try_join_all(items).await;
         // The photos' socket closes now, however long a camera plays on.
         drop(sender);
@@ -50,7 +54,7 @@ pub(crate) async fn play_list(
     };
     let media_items = media_sources
         .into_iter()
-        .map(|media| media_item(&client, &pop, media, &report, &kept, tally, &progress));
+        .map(|(index, media)| media_item(&list, &client, &pop, index, media));
     let media_playing = try_join_all(media_items);
     let (results, media_ends) = tokio::try_join!(photos_playing, media_playing)?;
     let photo_units = results.iter().map(|result| result.compute_units);
@@ -69,6 +73,14 @@ pub(crate) async fn play_list(
     }
     let _ = kept.try_send(RunEvent::End(run_end));
     Ok(())
+}
+
+/// What the items of a list share.
+struct List<'a> {
+    report: &'a Report,
+    kept: &'a Report,
+    tally: &'a watch::Sender<RunEnd>,
+    progress: Arc<ListProgress>,
 }
 
 /// What the items of a list learn from one another. A failure that every item would meet ends the
@@ -144,25 +156,26 @@ impl ListProgress {
 }
 
 async fn photo_item(
+    list: &List<'_>,
     sender: &PhotoSender,
+    index: usize,
     photo: &Photo,
-    events: &Report,
-    tally: &watch::Sender<RunEnd>,
-    progress: &ListProgress,
 ) -> Result<crate::Result, Error> {
     let mut answer = PhotoAnswer::default();
-    let result = match sender.send(photo, events, &mut answer).await {
+    let result = match sender.send(photo, list.kept, &mut answer).await {
         Ok(result) => result,
         Err(failure) => {
-            let item_failure = progress.item_failure(failure)?;
+            let item_failure = list.progress.item_failure(failure)?;
             let source = Source::Photo(Box::new(photo.clone()));
             answer.failed_result(source, item_failure)
         }
     };
+    let result = at_place(index, result);
     // No await lies between counting a result and handing it on, so a closing pipeline cannot
-    // part the two. `events` is never full.
-    tally.send_modify(|run_end| run_end.compute_units += result.compute_units);
-    let _ = events.try_send(RunEvent::Result(result.clone()));
+    // part the two. `kept` is never full.
+    list.tally
+        .send_modify(|run_end| run_end.compute_units += result.compute_units);
+    let _ = list.kept.try_send(RunEvent::Result(result.clone()));
     Ok(result)
 }
 
@@ -175,13 +188,11 @@ struct Told {
 /// Plays one media as a run of its own would, but for its end, which the list's end sums up. A
 /// failed one's result goes to `kept`, as a photo's does.
 async fn media_item(
+    list: &List<'_>,
     client: &Client,
     pop: &PopInput,
+    index: usize,
     media: Media,
-    report: &Report,
-    kept: &Report,
-    tally: &watch::Sender<RunEnd>,
-    progress: &Arc<ListProgress>,
 ) -> Result<RunEnd, Error> {
     let (item_report, item_events) = mpsc::channel(1);
     let nothing_played = end_of(&Playback::new());
@@ -193,17 +204,17 @@ async fn media_item(
             media.clone(),
             item_report,
             item_end,
-            progress.clone(),
+            list.progress.clone(),
         )
         .await;
         // The rest of the item waits for the app to take its events.
         if let Err(failure) = &outcome {
-            progress.meet(failure);
+            list.progress.meet(failure);
         }
         outcome
     };
-    let telling = pass_on(item_events, report);
-    let counting = count_into(latest_end, tally);
+    let telling = pass_on(item_events, index, list);
+    let counting = count_into(latest_end, list.tally);
     let (outcome, told, run_end) = tokio::join!(playing, telling, counting);
     let failure = match outcome {
         Ok(())
@@ -215,25 +226,29 @@ async fn media_item(
             Error::own(ErrorCode::Stopped)
         }
         Ok(()) => return Ok(run_end),
-        Err(failure) => progress.item_failure(failure)?,
+        Err(failure) => list.progress.item_failure(failure)?,
     };
     let source = Source::Media(Box::new(media));
     let failed = failed_result(source, run_end.compute_units, told.media_id, failure);
-    let _ = kept.try_send(RunEvent::Result(failed));
+    let placed = at_place(index, failed);
+    let _ = list.kept.try_send(RunEvent::Result(placed));
     Ok(run_end)
 }
 
-async fn pass_on(mut item_events: mpsc::Receiver<RunEvent>, report: &Report) -> Told {
+async fn pass_on(mut item_events: mpsc::Receiver<RunEvent>, index: usize, list: &List<'_>) -> Told {
     let mut told = Told::default();
-    while let Some(event) = item_events.recv().await {
-        match &event {
+    while let Some(mut event) = item_events.recv().await {
+        match &mut event {
             RunEvent::End(_) => continue,
-            RunEvent::Result(_) => told.has_result = true,
+            RunEvent::Result(result) => {
+                result.index = Some(index);
+                told.has_result = true;
+            }
             RunEvent::Status(status) => {
                 told.media_id = status.media_id.clone().or(told.media_id);
             }
         }
-        let _ = report.send(event).await;
+        let _ = list.report.send(event).await;
     }
     told
 }
@@ -260,6 +275,13 @@ async fn count_into(
         if !has_more {
             return counted;
         }
+    }
+}
+
+fn at_place(index: usize, result: crate::Result) -> crate::Result {
+    crate::Result {
+        index: Some(index),
+        ..result
     }
 }
 
