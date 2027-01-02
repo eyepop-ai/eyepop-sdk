@@ -23,6 +23,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
 
+### Fixed
+
+- C#: a failure that no item of a list could survive, such as an expired JWT, no longer throws away the results the list already has. The unfinished items are stopped and give a `Result` with that `Error`.
+
 ## TypeScript 5.0.3 and C# 5.0.3 - 2026-12-29
 
 ### Added

@@ -104,10 +104,10 @@ public class EyePopClient
         var connection = new Connection(Settings, dependencies, tokenStore, pop);
         var photoSender = new PhotoSender(connection, Settings, dependencies);
         var reportStatusAsync = ReportTo(progress);
-        var items = photos.Select(photo => (Func<CancellationToken, Task<Result>>)(itemCancellation =>
-            ListRun.PhotoItemAsync(
+        var items = photos.Select(photo => (Func<ListRun, Task<Result>>)(listRun =>
+            listRun.PhotoItemAsync(
                 photo,
-                reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, itemCancellation),
+                reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, listRun.ItemCancellation),
                 reportStatusAsync)));
         try
         {
@@ -191,27 +191,26 @@ public class EyePopClient
         var photoConnection = new Connection(Settings, dependencies, tokenStore, pop);
         var photoSender = new PhotoSender(photoConnection, Settings, dependencies);
 
-        async Task<ItemTotals> PlayPhotoAsync(Photo photo, CancellationToken itemCancellation)
+        async Task<ItemTotals> PlayPhotoAsync(ListRun listRun, Photo photo)
         {
-            var result = await ListRun.PhotoItemAsync(
+            var result = await listRun.PhotoItemAsync(
                 photo,
-                reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, itemCancellation),
+                reportItemAsync => photoSender.SendAsync(photo, reportItemAsync, listRun.ItemCancellation),
                 reportAsync).ConfigureAwait(false);
-            await reportAsync(result, itemCancellation).ConfigureAwait(false);
+            await reportAsync(result, cancellationToken).ConfigureAwait(false);
             return new ItemTotals(result.ComputeUnits);
         }
 
-        Task<ItemTotals> PlayMediaItemAsync(Media media, CancellationToken itemCancellation) =>
-            ListRun.MediaItemAsync(
+        Task<ItemTotals> PlayMediaItemAsync(ListRun listRun, Media media) =>
+            listRun.MediaItemAsync(
                 media,
                 reportItemAsync => NewMediaRun(pop, media, media, reportItemAsync),
-                reportAsync,
-                itemCancellation);
+                reportAsync);
 
-        var items = sources.Select(source => (Func<CancellationToken, Task<ItemTotals>>)(itemCancellation =>
+        var items = sources.Select(source => (Func<ListRun, Task<ItemTotals>>)(listRun =>
             source is Photo photo
-                ? PlayPhotoAsync(photo, itemCancellation)
-                : PlayMediaItemAsync((Media)source, itemCancellation)));
+                ? PlayPhotoAsync(listRun, photo)
+                : PlayMediaItemAsync(listRun, (Media)source)));
         try
         {
             var totalsOfItems = await ListRun.RunAllAsync(items, cancellationToken).ConfigureAwait(false);
