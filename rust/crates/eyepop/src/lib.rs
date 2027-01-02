@@ -25,6 +25,7 @@ pub use config::Config;
 pub use error::Error;
 pub use error_code::ErrorCode;
 pub use photo::{Photo, Source};
+pub use pop::PopInput;
 pub use protocol::Pop;
 pub use result::Result;
 pub use run::{IntoRun, Run};

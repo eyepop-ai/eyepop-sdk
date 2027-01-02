@@ -2,7 +2,7 @@ use bytes::Bytes;
 use reqwest::multipart::{Form, Part};
 use serde_json::json;
 
-use crate::Pop;
+use crate::PopInput;
 use crate::http::{Http, Post};
 use crate::photo_answer::PhotoAnswer;
 use crate::settings::Settings;
@@ -12,7 +12,7 @@ pub(crate) async fn upload_photo(
     http: &Http,
     settings: &Settings,
     token: &str,
-    pop: &Pop,
+    pop: &PopInput,
     image: Bytes,
 ) -> Result<PhotoAnswer, Error> {
     let mut url = settings.pipeline_url.clone();
@@ -28,7 +28,7 @@ pub(crate) async fn upload_photo(
     http.post(post).await
 }
 
-fn photo_form(pop: &Pop, image: Bytes) -> Result<Form, Error> {
+fn photo_form(pop: &PopInput, image: Bytes) -> Result<Form, Error> {
     let request_json = json!({ "pop": pop }).to_string();
     let untyped_request_part = Part::text(request_json);
     let request_part = typed(untyped_request_part, "application/json")?;

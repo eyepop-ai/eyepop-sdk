@@ -248,6 +248,38 @@ async fn the_image_part_is_labelled_as_an_image() {
 }
 
 #[tokio::test]
+async fn a_pop_given_as_json_is_sent_as_it_is() {
+    let eyepop = signed_in();
+    let config = with_key();
+    let client = eyepop.client(config);
+    let pop = json!({ "components": [{ "type": "newStep", "newSetting": 1 }] });
+    let cat_bytes = b"cat".to_vec();
+
+    client.run(pop, cat_bytes).await.unwrap();
+
+    let form = eyepop.body_of(1);
+    let unchanged_pop = r#"{"pop":{"components":[{"newSetting":1,"type":"newStep"}]}}"#;
+    let carries_the_pop = form.contains(unchanged_pop);
+    assert!(carries_the_pop, "{form}");
+}
+
+#[tokio::test]
+async fn a_result_carries_its_predictions_as_eyepop_sent_them() {
+    let frame = json!({
+        "embeddings": [{ "x": 0.5 }],
+        "objects": [{ "classLabel": "person", "newMember": "kept" }]
+    });
+    let answer = json!({ "predictions": [frame.clone()] });
+    let answers = [exchanged(), (200, answer)];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let result = run_cat_with(&eyepop, config).await.unwrap();
+
+    assert_eq!(result.predictions_json, [frame]);
+}
+
+#[tokio::test]
 async fn an_empty_frame_lists_no_objects() {
     let frame = json!({ "predictions": [{ "source_width": 4, "source_height": 3 }] });
     let answers = [exchanged(), (200, frame)];
