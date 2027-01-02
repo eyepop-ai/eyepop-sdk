@@ -264,7 +264,7 @@ mod tests {
     // A task lets go of its report sender before it counts as finished.
     #[tokio::test(start_paused = true)]
     async fn a_stream_does_not_end_before_the_runs_outcome_is_known() {
-        let run: Run = Run::new(|report| async move {
+        let run: Run = Run::new(None, |report, _| async move {
             drop(report);
             sleep(Duration::from_secs(1)).await;
             Err(Error::own(ErrorCode::SourceFailed))
@@ -284,7 +284,7 @@ mod tests {
     #[tokio::test]
     #[should_panic(expected = "a bug in the run")]
     async fn a_panic_in_a_run_reaches_the_app() {
-        let mut run: Run = Run::new(|_| panicking());
+        let mut run: Run = Run::new(None, |_, _| panicking());
 
         run.next().await;
     }
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_run_whose_runtime_shut_down_fails_with_connection_failed() {
-        let mut run: Run = Run::new(|_| pending());
+        let mut run: Run = Run::new(None, |_, _| pending());
         let first_runtime = runtime();
         let first = first_runtime.block_on(async { run.next().now_or_never() });
         drop(first_runtime);
