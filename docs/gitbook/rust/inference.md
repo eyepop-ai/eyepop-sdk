@@ -88,7 +88,7 @@ async fn many_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-Awaited results are in the order of the list. A stream gives them as they finish, and `result.source` has the path or address each came from. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams.
+Awaited results are in the order of the list. A stream gives them as they finish. For a photo from a file or an address, `result.source` has its path or address. A photo that failed has its `error` on its `Result`, and does not affect the others. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished. Use `Photo::file` for each path: a list of plain strings is a list of videos or livestreams.
 
 ## A pipeline to keep
 
