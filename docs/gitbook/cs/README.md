@@ -36,7 +36,7 @@ Every run gives each answer as a `Result`, the same shape for every source: `Sou
 
 ## Next
 
-* [Running Inference](inference.md): videos, livestreams, many photos, and a pipeline to keep
+* [Running Inference](inference.md): videos, livestreams, many photos, a pipeline to keep, and recordings
 * [Composable Pops](composable-pops.md): chain abilities in one run
 * [Configuration](configuration.md): the API key
 

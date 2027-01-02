@@ -100,6 +100,30 @@ pipeline.close()
 
 `close()` stops every run of the pipeline.
 
+## A recording
+
+Set `mediaCacheSeconds` to record a video or a livestream and keep its last seconds:
+
+```ts
+const run = eyepop.run('eyepop.person:latest', { media: 'rtsp://front-door', mediaCacheSeconds: 3600 })
+```
+
+Each `Result` then has a `mediaId`. Read the recording back with it, during the run or later:
+
+```ts
+const recording = eyepop.recording(mediaId)
+
+const { end } = await recording.range() // what EyePop holds now
+const box = { x: 20.8, y: 226.9, width: 215.7, height: 631.9 }
+const { image } = await recording.frame(timestamp, { box }) // a JPEG of one object
+const { video } = await recording.clip(end - 10e9, end) // an MP4 of the last 10 seconds
+await writeFile('clip.mp4', video)
+```
+
+Times are nanoseconds, as the `timestamp` of a prediction. Leave `box` out for the whole frame. A clip is at most 5 minutes long. A moment that is not recorded yet is tried again for up to 30 seconds. A livestream that reconnects starts a new recording, with a new `mediaId`.
+
+With `dataset: { uuid }`, the recording and its predictions are also kept in a dataset, and `recording.datasetStatus()` says how the upload is doing. A photo can be kept in a dataset this way too, but cannot be read back with `recording`.
+
 ## In a browser
 
 Pass a JWT, never an API key:
