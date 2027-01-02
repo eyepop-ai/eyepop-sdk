@@ -10,7 +10,7 @@ use crate::photo_sender::PhotoSender;
 use crate::playback::{Playback, end_of};
 use crate::protocol::{EndMessageReason, Message};
 use crate::run_event::Report;
-use crate::socket::Socket;
+use crate::socket::{Socket, server_error};
 use crate::{
     Client, Error, ErrorCode, Media, Photo, PopInput, RunEnd, RunEndReason, RunEvent, Source,
 };
@@ -77,6 +77,7 @@ pub(crate) async fn play_list(
 #[derive(Default)]
 pub(crate) struct ListProgress {
     has_worked: AtomicBool,
+    fails_as_a_whole: AtomicBool,
     first_refusal: OnceLock<Error>,
 }
 
@@ -108,24 +109,37 @@ impl ListProgress {
             if is_result(message) {
                 progress.has_worked.store(true, Ordering::Relaxed);
             }
+            if let Message::Error { error, message, .. } = message {
+                progress.meet(&server_error(error, message.as_deref()));
+            }
         });
+    }
+
+    /// Judges a failure when it is met, which can be long before the app has read up to it.
+    fn meet(&self, failure: &Error) {
+        if !fails_every_item(&failure.code) {
+            return;
+        }
+        if self.has_worked.load(Ordering::Relaxed) {
+            self.first_refusal.get_or_init(|| failure.clone());
+        } else {
+            self.fails_as_a_whole.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Gives the failure back for one item's result, or else as the failure of the whole list.
     fn item_failure(&self, failure: Error) -> Result<Error, Error> {
-        if !fails_every_item(&failure.code) {
-            return Ok(failure);
-        }
-        if !self.has_worked.load(Ordering::Relaxed) {
+        self.meet(&failure);
+        if fails_every_item(&failure.code) && self.fails_as_a_whole.load(Ordering::Relaxed) {
             return Err(failure);
         }
-        self.first_refusal.get_or_init(|| failure.clone());
         Ok(failure)
     }
 
-    /// Why no further photo is to be sent.
-    pub(crate) fn refusal(&self) -> Option<Error> {
-        self.first_refusal.get().cloned()
+    /// Fails with why no further photo is to be sent.
+    pub(crate) fn may_send(&self) -> Result<(), Error> {
+        let refusal = self.first_refusal.get().cloned();
+        refusal.map_or(Ok(()), Err)
     }
 }
 
@@ -172,14 +186,22 @@ async fn media_item(
     let (item_report, item_events) = mpsc::channel(1);
     let nothing_played = end_of(&Playback::new());
     let (item_end, latest_end) = watch::channel(nothing_played);
-    let playing = play_media(
-        client.clone(),
-        pop.clone(),
-        media.clone(),
-        item_report,
-        item_end,
-        progress.clone(),
-    );
+    let playing = async {
+        let outcome = play_media(
+            client.clone(),
+            pop.clone(),
+            media.clone(),
+            item_report,
+            item_end,
+            progress.clone(),
+        )
+        .await;
+        // The rest of the item waits for the app to take its events.
+        if let Err(failure) = &outcome {
+            progress.meet(failure);
+        }
+        outcome
+    };
     let telling = pass_on(item_events, report);
     let counting = count_into(latest_end, tally);
     let (outcome, told, run_end) = tokio::join!(playing, telling, counting);
