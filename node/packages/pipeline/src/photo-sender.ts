@@ -2,7 +2,9 @@ import { blobPartOf } from './bytes.ts'
 import { type Connection, closeConnection, socketOf } from './connection.ts'
 import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
+import { type ListSoFar, newListSoFar, noteFailure, noteWorked, throwIfListFailed } from './list-run.ts'
 import { fileAt, pathOf } from './local-file.ts'
+import type { Player } from './media-run.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
 import type { Image, PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
@@ -15,10 +17,12 @@ import type { Result } from './types.ts'
 export interface PhotoSender {
   readonly connection: Connection
   readonly room: Room
+  readonly listSoFar: ListSoFar
   readonly state: { photosSent: number }
 }
 
 export interface PhotoTries extends Tries {
+  onFailure?: Player['onFailure']
   onPreempted(computeUnits: number): void
 }
 
@@ -68,13 +72,19 @@ async function uploadOf(photo: PlayablePhoto, readFile: Context['readFile']): Pr
 
 export function newPhotoSender(connection: Connection): PhotoSender {
   const room = newRoom()
-  return { connection, room, state: { photosSent: 0 } }
+  const listSoFar = newListSoFar()
+  return { connection, room, listSoFar, state: { photosSent: 0 } }
 }
 
 export async function sendPhoto(sender: PhotoSender, photo: PlayablePhoto, tries: PhotoTries): Promise<Result> {
   const { connection, room } = sender
   const upload = await uploadOf(photo, connection.context.readFile)
-  const attempt = () => sendWhenRoom(room, () => sendOnce(sender, photo, upload, tries))
+  const sendAndNoteFailure = () =>
+    sendOnce(sender, photo, upload, tries).catch((error) => {
+      noteFailure(sender.listSoFar, error)
+      throw error
+    })
+  const attempt = () => sendWhenRoom(room, sendAndNoteFailure)
   return retrying(attempt, connection.context, tries)
 }
 
@@ -86,11 +96,13 @@ async function sendOnce(
   sender: PhotoSender,
   photo: PlayablePhoto,
   { origin, media }: Upload,
-  { stop, onStatus, onPreempted }: PhotoTries,
+  { stop, onStatus, onPreempted, onFailure }: PhotoTries,
 ): Promise<Result> {
-  const { connection, state } = sender
+  const { connection, state, listSoFar } = sender
   stop.throwIfAborted()
+  throwIfListFailed(listSoFar)
   const socket = await socketOf(connection)
+  throwIfListFailed(listSoFar)
   state.photosSent++
   let answer = noAnswer()
   const play: SourcePlay = {
@@ -100,11 +112,19 @@ async function sendOnce(
     file: media,
     onMessage: (message) => {
       answer = collect(answer, message)
+      const answeredInFull = message.type === 'end' && answer.endReason === 'eos'
+      if (message.type === 'prediction' || answeredInFull) noteWorked(listSoFar)
       const status = statusOf(message)
       if (status) onStatus(status)
     },
   }
-  await playSource(play, connection.context, stop)
+  try {
+    await playSource(play, connection.context, stop)
+  } catch (error) {
+    const { computeUnits } = resultOf(photo.source, answer)
+    onFailure?.({ computeUnits })
+    throw error
+  }
   const result = resultOf(photo.source, answer)
   if (answer.endReason === 'preempted') onPreempted(result.computeUnits)
   const endedEarly = answer.endReason === 'stopped' || answer.endReason === 'preempted'

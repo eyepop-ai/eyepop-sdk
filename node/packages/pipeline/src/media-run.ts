@@ -19,7 +19,7 @@ type PlayableMedia = Extract<Playable, { kind: 'video' | 'livestream' }>
 
 export interface Player {
   connect(): Connection
-  onFailure?(soFar: RunEvents['end']): void
+  onFailure?(soFar: Pick<RunEvents['end'], 'computeUnits' | 'droppedFrames'>): void
 }
 
 export type Retries = (start: () => Promise<{ ended: Promise<void> }>, context: Context, tries: Tries) => Promise<void>

@@ -7,16 +7,21 @@ import type { Result, Run, Source } from './types.ts'
 export type OnFailure = NonNullable<Player['onFailure']>
 type StartItem = (source: Source, onFailure: OnFailure) => Run
 
+export interface ListSoFar {
+  readonly state: { anyItemWorked: boolean; failure?: EyePopError }
+}
+
 interface ListRun {
   readonly start: StartItem
   readonly report: Report
   readonly itemsStop: AbortSignal
+  readonly listSoFar: ListSoFar
 }
 
 interface ItemState {
   latest?: Result
   mediaId?: string
-  droppedBeforeFailure?: number | undefined
+  beforeFailure?: Parameters<OnFailure>[0]
 }
 
 interface Outcome {
@@ -37,15 +42,36 @@ const codesThatFailEveryItem: string[] = [
   'ability_unavailable',
 ] satisfies ErrorCode[]
 
+export function newListSoFar(): ListSoFar {
+  return { state: { anyItemWorked: false } }
+}
+
+export function noteWorked({ state }: ListSoFar): void {
+  state.anyItemWorked = true
+}
+
+export function noteFailure({ state }: ListSoFar, error: unknown): void {
+  if (state.anyItemWorked && failsEveryItem(error)) state.failure ??= error
+}
+
+export function throwIfListFailed({ state }: ListSoFar): void {
+  if (state.failure) throw state.failure
+}
+
+function failsEveryItem(error: unknown): error is EyePopError {
+  return error instanceof EyePopError && codesThatFailEveryItem.includes(error.code)
+}
+
 export async function playList(
   sources: Source[],
   start: StartItem,
   report: Report,
   stop: AbortSignal,
+  listSoFar: ListSoFar,
 ): Promise<Played<Result[]>> {
   const listOver = new AbortController()
   const itemsStop = AbortSignal.any([stop, listOver.signal])
-  const listRun: ListRun = { start, report, itemsStop }
+  const listRun: ListRun = { start, report, itemsStop, listSoFar }
   try {
     const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
     const outcomes = await Promise.all(outcomesComing)
@@ -59,11 +85,11 @@ export async function playList(
   }
 }
 
-function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promise<Outcome> {
+function outcomeOf({ start, report, itemsStop, listSoFar }: ListRun, source: Source): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const state: ItemState = {}
-    const item = start(source, ({ droppedFrames }) => {
-      state.droppedBeforeFailure = droppedFrames
+    const item = start(source, (soFar) => {
+      state.beforeFailure = soFar
     })
     itemsStop.addEventListener('abort', () => item.stop(), { once: true })
     item
@@ -73,6 +99,7 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
       })
       .on('result', (result) => {
         state.latest = result
+        noteWorked(listSoFar)
         report('result', result)
       })
       .on('end', ({ computeUnits, reason, droppedFrames }) => {
@@ -82,8 +109,9 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
         } else resolve({ result: state.latest, computeUnits, droppedFrames })
       })
       .on('error', (error) => {
-        if (codesThatFailEveryItem.includes(error.code)) return reject(error)
-        fail(error, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
+        if (failsEveryItem(error) && !listSoFar.state.anyItemWorked) return reject(error)
+        noteFailure(listSoFar, error)
+        fail(error, state.beforeFailure?.computeUnits ?? 0, state.beforeFailure?.droppedFrames)
       })
 
     function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {

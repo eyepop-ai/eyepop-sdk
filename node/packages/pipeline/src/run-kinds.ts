@@ -1,4 +1,4 @@
-import { type OnFailure, playList } from './list-run.ts'
+import { newListSoFar, type OnFailure, playList } from './list-run.ts'
 import { type Player, playMedia, type Retries } from './media-run.ts'
 import { playPhoto } from './photo-run.ts'
 import { type PhotoSender, type PhotoTries, sendPhoto } from './photo-sender.ts'
@@ -29,12 +29,12 @@ const wholeRun: Retries = (start, context, tries) =>
 
 async function playOverOwnSocket(
   photo: PlayablePhoto,
-  { openSender, closeSender }: Means,
+  { openSender, closeSender, onFailure }: Means,
   report: Report,
   stop: AbortSignal,
 ) {
   const sender = openSender()
-  const send = (tries: PhotoTries) => sendPhoto(sender, photo, tries)
+  const send = (tries: PhotoTries) => sendPhoto(sender, photo, { ...tries, onFailure })
   try {
     return await playPhoto(send, report, stop)
   } finally {
@@ -44,8 +44,8 @@ async function playOverOwnSocket(
 
 function startPhoto(photo: PlayableFile, means: Means) {
   if (isRecorded(photo)) return startOverOwnSocket(photo, means)
-  const { upload, pipelineClosing } = means
-  const send = (tries: PhotoTries) => upload(photo, tries)
+  const { upload, onFailure, pipelineClosing } = means
+  const send = (tries: PhotoTries) => upload(photo, { ...tries, onFailure })
   const play: Play<Result> = (report, stop) => playPhoto(send, report, stop)
   return startAwaitableRun(play, pipelineClosing)
 }
@@ -80,7 +80,7 @@ async function playListOverSharedSocket(sources: Source[], means: Means, report:
     return runPlayable(playable, { ...item, onFailure })
   }
   try {
-    return await playList(sources, startItem, report, stop)
+    return await playList(sources, startItem, report, stop, sharedSender.listSoFar)
   } finally {
     closeSender(sharedSender)
   }
@@ -110,7 +110,8 @@ export function failedRun(source: Source | Source[], error: unknown): Started {
   }
   const neverClosing = new AbortController().signal
   if (Array.isArray(source)) {
-    const playFailedList: Play<Result[]> = (report, stop) => playList(source, fail, report, stop)
+    const listSoFar = newListSoFar()
+    const playFailedList: Play<Result[]> = (report, stop) => playList(source, fail, report, stop, listSoFar)
     return startList(source, playFailedList, neverClosing)
   }
   const playable = playableOf(source)
