@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::future::pending;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,6 +11,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use serde_json::{Value, json};
+use tokio::time::sleep;
 use tokio::time::{Instant, advance};
 
 use super::{Client, Dependencies};
@@ -19,7 +21,9 @@ use crate::retry::Random;
 use crate::socket_opening::OpenWebSocket;
 use crate::{Config, Error, ErrorCode, Photo};
 
+mod lists;
 mod network;
+mod photos;
 mod pipeline;
 mod streaming;
 mod uploading;
@@ -38,8 +42,10 @@ const SILENCE: u16 = 0;
 
 #[derive(Default)]
 struct FakeState {
+    has_varied_jitter: bool,
     answers: VecDeque<(u16, Value)>,
     requests: Vec<SentRequest>,
+    opened_files: usize,
 }
 
 #[derive(Clone, Default)]
@@ -101,6 +107,11 @@ impl FakeEyePop {
         self.client_with(config, no_pipeline)
     }
 
+    fn with_varied_jitter(self) -> Self {
+        self.state.lock().unwrap().has_varied_jitter = true;
+        self
+    }
+
     fn client_with(&self, config: Config, open_web_socket: OpenWebSocket) -> Client {
         let fake = self.clone();
         let execute = move |_: reqwest::Client, request: reqwest::Request| {
@@ -109,8 +120,18 @@ impl FakeEyePop {
             answer
         };
         let execute: Execute = Arc::new(execute);
-        let open_file: OpenFile = Arc::new(open_fake_file);
-        let random: Random = Arc::new(|| 0.5);
+        let opening = self.clone();
+        let open_file: OpenFile = Arc::new(move |path| {
+            opening.state.lock().unwrap().opened_files += 1;
+            open_fake_file(path)
+        });
+        let random: Random = if self.state.lock().unwrap().has_varied_jitter {
+            // The golden ratio spreads the draws evenly, so no two photos keep in step.
+            let draws = AtomicU32::new(1);
+            Arc::new(move || (f64::from(draws.fetch_add(1, Ordering::SeqCst)) * 0.618_034).fract())
+        } else {
+            Arc::new(|| 0.5)
+        };
         let dependencies = Dependencies {
             environment: |_: &str| None,
             execute,
@@ -119,6 +140,10 @@ impl FakeEyePop {
             random,
         };
         Client::with_dependencies(config, dependencies)
+    }
+
+    fn opened_files(&self) -> usize {
+        self.state.lock().unwrap().opened_files
     }
 
     fn sent_urls(&self) -> Vec<String> {
@@ -178,7 +203,15 @@ fn open_fake_file(path: PathBuf) -> BoxFuture<io::Result<ByteStream>> {
         let stream: ByteStream = Box::pin(bytes);
         stream
     });
-    let opening = async move { stream };
+    let is_slow = path.ends_with("slow.jpg");
+    let opening = async move {
+        if is_slow {
+            sleep(Duration::from_secs(5)).await;
+            let dog: ByteStream = Box::pin(b"dog".as_slice());
+            return Ok(dog);
+        }
+        stream
+    };
     Box::pin(opening)
 }
 

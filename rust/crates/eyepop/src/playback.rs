@@ -70,64 +70,35 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
                 predictions_json: prediction_json.into_iter().collect(),
                 compute_units: compute_units_of(&playback),
                 media_id: playback.media_id.clone(),
+                error: None,
             };
             let event = Some(RunEvent::Result(result));
             Step { playback, event }
         }
-        Message::Start { media_id, .. } => {
-            let recording = media_id
-                .as_ref()
-                .filter(|id| !id.is_empty())
-                .map(|id| Status {
-                    media_id: Some(id.clone()),
-                    ..Status::of(StatusState::Recording)
-                });
+        Message::Start { ref media_id, .. } => {
+            let recording = status_of(&message);
             let playback = Playback {
-                media_id,
+                media_id: media_id.clone(),
                 ..playback
             };
             told(playback, recording)
         }
-        Message::Status {
-            state,
-            message,
-            ability,
-            ..
-        } => {
-            let status = Status {
-                message,
-                ability,
-                ..Status::of(StatusState::from(state.as_str()))
-            };
-            told(playback, Some(status))
-        }
-        Message::Warning { info, message, .. } => {
-            let info: Option<Map<String, Value>> = info.map(|info| {
-                info.into_iter()
-                    .map(|(name, value)| (name, value.unwrap_or_default()))
-                    .collect()
-            });
-            let frames_dropped_now = info
+        Message::Warning { .. } => {
+            let warning = status_of(&message);
+            let frames_dropped_now = warning
                 .as_ref()
+                .and_then(|status| status.info.as_ref())
                 .and_then(frames_dropped_in)
                 .or(playback.frames_dropped_now);
-            let status = Status {
-                message,
-                info,
-                ..Status::of(StatusState::Warning)
-            };
             let playback = Playback {
                 frames_dropped_now,
                 ..playback
             };
-            told(playback, Some(status))
+            told(playback, warning)
         }
-        Message::Dropped { count, .. } => {
-            let status = Status {
-                count: Some(count.unwrap_or_default()),
-                ..Status::of(StatusState::Dropped)
-            };
-            told(playback, Some(status))
+        Message::Status { .. } | Message::Dropped { .. } => {
+            let status = status_of(&message);
+            told(playback, status)
         }
         Message::Credit { .. }
         | Message::Done
@@ -135,6 +106,45 @@ pub(crate) fn on_message(playback: Playback, received: ServerMessage, source: &S
         | Message::Pong { .. }
         | Message::PurpleResult { .. }
         | Message::Send { .. } => quiet(playback),
+    }
+}
+
+pub(crate) fn status_of(message: &Message) -> Option<Status> {
+    match message {
+        Message::Start { media_id, .. } => {
+            let recording = media_id.as_ref().filter(|id| !id.is_empty());
+            recording.map(|id| Status {
+                media_id: Some(id.clone()),
+                ..Status::of(StatusState::Recording)
+            })
+        }
+        Message::Status {
+            state,
+            message,
+            ability,
+            ..
+        } => Some(Status {
+            message: message.clone(),
+            ability: ability.clone(),
+            ..Status::of(StatusState::from(state.as_str()))
+        }),
+        Message::Warning { info, message, .. } => {
+            let info: Option<Map<String, Value>> = info.clone().map(|info| {
+                info.into_iter()
+                    .map(|(name, value)| (name, value.unwrap_or_default()))
+                    .collect()
+            });
+            Some(Status {
+                message: message.clone(),
+                info,
+                ..Status::of(StatusState::Warning)
+            })
+        }
+        Message::Dropped { count, .. } => Some(Status {
+            count: Some(count.unwrap_or_default()),
+            ..Status::of(StatusState::Dropped)
+        }),
+        _ => None,
     }
 }
 

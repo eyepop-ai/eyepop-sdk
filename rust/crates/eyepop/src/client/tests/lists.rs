@@ -1,0 +1,255 @@
+use std::time::Duration;
+
+use futures_util::{FutureExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::time::{sleep, timeout};
+
+use super::photos::{answer, send_for, set_source, socket_with_pop};
+use super::streaming::{FakePipeline, ServerSocket, events_of};
+use super::{FakeEyePop, exchanged, with_key};
+use crate::{ErrorCode, Media, Photo, RunEndReason, RunEvent, Source, SourceOptions};
+
+const DOG: &str = "https://example.com/dog.jpg";
+const FRONT: &str = "rtsp://front-door";
+const BACK: &str = "rtsp://back-door";
+
+type Events = Vec<Result<RunEvent, ErrorCode>>;
+
+/// The sockets of a list open in no set order, so each is told by what it is asked to play.
+async fn sockets_of(
+    pipeline: &mut FakePipeline,
+    addresses: [&str; 2],
+) -> [(ServerSocket, String); 2] {
+    let mut sockets = Vec::new();
+    for _ in addresses {
+        let mut server = socket_with_pop(pipeline).await;
+        let (command, _) = set_source(&mut server).await;
+        sockets.push((command["url"].clone(), server, command["id"].clone()));
+    }
+    addresses.map(|address| {
+        let found = sockets.iter().position(|(url, ..)| url == address);
+        let (_, server, id) = sockets.remove(found.unwrap());
+        (server, id.as_str().unwrap().to_owned())
+    })
+}
+
+async fn end(server: &mut ServerSocket, id: &str, mut message: Value) {
+    message["type"] = "end".into();
+    send_for(server, id, message).await;
+}
+
+fn results_of(events: &Events) -> impl Iterator<Item = &crate::Result> {
+    events.iter().filter_map(|event| match event {
+        Ok(RunEvent::Result(result)) => Some(result),
+        _ => None,
+    })
+}
+
+fn address_of(source: &Source) -> Option<&str> {
+    match source {
+        Source::Photo(photo) => photo.address(),
+        Source::Media(media) => media.address(),
+    }
+}
+
+fn failures_of(events: &Events) -> Vec<(Option<&str>, ErrorCode)> {
+    results_of(events)
+        .filter_map(|result| {
+            let code = result.error.as_ref()?.code.clone();
+            Some((address_of(&result.source), code))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_bad_source_of_a_list_does_not_stop_the_others_and_the_end_waits_for_all() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let sources = vec![FRONT, BACK];
+    let run = pipeline.run(&eyepop, sources);
+    let reading = tokio::spawn(events_of(run));
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut pipeline, [FRONT, BACK]).await;
+
+    end(&mut front, &front_id, json!({ "reason": "error" })).await;
+    answer(&mut back, &back_id, 1).await;
+    let events = reading.await.unwrap();
+
+    assert_eq!(
+        failures_of(&events),
+        [(Some(FRONT), ErrorCode::SourceFailed)]
+    );
+    assert_eq!(results_of(&events).count(), 2);
+    let ends: Vec<_> = events
+        .iter()
+        .filter(|event| matches!(event, Ok(RunEvent::End(_))))
+        .collect();
+    assert_eq!(ends.len(), 1);
+    assert!(matches!(events.last(), Some(Ok(RunEvent::End(_)))));
+}
+
+#[tokio::test]
+async fn the_socket_of_the_photos_quits_while_a_camera_still_plays() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let sources = vec![
+        Source::from(Photo::url(DOG)),
+        Source::from(Media::url(FRONT)),
+    ];
+    let run = pipeline.run(&eyepop, sources);
+    tokio::spawn(events_of(run));
+    let [(mut photos, dog_id), _camera] = sockets_of(&mut pipeline, [DOG, FRONT]).await;
+
+    answer(&mut photos, &dog_id, 1).await;
+
+    assert_eq!(photos.command().await["type"], "quit");
+}
+
+#[tokio::test]
+async fn the_end_of_a_list_sums_the_frames_skipped_of_its_livestreams() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, vec![FRONT, BACK]);
+    let reading = tokio::spawn(events_of(run));
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut pipeline, [FRONT, BACK]).await;
+
+    let first = json!({ "reason": "eos", "droppedFrames": 2, "milliComputeUnits": 500 });
+    end(&mut front, &front_id, first).await;
+    let second = json!({ "reason": "eos", "droppedFrames": 3, "milliComputeUnits": 250 });
+    end(&mut back, &back_id, second).await;
+    let events = reading.await.unwrap();
+
+    let totals = match events.last() {
+        Some(Ok(RunEvent::End(end))) => Some((end.dropped_frames, end.compute_units)),
+        _ => None,
+    };
+    assert_eq!(totals, Some((Some(5), 0.75)), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_livestream_of_a_list_that_fails_keeps_its_media_id_and_its_skipped_frames() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let mut camera = Media::url(FRONT);
+    camera.options = SourceOptions {
+        media_cache_seconds: Some(60),
+        ..SourceOptions::default()
+    };
+    let run = pipeline.run(&eyepop, vec![camera]);
+    let reading = tokio::spawn(events_of(run));
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+
+    let start = json!({ "type": "start", "mediaId": "recorded" });
+    send_for(&mut server, "source-1", start).await;
+    let failed = json!({ "reason": "error", "droppedFrames": 4 });
+    end(&mut server, "source-1", failed).await;
+    let events = reading.await.unwrap();
+
+    let media_ids: Vec<_> = results_of(&events)
+        .map(|result| result.media_id.as_deref())
+        .collect();
+    assert_eq!(media_ids, [Some("recorded")]);
+    let dropped_frames = match events.last() {
+        Some(Ok(RunEvent::End(end))) => end.dropped_frames,
+        _ => None,
+    };
+    assert_eq!(dropped_frames, Some(4), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_media_preempted_before_any_result_fails_its_item_as_stopped() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, vec![FRONT]);
+    let reading = tokio::spawn(events_of(run));
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+
+    end(&mut server, "source-1", json!({ "reason": "preempted" })).await;
+    let events = reading.await.unwrap();
+
+    assert_eq!(failures_of(&events), [(Some(FRONT), ErrorCode::Stopped)]);
+}
+
+#[tokio::test]
+async fn a_media_stopped_before_any_result_fails_its_item_as_stopped() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, vec![FRONT]);
+    let reading = tokio::spawn(events_of(run));
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+
+    end(&mut server, "source-1", json!({ "reason": "stopped" })).await;
+    let events = reading.await.unwrap();
+
+    assert_eq!(failures_of(&events), [(Some(FRONT), ErrorCode::Stopped)]);
+}
+
+#[tokio::test]
+async fn a_list_of_cameras_closed_with_its_pipeline_ends_with_the_units_they_used() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::new();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    let mut run = pipeline.run(vec![FRONT]);
+    let reading = tokio::spawn(async move {
+        run.next().await;
+        run
+    });
+    let mut server = socket_with_pop(&mut server_side).await;
+    set_source(&mut server).await;
+    let usage = json!({ "type": "usage", "milliComputeUnits": 500 });
+    send_for(&mut server, "source-1", usage).await;
+    let prediction = json!({ "type": "prediction", "prediction": {} });
+    send_for(&mut server, "source-1", prediction).await;
+    let mut run = reading.await.unwrap();
+
+    drop(pipeline);
+    let last = timeout(Duration::from_secs(10), run.next()).await.unwrap();
+
+    let units = match last {
+        Some(Ok(RunEvent::End(end))) if end.reason == RunEndReason::Stopped => {
+            Some(end.compute_units)
+        }
+        _ => None,
+    };
+    assert_eq!(units, Some(0.5));
+}
+
+#[tokio::test]
+async fn a_list_without_an_api_key_fails_as_a_whole() {
+    let eyepop = FakeEyePop::default();
+    let client = eyepop.client(crate::Config {
+        api_key: None,
+        ..with_key()
+    });
+
+    let failure = client
+        .run("eyepop.person", vec![Photo::url(DOG)])
+        .await
+        .unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::MissingApiKey);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_result_of_a_failed_source_outlives_its_pipeline() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::new();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    let mut run = pipeline.run(vec![FRONT, BACK]);
+    assert!(run.next().now_or_never().is_none());
+    let [(mut front, front_id), (mut back, back_id)] =
+        sockets_of(&mut server_side, [FRONT, BACK]).await;
+    end(&mut front, &front_id, json!({ "reason": "error" })).await;
+    end(&mut back, &back_id, json!({ "reason": "error" })).await;
+    // The app is away while both fail.
+    sleep(Duration::from_secs(1)).await;
+
+    drop(pipeline);
+    let events = events_of(run).await;
+
+    assert_eq!(results_of(&events).count(), 2, "{events:?}");
+}

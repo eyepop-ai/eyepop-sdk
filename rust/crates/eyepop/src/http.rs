@@ -1,5 +1,6 @@
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, RETRY_AFTER, USER_AGENT};
@@ -98,7 +99,8 @@ pub(crate) async fn refusal_from(code_field: &str, response: Response) -> Error 
     let body = response.bytes().await;
     let refusal = refused(code_field, status, body);
     let answered_refusal = refusal.answered_with(status);
-    answered_refusal.asking_to_wait(retry_after_seconds)
+    let retry_after = Duration::from_secs(retry_after_seconds.into());
+    answered_refusal.asking_to_wait(retry_after)
 }
 
 fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
