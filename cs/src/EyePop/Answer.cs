@@ -45,6 +45,7 @@ internal sealed record Answer(HttpStatusCode Status, TimeSpan RetryAfter, byte[]
         }
         catch (Exception failure) when (failure is HttpRequestException or IOException)
         {
+            // The status alone says that the token is refused, which the app needs to know more than that the body was lost.
             if (response.StatusCode == HttpStatusCode.Unauthorized)
                 return [];
             throw new EyePopException(ErrorCode.ConnectionFailed, innerException: failure);

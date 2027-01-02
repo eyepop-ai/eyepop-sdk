@@ -50,7 +50,7 @@ internal static class Retry
                 var waiting = Task.Delay(wait, timeProvider, cancellationToken);
                 await reportRetryingAsync(retrying, cancellationToken).ConfigureAwait(false);
                 await waiting.ConfigureAwait(false);
-                if (timeProvider.GetElapsedTime(startedAt) > timeout)
+                if (timeProvider.GetElapsedTime(startedAt) > longest)
                     throw;
             }
         }

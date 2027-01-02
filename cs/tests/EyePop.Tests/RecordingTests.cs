@@ -145,10 +145,15 @@ public class RecordingTests
         };
 
         var read = Recording.FrameAsync(0, cancellationToken: TestCancellation);
-        var failure = await Assert.ThrowsAsync<EyePopException>(() => eyePop.PassTimeUntilDoneAsync(read));
+        for (var waits = 0; waits < 3; waits++)
+        {
+            Assert.False(read.IsCompleted);
+            eyePop.Time.Advance(TimeSpan.FromSeconds(10));
+        }
+        var failure = await Assert.ThrowsAsync<EyePopException>(() => read.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation));
 
         Assert.Equal(ErrorCode.MediaNotYetAvailable, failure.Code);
-        Assert.InRange(eyePop.Reads.Count, 2, 4);
+        Assert.Equal(4, eyePop.Reads.Count);
     }
 
     [Fact]
