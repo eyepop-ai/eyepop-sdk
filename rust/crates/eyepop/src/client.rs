@@ -12,7 +12,7 @@ use crate::settings::{Settings, settings_from};
 use crate::socket::Socket;
 use crate::socket_opening::{OpenWebSocket, Opened, open_over_network, socket_request};
 use crate::token_store::TokenStore;
-use crate::{Config, Error, IntoRun, Photo, PopInput, Recording, Run, Source};
+use crate::{Config, Error, IntoRun, Photo, Pipeline, PopInput, Recording, Run, Source};
 
 #[cfg(test)]
 mod tests;
@@ -91,6 +91,12 @@ impl Client {
         let client = self.clone();
         let whole_pop = pop.into();
         source.into_run(client, whole_pop)
+    }
+
+    pub fn connect(&self, pop: impl Into<PopInput>) -> Pipeline {
+        let client = self.clone();
+        let whole_pop = pop.into();
+        Pipeline::new(client, whole_pop)
     }
 
     pub fn recording(&self, media_id: impl Into<String>) -> Recording {

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::client::Service;
@@ -15,7 +15,7 @@ use crate::server_message::ServerMessage;
 use crate::socket::{Answers, Socket, server_error};
 use crate::upload::UploadEvent;
 use crate::uploader::{MediaBytes, UploadedMedia, send_upload};
-use crate::{Client, Error, ErrorCode, Media, PopInput, RunEvent, Source};
+use crate::{Client, Error, ErrorCode, Media, PopInput, RunEnd, RunEvent, Source};
 
 const SOURCE_ID: &str = "source-1";
 const POP_ID: &str = "pop";
@@ -109,6 +109,7 @@ pub(crate) async fn play_media(
     pop: PopInput,
     media: Media,
     report: Report,
+    end_if_closed: watch::Sender<RunEnd>,
 ) -> Result<(), Error> {
     let Service {
         settings, random, ..
@@ -129,6 +130,7 @@ pub(crate) async fn play_media(
         uploaded_media,
         source,
         report,
+        end_if_closed,
         playback: Playback::new(),
     };
     loop {
@@ -155,6 +157,7 @@ struct MediaRun<'a> {
     uploaded_media: Option<UploadedMedia>,
     source: Source,
     report: Report,
+    end_if_closed: watch::Sender<RunEnd>,
     playback: Playback,
 }
 
@@ -267,6 +270,7 @@ impl MediaRun<'_> {
         let playback = self.playback.clone();
         let step = on_message(playback, received, &self.source);
         self.playback = step.playback;
+        self.end_if_closed.send_replace(end_of(&self.playback));
         if let Some(event) = step.event {
             let _ = self.report.send(event).await;
         }
