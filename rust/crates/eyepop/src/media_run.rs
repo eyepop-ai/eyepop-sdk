@@ -4,6 +4,7 @@ use serde_json::json;
 use tokio::runtime::Handle;
 use tokio::time::Instant;
 
+use crate::client::Service;
 use crate::playback::{Playback, end_of, on_drop, on_message};
 use crate::protocol::{Command, EndMessageReason, Message};
 use crate::retry::{Tries, try_until};
@@ -68,7 +69,9 @@ pub(crate) async fn play_media(
         let message = "This version of the SDK does not read local files.".to_owned();
         return Err(Error::new(ErrorCode::PathUnsupported, message));
     }
-    let settings = client.service()?.settings;
+    let Service {
+        settings, random, ..
+    } = client.service()?;
     let is_livestream = media.is_livestream();
     let deadline = if is_livestream {
         Duration::MAX
@@ -95,7 +98,7 @@ pub(crate) async fn play_media(
             Err(failure) => failure,
         };
         let report = &media_run.report;
-        tries.wait_after(failure, client.random(), report).await?;
+        tries.wait_after(failure, random, Some(report)).await?;
     }
 }
 

@@ -15,7 +15,7 @@ pub(crate) type Random = Arc<dyn Fn() -> f64 + Send + Sync>;
 pub(crate) async fn retrying<Answer, Trying>(
     deadline: Duration,
     random: &Random,
-    report: &Report,
+    report: Option<&Report>,
     attempt: impl Fn() -> Trying,
 ) -> Result<Answer, Error>
 where
@@ -46,12 +46,13 @@ impl Tries {
         }
     }
 
-    /// Reports `retrying` and waits, or gives the failure back when there is no next try.
+    /// Waits, reporting `retrying` where a run listens, or gives the failure back when there is no
+    /// next try.
     pub(crate) async fn wait_after(
         &mut self,
         failure: Error,
         random: &Random,
-        report: &Report,
+        report: Option<&Report>,
     ) -> Result<(), Error> {
         if !is_temporary(&failure.code) {
             return Err(failure);
@@ -63,12 +64,14 @@ impl Tries {
             return Err(failure);
         }
         let waiting = sleep(wait);
-        let retrying = Status {
-            error: Some(failure.clone()),
-            retry_in: Some(wait),
-            ..Status::of(StatusState::Retrying)
-        };
-        let _ = report.send(RunEvent::Status(retrying)).await;
+        if let Some(report) = report {
+            let retrying = Status {
+                error: Some(failure.clone()),
+                retry_in: Some(wait),
+                ..Status::of(StatusState::Retrying)
+            };
+            let _ = report.send(RunEvent::Status(retrying)).await;
+        }
         waiting.await;
         // A slow reader can hold the status back until the deadline has passed.
         if self.started_at.elapsed() > longest {
@@ -201,7 +204,7 @@ mod tests {
             sleep(Duration::from_secs(60)).await;
             reported.recv().await;
         };
-        let trying = retrying(deadline, &random, &report, unreachable);
+        let trying = retrying(deadline, &random, Some(&report), unreachable);
 
         let (outcome, ()) = tokio::join!(trying, reading_late);
 
@@ -219,9 +222,7 @@ mod tests {
         let deadline = Duration::from_secs(900);
         let started_at = Instant::now();
 
-        let (report, _) = mpsc::channel(1);
-
-        let outcome = retrying(deadline, &random, &report, not_yet_available).await;
+        let outcome = retrying(deadline, &random, None, not_yet_available).await;
 
         let tried_for = started_at.elapsed();
         assert!(outcome.is_err());
