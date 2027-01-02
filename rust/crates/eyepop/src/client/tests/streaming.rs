@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::{FutureExt, SinkExt, StreamExt};
@@ -77,6 +78,37 @@ impl FakePipeline {
             opened,
             open_web_socket,
         }
+    }
+
+    /// Opens one socket. A later opening is refused after 100 ms, or never answered when there is
+    /// no `refusal` of a status and a Retry-After. The count is of the later ones.
+    pub(super) fn failing_all_but_the_first(
+        refusal: Option<(u16, Option<u32>)>,
+    ) -> (Self, Arc<AtomicUsize>) {
+        let mut pipeline = Self::new();
+        let open_first = pipeline.open_web_socket.clone();
+        let openings = AtomicUsize::new(0);
+        let later_openings = Arc::new(AtomicUsize::new(0));
+        let counted = later_openings.clone();
+        pipeline.open_web_socket = Arc::new(move |timeout, request| {
+            if openings.fetch_add(1, Ordering::SeqCst) == 0 {
+                return open_first(timeout, request);
+            }
+            counted.fetch_add(1, Ordering::SeqCst);
+            let Some((status, retry_after)) = refusal else {
+                return Box::pin(std::future::pending());
+            };
+            let mut response = web_http::Response::builder().status(status);
+            if let Some(seconds) = retry_after {
+                response = response.header("retry-after", seconds);
+            }
+            let refused = Opened::Refused(response.body("").unwrap().into());
+            Box::pin(async move {
+                sleep(Duration::from_millis(100)).await;
+                Ok(refused)
+            })
+        });
+        (pipeline, later_openings)
     }
 
     pub(super) fn run(&self, eyepop: &FakeEyePop, source: impl crate::IntoRun<Output = ()>) -> Run {

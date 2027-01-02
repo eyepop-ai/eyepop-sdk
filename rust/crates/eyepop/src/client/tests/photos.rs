@@ -1,9 +1,11 @@
 use std::time::Duration;
 
+use std::sync::atomic::Ordering;
+
 use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::streaming::{FakePipeline, ServerSocket};
@@ -702,4 +704,62 @@ async fn photos_still_waiting_their_turn_when_the_connection_drops_are_not_count
     }
 
     assert_eq!(reading.await.unwrap(), 1);
+}
+
+/// How long a list takes to end, and how often it opens a socket, once its socket is lost while
+/// `unsent` photos wait behind a big one, and every later socket fails as `refusal` says.
+async fn ending_after_a_lost_socket(
+    unsent: usize,
+    refusal: Option<(u16, Option<u32>)>,
+) -> (Duration, usize) {
+    // A token is renewed during the longer waits.
+    let eyepop = FakeEyePop::answering(std::array::from_fn::<_, 1000, _>(|_| exchanged()));
+    let (mut pipeline, later_openings) = FakePipeline::failing_all_but_the_first(refusal);
+    let mut photos = vec![Photo::bytes(vec![0; 1024 * 1024])];
+    photos.extend(vec![Photo::url(DOG); unsent]);
+    let run = running_list(&pipeline, &eyepop, photos);
+    let server = socket_with_pop(&mut pipeline).await;
+    sleep(Duration::from_secs(1)).await;
+    let lost_at = Instant::now();
+    drop(server);
+
+    let results = run.await.unwrap().unwrap();
+
+    assert!(results.iter().all(|result| result.error.is_some()));
+    (lost_at.elapsed(), later_openings.load(Ordering::SeqCst))
+}
+
+async fn assert_unsent_photos_add_no_time(refusal: Option<(u16, Option<u32>)>) {
+    let (alone, openings_alone) = ending_after_a_lost_socket(0, refusal).await;
+
+    let (together, openings) = ending_after_a_lost_socket(200, refusal).await;
+
+    assert!(
+        together <= alone + Duration::from_secs(2),
+        "{together:?} after {openings} openings, alone {alone:?} after {openings_alone}"
+    );
+    assert!(
+        openings <= 2 * openings_alone,
+        "{openings}, alone {openings_alone}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_whose_new_socket_is_refused_for_good_ends_as_soon_as_one_photo_would() {
+    assert_unsent_photos_add_no_time(Some((404, None))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_whose_new_socket_is_refused_for_now_ends_as_soon_as_one_photo_would() {
+    assert_unsent_photos_add_no_time(Some((503, Some(1)))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_told_to_wait_past_its_deadline_ends_as_soon_as_one_photo_would() {
+    assert_unsent_photos_add_no_time(Some((429, Some(3600)))).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_whose_new_socket_never_opens_ends_as_soon_as_one_photo_would() {
+    assert_unsent_photos_add_no_time(None).await;
 }

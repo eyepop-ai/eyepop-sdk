@@ -1,4 +1,4 @@
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::Instant;
 
 use crate::client::Service;
@@ -73,6 +73,14 @@ impl PhotoSender {
         result_of(source, answer.clone())
     }
 
+    /// The count of photos sent, held by the one whose turn it is to send.
+    async fn turn(&self, tries: &mut Tries) -> MutexGuard<'_, u64> {
+        let waiting_since = Instant::now();
+        let photos_sent = self.sending_turn.lock().await;
+        tries.leave_out(waiting_since.elapsed());
+        photos_sent
+    }
+
     async fn send_once(
         &self,
         photo: &Photo,
@@ -83,14 +91,15 @@ impl PhotoSender {
     ) -> Result<(), Error> {
         let Service { settings, .. } = self.client.service()?;
         let mut try_time = TryTime(settings.try_timeout);
-        let mut socket = self.shared_socket.socket(&mut try_time).await?;
+        let mut socket = try_time.count(self.shared_socket.socket()).await?;
         let mut open_source = {
-            let waiting_since = Instant::now();
-            let mut photos_sent = self.sending_turn.lock().await;
-            tries.leave_out(waiting_since.elapsed());
-            // A socket lost while the photo waited is no failed try: it was never sent.
+            let mut photos_sent = self.turn(tries).await;
+            // A socket lost while the photo waited is no failed try: it was never sent. The turn
+            // is given back first, so that no photo waits behind this one's opening.
             if socket.is_closed() {
-                socket = self.shared_socket.socket(&mut try_time).await?;
+                drop(photos_sent);
+                socket = try_time.count(self.shared_socket.socket()).await?;
+                photos_sent = self.turn(tries).await;
             }
             let open_file = self.client.open_file();
             let PhotoOrigin { set_source, media } = origin_of(&photo.image, open_file).await?;

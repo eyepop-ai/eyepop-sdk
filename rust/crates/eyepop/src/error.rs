@@ -12,7 +12,7 @@ pub struct Error {
     pub code: ErrorCode,
     pub message: String,
     status: Option<u16>,
-    retry_after_seconds: u32,
+    retry_after: Duration,
     source: Option<Cause>,
 }
 
@@ -22,7 +22,7 @@ impl Error {
             code,
             message,
             status: None,
-            retry_after_seconds: 0,
+            retry_after: Duration::ZERO,
             source: None,
         }
     }
@@ -39,15 +39,15 @@ impl Error {
         }
     }
 
-    pub(crate) fn asking_to_wait(self, retry_after_seconds: u32) -> Self {
+    pub(crate) fn asking_to_wait(self, retry_after: Duration) -> Self {
         Self {
-            retry_after_seconds,
+            retry_after,
             ..self
         }
     }
 
     pub(crate) fn retry_after(&self) -> Duration {
-        Duration::from_secs(self.retry_after_seconds.into())
+        self.retry_after
     }
 
     pub(crate) fn refuses_the_token(&self) -> bool {
