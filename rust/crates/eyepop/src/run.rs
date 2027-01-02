@@ -230,16 +230,16 @@ fn photo_run<Output>(connected: Connected, photo: Photo) -> Run<Output> {
         pop,
         pipeline,
     } = connected;
-    Run::keeping_results(pipeline, |_, kept, end_if_closed| async move {
+    Run::keeping_results(pipeline, |_, kept, _| async move {
         let result = client.send_photo(pop, photo, &kept).await?;
         let run_end = RunEnd {
             compute_units: result.compute_units,
             reason: RunEndReason::Eos,
             dropped_frames: None,
         };
-        let _ = kept.send(RunEvent::Result(result)).await;
-        end_if_closed.send_replace(run_end.clone());
-        let _ = kept.send(RunEvent::End(run_end)).await;
+        // As for a list, nothing may come between the result and the pipeline's closing.
+        let _ = kept.try_send(RunEvent::Result(result));
+        let _ = kept.try_send(RunEvent::End(run_end));
         Ok(())
     })
 }

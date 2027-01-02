@@ -38,11 +38,20 @@ pub(super) struct FakePipeline {
 
 impl FakePipeline {
     pub(super) fn new() -> Self {
-        Self::refusing_first(None)
+        Self::built(1024, None)
+    }
+
+    /// Takes what is sent at once, however much it is.
+    pub(super) fn with_room_for_a_burst() -> Self {
+        Self::built(1 << 20, None)
     }
 
     /// A refusal asks to be tried again after 5 seconds.
     fn refusing_first(refusal: Option<u16>) -> Self {
+        Self::built(1024, refusal)
+    }
+
+    fn built(pipe: usize, refusal: Option<u16>) -> Self {
         let (opening, opened) = mpsc::unbounded_channel();
         let refusal = std::sync::Mutex::new(refusal);
         let open_web_socket: OpenWebSocket = Arc::new(move |_, request| {
@@ -60,7 +69,7 @@ impl FakePipeline {
             let subprotocols = offered.to_str().unwrap().to_owned();
             let opening = opening.clone();
             Box::pin(async move {
-                let (client_end, server_end) = tokio::io::duplex(1024);
+                let (client_end, server_end) = tokio::io::duplex(pipe);
                 let client = WebSocketStream::from_raw_socket(client_end, Role::Client, None).await;
                 let web_socket =
                     WebSocketStream::from_raw_socket(server_end, Role::Server, None).await;
@@ -144,6 +153,12 @@ impl ServerSocket {
             }
             self.send(json!({ "type": "pong", "id": "ping" })).await;
         }
+    }
+
+    /// As `send`, to a client that may have hung up already.
+    pub(super) async fn offer(&mut self, message: Value) {
+        let text = Message::text(message.to_string());
+        let _ = self.web_socket.send(text).await;
     }
 
     pub(super) async fn send(&mut self, message: Value) {

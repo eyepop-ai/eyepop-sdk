@@ -860,3 +860,38 @@ async fn sockets_that_close_before_a_photo_is_sent_are_opened_ever_less_often_un
     });
     assert_eq!(lost.count(), 20);
 }
+
+#[tokio::test(start_paused = true)]
+async fn every_unit_the_end_of_a_dropped_pipeline_counts_has_its_result() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::with_room_for_a_burst();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    // More than one task may hand on without yielding.
+    let mut run = pipeline.run(vec![Photo::url(DOG); 150]);
+    assert!(run.next().now_or_never().is_none());
+    let mut server = socket_with_pop(&mut server_side).await;
+    let mut ids = Vec::new();
+    for _ in 0..150 {
+        ids.push(photo_id(&mut server, DOG).await);
+    }
+    // One message more than its end makes the task run out of turns as it hands a result on.
+    server
+        .offer(json!({ "type": "result", "id": ids[0] }))
+        .await;
+    for id in &ids {
+        let end = json!({ "type": "end", "id": id, "reason": "eos", "milliComputeUnits": 1000 });
+        server.offer(end).await;
+    }
+
+    drop(pipeline);
+    let (mut of_results, mut of_end) = (0.0, 0.0);
+    while let Some(event) = run.next().await {
+        match event.unwrap() {
+            RunEvent::Result(result) => of_results += result.compute_units,
+            RunEvent::End(end) => of_end = end.compute_units,
+            _ => {}
+        }
+    }
+
+    assert_eq!(of_results, of_end);
+}

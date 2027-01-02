@@ -44,7 +44,7 @@ pub(crate) async fn play_list(
     };
     let media_items = media_sources
         .into_iter()
-        .map(|media| media_item(&client, &pop, media, &report, tally));
+        .map(|media| media_item(&client, &pop, media, &report, &kept, tally));
     let media_playing = try_join_all(media_items);
     let (results, media_ends) = tokio::try_join!(photos_playing, media_playing)?;
     let photo_units = results.iter().map(|result| result.compute_units);
@@ -61,7 +61,7 @@ pub(crate) async fn play_list(
     if let Some(listed) = listed {
         let _ = listed.send(results);
     }
-    let _ = kept.send(RunEvent::End(run_end)).await;
+    let _ = kept.try_send(RunEvent::End(run_end));
     Ok(())
 }
 
@@ -81,8 +81,10 @@ async fn photo_item(
         }
         Err(failure) => return Err(failure),
     };
+    // No await lies between counting a result and handing it on, so a closing pipeline cannot
+    // part the two. `events` is never full.
     tally.send_modify(|run_end| run_end.compute_units += result.compute_units);
-    let _ = events.send(RunEvent::Result(result.clone())).await;
+    let _ = events.try_send(RunEvent::Result(result.clone()));
     Ok(result)
 }
 
@@ -93,12 +95,14 @@ struct Told {
     media_id: Option<String>,
 }
 
-/// Plays one media as a run of its own would, but for its end, which the list's end sums up.
+/// Plays one media as a run of its own would, but for its end, which the list's end sums up. A
+/// failed one's result goes to `kept`, as a photo's does.
 async fn media_item(
     client: &Client,
     pop: &PopInput,
     media: Media,
     report: &Report,
+    kept: &Report,
     tally: &watch::Sender<RunEnd>,
 ) -> Result<RunEnd, Error> {
     let (item_report, item_events) = mpsc::channel(1);
@@ -124,7 +128,7 @@ async fn media_item(
     };
     let source = Source::Media(Box::new(media));
     let failed = failed_result(source, run_end.compute_units, told.media_id, failure);
-    let _ = report.send(RunEvent::Result(failed)).await;
+    let _ = kept.try_send(RunEvent::Result(failed));
     Ok(run_end)
 }
 
