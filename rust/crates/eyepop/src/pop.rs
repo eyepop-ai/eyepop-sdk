@@ -1,3 +1,5 @@
+use serde_json::Map;
+
 use crate::Pop;
 use crate::protocol::PopComponent;
 
@@ -14,6 +16,7 @@ impl From<&str> for Pop {
             defaults: None,
             depth_map: None,
             post_transform: None,
+            other: Map::new(),
         }
     }
 }
@@ -31,6 +34,7 @@ fn inference_of(ability: String) -> PopComponent {
         inference_types: None,
         multi_class: None,
         object_area_threshold: None,
+        other: Map::new(),
         params: None,
         target_fps: None,
         top_k: None,

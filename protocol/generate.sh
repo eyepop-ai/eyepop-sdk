@@ -26,6 +26,14 @@ sed -i.bak '2,/^package /{/^\/\//d;}' ../go/internal/protocol/protocol.go && rm 
 gofmt -w ../go/internal/protocol/protocol.go
 
 quicktype "${wire[@]}" runResult runStatus runEnd config -- --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
+# serde drops a member it does not know, and quicktype cannot say to keep it: every struct and pop component gets a place for them.
+perl -0pi -e '
+  my $other = "/// The members this version of the SDK does not know.\n#[serde(flatten)]\n";
+  my $map = "other: serde_json::Map<String, serde_json::Value>,\n";
+  sub kept { my ($indent, $visibility) = @_; return "\n" . ($other . $visibility . $map) =~ s/^/$indent/gmr }
+  s/^pub struct \w+ \{.*?\K(?=^\})/kept("    ", "pub ")/gmse;
+  s/^pub enum PopComponent \{.*?^\}/$& =~ s{(?=^    \},$)}{kept("        ", "")}gmer/mse;
+' ../rust/crates/eyepop/src/protocol.rs
 
 # C# writes the other shared types by hand, with .NET types such as TimeSpan.
 quicktype "${wire[@]}" datasetStatus -- --lang cs --namespace EyePop.Protocol --csharp-version 14 --framework SystemTextJson --array-type list --features attributes-only --no-dateonly-timeonly-converters -o ../cs/src/EyePop/Protocol.generated.cs

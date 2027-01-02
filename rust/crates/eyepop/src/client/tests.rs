@@ -248,6 +248,51 @@ async fn the_image_part_is_labelled_as_an_image() {
 }
 
 #[tokio::test]
+async fn a_pop_is_sent_with_the_settings_the_sdk_does_not_know() {
+    let eyepop = signed_in();
+    let client = eyepop.client(with_key());
+    let written = json!({
+        "components": [{
+            "type": "inference",
+            "ability": "eyepop.person:latest",
+            "newSetting": 1,
+            "forward": {
+                "operator": { "type": "crop", "crop": { "newCrop": 2 } },
+                "targets": [{ "type": "tracking", "newTracking": 3 }]
+            }
+        }],
+        "newPopSetting": 4
+    });
+    let pop: crate::Pop = serde_json::from_value(written.clone()).unwrap();
+    let cat_bytes = b"cat".to_vec();
+
+    client.run(pop, cat_bytes).await.unwrap();
+
+    let form = eyepop.body_of(1);
+    let request_text = form.split("\r\n").find(|line| line.starts_with('{'));
+    let request: Value = serde_json::from_str(request_text.unwrap()).unwrap();
+    assert_eq!(request["pop"], written);
+}
+
+#[tokio::test]
+async fn a_prediction_keeps_what_the_sdk_does_not_know() {
+    let frame = json!({
+        "embeddings": [{ "x": 0.5 }],
+        "objects": [{ "classLabel": "person", "newMember": "kept" }]
+    });
+    let answer = json!({ "predictions": [frame.clone()] });
+    let answers = [exchanged(), (200, answer)];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let result = run_cat_with(&eyepop, config).await.unwrap();
+
+    let prediction = serde_json::to_value(&result.predictions[0]).unwrap();
+    assert_eq!(prediction["embeddings"], frame["embeddings"]);
+    assert_eq!(prediction["objects"][0]["newMember"], "kept");
+}
+
+#[tokio::test]
 async fn an_empty_frame_lists_no_objects() {
     let frame = json!({ "predictions": [{ "source_width": 4, "source_height": 3 }] });
     let answers = [exchanged(), (200, frame)];

@@ -213,6 +213,10 @@ pub struct Pop {
     /// A JSONata expression the pipeline applies to the result before it returns it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_transform: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// What happens next with what a component found.
@@ -223,6 +227,10 @@ pub struct PopForward {
 
     /// The components to run next.
     pub targets: Vec<PopComponent>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// One step of a pop.
@@ -268,6 +276,10 @@ pub enum PopComponent {
         /// When true, the original mask stays in the result.
         #[serde(skip_serializing_if = "Option::is_none")]
         keep_source: Option<bool>,
+
+        /// The members this version of the SDK does not know.
+        #[serde(flatten)]
+        other: serde_json::Map<String, serde_json::Value>,
     },
 
     /// A component that turns segmentation masks into contours.
@@ -290,6 +302,10 @@ pub enum PopComponent {
         /// it out.
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<i64>,
+
+        /// The members this version of the SDK does not know.
+        #[serde(flatten)]
+        other: serde_json::Map<String, serde_json::Value>,
     },
 
     /// A component that only passes frames and predictions on, to branch a pop.
@@ -302,6 +318,10 @@ pub enum PopComponent {
         /// it out.
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<i64>,
+
+        /// The members this version of the SDK does not know.
+        #[serde(flatten)]
+        other: serde_json::Map<String, serde_json::Value>,
     },
 
     /// A component that runs an ability. Set exactly one of `ability` and `abilityUuid`.
@@ -381,6 +401,10 @@ pub enum PopComponent {
         /// again. A negative share is left out between chunks.
         #[serde(skip_serializing_if = "Option::is_none")]
         video_chunk_overlap: Option<f64>,
+
+        /// The members this version of the SDK does not know.
+        #[serde(flatten)]
+        other: serde_json::Map<String, serde_json::Value>,
     },
 
     /// A component that gives each object a `trackId` that stays the same from frame to frame.
@@ -561,6 +585,10 @@ pub enum PopComponent {
         /// BoT-SORT only. When true, looks count in a match. Needs `reidModel` or `reidModelUuid`.
         #[serde(skip_serializing_if = "Option::is_none")]
         use_embeddings: Option<bool>,
+
+        /// The members this version of the SDK does not know.
+        #[serde(flatten)]
+        other: serde_json::Map<String, serde_json::Value>,
     },
 }
 
@@ -643,6 +671,10 @@ pub struct PopForwardOperator {
     #[serde(rename = "type")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pop_forward_operator_type: Option<OperatorType>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// How to cut objects out of the frame.
@@ -660,6 +692,10 @@ pub struct PopCrop {
     /// The angle, in degrees, to turn each object to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub orientation_target_angle: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `crop` passes each object, cut out of the frame. `full` passes the whole frame.
@@ -706,6 +742,10 @@ pub struct PopSelect {
     /// The same ability, by UUID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relevancy_model_uuid: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -792,6 +832,10 @@ pub struct SourceDefaults {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roi: Option<Roi>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Calibration of the camera that made a source, used to turn depth into world coordinates.
@@ -817,6 +861,10 @@ pub struct Camera {
     /// The lens as a pinhole model. The values are fractions of the frame, not pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub intrinsics: Option<CameraIntrinsics>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// OpenCV Brown-Conrady lens distortion coefficients. All zero, which is also the default,
@@ -842,6 +890,10 @@ pub struct CameraDistortion {
     /// Second tangential coefficient.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p2: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Where the camera stands in the world, as a camera-to-world pose. Without it, world
@@ -855,6 +907,10 @@ pub struct CameraExtrinsics {
     /// Where the camera sits, in metres.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translation: Option<CameraExtrinsicsTranslation>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The camera's rotation as a unit quaternion.
@@ -871,6 +927,10 @@ pub struct CameraExtrinsicsRotation {
 
     /// Z part of the quaternion.
     pub z: f64,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Where the camera sits, in metres.
@@ -884,6 +944,10 @@ pub struct CameraExtrinsicsTranslation {
 
     /// Z position in metres.
     pub z: f64,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The lens as a pinhole model. The values are fractions of the frame, not pixels.
@@ -902,6 +966,10 @@ pub struct CameraIntrinsics {
 
     /// Focal length as a fraction of the frame height.
     pub fy: f64,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A region that crops every frame before inference. Coordinates are source pixels, with the
@@ -945,6 +1013,10 @@ pub struct RoiContourPoint {
 
     /// Distance from the top edge, in source pixels.
     pub y: f64,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The depth ability whose frame-level map feeds world coordinates.
@@ -966,6 +1038,10 @@ pub struct PopDepthMap {
     /// cloud.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_world: Option<bool>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Keeps the recording and its predictions in a dataset. It records for 3600 seconds unless
@@ -996,6 +1072,10 @@ pub struct Dataset {
 
     /// The dataset's UUID.
     pub uuid: String,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1017,6 +1097,10 @@ pub struct GroupMember {
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upload: Option<GroupMemberUploadUpload>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1026,6 +1110,10 @@ pub struct GroupMemberUploadUpload {
     pub bytes: Option<i64>,
 
     pub content_type: String,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1073,6 +1161,10 @@ pub struct Output {
 
     /// Where the events are sent.
     pub webhook: Webhook,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Sends several events in one request.
@@ -1088,6 +1180,10 @@ pub struct OutputBatch {
 
     /// The most events in one request.
     pub max_events: i32,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1141,6 +1237,10 @@ pub struct OutputRetry {
     /// The longest wait between tries. 60 seconds by default, and not less than `initialBackoff`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_backoff: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Where the events are sent.
@@ -1158,6 +1258,10 @@ pub struct Webhook {
 
     /// The `http` or `https` address that events are sent to.
     pub url: String,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Parameters for one inference component, set for one source.
@@ -1169,6 +1273,10 @@ pub struct ComponentParams {
 
     /// The parameter values, as a JSON object.
     pub values: HashMap<String, Option<serde_json::Value>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// How much of the frames a recording keeps where EyePop encodes it, as with
@@ -1196,12 +1304,20 @@ pub struct TargetResolution {
 
     /// Width of the box in pixels.
     pub width: i32,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetSourceUpload {
     pub content_type: String,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// For an upload only: `buffer` takes in the whole video before it plays, so that it can
@@ -1496,6 +1612,10 @@ pub struct Prediction {
     /// Tracks that started or ended at this frame.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_events: Option<Vec<TrackEvent>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A label with a confidence.
@@ -1513,6 +1633,10 @@ pub struct PredictedClass {
     /// The model's confidence.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The frame-level depth map.
@@ -1541,6 +1665,10 @@ pub struct Depth {
     /// sets to-world.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub world: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A group of key points, such as the joints of one body.
@@ -1557,6 +1685,10 @@ pub struct PredictedKeyPoints {
     /// The key points, with coordinates in source pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<PredictedKeyPoint>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// One key point. Its coordinates are in source pixels, with the origin at the top left of
@@ -1607,6 +1739,10 @@ pub struct PredictedKeyPoint {
     /// Model-relative depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub z: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A mesh of points. Its coordinates are in source pixels, with the origin at the top left
@@ -1624,6 +1760,10 @@ pub struct PredictedMesh {
     /// The mesh's points.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<Point>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A point in source pixels, with the origin at the top left of the frame. Z is
@@ -1655,6 +1795,10 @@ pub struct Point {
     /// Model-relative depth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub z: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A stretch of motion in the media.
@@ -1668,6 +1812,10 @@ pub struct Motion {
     /// lasts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finished_timestamp: Option<i64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// An object found in a frame. Its box is in source pixels, with the origin at the top left
@@ -1751,6 +1899,10 @@ pub struct PredictedObject {
     /// Top edge of the bounding box, in source pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A closed outline of points in source pixels, with optional holes.
@@ -1763,6 +1915,10 @@ pub struct Contour {
     /// The points of the outer ring, in order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<Point>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The object's segmentation mask.
@@ -1789,6 +1945,10 @@ pub struct Mask {
     /// World coordinates of the mask pixels, as base64 text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub world: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Text read from a frame or an object.
@@ -1805,6 +1965,10 @@ pub struct PredictedText {
     /// The text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A sequence of model tokens. The SDK does not decode them.
@@ -1821,6 +1985,10 @@ pub struct PredictedTokens {
     /// The token ids as the server reports them, raw and not decoded by the SDK.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<Vec<i64>>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A track that started or ended at a frame.
@@ -1841,6 +2009,10 @@ pub struct TrackEvent {
     /// The track's id, as the track id of its objects.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_id: Option<i64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Why the source ended.
@@ -1877,6 +2049,10 @@ pub struct RunResult {
 
     /// What was passed in: a photo, a group or `media`, alone or with its options.
     pub source: Option<serde_json::Value>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// What a run waits for, or a warning about it.
@@ -1913,6 +2089,10 @@ pub struct RunStatus {
 
     /// One of the known states of `statusState`, or one that EyePop adds later.
     pub state: String,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// How a run ended.
@@ -1930,6 +2110,10 @@ pub struct RunEnd {
 
     /// `eos` when the run reached its end.
     pub reason: RunEndReason,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `eos` when the run reached its end.
@@ -1974,4 +2158,8 @@ pub struct Config {
     /// of a list waits in line or a video file uploads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<f64>,
+
+    /// The members this version of the SDK does not know.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
