@@ -3,7 +3,7 @@ use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use futures_util::{FutureExt, Sink, SinkExt, Stream, StreamExt};
 use serde::Serialize;
 use tokio::sync::mpsc::{self, OwnedPermit};
 use tokio::time::{self, Instant, Interval, MissedTickBehavior};
@@ -208,6 +208,13 @@ impl SocketTask {
     }
 
     async fn beat(&mut self) -> Result<(), Error> {
+        // After the runtime was busy, a beat and what the server sent are due together.
+        if !self.heard_since_last_beat
+            && self.undelivered.is_none()
+            && let Some(frame) = self.web_socket.next().now_or_never()
+        {
+            self.receive(frame)?;
+        }
         let heard = mem::replace(&mut self.heard_since_last_beat, false);
         if !heard && self.undelivered.is_none() {
             return Err(Error::own(ErrorCode::ConnectionFailed));
@@ -287,4 +294,143 @@ pub(crate) fn server_error(code: &str, message: Option<&str>) -> Error {
 
 fn lost(cause: tungstenite::Error) -> Error {
     Error::own(ErrorCode::ConnectionFailed).caused_by(cause)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Poll, ready};
+    use std::time::Duration;
+
+    use futures_util::{Sink, Stream};
+    use tokio::task::coop::poll_proceed;
+    use tokio::time::{Instant, advance, timeout};
+    use tokio_tungstenite::tungstenite::{self, Message as Frame};
+
+    use super::Socket;
+    use crate::protocol::Command;
+
+    /// A server whose pong is there to be read from `pong_at` on, with nothing to wake the reader
+    /// for it, as when the runtime was too busy to hear of it.
+    struct Server {
+        pong_at: Option<Instant>,
+        frames_sent_to_it: Arc<AtomicUsize>,
+    }
+
+    impl Stream for Server {
+        type Item = tungstenite::Result<Frame>;
+
+        fn poll_next(mut self: Pin<&mut Self>, _: &mut Context) -> Poll<Option<Self::Item>> {
+            let has_arrived = self.pong_at.is_some_and(|at| Instant::now() >= at);
+            if !has_arrived {
+                return Poll::Pending;
+            }
+            self.pong_at = None;
+            Poll::Ready(Some(Ok(Frame::text(r#"{"type":"pong","id":"ping"}"#))))
+        }
+    }
+
+    impl Sink<Frame> for Server {
+        type Error = tungstenite::Error;
+
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context) -> Poll<tungstenite::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn start_send(self: Pin<&mut Self>, _: Frame) -> tungstenite::Result<()> {
+            self.frames_sent_to_it.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context) -> Poll<tungstenite::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context) -> Poll<tungstenite::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pong_that_has_arrived_is_read_before_silence_is_judged() {
+        // Which of the two the socket takes first is left to chance, so once proves nothing.
+        for _ in 0..32 {
+            let pong_at = Instant::now() + Duration::from_secs(40);
+            let server = Server {
+                pong_at: Some(pong_at),
+                frames_sent_to_it: Arc::default(),
+            };
+            let socket = Socket::over(Box::new(server), || {});
+            let ping = Command::Ping {
+                id: "ping".to_owned(),
+            };
+            let mut answers = socket.ask("source-1", &ping).await.unwrap();
+
+            let failure = timeout(Duration::from_secs(59), answers.recv()).await;
+
+            assert!(failure.is_err(), "{failure:?}");
+        }
+    }
+
+    /// There is always another frame, and reading it spends the task's budget as reading a
+    /// tokio socket does.
+    struct Flood(Server);
+
+    impl Stream for Flood {
+        type Item = tungstenite::Result<Frame>;
+
+        fn poll_next(self: Pin<&mut Self>, context: &mut Context) -> Poll<Option<Self::Item>> {
+            let budget = ready!(poll_proceed(context));
+            budget.made_progress();
+            Poll::Ready(Some(Ok(Frame::Pong(Default::default()))))
+        }
+    }
+
+    impl Sink<Frame> for Flood {
+        type Error = tungstenite::Error;
+
+        fn poll_ready(
+            mut self: Pin<&mut Self>,
+            context: &mut Context,
+        ) -> Poll<tungstenite::Result<()>> {
+            Pin::new(&mut self.0).poll_ready(context)
+        }
+
+        fn start_send(mut self: Pin<&mut Self>, frame: Frame) -> tungstenite::Result<()> {
+            Pin::new(&mut self.0).start_send(frame)
+        }
+
+        fn poll_flush(
+            mut self: Pin<&mut Self>,
+            context: &mut Context,
+        ) -> Poll<tungstenite::Result<()>> {
+            Pin::new(&mut self.0).poll_flush(context)
+        }
+
+        fn poll_close(
+            mut self: Pin<&mut Self>,
+            context: &mut Context,
+        ) -> Poll<tungstenite::Result<()>> {
+            Pin::new(&mut self.0).poll_close(context)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_constant_stream_of_frames_does_not_hold_back_the_pings() {
+        let frames_sent: Arc<AtomicUsize> = Arc::default();
+        let server = Server {
+            pong_at: None,
+            frames_sent_to_it: frames_sent.clone(),
+        };
+        let _socket = Socket::over(Box::new(Flood(server)), || {});
+
+        advance(Duration::from_secs(21)).await;
+        for _ in 0..1000 {
+            tokio::task::yield_now().await;
+        }
+
+        assert_eq!(frames_sent.load(Ordering::Relaxed), 1);
+    }
 }
