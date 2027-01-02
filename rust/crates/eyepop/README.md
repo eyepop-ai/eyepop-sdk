@@ -33,7 +33,7 @@ async fn main() -> Result<(), eyepop::Error> {
 }
 ```
 
-The first argument is an ability name or a whole Pop. The second is what to look at. For one photo that is a `Vec<u8>`, `Bytes`, or `Photo::file`, `Photo::url`, `Photo::asset` or `Photo::group`.
+The first argument is an ability name or a whole Pop. The second is what to look at. For one photo that is a `Vec<u8>`, `Bytes`, or `Photo::file`, `Photo::url`, `Photo::asset` or `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
 
 ## Many photos
 
@@ -54,7 +54,7 @@ async fn many_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-Results come in the same order. A photo that failed has its `error` on its `Result`, and costs the others nothing.
+Results come in the same order. A photo that failed has its `error` on its `Result`, and costs the others nothing. A failure that no photo could get past, such as a refused API key, fails the whole list. Awaiting it then gives only the error, but a run read as a stream has already given the results that had finished.
 
 ## A video or a livestream
 

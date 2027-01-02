@@ -38,7 +38,7 @@ async fn main() -> Result<(), eyepop::Error> {
 
 Make one `Client` and share it: a clone is cheap and safe to use from any task.
 
-The first argument is an ability name or a whole [Pop](composable-pops.md). For one photo the second is a `Vec<u8>`, `Bytes`, or one of `Photo::file`, `Photo::url`, `Photo::asset` and `Photo::group`.
+The first argument is an ability name or a whole [Pop](composable-pops.md). For one photo the second is a `Vec<u8>`, `Bytes`, or one of `Photo::file`, `Photo::url`, `Photo::asset` and `Photo::group`. A group needs an ability that takes several images, such as `eyepop.vlm.image`.
 
 Every run gives each answer as a `Result`, the same shape for every source: `source`, `predictions` and `compute_units`. `objects` is always there, empty when nothing was found. `predictions_json` holds the predictions as EyePop sent them.
 
