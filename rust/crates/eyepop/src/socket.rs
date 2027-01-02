@@ -37,14 +37,14 @@ type Answering = mpsc::Sender<Result<ServerMessage, Error>>;
 pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
 
 /// Where what the server says about an upload goes, which is past the reader of the answers.
-type Uploading = mpsc::UnboundedSender<UploadEvent>;
+type UploadEventSender = mpsc::UnboundedSender<UploadEvent>;
 
 enum Outgoing {
     Ask {
         id: String,
         frame: Frame,
         answering: Answering,
-        uploading: Option<Uploading>,
+        upload_event_sender: Option<UploadEventSender>,
     },
     Send(Frame),
     SendChunk(Frame),
@@ -70,10 +70,10 @@ impl Socket {
         let task = SocketTask {
             web_socket,
             asked: HashMap::new(),
-            uploading: HashMap::new(),
+            upload_event_senders: HashMap::new(),
             undelivered: None,
             heard_since_last_beat: true,
-            uploaded_since_last_beat: false,
+            chunk_left_since_last_beat: false,
             on_credential_expired: Some(Box::new(on_credential_expired)),
         };
         tokio::spawn(task.run(queued, beats));
@@ -92,8 +92,10 @@ impl Socket {
         id: &str,
         command: &impl Serialize,
     ) -> Result<(Answers, UploadEvents), Error> {
-        let (uploading, upload_events) = mpsc::unbounded_channel();
-        let answers = self.ask_with(id, command, Some(uploading)).await?;
+        let (upload_event_sender, upload_events) = mpsc::unbounded_channel();
+        let answers = self
+            .ask_with(id, command, Some(upload_event_sender))
+            .await?;
         Ok((answers, upload_events))
     }
 
@@ -101,7 +103,7 @@ impl Socket {
         &self,
         id: &str,
         command: &impl Serialize,
-        uploading: Option<Uploading>,
+        upload_event_sender: Option<UploadEventSender>,
     ) -> Result<Answers, Error> {
         let frame = frame_of(command)?;
         let (answering, answers) = mpsc::channel(ANSWERS_WAITING_TO_BE_READ);
@@ -109,7 +111,7 @@ impl Socket {
             id: id.to_owned(),
             frame,
             answering,
-            uploading,
+            upload_event_sender,
         };
         self.queue(ask).await?;
         Ok(answers)
@@ -141,13 +143,13 @@ fn frame_of(command: &impl Serialize) -> Result<Frame, Error> {
 struct SocketTask {
     web_socket: Box<dyn WebSocket>,
     asked: HashMap<String, Answering>,
-    uploading: HashMap<String, Uploading>,
+    upload_event_senders: HashMap<String, UploadEventSender>,
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
     heard_since_last_beat: bool,
     /// A long upload may be all that moves on a live connection.
-    uploaded_since_last_beat: bool,
+    chunk_left_since_last_beat: bool,
     on_credential_expired: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -180,10 +182,10 @@ impl SocketTask {
                 id,
                 frame,
                 answering,
-                uploading,
+                upload_event_sender,
             } => {
-                if let Some(uploading) = uploading {
-                    self.uploading.insert(id.clone(), uploading);
+                if let Some(sender) = upload_event_sender {
+                    self.upload_event_senders.insert(id.clone(), sender);
                 }
                 self.asked.insert(id, answering);
                 self.send_frame(frame).await
@@ -191,7 +193,7 @@ impl SocketTask {
             Outgoing::Send(frame) => self.send_frame(frame).await,
             Outgoing::SendChunk(frame) => {
                 self.send_frame(frame).await?;
-                self.uploaded_since_last_beat = true;
+                self.chunk_left_since_last_beat = true;
                 Ok(())
             }
         }
@@ -230,11 +232,11 @@ impl SocketTask {
         if let (None, Message::Error { error, message, .. }) = (id, &received.message) {
             return Err(server_error(error, message.as_deref()));
         }
-        if let Some(uploading) = id.and_then(|id| self.uploading.get(id))
+        if let Some(sender) = id.and_then(|id| self.upload_event_senders.get(id))
             && let Some(event) = UploadEvent::of(&received.message)
         {
             // An upload that is over listens no longer.
-            let _ = uploading.send(event);
+            let _ = sender.send(event);
         }
         // Credit says nothing to the reader, who may be too busy to make room for it.
         if matches!(received.message, Message::Credit { .. }) {
@@ -271,8 +273,8 @@ impl SocketTask {
             self.receive(frame)?;
         }
         let heard = mem::replace(&mut self.heard_since_last_beat, false);
-        let uploaded = mem::replace(&mut self.uploaded_since_last_beat, false);
-        if !heard && !uploaded && self.undelivered.is_none() {
+        let chunk_left = mem::replace(&mut self.chunk_left_since_last_beat, false);
+        if !heard && !chunk_left && self.undelivered.is_none() {
             return Err(Error::own(ErrorCode::ConnectionFailed));
         }
         let ping = Command::Ping {

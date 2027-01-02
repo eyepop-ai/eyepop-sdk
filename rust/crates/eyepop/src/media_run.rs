@@ -48,7 +48,7 @@ impl SentSource {
         }
     }
 
-    fn uploading(
+    fn with_upload(
         open_source: OpenSource,
         media_bytes: MediaBytes,
         upload_events: UploadEvents,
@@ -276,7 +276,7 @@ impl MediaRun<'_> {
         };
         let (answers, upload_events) = socket.ask_to_upload(SOURCE_ID, &set_source).await?;
         let open_source = open_source(answers);
-        Ok(SentSource::uploading(
+        Ok(SentSource::with_upload(
             open_source,
             media_bytes,
             upload_events,
