@@ -6,7 +6,6 @@ use crate::{Config, Error, ErrorCode};
 
 const PRODUCTION_PIPELINE_URL: &str = "https://pipeline.eyepop.ai";
 const PRODUCTION_AUTH_URL: &str = "https://compute.eyepop.ai";
-const STAGING_AUTH_URL: &str = "https://compute.staging.eyepop.xyz";
 const LONGEST_REQUEST: Duration = Duration::from_secs(180);
 
 pub(crate) struct Settings {
@@ -28,7 +27,7 @@ pub(crate) fn settings_from(
     let pipeline_url = web_address("pipeline_url", &written_pipeline_url)?;
     let environment_auth_url = environment("EYEPOP_AUTH_URL");
     let set_auth_url = first_set([config.auth_url, environment_auth_url]);
-    let matching_auth_url = || auth_url_matching(&pipeline_url).to_owned();
+    let matching_auth_url = || auth_url_matching(&pipeline_url);
     let written_auth_url = set_auth_url.unwrap_or_else(matching_auth_url);
     let auth_url = web_address("auth_url", &written_auth_url)?;
     let environment_jwt = environment("EYEPOP_JWT");
@@ -75,13 +74,11 @@ fn web_address(name: &str, written: &str) -> Result<Url, Error> {
     web_url.ok_or_else(not_a_web_address)
 }
 
-fn auth_url_matching(pipeline_url: &Url) -> &'static str {
-    let is_staging_host = |host: &str| host.ends_with(".eyepop.xyz");
-    let is_staging = pipeline_url.host_str().is_some_and(is_staging_host);
-    if is_staging {
-        STAGING_AUTH_URL
-    } else {
-        PRODUCTION_AUTH_URL
+fn auth_url_matching(pipeline_url: &Url) -> String {
+    let host = pipeline_url.host_str().unwrap_or_default();
+    match host.split_once('.') {
+        Some((_, domain)) if host.ends_with(".eyepop.xyz") => format!("https://compute.{domain}"),
+        _ => PRODUCTION_AUTH_URL.to_owned(),
     }
 }
 
