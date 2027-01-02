@@ -1,6 +1,5 @@
 use std::fmt;
 
-/// The known states of a run. EyePop may add states, and a new one arrives as `Other`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StatusState {
@@ -26,7 +25,10 @@ impl From<&str> for StatusState {
             "scaling" => Self::Scaling,
             "warming" => Self::Warming,
             "processing" => Self::Processing,
-            other => Self::Other(other.to_owned()),
+            other => {
+                let new_state = other.to_owned();
+                Self::Other(new_state)
+            }
         }
     }
 }
@@ -53,19 +55,25 @@ mod tests {
 
     #[test]
     fn a_known_state_reads_as_its_variant() {
-        assert_eq!(StatusState::from("retrying"), StatusState::Retrying);
+        let state = StatusState::from("retrying");
+
+        assert_eq!(state, StatusState::Retrying);
     }
 
     #[test]
     fn a_state_eyepop_adds_later_reads_as_other() {
-        assert_eq!(
-            StatusState::from("melting"),
-            StatusState::Other("melting".to_owned())
-        );
+        let wire_name = "melting".to_owned();
+
+        let state = StatusState::from("melting");
+
+        let other = StatusState::Other(wire_name);
+        assert_eq!(state, other);
     }
 
     #[test]
     fn a_state_displays_as_its_wire_name() {
-        assert_eq!(StatusState::Retrying.to_string(), "retrying");
+        let displayed = StatusState::Retrying.to_string();
+
+        assert_eq!(displayed, "retrying");
     }
 }

@@ -25,7 +25,6 @@ sed -i.bak '1,/^from /{/^#/d;}' ../python/src/eyepop/protocol.py && rm ../python
 sed -i.bak '2,/^package /{/^\/\//d;}' ../go/internal/protocol/protocol.go && rm ../go/internal/protocol/protocol.go.bak
 gofmt -w ../go/internal/protocol/protocol.go
 
-# Rust writes ErrorCode and StatusState by hand, each with Other(String) for a value EyePop adds later.
 quicktype "${wire[@]}" runResult runStatus runEnd config -- --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
 
 # C# writes the other shared types by hand, with .NET types such as TimeSpan.
