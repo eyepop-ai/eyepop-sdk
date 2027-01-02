@@ -4,6 +4,7 @@ import type { Context } from './context.ts'
 import { EyePopError } from './error.ts'
 import { type ListSoFar, newListSoFar, noteFailure, noteWorked, throwIfListFailed } from './list-run.ts'
 import { fileAt, pathOf } from './local-file.ts'
+import type { Player } from './media-run.ts'
 import { collect, noAnswer, resultOf } from './photo-answer.ts'
 import type { Image, PlayablePhoto } from './playable.ts'
 import type { GroupMember, SetSource } from './protocol.generated.ts'
@@ -21,6 +22,7 @@ export interface PhotoSender {
 }
 
 export interface PhotoTries extends Tries {
+  onFailure?: Player['onFailure']
   onPreempted(computeUnits: number): void
 }
 
@@ -94,7 +96,7 @@ async function sendOnce(
   sender: PhotoSender,
   photo: PlayablePhoto,
   { origin, media }: Upload,
-  { stop, onStatus, onPreempted }: PhotoTries,
+  { stop, onStatus, onPreempted, onFailure }: PhotoTries,
 ): Promise<Result> {
   const { connection, state, listSoFar } = sender
   stop.throwIfAborted()
@@ -116,7 +118,13 @@ async function sendOnce(
       if (status) onStatus(status)
     },
   }
-  await playSource(play, connection.context, stop)
+  try {
+    await playSource(play, connection.context, stop)
+  } catch (error) {
+    const { computeUnits } = resultOf(photo.source, answer)
+    onFailure?.({ computeUnits })
+    throw error
+  }
   const result = resultOf(photo.source, answer)
   if (answer.endReason === 'preempted') onPreempted(result.computeUnits)
   const endedEarly = answer.endReason === 'stopped' || answer.endReason === 'preempted'

@@ -817,6 +817,33 @@ const labelsOf = async (results: (Result | Promise<Result>)[]) =>
   )
 
 const numbered = (count: number) => Array.from({ length: count }, (_, number) => new Uint8Array([number]))
+test('a livestream of a list that fails keeps the compute units reported after its last prediction', async (t) => {
+  const list = runList(t, [camera])
+  const totals: number[] = []
+  list.run.on('end', ({ computeUnits }) => totals.push(computeUnits))
+  await settle()
+
+  list.socket().says(start)
+  list.socket().says(prediction)
+  list.socket().says({ type: 'usage', id, milliComputeUnits: 800 })
+  list.socket().says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
+  await settle()
+
+  assert.deepEqual([list.results.at(-1)?.computeUnits, totals], [0.8, [0.8]])
+})
+
+test('a photo of a list that ends with error keeps its compute units', async (t) => {
+  const list = runList(t, [photo])
+  const totals: number[] = []
+  list.run.on('end', ({ computeUnits }) => totals.push(computeUnits))
+
+  ;(await upload(list, 0, 0)).ends('error')
+  const results = await list.run
+  await settle()
+
+  assert.deepEqual([results[0]?.computeUnits, totals], [1, [1]])
+})
+
 const twoPhotos = () => [new Uint8Array([0]), new Uint8Array([1])] as const
 
 async function uploads(list: ReturnType<typeof fakeServer>, count: number) {
@@ -1183,6 +1210,8 @@ test('a failure for the whole list keeps the finished results and does not send 
   await settle()
 
   two.refused('unauthorized')
+  await settle()
+  assert.equal(list.socket().sent('setSource').length, 4)
   const results = await list.run
   await settle()
 
@@ -1191,7 +1220,6 @@ test('a failure for the whole list keeps the finished results and does not send 
     [undefined, 'unauthorized', 'unauthorized'],
   )
   assert.deepEqual(await labelsOf(results), [['one'], [], []])
-  assert.equal(list.socket().sent('setSource').length, 4)
   assert.deepEqual([list.results.length, list.finishes], [3, ['end eos']])
 })
 

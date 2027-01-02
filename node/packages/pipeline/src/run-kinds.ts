@@ -29,12 +29,12 @@ const wholeRun: Retries = (start, context, tries) =>
 
 async function playOverOwnSocket(
   photo: PlayablePhoto,
-  { openSender, closeSender }: Means,
+  { openSender, closeSender, onFailure }: Means,
   report: Report,
   stop: AbortSignal,
 ) {
   const sender = openSender()
-  const send = (tries: PhotoTries) => sendPhoto(sender, photo, tries)
+  const send = (tries: PhotoTries) => sendPhoto(sender, photo, { ...tries, onFailure })
   try {
     return await playPhoto(send, report, stop)
   } finally {
@@ -44,8 +44,8 @@ async function playOverOwnSocket(
 
 function startPhoto(photo: PlayableFile, means: Means) {
   if (isRecorded(photo)) return startOverOwnSocket(photo, means)
-  const { upload, pipelineClosing } = means
-  const send = (tries: PhotoTries) => upload(photo, tries)
+  const { upload, onFailure, pipelineClosing } = means
+  const send = (tries: PhotoTries) => upload(photo, { ...tries, onFailure })
   const play: Play<Result> = (report, stop) => playPhoto(send, report, stop)
   return startAwaitableRun(play, pipelineClosing)
 }

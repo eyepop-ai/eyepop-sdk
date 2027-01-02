@@ -21,7 +21,7 @@ interface ListRun {
 interface ItemState {
   latest?: Result
   mediaId?: string
-  droppedBeforeFailure?: number | undefined
+  beforeFailure?: Parameters<OnFailure>[0]
 }
 
 interface Outcome {
@@ -88,8 +88,8 @@ export async function playList(
 function outcomeOf({ start, report, itemsStop, listSoFar }: ListRun, source: Source): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const state: ItemState = {}
-    const item = start(source, ({ droppedFrames }) => {
-      state.droppedBeforeFailure = droppedFrames
+    const item = start(source, (soFar) => {
+      state.beforeFailure = soFar
     })
     itemsStop.addEventListener('abort', () => item.stop(), { once: true })
     item
@@ -111,7 +111,7 @@ function outcomeOf({ start, report, itemsStop, listSoFar }: ListRun, source: Sou
       .on('error', (error) => {
         if (failsEveryItem(error) && !listSoFar.state.anyItemWorked) return reject(error)
         noteFailure(listSoFar, error)
-        fail(error, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
+        fail(error, state.beforeFailure?.computeUnits ?? 0, state.beforeFailure?.droppedFrames)
       })
 
     function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {
