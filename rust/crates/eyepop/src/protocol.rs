@@ -1975,3 +1975,77 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<f64>,
 }
+
+/// How the upload of a recording to its dataset is doing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatasetStatus {
+    /// Whether the predictions are attached to the recording as its annotation.
+    pub annotate: bool,
+
+    /// The assets the recording has made in the dataset.
+    pub assets: i64,
+
+    /// The bytes uploaded.
+    pub bytes_uploaded: i64,
+
+    pub chunks: DatasetChunks,
+
+    /// The timestamp in nanoseconds up to which predictions are written. `null` before any are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covered_ns: Option<i64>,
+
+    /// Whose token uploads the recording: `caller` for your own, `uploader` for EyePop's.
+    pub credential: String,
+
+    /// The UUID of the dataset that keeps the recording.
+    pub dataset_uuid: String,
+
+    /// How many chunks were dropped, by reason, such as `media_expired` or `dataset_refused`.
+    /// Empty when none were.
+    pub drops: HashMap<String, i64>,
+
+    /// When the source ended, as an ISO 8601 time. `null` while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<String>,
+
+    /// When the recording was last seen running, as an ISO 8601 time. Refreshed every few
+    /// minutes.
+    pub last_seen_at: String,
+
+    /// Stretches of the recording that are uploaded without their predictions, because those
+    /// were lost.
+    pub lost_flushes: i64,
+
+    /// The recording's id.
+    pub media_id: String,
+
+    /// The annotation's label is `pop:<popName>`. A short hash of the Pop when the source gave
+    /// no name.
+    pub pop_name: String,
+
+    /// When the source started, as an ISO 8601 time.
+    pub started_at: String,
+
+    /// The source's `streamId`, when it gave one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_id: Option<String>,
+
+    /// The source's `streamName`, when it gave one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_name: Option<String>,
+}
+
+/// The recording's chunks by state. The newest chunks of a running recording are not counted
+/// yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatasetChunks {
+    /// Uploaded.
+    pub done: i64,
+
+    /// Given up on. `drops` says why.
+    pub dropped: i64,
+
+    /// Waiting to be uploaded, or to be tried again.
+    pub pending: i64,
+}
