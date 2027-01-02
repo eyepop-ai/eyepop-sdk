@@ -2,12 +2,14 @@ use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use serde_json::{Value, json};
+use tokio::time::advance;
 
 use super::{Client, Dependencies};
 use crate::http::{BoxFuture, Execute};
@@ -101,6 +103,14 @@ impl FakeEyePop {
         state.requests[request_index].authorization.clone()
     }
 
+    fn photo_authorizations(&self) -> Vec<String> {
+        let state = self.state.lock().unwrap();
+        let is_photo = |request: &&SentRequest| request.url == PHOTO_URL;
+        let authorization_of = |request: &SentRequest| request.authorization.clone();
+        let photos = state.requests.iter().filter(is_photo);
+        photos.map(authorization_of).collect()
+    }
+
     fn sent_user_agents(&self) -> Vec<Option<String>> {
         let state = self.state.lock().unwrap();
         let user_agent_of = |request: &SentRequest| request.user_agent.clone();
@@ -150,11 +160,20 @@ fn with_key() -> Config {
 }
 
 fn exchanged() -> (u16, Value) {
-    (200, json!({ "access_token": "token" }))
+    exchanged_for("token")
+}
+
+fn exchanged_for(token: &str) -> (u16, Value) {
+    let answer = json!({ "access_token": token, "expires_in": 3600 });
+    (200, answer)
 }
 
 fn found_nothing() -> (u16, Value) {
     (200, json!({ "predictions": [] }))
+}
+
+fn expired() -> (u16, Value) {
+    (401, json!({ "error": "credential_expired" }))
 }
 
 fn refused_with_a_lost_body() -> (u16, Value) {
@@ -280,6 +299,18 @@ async fn a_result_carries_its_predictions_as_eyepop_sent_them() {
 }
 
 #[tokio::test]
+async fn a_prediction_that_cannot_be_read_fails_the_run() {
+    let unreadable = json!({ "predictions": [{ "objects": "none" }] });
+    let answers = [exchanged(), (200, unreadable)];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::UnexpectedAnswer);
+}
+
+#[tokio::test]
 async fn an_empty_frame_lists_no_objects() {
     let frame = json!({ "predictions": [{ "source_width": 4, "source_height": 3 }] });
     let answers = [exchanged(), (200, frame)];
@@ -339,6 +370,98 @@ async fn a_failed_exchange_is_tried_again_by_the_next_run() {
     let second_succeeded = second.is_ok();
     assert!(first_failed);
     assert!(second_succeeded, "{second:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_token_is_renewed_60_seconds_before_it_expires() {
+    let answers = [
+        exchanged_for("first"),
+        found_nothing(),
+        found_nothing(),
+        exchanged_for("second"),
+        found_nothing(),
+    ];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+    let client = eyepop.client(config);
+
+    run_cat(&client).await.unwrap();
+    advance(Duration::from_secs(3539)).await;
+    run_cat(&client).await.unwrap();
+    advance(Duration::from_secs(1)).await;
+    run_cat(&client).await.unwrap();
+
+    let authorizations = eyepop.photo_authorizations();
+    assert_eq!(
+        authorizations,
+        ["Bearer first", "Bearer first", "Bearer second"]
+    );
+}
+
+#[tokio::test]
+async fn a_token_that_never_expires_is_an_unexpected_answer() {
+    let endless = json!({ "access_token": "token", "expires_in": u64::MAX });
+    let eyepop = FakeEyePop::answering([(200, endless)]);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::UnexpectedAnswer);
+}
+
+#[tokio::test]
+async fn a_refused_token_is_renewed_once_and_the_photo_sent_again() {
+    let answers = [
+        exchanged_for("first"),
+        expired(),
+        exchanged_for("second"),
+        found_nothing(),
+    ];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    run_cat_with(&eyepop, config).await.unwrap();
+
+    let authorizations = eyepop.photo_authorizations();
+    assert_eq!(authorizations, ["Bearer first", "Bearer second"]);
+}
+
+#[tokio::test]
+async fn a_refused_token_that_the_exchange_gives_again_is_not_sent_again() {
+    let answers = [exchanged_for("same"), expired(), exchanged_for("same")];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::Unauthorized);
+    let authorizations = eyepop.photo_authorizations();
+    assert_eq!(authorizations, ["Bearer same"]);
+}
+
+#[tokio::test]
+async fn a_renewed_token_that_is_refused_too_is_not_sent_by_the_next_run() {
+    let answers = [
+        exchanged_for("first"),
+        expired(),
+        exchanged_for("second"),
+        expired(),
+        exchanged_for("third"),
+        found_nothing(),
+    ];
+    let eyepop = FakeEyePop::answering(answers);
+    let config = with_key();
+    let client = eyepop.client(config);
+
+    let first_run = run_cat(&client).await;
+    run_cat(&client).await.unwrap();
+
+    assert!(first_run.is_err(), "{first_run:?}");
+    let authorizations = eyepop.photo_authorizations();
+    assert_eq!(
+        authorizations,
+        ["Bearer first", "Bearer second", "Bearer third"]
+    );
 }
 
 #[tokio::test]

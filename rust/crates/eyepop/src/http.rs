@@ -70,7 +70,7 @@ impl Http {
         }
         let status_number = status.as_u16();
         let refusal = refused(status_number, body);
-        Err(refusal)
+        Err(refusal.answered_with(status_number))
     }
 }
 
@@ -91,7 +91,7 @@ fn answer_of<Answer: DeserializeOwned>(body: &Bytes) -> Result<Answer, Error> {
     serde_json::from_slice(body).map_err(not_understood)
 }
 
-fn not_understood(cause: serde_json::Error) -> Error {
+pub(crate) fn not_understood(cause: serde_json::Error) -> Error {
     Error::own(ErrorCode::UnexpectedAnswer).caused_by(cause)
 }
 
