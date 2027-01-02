@@ -1,5 +1,6 @@
 use std::future::IntoFuture;
 use std::marker::PhantomData;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -45,9 +46,12 @@ async fn on_its_own(
 ) -> Result<(), Error> {
     let mut task = JoinSet::new();
     task.spawn(playing);
-    let outcome = task.join_next().await.and_then(Result::ok);
-    let stopped = || Err(Error::own(ErrorCode::ConnectionFailed));
-    outcome.unwrap_or_else(stopped)
+    match task.join_next().await {
+        Some(Ok(outcome)) => outcome,
+        Some(Err(failure)) if failure.is_panic() => resume_unwind(failure.into_panic()),
+        // The task was cancelled, as when its runtime shuts down.
+        _ => Err(Error::own(ErrorCode::ConnectionFailed)),
+    }
 }
 
 impl<Output> Stream for Run<Output> {
@@ -62,6 +66,8 @@ impl<Output> Stream for Run<Output> {
         }
         match self.reported.poll_recv(context) {
             Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
+            // A task lets go of its report sender before its outcome can be read.
+            Poll::Ready(None) if self.playing.is_some() => Poll::Pending,
             Poll::Ready(None) => Poll::Ready(self.failure.take().map(Err)),
             Poll::Pending => Poll::Pending,
         }
@@ -180,5 +186,64 @@ impl sealed::Sealed for PathBuf {
     fn into_run(self, client: Client, pop: PopInput) -> Run {
         let media = Media::path_or_address(&self);
         media.into_run(client, pop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::pending;
+    use std::time::Duration;
+
+    use futures_util::{FutureExt, StreamExt};
+    use tokio::runtime::{Builder, Runtime};
+    use tokio::time::sleep;
+
+    use super::Run;
+    use crate::{Error, ErrorCode};
+
+    // A task lets go of its report sender before it counts as finished.
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_does_not_end_before_the_runs_outcome_is_known() {
+        let run: Run = Run::new(|report| async move {
+            drop(report);
+            sleep(Duration::from_secs(1)).await;
+            Err(Error::own(ErrorCode::SourceFailed))
+        });
+
+        let events: Vec<_> = run.collect().await;
+
+        let failure = events.into_iter().find_map(Result::err);
+        let code = failure.map(|failure| failure.code);
+        assert_eq!(code, Some(ErrorCode::SourceFailed));
+    }
+
+    async fn panicking() -> Result<(), Error> {
+        panic!("a bug in the run")
+    }
+
+    #[tokio::test]
+    #[should_panic(expected = "a bug in the run")]
+    async fn a_panic_in_a_run_reaches_the_app() {
+        let mut run: Run = Run::new(|_| panicking());
+
+        run.next().await;
+    }
+
+    fn runtime() -> Runtime {
+        Builder::new_current_thread().build().unwrap()
+    }
+
+    #[test]
+    fn a_run_whose_runtime_shut_down_fails_with_connection_failed() {
+        let mut run: Run = Run::new(|_| pending());
+        let first_runtime = runtime();
+        let first = first_runtime.block_on(async { run.next().now_or_never() });
+        drop(first_runtime);
+
+        let last = runtime().block_on(run.next());
+
+        assert!(first.is_none(), "{first:?}");
+        let code = last.and_then(Result::err).map(|failure| failure.code);
+        assert_eq!(code, Some(ErrorCode::ConnectionFailed));
     }
 }
