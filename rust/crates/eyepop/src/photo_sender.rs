@@ -47,8 +47,10 @@ impl PhotoSender {
         let mut tries = Tries::within(settings.timeout);
         loop {
             *answer = PhotoAnswer::default();
-            let photos_left_before = self.room.enter();
-            let sending = self.send_once(photo, report, answer, &mut tries);
+            self.room.enter();
+            let mut photos_left_before = 0;
+            let sending =
+                self.send_once(photo, report, answer, &mut tries, &mut photos_left_before);
             let failure = match sending.await {
                 Ok(()) => {
                     self.room.leave();
@@ -77,6 +79,7 @@ impl PhotoSender {
         report: &Report,
         answer: &mut PhotoAnswer,
         tries: &mut Tries,
+        photos_left_before: &mut u64,
     ) -> Result<(), Error> {
         let Service { settings, .. } = self.client.service()?;
         let mut try_time = TryTime(settings.try_timeout);
@@ -100,6 +103,7 @@ impl PhotoSender {
                 Ok(())
             };
             try_time.wait_for(leaving).await?;
+            *photos_left_before = self.room.photos_left();
             open_source
         };
         let mut is_in_line = false;

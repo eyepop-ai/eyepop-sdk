@@ -21,11 +21,14 @@ struct Occupancy {
 }
 
 impl Room {
-    /// Gives how many photos had left, which `refused` takes back.
-    pub(crate) fn enter(&self) -> u64 {
-        let mut occupancy = self.occupancy();
-        occupancy.photos_on_socket += 1;
-        occupancy.photos_left
+    pub(crate) fn enter(&self) {
+        self.occupancy().photos_on_socket += 1;
+    }
+
+    /// Taken once a photo has been sent and given back to `refused`: what left before then made
+    /// room that EyePop had already counted.
+    pub(crate) fn photos_left(&self) -> u64 {
+        self.occupancy().photos_left
     }
 
     /// `None` when no other photo can make room, so that this one stays and has to `leave`.

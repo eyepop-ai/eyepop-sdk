@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::streaming::{FakePipeline, ServerSocket};
 use super::{FakeEyePop, exchanged, found_nothing, with_key};
-use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions, StatusState};
+use crate::{Error, ErrorCode, Photo, RunEndReason, RunEvent, Source, SourceOptions};
 
 const DOG: &str = "https://example.com/dog.jpg";
 const CAT: &str = "https://example.com/cat.jpg";
@@ -643,4 +643,30 @@ async fn the_result_of_a_photo_behind_an_unread_status_outlives_its_pipeline() {
         results += usize::from(matches!(event, Ok(RunEvent::Result(_))));
     }
     assert_eq!(results, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_that_finished_before_another_left_for_the_server_is_no_new_room() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    // Long enough that the dog's end is read while it is still being sent.
+    let big_photo = Photo::bytes(vec![0; 4 * 1024 * 1024]);
+    let photos = vec![Photo::url(DOG), big_photo, Photo::url(CAT)];
+    let run = running_list(&pipeline, &eyepop, photos);
+    let mut server = socket_with_pop(&mut pipeline).await;
+    let dog_id = photo_id(&mut server, DOG).await;
+    answer(&mut server, &dog_id, 1).await;
+    let (big, _) = set_source(&mut server).await;
+    let big_id = big["id"].as_str().unwrap().to_owned();
+    let cat_id = photo_id(&mut server, CAT).await;
+
+    let queue_full = json!({ "type": "error", "error": "queue_full" });
+    send_for(&mut server, &cat_id, queue_full).await;
+    let early = timeout(Duration::from_secs(1), server.command()).await;
+    assert!(early.is_err(), "{early:?}");
+    answer(&mut server, &big_id, 2).await;
+    let resent_id = photo_id(&mut server, CAT).await;
+    answer(&mut server, &resent_id, 3).await;
+
+    run.await.unwrap().unwrap();
 }
