@@ -11,6 +11,8 @@ interface ListRun {
   readonly start: StartItem
   readonly report: Report
   readonly itemsStop: AbortSignal
+  readonly listFailure: AbortController
+  readonly state: { anyItemWorked: boolean }
 }
 
 interface ItemState {
@@ -43,9 +45,11 @@ export async function playList(
   report: Report,
   stop: AbortSignal,
 ): Promise<Played<Result[]>> {
+  const listFailure = new AbortController()
   const listOver = new AbortController()
-  const itemsStop = AbortSignal.any([stop, listOver.signal])
-  const listRun: ListRun = { start, report, itemsStop }
+  const itemsStop = AbortSignal.any([stop, listFailure.signal, listOver.signal])
+  const state = { anyItemWorked: false }
+  const listRun: ListRun = { start, report, itemsStop, listFailure, state }
   try {
     const outcomesComing = sources.map((source) => outcomeOf(listRun, source))
     const outcomes = await Promise.all(outcomesComing)
@@ -59,7 +63,8 @@ export async function playList(
   }
 }
 
-function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promise<Outcome> {
+function outcomeOf(listRun: ListRun, source: Source): Promise<Outcome> {
+  const { start, report, itemsStop, listFailure } = listRun
   return new Promise((resolve, reject) => {
     const state: ItemState = {}
     const item = start(source, ({ droppedFrames }) => {
@@ -73,17 +78,23 @@ function outcomeOf({ start, report, itemsStop }: ListRun, source: Source): Promi
       })
       .on('result', (result) => {
         state.latest = result
+        listRun.state.anyItemWorked = true
         report('result', result)
       })
       .on('end', ({ computeUnits, reason, droppedFrames }) => {
-        if (reason === 'preempted' && !state.latest) {
+        if (reason === 'stopped' && listFailure.signal.aborted) {
+          fail(listFailure.signal.reason, computeUnits, droppedFrames)
+        } else if (reason === 'preempted' && !state.latest) {
           const preemptedBeforeAnyResult = new EyePopError('stopped')
           fail(preemptedBeforeAnyResult, computeUnits, droppedFrames)
         } else resolve({ result: state.latest, computeUnits, droppedFrames })
       })
       .on('error', (error) => {
-        if (codesThatFailEveryItem.includes(error.code)) return reject(error)
-        fail(error, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
+        const failsEveryItem = codesThatFailEveryItem.includes(error.code)
+        if (failsEveryItem && !listRun.state.anyItemWorked) return reject(error)
+        if (failsEveryItem) listFailure.abort(error)
+        const itemError = failsEveryItem ? listFailure.signal.reason : error
+        fail(itemError, state.latest?.computeUnits ?? 0, state.droppedBeforeFailure)
       })
 
     function fail(error: EyePopError, computeUnits: number, droppedFrames?: number) {

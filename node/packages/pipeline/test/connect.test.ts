@@ -1172,6 +1172,46 @@ test('a photo that fails gives a result with its error, and the others succeed',
   assert.equal(list.results.length, 2)
 })
 
+test('a failure that stops every item keeps the results of a list that had finished and fails the rest', async (t) => {
+  const list = runList(t, [new Uint8Array([0]), new Uint8Array([1]), new Uint8Array([2])])
+  const one = await upload(list, 0, 0)
+  const two = await upload(list, 0, 1)
+  ;(await upload(list, 0, 2)).takes()
+
+  one.sees('one')
+  one.ends()
+  await settle()
+  two.refused('unauthorized')
+  const results = await list.run
+  await settle()
+
+  assert.deepEqual(
+    results.map(({ error }) => error?.code),
+    [undefined, 'unauthorized', 'unauthorized'],
+  )
+  assert.deepEqual(await labelsOf(results), [['one'], [], []])
+  assert.equal(list.results.length, 3)
+  assert.deepEqual([list.finishes, list.sockets.length], [['end eos'], 1])
+})
+
+test('a livestream of a list that had results keeps its mediaId and compute units when such a failure stops it', async (t) => {
+  const list = runList(t, [{ media: camera, mediaCacheSeconds: 60 }, 'rtsp://back-door'])
+  const totals: number[] = []
+  list.run.on('end', ({ computeUnits }) => totals.push(computeUnits))
+  await settle()
+
+  list.socket(0).says({ ...start, mediaId: 'recorded' })
+  list.socket(0).says({ type: 'usage', id, milliComputeUnits: 500 })
+  list.socket(0).says(prediction)
+  await settle()
+  list.socket(1).says({ type: 'error', id, error: 'unauthorized', message: 'expired' })
+  await settle()
+
+  const stopped = list.results.find(({ source, error }) => error && source !== 'rtsp://back-door')
+  assert.deepEqual([stopped?.error?.code, stopped?.mediaId, stopped?.computeUnits], ['unauthorized', 'recorded', 0.5])
+  assert.deepEqual([list.results.length, totals, list.finishes], [3, [0.5], ['end eos']])
+})
+
 test('a Pop that no item could use fails the whole list with one error', async (t) => {
   const [first, second] = twoPhotos()
   const refusedPop: Message = { type: 'error', id: 'pop', error: 'ability_unavailable', message: 'no such ability' }

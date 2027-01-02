@@ -19,6 +19,10 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - C#: a single `Photo` with `MediaCacheSeconds` or `Dataset` is recorded, and its `Result` has the `MediaId`. Until now only a photo in a list was, or one from an address or an asset.
 - C#: `eyepop.Recording(mediaId)` reads a recording back, during its run or later: `RangeAsync`, `FrameAsync`, `ClipAsync`, and `DatasetStatusAsync` for a recording kept in a dataset.
 
+### Fixed
+
+- TypeScript: a list keeps the results it has when a failure such as an expired JWT stops it. Each unfinished item gives a `Result` with the `error`, and the list ends instead of failing.
+
 ### Changed
 
 - **Breaking, Python:** types are plain, with the names and values of the JSON.
