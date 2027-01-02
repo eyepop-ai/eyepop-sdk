@@ -8,4 +8,5 @@ pub struct Config {
     pub pipeline_url: Option<String>,
     pub auth_url: Option<String>,
     pub timeout: Option<Duration>,
+    pub user_agent: Option<String>,
 }

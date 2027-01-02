@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { setImmediate as settle, setTimeout as sleep } from 'node:timers/promises'
 import type { Dependencies } from '../src/context.ts'
 import { createEyePop } from '../src/eyepop.ts'
-import type { Config, Recording } from '../src/index.ts'
+import type { Config, PredictedObject, Recording } from '../src/index.ts'
 
 function recordingWith(answer: (read: number) => Response, config?: Config, env = { EYEPOP_API_KEY: 'key' }) {
   const reads: Request[] = []
@@ -34,14 +34,22 @@ test('a frame is one request with the token, for its moment and the whole pixels
   const headers = { 'Content-Type': 'image/jpeg', 'X-Milli-Compute-Units': '3' }
   const { recording, reads } = recordingWith(() => new Response(jpeg, { headers }))
 
-  const box = { x: 20.8, y: 226.9, width: 215.7, height: 631.9 }
-  const { image, computeUnits } = await recording.frame(1_500_000_000, { box, maxWidth: 640 })
+  const person: PredictedObject = { classLabel: 'person', x: 20.8, y: 226.9, width: 215.7, height: 631.9 }
+  const { image, computeUnits } = await recording.frame(1_500_000_000, { box: person, maxWidth: 640 })
 
   const sent = reads.map((read) => [read.method, decodeURIComponent(read.url), read.headers.get('Authorization')])
   const url =
     'https://pipeline.eyepop.ai/api/v1/media/v1.abc/frame?timestamp=1500000000&bbox=20,226,217,633&maxWidth=640'
   assert.deepEqual(sent, [['GET', url, 'Bearer token']])
   assert.deepEqual([image.type, await image.bytes(), computeUnits], ['image/jpeg', jpeg, 0.003])
+})
+
+test('a box without a size fails the read and sends nothing', async () => {
+  const { recording, reads } = recordingWith(() => Response.json({}))
+
+  await assert.rejects(recording.frame(0, { box: { x: 1, y: 2 } }), { code: 'invalid_request' })
+
+  assert.equal(reads.length, 0)
 })
 
 test('a clip has its real bounds, and streams for longer than a try may take', async () => {

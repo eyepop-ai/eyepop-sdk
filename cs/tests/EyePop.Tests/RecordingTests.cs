@@ -39,7 +39,8 @@ public class RecordingTests
             answer.Headers.Add("X-Milli-Compute-Units", "3");
             return answer;
         };
-        var options = new FrameOptions { Box = new FrameBox(20.8, 226.9, 215.7, 631.9), MaxWidth = 640 };
+        var person = new PredictedObject { X = 20.8, Y = 226.9, Width = 215.7, Height = 631.9 };
+        var options = new FrameOptions { Box = FrameBox.Around(person), MaxWidth = 640 };
 
         var frame = await Recording.FrameAsync(1_500_000_000, options, TestCancellation);
 
@@ -48,6 +49,16 @@ public class RecordingTests
         Assert.Equal("token-1", sent.Bearer);
         Assert.Equal(jpeg, frame.Image);
         Assert.Equal(0.003, frame.ComputeUnits);
+    }
+
+    [Fact]
+    public void An_object_without_a_size_has_no_box()
+    {
+        var point = new PredictedObject { X = 1, Y = 2 };
+
+        var failure = Assert.Throws<EyePopException>(() => FrameBox.Around(point));
+
+        Assert.Equal(ErrorCode.InvalidRequest, failure.Code);
     }
 
     [Fact]

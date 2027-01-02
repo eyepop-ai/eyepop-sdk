@@ -20,6 +20,7 @@ const PHOTO_URL: &str = "https://pipeline.eyepop.ai/api/v1/pipeline";
 struct SentRequest {
     url: String,
     authorization: String,
+    user_agent: Option<String>,
     body: String,
 }
 
@@ -48,6 +49,9 @@ impl FakeEyePop {
         let url = request.url().to_string();
         let authorization_header = request.headers()["authorization"].to_str();
         let authorization = authorization_header.unwrap().to_owned();
+        let user_agent_header = request.headers().get("user-agent");
+        let as_text = |header: &http::HeaderValue| header.to_str().unwrap().to_owned();
+        let user_agent = user_agent_header.map(as_text);
         let body_bytes = match request.body_mut().take() {
             Some(body) => body.collect().await.unwrap().to_bytes(),
             None => Default::default(),
@@ -56,6 +60,7 @@ impl FakeEyePop {
         let sent_request = SentRequest {
             url,
             authorization,
+            user_agent,
             body,
         };
         let mut state = self.state.lock().unwrap();
@@ -94,6 +99,12 @@ impl FakeEyePop {
     fn authorization_of(&self, request_index: usize) -> String {
         let state = self.state.lock().unwrap();
         state.requests[request_index].authorization.clone()
+    }
+
+    fn sent_user_agents(&self) -> Vec<Option<String>> {
+        let state = self.state.lock().unwrap();
+        let user_agent_of = |request: &SentRequest| request.user_agent.clone();
+        state.requests.iter().map(user_agent_of).collect()
     }
 
     fn body_of(&self, request_index: usize) -> String {
@@ -179,6 +190,22 @@ async fn the_exchange_sends_the_api_key() {
 
     let authorization = eyepop.authorization_of(0);
     assert_eq!(authorization, "Bearer key");
+}
+
+#[tokio::test]
+async fn every_request_names_the_user_agent_of_the_config() {
+    let eyepop = signed_in();
+    let app_name = "my-app/1.0".to_owned();
+    let config = Config {
+        user_agent: Some(app_name.clone()),
+        ..with_key()
+    };
+
+    run_cat_with(&eyepop, config).await.unwrap();
+
+    let user_agents = eyepop.sent_user_agents();
+    let named = Some(app_name);
+    assert_eq!(user_agents, [named.clone(), named]);
 }
 
 #[tokio::test]
