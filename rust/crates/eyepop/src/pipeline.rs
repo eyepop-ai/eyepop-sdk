@@ -1,35 +1,30 @@
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
 
-use crate::run::Closer;
+use tokio::sync::watch;
+
+use crate::run::sealed::Connected;
 use crate::{Client, IntoRun, PopInput, Run};
 
 pub struct Pipeline {
     client: Client,
     pop: PopInput,
-    runs: Mutex<Vec<Closer>>,
+    // Dropping the sender is what tells the runs that the pipeline is closed.
+    open: watch::Sender<()>,
 }
 
 impl Pipeline {
     pub(crate) fn new(client: Client, pop: PopInput) -> Self {
-        let runs = Mutex::default();
-        Self { client, pop, runs }
+        let open = watch::Sender::new(());
+        Self { client, pop, open }
     }
 
     pub fn run<Given: IntoRun>(&self, source: Given) -> Run<Given::Output> {
-        let pop = self.pop.clone();
-        let run = self.client.run(pop, source);
-        let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
-        runs.retain(Closer::has_a_run);
-        runs.push(run.closer());
-        run
-    }
-}
-
-impl Drop for Pipeline {
-    fn drop(&mut self) {
-        let runs = self.runs.get_mut().unwrap_or_else(PoisonError::into_inner);
-        runs.iter().for_each(Closer::close);
+        let connected = Connected {
+            client: self.client.clone(),
+            pop: self.pop.clone(),
+            pipeline: Some(self.open.subscribe()),
+        };
+        source.into_run(connected)
     }
 }
 

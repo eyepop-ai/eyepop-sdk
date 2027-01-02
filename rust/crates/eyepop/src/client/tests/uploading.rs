@@ -1,10 +1,13 @@
+use std::io;
 use std::path::PathBuf;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::io::{AsyncWriteExt, duplex};
-use tokio::time::{Instant, sleep};
+use tokio::io::{AsyncRead, AsyncWriteExt, ReadBuf, duplex};
+use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::streaming::{FakePipeline, ServerSocket, events_of, failure_of, state_of};
@@ -38,6 +41,15 @@ impl ServerSocket {
     async fn start_and_end_source(&mut self) {
         self.send_for_source(json!({ "type": "start" })).await;
         self.end_source().await;
+    }
+}
+
+struct BrokenReader;
+
+impl AsyncRead for BrokenReader {
+    fn poll_read(self: Pin<&mut Self>, _: &mut Context, _: &mut ReadBuf) -> Poll<io::Result<()>> {
+        let broken = io::Error::from(io::ErrorKind::BrokenPipe);
+        Poll::Ready(Err(broken))
     }
 }
 
@@ -132,6 +144,74 @@ async fn a_try_does_not_time_the_upload_but_does_time_the_start_after_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_upload_goes_on_while_the_app_is_busy() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let mut run = pipeline.run(&eyepop, "clip.mp4");
+    let first = run.next().now_or_never();
+    let mut server = pipeline.next_socket().await;
+    server.accept_source().await;
+    server.give_send(4).await;
+    server.chunk().await;
+    // The app reads nothing, so the second status finds no room and holds up the events.
+    for _ in 0..2 {
+        let warming = json!({ "type": "status", "state": "warming" });
+        server.send_for_source(warming).await;
+    }
+
+    sleep(Duration::from_secs(35)).await;
+    server.give_credit(100).await;
+    let next_slice = timeout(Duration::from_secs(5), server.chunk()).await;
+
+    assert!(first.is_none());
+    assert_eq!(next_slice.as_deref(), Ok("456789"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn credit_reaches_an_upload_however_many_came_while_the_app_was_busy() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let media = Media::reader([b'x'; 100].as_slice());
+    let mut run = pipeline.run(&eyepop, media);
+    let first = run.next().now_or_never();
+    let mut server = pipeline.next_socket().await;
+    server.accept_source().await;
+    server.give_send(1).await;
+    server.chunk().await;
+    for _ in 0..2 {
+        let warming = json!({ "type": "status", "state": "warming" });
+        server.send_for_source(warming).await;
+    }
+
+    let all_sent = async {
+        for _ in 0..40 {
+            server.give_credit(1).await;
+            server.chunk().await;
+        }
+    };
+    let sent = timeout(Duration::from_secs(5), all_sent).await;
+
+    assert!(first.is_none());
+    assert!(sent.is_ok());
+}
+
+#[tokio::test]
+async fn a_reader_that_fails_during_its_upload_fails_the_run() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = pipeline.run(&eyepop, Media::reader(BrokenReader));
+    let playing = tokio::spawn(events_of(run));
+    let mut server = pipeline.next_socket().await;
+    server.accept_source().await;
+
+    server.give_send(4).await;
+    let events = playing.await.unwrap();
+
+    let failures: Vec<_> = events.iter().filter_map(failure_of).collect();
+    assert_eq!(failures, [ErrorCode::FileUnreadable]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_long_upload_is_not_taken_for_a_silent_socket() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
@@ -155,7 +235,7 @@ async fn a_long_upload_is_not_taken_for_a_silent_socket() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stalled_upload_is_taken_for_a_silent_socket() {
+async fn a_chunk_sent_earlier_does_not_keep_a_silent_socket_open() {
     let eyepop = FakeEyePop::answering([exchanged()]);
     let mut pipeline = FakePipeline::new();
     let (mut camera, reader) = duplex(64);
@@ -166,13 +246,13 @@ async fn a_stalled_upload_is_taken_for_a_silent_socket() {
     server.give_send(100).await;
     camera.write_all(b"frame").await.unwrap();
     server.chunk().await;
-    let stalled_at = Instant::now();
+    let last_chunk_at = Instant::now();
 
     let events = playing.await.unwrap();
 
     let failures: Vec<_> = events.iter().filter_map(failure_of).collect();
     assert_eq!(failures, [ErrorCode::ConnectionFailed]);
-    assert!(stalled_at.elapsed() <= Duration::from_secs(60));
+    assert!(last_chunk_at.elapsed() <= Duration::from_secs(60));
 }
 
 #[tokio::test(start_paused = true)]

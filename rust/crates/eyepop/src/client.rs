@@ -7,6 +7,7 @@ use crate::local_file::{ByteStream, OpenFile, bytes_of};
 use crate::photo_answer::result_of;
 use crate::pipeline_api::upload_photo;
 use crate::retry::{Random, retrying, try_once};
+use crate::run::sealed::Connected;
 use crate::run_event::Report;
 use crate::settings::{Settings, settings_from};
 use crate::socket::Socket;
@@ -88,9 +89,12 @@ impl Client {
         pop: impl Into<PopInput>,
         source: Given,
     ) -> Run<Given::Output> {
-        let client = self.clone();
-        let whole_pop = pop.into();
-        source.into_run(client, whole_pop)
+        let connected = Connected {
+            client: self.clone(),
+            pop: pop.into(),
+            pipeline: None,
+        };
+        source.into_run(connected)
     }
 
     pub fn connect(&self, pop: impl Into<PopInput>) -> Pipeline {

@@ -119,3 +119,23 @@ async fn an_awaited_photo_of_a_dropped_pipeline_fails_with_stopped() {
     let failure = answered.unwrap().unwrap_err();
     assert_eq!(failure.code, ErrorCode::Stopped);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_finished_before_its_pipeline_was_dropped_still_ends_with_eos() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut server_side = FakePipeline::new();
+    let pipeline = server_side.client(&eyepop).connect("eyepop.person");
+    let run = pipeline.run(CAMERA);
+    let (run, mut server) = read_one_result(&mut server_side, run).await;
+    // The app reads nothing more, so this result is all the run has room for.
+    server.send_prediction(2).await;
+    server.end_source().await;
+    assert_eq!(server.command().await["type"], "quit");
+
+    drop(pipeline);
+
+    let events = events_of(run).await;
+    let ending = events.last();
+    let ended = matches!(ending, Some(Ok(RunEvent::End(end))) if end.reason == RunEndReason::Eos);
+    assert!(ended, "{events:?}");
+}

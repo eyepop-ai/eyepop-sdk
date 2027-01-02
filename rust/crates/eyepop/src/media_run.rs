@@ -1,8 +1,9 @@
+use std::future::pending;
 use std::time::Duration;
 
 use serde_json::json;
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 use crate::client::Service;
@@ -12,8 +13,7 @@ use crate::protocol::{Command, EndMessageReason, Message};
 use crate::retry::{Tries, try_until};
 use crate::run_event::Report;
 use crate::server_message::ServerMessage;
-use crate::socket::{Answers, Socket, server_error};
-use crate::upload::UploadEvent;
+use crate::socket::{Answers, Socket, UploadEvents, server_error};
 use crate::uploader::{MediaBytes, UploadedMedia, send_upload};
 use crate::{Client, Error, ErrorCode, Media, PopInput, RunEnd, RunEvent, Source};
 
@@ -24,43 +24,57 @@ const POP_ID: &str = "pop";
 struct OpenSource {
     socket: Socket,
     answers: Answers,
-    upload: Option<OpenUpload>,
     runtime: Handle,
     has_ended: bool,
 }
 
-/// An upload that has not sent all its bytes.
-struct OpenUpload {
-    events: mpsc::UnboundedSender<UploadEvent>,
-    sending: BoxFuture<Result<(), Error>>,
+/// A source that was set, and the upload that goes with it. The upload is a future of its own,
+/// run beside whatever reads the source's messages, so that it goes on while an event waits for
+/// the app.
+struct SentSource {
+    open_source: OpenSource,
+    /// Ends only if the upload fails.
+    uploading: BoxFuture<Error>,
+    /// Says that every byte was sent.
+    uploaded: Option<oneshot::Receiver<()>>,
 }
 
-impl OpenUpload {
-    fn over(socket: &Socket, media_bytes: MediaBytes) -> Self {
-        let (events, received_events) = mpsc::unbounded_channel();
-        let socket = socket.clone();
-        let sending = send_upload(socket, SOURCE_ID, media_bytes, received_events);
+impl SentSource {
+    fn new(open_source: OpenSource) -> Self {
         Self {
-            events,
-            sending: Box::pin(sending),
+            open_source,
+            uploading: Box::pin(pending()),
+            uploaded: None,
+        }
+    }
+
+    fn uploading(
+        open_source: OpenSource,
+        media_bytes: MediaBytes,
+        upload_events: UploadEvents,
+    ) -> Self {
+        let socket = open_source.socket.clone();
+        let (all_sent, uploaded) = oneshot::channel();
+        let uploading = async move {
+            let sending = send_upload(socket, SOURCE_ID, media_bytes, upload_events);
+            if let Err(failure) = sending.await {
+                return failure;
+            }
+            // A source that is no longer starting does not ask.
+            let _ = all_sent.send(());
+            pending().await
+        };
+        Self {
+            open_source,
+            uploading: Box::pin(uploading),
+            uploaded: Some(uploaded),
         }
     }
 }
 
 impl OpenSource {
-    /// The source's next message, or `None` once its upload is over. The upload is sent while
-    /// this waits.
-    async fn next(&mut self) -> Result<Option<ServerMessage>, Error> {
-        let received = match &mut self.upload {
-            Some(upload) => tokio::select! {
-                received = next_answer(&mut self.answers) => received,
-                sent = &mut upload.sending => {
-                    self.upload = None;
-                    return sent.map(|()| None);
-                }
-            },
-            None => next_answer(&mut self.answers).await,
-        };
+    async fn next(&mut self) -> Result<ServerMessage, Error> {
+        let received = next_answer(&mut self.answers).await;
         if let Ok(ServerMessage {
             message: Message::End { .. } | Message::Error { .. },
             ..
@@ -69,18 +83,7 @@ impl OpenSource {
         {
             self.has_ended = true;
         }
-        let received = received?;
-        if let Some(upload) = &self.upload
-            && let Some(event) = UploadEvent::of(&received.message)
-        {
-            // An upload that is over listens no longer.
-            let _ = upload.events.send(event);
-        }
-        Ok(Some(received))
-    }
-
-    fn is_uploading(&self) -> bool {
-        self.upload.is_some()
+        received
     }
 }
 
@@ -96,6 +99,23 @@ impl Drop for OpenSource {
         // A socket that is already lost has no source left to stop.
         self.runtime
             .spawn(async move { socket.send(&stop_source).await });
+    }
+}
+
+/// What is left of a try. Only waits for EyePop use it up: a run also waits for the app to take
+/// its events, for as long as the app likes.
+struct TryTime(Duration);
+
+impl TryTime {
+    async fn wait_for<Answer>(
+        &mut self,
+        eyepop: impl Future<Output = Result<Answer, Error>>,
+    ) -> Result<Answer, Error> {
+        let waiting_since = Instant::now();
+        let try_ends_at = waiting_since + self.0;
+        let answer = try_until(try_ends_at, eyepop).await;
+        self.0 = self.0.saturating_sub(waiting_since.elapsed());
+        answer
     }
 }
 
@@ -170,45 +190,68 @@ enum Progress {
 
 struct Started {
     open_source: OpenSource,
+    uploading: BoxFuture<Error>,
     progress: Progress,
 }
 
 impl MediaRun<'_> {
-    /// One try, from opening a socket until EyePop plays the source. Its time limits the waits
-    /// for EyePop, not an upload, nor the time the app takes to read what EyePop said meanwhile.
+    /// One try, from opening a socket until EyePop plays the source.
     async fn start(&mut self, try_timeout: Duration) -> Result<Started, Error> {
         let playback_so_far = self.playback.clone();
         self.playback = on_drop(playback_so_far);
-        let mut try_ends_at = Instant::now() + try_timeout;
+        let mut try_time = TryTime(try_timeout);
         let setting_the_source = self.set_source();
-        let mut open_source = try_until(try_ends_at, setting_the_source).await?;
+        let SentSource {
+            mut open_source,
+            mut uploading,
+            uploaded,
+        } = try_time.wait_for(setting_the_source).await?;
+        let until_playing = self.until_playing(&mut open_source, uploaded, try_time, try_timeout);
+        let progress = tokio::select! {
+            progress = until_playing => progress?,
+            failure = &mut uploading => return Err(failure),
+        };
+        Ok(Started {
+            open_source,
+            uploading,
+            progress,
+        })
+    }
+
+    /// An upload's time does not count: EyePop's first answer starts it, and once every byte is
+    /// sent EyePop has a whole try's time to play the source.
+    async fn until_playing(
+        &mut self,
+        open_source: &mut OpenSource,
+        mut uploaded: Option<oneshot::Receiver<()>>,
+        mut try_time: TryTime,
+        try_timeout: Duration,
+    ) -> Result<Progress, Error> {
         let mut is_answered = false;
         loop {
-            let is_untimed = is_answered && open_source.is_uploading();
             let next_message = open_source.next();
-            let received = if is_untimed {
-                next_message.await?
-            } else {
-                try_until(try_ends_at, next_message).await?
+            let received = match &mut uploaded {
+                Some(uploaded) if is_answered => tokio::select! {
+                    received = next_message => Some(received?),
+                    _ = uploaded => None,
+                },
+                _ => Some(try_time.wait_for(next_message).await?),
             };
             let Some(received) = received else {
-                // The upload is over, so EyePop has a whole try's time to play it.
-                try_ends_at = Instant::now() + try_timeout;
+                uploaded = None;
+                try_time = TryTime(try_timeout);
                 continue;
             };
             is_answered = true;
             let progress = self.tell(received).await?;
             if progress != Progress::Starting {
-                return Ok(Started {
-                    open_source,
-                    progress,
-                });
+                return Ok(progress);
             }
         }
     }
 
     /// A file is opened first, so that one that cannot be read never reaches EyePop.
-    async fn set_source(&self) -> Result<OpenSource, Error> {
+    async fn set_source(&self) -> Result<SentSource, Error> {
         let media_bytes = match &self.uploaded_media {
             Some(uploaded_media) => {
                 let open_file = self.client.open_file();
@@ -224,15 +267,23 @@ impl MediaRun<'_> {
             return Err(refusal);
         }
         let set_source = self.media.set_source(SOURCE_ID);
-        let answers = socket.ask(SOURCE_ID, &set_source).await?;
-        let upload = media_bytes.map(|media_bytes| OpenUpload::over(&socket, media_bytes));
-        Ok(OpenSource {
-            socket,
+        let open_source = |answers| OpenSource {
+            socket: socket.clone(),
             answers,
-            upload,
             runtime: Handle::current(),
             has_ended: false,
-        })
+        };
+        let Some(media_bytes) = media_bytes else {
+            let answers = socket.ask(SOURCE_ID, &set_source).await?;
+            return Ok(SentSource::new(open_source(answers)));
+        };
+        let (answers, upload_events) = socket.ask_to_upload(SOURCE_ID, &set_source).await?;
+        let open_source = open_source(answers);
+        Ok(SentSource::uploading(
+            open_source,
+            media_bytes,
+            upload_events,
+        ))
     }
 
     async fn can_be_sent_again(&self) -> bool {
@@ -245,19 +296,28 @@ impl MediaRun<'_> {
     async fn play_to_end(&mut self, started: Started) -> Result<(), Error> {
         let Started {
             mut open_source,
+            mut uploading,
             mut progress,
         } = started;
-        while progress != Progress::Ended {
-            if let Some(received) = open_source.next().await? {
+        let until_ended = async {
+            while progress != Progress::Ended {
+                let received = open_source.next().await?;
                 progress = self.tell(received).await?;
             }
+            Ok(())
+        };
+        tokio::select! {
+            ended = until_ended => ended?,
+            failure = &mut uploading => return Err(failure),
         }
+        // The socket closes now, however long the app takes to read the end.
+        drop(uploading);
+        drop(open_source);
         let run_end = end_of(&self.playback);
         let _ = self.report.send(RunEvent::End(run_end)).await;
         Ok(())
     }
 
-    /// Reports what a message of the source says.
     async fn tell(&mut self, received: ServerMessage) -> Result<Progress, Error> {
         if let Some(failure) = failure_in(&received.message) {
             return Err(failure);

@@ -1,123 +1,105 @@
 use std::future::IntoFuture;
 use std::marker::PhantomData;
-use std::mem;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
 use futures_core::Stream;
 use futures_util::StreamExt;
 use tokio::sync::{mpsc, watch};
+use tokio::task::JoinSet;
 
 use crate::http::BoxFuture;
 use crate::media_run::play_media;
 use crate::playback::{Playback, end_of};
-use crate::{Client, Error, ErrorCode, Media, Photo, PopInput, RunEnd, RunEndReason, RunEvent};
+use crate::run_event::Report;
+use crate::{Error, ErrorCode, Media, Photo, RunEnd, RunEndReason, RunEvent};
+use sealed::Connected;
 
 #[must_use = "a run does nothing until it is awaited or its stream is read"]
 pub struct Run<Output = ()> {
-    play: Arc<Mutex<Play>>,
+    playing: Option<BoxFuture<Result<(), Error>>>,
     reported: mpsc::Receiver<RunEvent>,
-    end_if_closed: watch::Receiver<RunEnd>,
+    failure: Option<Error>,
     output: PhantomData<fn() -> Output>,
 }
 
 impl<Output> Run<Output> {
     fn new<Playing>(
-        play: impl FnOnce(mpsc::Sender<RunEvent>, watch::Sender<RunEnd>) -> Playing,
+        pipeline: Option<watch::Receiver<()>>,
+        play: impl FnOnce(Report, watch::Sender<RunEnd>) -> Playing,
     ) -> Self
     where
         Playing: Future<Output = Result<(), Error>> + Send + 'static,
     {
         let (report, reported) = mpsc::channel(1);
         let nothing_played = end_of(&Playback::new());
-        let (ending, end_if_closed) = watch::channel(nothing_played);
-        let playing = Box::pin(play(report, ending));
-        let unread_play = Play::Unread(playing);
+        let (end_if_closed, latest_end) = watch::channel(nothing_played);
+        let source_playing = play(report.clone(), end_if_closed);
+        let playing: BoxFuture<_> = match pipeline {
+            Some(pipeline) => Box::pin(in_pipeline(pipeline, source_playing, report, latest_end)),
+            None => Box::pin(on_its_own(source_playing)),
+        };
         Self {
-            play: Arc::new(Mutex::new(unread_play)),
+            playing: Some(playing),
             reported,
-            end_if_closed,
+            failure: None,
             output: PhantomData,
         }
     }
+}
 
-    pub(crate) fn closer(&self) -> Closer {
-        Closer(Arc::downgrade(&self.play))
+/// Plays in a task of its own from the first poll on, so EyePop is answered while the app is
+/// busy. Dropping this ends the task.
+async fn on_its_own(
+    playing: impl Future<Output = Result<(), Error>> + Send + 'static,
+) -> Result<(), Error> {
+    let mut task = JoinSet::new();
+    task.spawn(playing);
+    let outcome = task.join_next().await.and_then(Result::ok);
+    let stopped = || Err(Error::own(ErrorCode::ConnectionFailed));
+    outcome.unwrap_or_else(stopped)
+}
+
+async fn in_pipeline(
+    mut pipeline: watch::Receiver<()>,
+    source_playing: impl Future<Output = Result<(), Error>> + Send + 'static,
+    report: Report,
+    end_if_closed: watch::Receiver<RunEnd>,
+) -> Result<(), Error> {
+    if pipeline.has_changed().is_err() {
+        return Err(Error::own(ErrorCode::PipelineClosed));
     }
-}
-
-// Shared, so that a pipeline can stop a run that nobody is reading.
-enum Play {
-    Unread(BoxFuture<Result<(), Error>>),
-    Playing(BoxFuture<Result<(), Error>>),
-    Failed(Error),
-    Stopped,
-    Over,
-}
-
-impl Play {
-    fn advance(&mut self, context: &mut Context) {
-        *self = match mem::replace(self, Self::Over) {
-            Self::Unread(mut playing) | Self::Playing(mut playing) => {
-                match playing.as_mut().poll(context) {
-                    Poll::Pending => Self::Playing(playing),
-                    Poll::Ready(Ok(())) => Self::Over,
-                    Poll::Ready(Err(failure)) => Self::Failed(failure),
-                }
-            }
-            done => done,
+    let playing_until_closed = async move {
+        let outcome = tokio::select! {
+            biased;
+            _ = pipeline.changed() => None,
+            outcome = source_playing => Some(outcome),
         };
-    }
-
-    fn close(&mut self) {
-        *self = match mem::replace(self, Self::Over) {
-            Self::Unread(_) => Self::Failed(Error::own(ErrorCode::PipelineClosed)),
-            Self::Playing(_) => Self::Stopped,
-            done => done,
-        };
-    }
-}
-
-fn locked(play: &Mutex<Play>) -> MutexGuard<'_, Play> {
-    play.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub(crate) struct Closer(Weak<Mutex<Play>>);
-
-impl Closer {
-    pub(crate) fn has_a_run(&self) -> bool {
-        self.0.strong_count() > 0
-    }
-
-    pub(crate) fn close(&self) {
-        if let Some(play) = self.0.upgrade() {
-            locked(&play).close();
+        if let Some(outcome) = outcome {
+            return outcome;
         }
-    }
+        let run_end = end_if_closed.borrow().clone();
+        let _ = report.send(RunEvent::End(run_end)).await;
+        Ok(())
+    };
+    on_its_own(playing_until_closed).await
 }
 
 impl<Output> Stream for Run<Output> {
     type Item = Result<RunEvent, Error>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context) -> Poll<Option<Self::Item>> {
-        locked(&self.play).advance(context);
+        if let Some(playing) = &mut self.playing
+            && let Poll::Ready(outcome) = playing.as_mut().poll(context)
+        {
+            self.playing = None;
+            self.failure = outcome.err();
+        }
         match self.reported.poll_recv(context) {
             Poll::Ready(Some(event)) => Poll::Ready(Some(Ok(event))),
-            Poll::Ready(None) => {
-                let mut play = locked(&self.play);
-                let last_item = match mem::replace(&mut *play, Play::Over) {
-                    Play::Failed(failure) => Some(Err(failure)),
-                    Play::Stopped => {
-                        let run_end = self.end_if_closed.borrow().clone();
-                        Some(Ok(RunEvent::End(run_end)))
-                    }
-                    _ => None,
-                };
-                Poll::Ready(last_item)
-            }
+            Poll::Ready(None) => Poll::Ready(self.failure.take().map(Err)),
             Poll::Pending => Poll::Pending,
         }
     }
@@ -150,32 +132,43 @@ pub trait IntoRun: sealed::Sealed {}
 impl<Given: sealed::Sealed> IntoRun for Given {}
 
 pub(crate) mod sealed {
+    use tokio::sync::watch;
+
     use super::Run;
     use crate::{Client, PopInput};
+
+    pub struct Connected {
+        pub(crate) client: Client,
+        pub(crate) pop: PopInput,
+        pub(crate) pipeline: Option<watch::Receiver<()>>,
+    }
 
     pub trait Sealed {
         type Output;
 
-        fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output>;
+        fn into_run(self, connected: Connected) -> Run<Self::Output>;
     }
 }
 
 impl sealed::Sealed for Photo {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
-        Run::new(|report, end_if_closed| async move {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
+        let Connected {
+            client,
+            pop,
+            pipeline,
+        } = connected;
+        Run::new(pipeline, |report, end_if_closed| async move {
             let result = client.send_photo(pop, self, &report).await?;
             let run_end = RunEnd {
                 compute_units: result.compute_units,
                 reason: RunEndReason::Eos,
                 dropped_frames: None,
             };
+            let _ = report.send(RunEvent::Result(result)).await;
             end_if_closed.send_replace(run_end.clone());
-            let events = [RunEvent::Result(result), RunEvent::End(run_end)];
-            for event in events {
-                let _ = report.send(event).await;
-            }
+            let _ = report.send(RunEvent::End(run_end)).await;
             Ok(())
         })
     }
@@ -184,61 +177,68 @@ impl sealed::Sealed for Photo {
 impl sealed::Sealed for Vec<u8> {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
         let photo = Photo::from(self);
-        photo.into_run(client, pop)
+        photo.into_run(connected)
     }
 }
 
 impl sealed::Sealed for Bytes {
     type Output = crate::Result;
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run<Self::Output> {
+    fn into_run(self, connected: Connected) -> Run<Self::Output> {
         let photo = Photo::from(self);
-        photo.into_run(client, pop)
+        photo.into_run(connected)
     }
 }
 
 impl sealed::Sealed for Media {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
-        Run::new(|report, end_if_closed| play_media(client, pop, self, report, end_if_closed))
+    fn into_run(self, connected: Connected) -> Run {
+        let Connected {
+            client,
+            pop,
+            pipeline,
+        } = connected;
+        Run::new(pipeline, |report, end_if_closed| {
+            play_media(client, pop, self, report, end_if_closed)
+        })
     }
 }
 
 impl sealed::Sealed for &str {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::url(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for String {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::url(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for &Path {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::path_or_address(self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
 
 impl sealed::Sealed for PathBuf {
     type Output = ();
 
-    fn into_run(self, client: Client, pop: PopInput) -> Run {
+    fn into_run(self, connected: Connected) -> Run {
         let media = Media::path_or_address(&self);
-        media.into_run(client, pop)
+        media.into_run(connected)
     }
 }
