@@ -1,3 +1,5 @@
+use std::future::pending;
+
 use futures_util::future::try_join_all;
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -32,11 +34,12 @@ pub(crate) async fn play_list(
         }
     }
     let tally = &end_if_closed;
+    let progress = ListProgress::default();
     let sender = PhotoSender::new(client.clone(), pop.clone());
     let photos_playing = async {
         let items = photos
             .iter()
-            .map(|photo| photo_item(&sender, photo, &kept, tally));
+            .map(|photo| photo_item(&sender, photo, &kept, tally, &progress));
         let results = try_join_all(items).await;
         // The photos' socket closes now, however long a camera plays on.
         drop(sender);
@@ -44,7 +47,7 @@ pub(crate) async fn play_list(
     };
     let media_items = media_sources
         .into_iter()
-        .map(|media| media_item(&client, &pop, media, &report, &kept, tally));
+        .map(|media| media_item(&client, &pop, media, &report, &kept, tally, &progress));
     let media_playing = try_join_all(media_items);
     let (results, media_ends) = tokio::try_join!(photos_playing, media_playing)?;
     let photo_units = results.iter().map(|result| result.compute_units);
@@ -65,21 +68,87 @@ pub(crate) async fn play_list(
     Ok(())
 }
 
-/// A photo's failure stays with its result, unless no item of the list could work.
+#[derive(Default)]
+struct Progress {
+    has_worked: bool,
+    stopped_by: Option<Error>,
+}
+
+/// A failure that every item would meet ends a list that has no result yet. Once it has one, the
+/// failure only stops what is not finished, so that the app keeps what it paid for.
+#[derive(Default)]
+struct ListProgress(watch::Sender<Progress>);
+
+impl ListProgress {
+    fn item_worked(&self) {
+        self.0.send_if_modified(|progress| {
+            progress.has_worked = true;
+            false
+        });
+    }
+
+    /// Gives the error for the item's result, or else the failure of the whole list.
+    fn item_failure(&self, failure: Error) -> Result<Error, Error> {
+        if !fails_every_item(&failure.code) {
+            return Ok(failure);
+        }
+        let mut stopped_by = None;
+        self.0.send_if_modified(|progress| {
+            if !progress.has_worked {
+                return false;
+            }
+            let first_failure = progress.stopped_by.get_or_insert_with(|| failure.clone());
+            stopped_by = Some(first_failure.clone());
+            true
+        });
+        stopped_by.ok_or(failure)
+    }
+
+    /// Drops `playing` once the list is stopped, and gives what stopped it.
+    async fn until_stopped<Output>(
+        &self,
+        playing: impl Future<Output = Result<Output, Error>>,
+    ) -> Result<Output, Error> {
+        let mut progress = self.0.subscribe();
+        let stopping = async {
+            let stopped = progress.wait_for(|progress| progress.stopped_by.is_some());
+            let stopped_by = stopped
+                .await
+                .ok()
+                .and_then(|latest| latest.stopped_by.clone());
+            match stopped_by {
+                Some(failure) => failure,
+                None => pending().await,
+            }
+        };
+        tokio::select! {
+            // A stopped item must not be polled again: it would send its own doomed request.
+            biased;
+            failure = stopping => Err(failure),
+            outcome = playing => outcome,
+        }
+    }
+}
+
 async fn photo_item(
     sender: &PhotoSender,
     photo: &Photo,
     events: &Report,
     tally: &watch::Sender<RunEnd>,
+    progress: &ListProgress,
 ) -> Result<crate::Result, Error> {
     let mut answer = PhotoAnswer::default();
-    let result = match sender.send(photo, events, &mut answer).await {
-        Ok(result) => result,
-        Err(failure) if !fails_every_item(&failure.code) => {
-            let source = Source::Photo(Box::new(photo.clone()));
-            answer.failed_result(source, failure)
+    let sending = sender.send(photo, events, &mut answer);
+    let result = match progress.until_stopped(sending).await {
+        Ok(result) => {
+            progress.item_worked();
+            result
         }
-        Err(failure) => return Err(failure),
+        Err(failure) => {
+            let item_failure = progress.item_failure(failure)?;
+            let source = Source::Photo(Box::new(photo.clone()));
+            answer.failed_result(source, item_failure)
+        }
     };
     // No await lies between counting a result and handing it on, so a closing pipeline cannot
     // part the two. `events` is never full.
@@ -103,6 +172,7 @@ async fn media_item(
     report: &Report,
     kept: &Report,
     tally: &watch::Sender<RunEnd>,
+    progress: &ListProgress,
 ) -> Result<RunEnd, Error> {
     let (item_report, item_events) = mpsc::channel(1);
     let nothing_played = end_of(&Playback::new());
@@ -114,7 +184,8 @@ async fn media_item(
         item_report,
         item_end,
     );
-    let telling = pass_on(item_events, report);
+    let playing = progress.until_stopped(playing);
+    let telling = pass_on(item_events, report, progress);
     let counting = count_into(latest_end, tally);
     let (outcome, told, run_end) = tokio::join!(playing, telling, counting);
     let failure = match outcome {
@@ -127,8 +198,7 @@ async fn media_item(
             Error::own(ErrorCode::Stopped)
         }
         Ok(()) => return Ok(run_end),
-        Err(failure) if !fails_every_item(&failure.code) => failure,
-        Err(failure) => return Err(failure),
+        Err(failure) => progress.item_failure(failure)?,
     };
     let source = Source::Media(Box::new(media));
     let failed = failed_result(source, run_end.compute_units, told.media_id, failure);
@@ -136,12 +206,19 @@ async fn media_item(
     Ok(run_end)
 }
 
-async fn pass_on(mut item_events: mpsc::Receiver<RunEvent>, report: &Report) -> Told {
+async fn pass_on(
+    mut item_events: mpsc::Receiver<RunEvent>,
+    report: &Report,
+    progress: &ListProgress,
+) -> Told {
     let mut told = Told::default();
     while let Some(event) = item_events.recv().await {
         match &event {
             RunEvent::End(_) => continue,
-            RunEvent::Result(_) => told.has_result = true,
+            RunEvent::Result(_) => {
+                told.has_result = true;
+                progress.item_worked();
+            }
             RunEvent::Status(status) => {
                 told.media_id = status.media_id.clone().or(told.media_id);
             }

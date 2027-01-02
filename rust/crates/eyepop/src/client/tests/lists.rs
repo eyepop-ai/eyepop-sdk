@@ -253,3 +253,104 @@ async fn the_result_of_a_failed_source_outlives_its_pipeline() {
 
     assert_eq!(results_of(&events).count(), 2, "{events:?}");
 }
+
+const CAT: &str = "https://example.com/cat.jpg";
+
+async fn refuse(server: &mut ServerSocket, id: &str) {
+    let refusal = json!({ "type": "error", "error": "ability_unavailable" });
+    send_for(server, id, refusal).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_of_every_item_after_a_result_keeps_it_and_fails_the_unfinished() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let photos = [DOG, CAT, DOG].map(Photo::url).to_vec();
+    let run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let awaiting = tokio::spawn(async move { run.await });
+    let mut server = socket_with_pop(&mut pipeline).await;
+    for _ in 0..3 {
+        set_source(&mut server).await;
+    }
+
+    answer(&mut server, "photo-1", 1).await;
+    refuse(&mut server, "photo-2").await;
+    let results = awaiting.await.unwrap().unwrap();
+
+    let codes: Vec<_> = results
+        .into_iter()
+        .map(|result| result.error.map(|failure| failure.code))
+        .collect();
+    let refused = Some(ErrorCode::AbilityUnavailable);
+    assert_eq!(codes, [None, refused.clone(), refused]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_item_is_no_result_to_keep_so_the_list_still_fails_as_a_whole() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let photos = vec![Photo::file("missing.jpg"), Photo::url(DOG)];
+    let run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    let awaiting = tokio::spawn(async move { run.await });
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+
+    refuse(&mut server, "photo-1").await;
+    let failure = awaiting.await.unwrap().unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::AbilityUnavailable);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_not_yet_sent_when_the_list_stops_is_not_sent() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let photos = [DOG, CAT, "slow.jpg"].map(Photo::url).to_vec();
+    let run = pipeline.client(&eyepop).run("eyepop.person", photos);
+    tokio::spawn(async move { run.await });
+    let mut server = socket_with_pop(&mut pipeline).await;
+    set_source(&mut server).await;
+    set_source(&mut server).await;
+
+    answer(&mut server, "photo-1", 1).await;
+    refuse(&mut server, "photo-2").await;
+
+    assert_eq!(server.command().await["type"], "quit");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_media_with_results_that_the_list_stops_keeps_its_media_id_and_units() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let sources = vec![
+        Source::from(Photo::url(DOG)),
+        Source::from(Media::url(FRONT)),
+    ];
+    let mut run = pipeline.run(&eyepop, sources);
+    assert!(run.next().now_or_never().is_none());
+    let [(mut photos, dog_id), (mut camera, camera_id)] =
+        sockets_of(&mut pipeline, [DOG, FRONT]).await;
+    let messages = [
+        json!({ "type": "start", "mediaId": "recorded" }),
+        json!({ "type": "usage", "milliComputeUnits": 500 }),
+        json!({ "type": "prediction", "prediction": {} }),
+    ];
+    for message in messages {
+        send_for(&mut camera, &camera_id, message).await;
+    }
+    sleep(Duration::from_secs(1)).await;
+
+    refuse(&mut photos, &dog_id).await;
+    let events = events_of(run).await;
+
+    let stopped_camera = results_of(&events)
+        .filter(|result| matches!(result.source, Source::Media(_)))
+        .find(|result| result.error.is_some())
+        .map(|result| (result.media_id.as_deref(), result.compute_units));
+    assert_eq!(stopped_camera, Some((Some("recorded"), 0.5)), "{events:?}");
+    let list_end = match events.last() {
+        Some(Ok(RunEvent::End(end))) => Some((end.reason, end.compute_units)),
+        _ => None,
+    };
+    assert_eq!(list_end, Some((RunEndReason::Eos, 0.5)), "{events:?}");
+}
