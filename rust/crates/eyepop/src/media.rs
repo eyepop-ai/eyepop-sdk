@@ -1,11 +1,26 @@
+use std::collections::HashMap;
+use std::fmt;
+
 use crate::SourceOptions;
 use crate::protocol::Command;
 
 /// A video or a livestream.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Media {
     pub(crate) address: String,
     pub options: SourceOptions,
+}
+
+impl fmt::Debug for Media {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        let address = without_user_info(&self.address);
+        let options = without_webhook_secrets(&self.options);
+        formatter
+            .debug_struct("Media")
+            .field("address", &address)
+            .field("options", &options)
+            .finish()
+    }
 }
 
 impl Media {
@@ -98,6 +113,32 @@ impl Media {
     }
 }
 
+fn without_webhook_secrets(options: &SourceOptions) -> SourceOptions {
+    let mut shown = options.clone();
+    for output in shown.outputs.iter_mut().flatten() {
+        output.webhook.url = without_user_info(&output.webhook.url);
+        let header_values = output
+            .webhook
+            .headers
+            .iter_mut()
+            .flat_map(HashMap::values_mut);
+        header_values.for_each(|value| *value = "***".to_owned());
+    }
+    shown
+}
+
+/// A camera's password may hold any character unescaped, so all up to the last `@` is taken
+/// for the user info.
+fn without_user_info(address: &str) -> String {
+    let Some((up_to_the_host, from_the_host)) = address.rsplit_once('@') else {
+        return address.to_owned();
+    };
+    match up_to_the_host.split_once("://") {
+        Some((scheme, _)) => format!("{scheme}://***@{from_the_host}"),
+        None => format!("***@{from_the_host}"),
+    }
+}
+
 fn scheme_of(address: &str) -> Option<&str> {
     let (scheme, _) = address.split_once(':')?;
     let is_of_a_scheme = |letter: char| letter.is_ascii_alphanumeric() || "+.-".contains(letter);
@@ -107,7 +148,11 @@ fn scheme_of(address: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+    use serde_json::json;
+
     use super::Media;
+    use crate::protocol::Output;
 
     #[test]
     fn a_path_is_a_string_without_a_scheme_a_drive_or_a_file_url() {
@@ -124,6 +169,42 @@ mod tests {
         let paths = written.map(is_path);
 
         assert_eq!(paths, [true, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_printed_media_never_shows_the_user_info_of_its_address() {
+        let addresses = [
+            "rtsp://admin:hunter2@camera/stream",
+            "rtsp://admin:hunter2/@#?@camera/stream",
+            "admin:hunter2@camera/stream",
+        ];
+        let printed = |address| format!("{:?}", Media::url(address));
+
+        let shown = addresses.map(printed);
+
+        for text in shown {
+            assert!(!text.contains("hunter2"), "{text}");
+            assert!(!text.contains("admin"), "{text}");
+            assert!(text.contains("camera/stream"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_printed_media_never_shows_the_secrets_of_its_webhooks() {
+        let webhook = json!({
+            "url": "https://admin:hunter2@example.com/hook",
+            "headers": { "Authorization": "Bearer swordfish" }
+        });
+        let output = json!({ "name": "alerts", "type": "webhook", "webhook": webhook });
+        let output = Output::deserialize(output).unwrap();
+        let mut media = Media::url("rtsp://camera");
+        media.options.outputs = Some(vec![output]);
+
+        let printed = format!("{media:?}");
+
+        assert!(!printed.contains("hunter2"), "{printed}");
+        assert!(!printed.contains("swordfish"), "{printed}");
+        assert!(printed.contains("Authorization"), "{printed}");
     }
 
     #[test]
