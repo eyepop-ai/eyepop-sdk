@@ -541,3 +541,25 @@ async fn awaiting_a_list_whose_pipeline_is_dropped_throws_stopped() {
     let failure = running.await.unwrap().unwrap_err();
     assert_eq!(failure.code, ErrorCode::Stopped);
 }
+
+#[tokio::test]
+async fn a_photo_of_a_list_that_ends_early_keeps_its_media_id() {
+    let eyepop = FakeEyePop::answering([exchanged()]);
+    let mut pipeline = FakePipeline::new();
+    let run = running_list(&pipeline, &eyepop, vec![Photo::url(DOG)]);
+    let mut server = socket_with_pop(&mut pipeline).await;
+    let dog_id = photo_id(&mut server, DOG).await;
+
+    let start = json!({ "type": "start", "mediaId": "recorded" });
+    send_for(&mut server, &dog_id, start).await;
+    let end = json!({ "type": "end", "reason": "preempted" });
+    send_for(&mut server, &dog_id, end).await;
+    let results = run.await.unwrap().unwrap();
+
+    let code = results[0]
+        .error
+        .as_ref()
+        .map(|failure| failure.code.clone());
+    assert_eq!(code, Some(ErrorCode::Stopped));
+    assert_eq!(results[0].media_id.as_deref(), Some("recorded"));
+}

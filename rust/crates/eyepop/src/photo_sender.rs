@@ -18,8 +18,8 @@ use crate::{Client, Error, ErrorCode, Photo, PopInput, RunEvent, Source};
 pub(crate) struct PhotoSender {
     client: Client,
     shared_socket: SharedSocket,
-    /// A photo is read and handed to the socket in its turn, so that only a few are ever open or
-    /// in memory. It holds how many were sent.
+    /// A photo is read and sent in its turn, so that only one is ever open or in memory on its way
+    /// out. It holds how many were sent.
     sending_turn: Mutex<u64>,
     room: Room,
 }
@@ -92,8 +92,16 @@ impl PhotoSender {
             let id = format!("photo-{photos_sent}");
             let command = photo.options.set_source(&id, set_source);
             let asking = socket.ask_with_media(&id, &command, media);
-            let answers = try_time.wait_for(asking).await?;
-            OpenSource::new(socket, id, answers)
+            let (answers, written) = try_time.wait_for(asking).await?;
+            let open_source = OpenSource::new(socket, id, answers);
+            // The turn lasts until the photo has left, so that the next one's try does not count
+            // the wait behind it. A socket that is lost says so in the answers.
+            let leaving = async {
+                let _ = written.await;
+                Ok(())
+            };
+            try_time.wait_for(leaving).await?;
+            open_source
         };
         let mut is_in_line = false;
         loop {

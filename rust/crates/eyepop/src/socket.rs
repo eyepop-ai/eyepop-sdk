@@ -7,6 +7,7 @@ use bytes::Bytes;
 use futures_util::{FutureExt, Sink, SinkExt, Stream, StreamExt};
 use serde::Serialize;
 use tokio::sync::mpsc::{self, OwnedPermit};
+use tokio::sync::oneshot;
 use tokio::time::{self, Instant, Interval, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::protocol::frame::Frame as Fragment;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
@@ -40,6 +41,9 @@ pub(crate) type Answers = mpsc::Receiver<Result<ServerMessage, Error>>;
 
 type Answering = mpsc::Sender<Result<ServerMessage, Error>>;
 
+/// Ready once a message is written to the socket, or the socket is lost.
+pub(crate) type Written = oneshot::Receiver<()>;
+
 pub(crate) type UploadEvents = mpsc::UnboundedReceiver<UploadEvent>;
 
 /// Where what the server says about an upload goes, which is past the reader of the answers.
@@ -51,6 +55,7 @@ enum Outgoing {
         frame: Frame,
         answering: Answering,
         upload_event_sender: Option<UploadEventSender>,
+        written: Option<oneshot::Sender<()>>,
     },
     Send(Frame),
     SendChunk(Frame),
@@ -78,6 +83,7 @@ impl Socket {
             asked: HashMap::new(),
             upload_event_senders: HashMap::new(),
             unsent_fragments: VecDeque::new(),
+            fragments_written: None,
             undelivered: None,
             heard_since_last_beat: true,
             chunk_left_since_last_beat: false,
@@ -90,7 +96,7 @@ impl Socket {
     /// Sends a command and gives every message that comes back under its id.
     pub(crate) async fn ask(&self, id: &str, command: &impl Serialize) -> Result<Answers, Error> {
         let frame = frame_of(command)?;
-        self.ask_with(id, frame, None).await
+        self.ask_with(id, frame, None, None).await
     }
 
     /// As `ask`, with the whole upload in the same message as the command, when there is one.
@@ -99,12 +105,14 @@ impl Socket {
         id: &str,
         command: &impl Serialize,
         media: Option<Bytes>,
-    ) -> Result<Answers, Error> {
+    ) -> Result<(Answers, Written), Error> {
         let frame = match media {
             Some(media) => combined_frame_of(command, &media)?,
             None => frame_of(command)?,
         };
-        self.ask_with(id, frame, None).await
+        let (written, is_written) = oneshot::channel();
+        let answers = self.ask_with(id, frame, None, Some(written)).await?;
+        Ok((answers, is_written))
     }
 
     /// As `ask`, for a source that uploads. Credit comes only with the upload's events, so that it
@@ -116,7 +124,9 @@ impl Socket {
     ) -> Result<(Answers, UploadEvents), Error> {
         let (upload_event_sender, upload_events) = mpsc::unbounded_channel();
         let frame = frame_of(command)?;
-        let answers = self.ask_with(id, frame, Some(upload_event_sender)).await?;
+        let answers = self
+            .ask_with(id, frame, Some(upload_event_sender), None)
+            .await?;
         Ok((answers, upload_events))
     }
 
@@ -125,6 +135,7 @@ impl Socket {
         id: &str,
         frame: Frame,
         upload_event_sender: Option<UploadEventSender>,
+        written: Option<oneshot::Sender<()>>,
     ) -> Result<Answers, Error> {
         let (answering, answers) = mpsc::channel(ANSWERS_WAITING_TO_BE_READ);
         let ask = Outgoing::Ask {
@@ -132,6 +143,7 @@ impl Socket {
             frame,
             answering,
             upload_event_sender,
+            written,
         };
         self.queue(ask).await?;
         Ok(answers)
@@ -207,6 +219,7 @@ struct SocketTask {
     upload_event_senders: HashMap<String, UploadEventSender>,
     /// The rest of a message that is being sent. No other message can go in between.
     unsent_fragments: VecDeque<Frame>,
+    fragments_written: Option<oneshot::Sender<()>>,
     /// A message its reader has no room for yet. Nothing more is received until it is delivered,
     /// so a slow reader makes the server wait.
     undelivered: Option<(Answering, ServerMessage)>,
@@ -250,6 +263,7 @@ impl SocketTask {
                 frame,
                 answering,
                 upload_event_sender,
+                written,
             } => {
                 if let Some(sender) = upload_event_sender {
                     self.upload_event_senders.insert(id.clone(), sender);
@@ -258,9 +272,14 @@ impl SocketTask {
                 match frame {
                     Frame::Binary(message) => {
                         self.unsent_fragments = fragments_of(message);
+                        self.fragments_written = written;
                         Ok(())
                     }
-                    command => self.send_frame(command).await,
+                    command => {
+                        self.send_frame(command).await?;
+                        tell_written(written);
+                        Ok(())
+                    }
                 }
             }
             Outgoing::Send(frame) => self.send_frame(frame).await,
@@ -276,6 +295,9 @@ impl SocketTask {
         if let Some(fragment) = self.unsent_fragments.pop_front() {
             self.send_frame(fragment).await?;
             self.chunk_left_since_last_beat = true;
+        }
+        if self.unsent_fragments.is_empty() {
+            tell_written(self.fragments_written.take());
         }
         Ok(())
     }
@@ -441,6 +463,13 @@ async fn room_for(
     let (answering, _) = undelivered.as_ref()?;
     let answering = answering.clone();
     answering.reserve_owned().await.ok()
+}
+
+fn tell_written(written: Option<oneshot::Sender<()>>) {
+    if let Some(written) = written {
+        // A sender that is gone no longer waits.
+        let _ = written.send(());
+    }
 }
 
 pub(crate) fn server_error(code: &str, message: Option<&str>) -> Error {
@@ -698,7 +727,7 @@ mod tests {
             id: "ping".to_owned(),
         };
         let media = Bytes::from(vec![0; 200 * 1024]);
-        let mut answers = socket
+        let (mut answers, _) = socket
             .ask_with_media("photo-1", &ping, Some(media))
             .await
             .unwrap();
@@ -707,6 +736,29 @@ mod tests {
 
         assert!(failure.is_err(), "{failure:?}");
         assert!(bytes_taken.load(Ordering::Relaxed) > 200 * 1024);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_upload_is_written_only_once_its_last_part_is() {
+        let server = SlowLink {
+            bytes_taken: Arc::default(),
+            busy: None,
+        };
+        let socket = Socket::over(Box::new(server), || {});
+        let ping = Command::Ping {
+            id: "ping".to_owned(),
+        };
+        let media = Bytes::from(vec![0; 200 * 1024]);
+        let started_at = Instant::now();
+        let (_answers, written) = socket
+            .ask_with_media("photo-1", &ping, Some(media))
+            .await
+            .unwrap();
+
+        written.await.unwrap();
+
+        // Four parts, each taken in 15 seconds.
+        assert_eq!(started_at.elapsed(), Duration::from_secs(60));
     }
 
     #[tokio::test]
