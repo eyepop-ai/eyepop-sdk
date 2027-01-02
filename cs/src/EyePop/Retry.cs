@@ -5,6 +5,7 @@ internal static class Retry
     private static readonly TimeSpan LongestTry = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan FirstWaitUpTo = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan NotYetRecordedTimeout = TimeSpan.FromSeconds(30);
 
     public static Task<T> RunAsync<T>(
         Func<CancellationToken, Task<T>> attempt,
@@ -39,14 +40,17 @@ internal static class Retry
             {
                 var share = dependencies.Random.NextDouble();
                 var wait = WaitBeforeNextTry(failures, share, failure.RetryAfter);
-                if (timeProvider.GetElapsedTime(startedAt) + wait > timeout)
+                var longest = failure.Code == ErrorCode.MediaNotYetAvailable && NotYetRecordedTimeout < timeout
+                    ? NotYetRecordedTimeout
+                    : timeout;
+                if (timeProvider.GetElapsedTime(startedAt) + wait > longest)
                     throw;
 
                 var retrying = new Status { State = StatusState.Retrying, Error = failure, RetryIn = wait };
                 var waiting = Task.Delay(wait, timeProvider, cancellationToken);
                 await reportRetryingAsync(retrying, cancellationToken).ConfigureAwait(false);
                 await waiting.ConfigureAwait(false);
-                if (timeProvider.GetElapsedTime(startedAt) > timeout)
+                if (timeProvider.GetElapsedTime(startedAt) > longest)
                     throw;
             }
         }
@@ -109,5 +113,10 @@ internal static class Retry
         ErrorCode.PipelineStopped or
         ErrorCode.SourceTimeout or
         ErrorCode.AssetUnavailable or
-        ErrorCode.DatasetUnavailable;
+        ErrorCode.DatasetUnavailable or
+        ErrorCode.MediaNotYetAvailable or
+        ErrorCode.MediaCacheUnreachable or
+        ErrorCode.ExtractionFailed or
+        ErrorCode.SegmentBusy or
+        ErrorCode.DiskFull;
 }

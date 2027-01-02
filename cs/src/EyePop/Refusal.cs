@@ -4,14 +4,14 @@ namespace EyePop;
 
 internal static class Refusal
 {
-    public static EyePopException Of(int status, string body, TimeSpan retryAfter)
+    public static EyePopException Of(int status, string body, string codeField, TimeSpan retryAfter)
     {
         var json = Parsed(body);
         var error = Property(json, "error");
-        var errorText = Text(error);
-        var code = RefusalCodes.Of(status, errorText);
+        var bodyCode = Text(Property(json, codeField));
+        var code = RefusalCodes.Of(status, bodyCode);
         var message = Text(Property(json, "message"));
-        if (code != errorText)
+        if (code != bodyCode)
             message ??= Text(Property(error, "message")) ?? body;
         return new EyePopException(code, message) { RetryAfter = retryAfter };
     }

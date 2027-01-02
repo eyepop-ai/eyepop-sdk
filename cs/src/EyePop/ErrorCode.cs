@@ -93,6 +93,51 @@ public static class ErrorCode
     /// <summary>The dataset could not be reached.</summary>
     public const string DatasetUnavailable = "dataset_unavailable";
 
+    /// <summary>The <c>mediaId</c> is not one that EyePop gave.</summary>
+    public const string InvalidMediaId = "invalid_media_id";
+
+    /// <summary>The token names no account.</summary>
+    public const string NoAccount = "no_account";
+
+    /// <summary>There is no such recording.</summary>
+    public const string StreamNotFound = "stream_not_found";
+
+    /// <summary>The moment is no longer kept.</summary>
+    public const string MediaExpired = "media_expired";
+
+    /// <summary>Nothing was recorded at the moment.</summary>
+    public const string MediaGap = "media_gap";
+
+    /// <summary>The moment is not recorded yet.</summary>
+    public const string MediaNotYetAvailable = "media_not_yet_available";
+
+    /// <summary>The box has no area in the frame.</summary>
+    public const string InvalidBbox = "invalid_bbox";
+
+    /// <summary>The clip is longer than EyePop gives.</summary>
+    public const string ClipTooLong = "clip_too_long";
+
+    /// <summary>The recordings could not be reached.</summary>
+    public const string MediaCacheUnreachable = "media_cache_unreachable";
+
+    /// <summary>This EyePop server keeps no recordings.</summary>
+    public const string MediaCacheNotConfigured = "media_cache_not_configured";
+
+    /// <summary>The frame or clip could not be made.</summary>
+    public const string ExtractionFailed = "extraction_failed";
+
+    /// <summary>The part of the recording is in use.</summary>
+    public const string SegmentBusy = "segment_busy";
+
+    /// <summary>EyePop has no room to make the frame or clip.</summary>
+    public const string DiskFull = "disk_full";
+
+    /// <summary>No dataset keeps the recording.</summary>
+    public const string DatasetRecordingNotFound = "dataset_recording_not_found";
+
+    /// <summary>This EyePop server keeps no recordings in datasets.</summary>
+    public const string DatasetNotConfigured = "dataset_not_configured";
+
     /// <summary>A livestream is already open on the connection.</summary>
     public const string LiveSourceOpen = "live_source_open";
 

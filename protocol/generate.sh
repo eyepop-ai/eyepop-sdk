@@ -27,8 +27,8 @@ gofmt -w ../go/internal/protocol/protocol.go
 
 quicktype "${wire[@]}" runResult runStatus runEnd config -- --lang rust --no-leading-comments --visibility public --skip-serializing-none -o ../rust/crates/eyepop/src/protocol.rs
 
-# C# writes the shared types by hand, with .NET types such as TimeSpan.
-quicktype "${wire[@]}" -- --lang cs --namespace EyePop.Protocol --csharp-version 14 --framework SystemTextJson --array-type list --features attributes-only --no-dateonly-timeonly-converters -o ../cs/src/EyePop/Protocol.generated.cs
+# C# writes the other shared types by hand, with .NET types such as TimeSpan.
+quicktype "${wire[@]}" datasetStatus -- --lang cs --namespace EyePop.Protocol --csharp-version 14 --framework SystemTextJson --array-type list --features attributes-only --no-dateonly-timeonly-converters -o ../cs/src/EyePop/Protocol.generated.cs
 # The auto-generated header turns nullable annotations off, and members the schema does not describe have no doc comment.
 sed -i.bak "1a\\
 #nullable enable annotations\\

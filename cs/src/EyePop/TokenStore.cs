@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization;
 
 namespace EyePop;
@@ -24,6 +25,23 @@ internal sealed class TokenStore(Settings settings, HttpClient httpClient, TimeP
         var renewed = ExchangeUnlessReplaced(stale: held);
         var renewedToken = await renewed.WaitAsync(cancellationToken).ConfigureAwait(false);
         return UnlessRefused(renewedToken.Value);
+    }
+
+    public async Task<HttpResponseMessage> SendAsync(
+        Func<string, Task<HttpResponseMessage>> sendWithTokenAsync, CancellationToken cancellationToken)
+    {
+        var token = await TokenAsync(cancellationToken).ConfigureAwait(false);
+        var response = await sendWithTokenAsync(token).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.Unauthorized)
+            return response;
+
+        response.Dispose();
+        Refuse(token);
+        var renewedToken = await TokenAsync(cancellationToken).ConfigureAwait(false);
+        var renewedResponse = await sendWithTokenAsync(renewedToken).ConfigureAwait(false);
+        if (renewedResponse.StatusCode == HttpStatusCode.Unauthorized)
+            Refuse(renewedToken);
+        return renewedResponse;
     }
 
     public void Refuse(string token)
@@ -55,7 +73,8 @@ internal sealed class TokenStore(Settings settings, HttpClient httpClient, TimeP
     {
         var url = ExchangeUrl();
         var credential = settings.RequireCredential();
-        var answer = await httpClient.PostAsync(url, credential, content: null, cancellationToken).ConfigureAwait(false);
+        var response = await httpClient.PostAsync(url, credential, content: null, cancellationToken).ConfigureAwait(false);
+        var answer = await Answer.ReadToEndAsync(response, cancellationToken).ConfigureAwait(false);
         var exchanged = answer.Read<ExchangeAnswer>();
         if (string.IsNullOrEmpty(exchanged.AccessToken) || exchanged.ExpiresIn <= 0)
             throw new EyePopException(ErrorCode.UnexpectedAnswer);

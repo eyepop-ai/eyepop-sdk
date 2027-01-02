@@ -14,6 +14,7 @@ All notable changes to the SDKs are listed here. The format follows [Keep a Chan
 - C#: a source that records gives a `Status` with state `StatusState.Recording` and its `MediaId`, and the `MediaId` is on each `Result`. A livestream that reconnects starts a new recording, with a new id.
 - C#: `RunEnd.DroppedFrames` says how many frames of a livestream EyePop skipped to keep up.
 - C#: a single `Photo` with `MediaCacheSeconds` or `Dataset` is recorded, and its `Result` has the `MediaId`. Until now only a photo in a list was, or one from an address or an asset.
+- C#: `eyepop.Recording(mediaId)` reads a recording back, during its run or later: `RangeAsync`, `FrameAsync`, `ClipAsync`, and `DatasetStatusAsync` for a recording kept in a dataset.
 
 ### Changed
 
