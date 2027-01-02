@@ -718,7 +718,8 @@ async fn a_try_is_given_up_after_3_minutes_and_made_again() {
     run_cat_with(&eyepop, config).await.unwrap();
 
     let waited = started_at.elapsed();
-    assert!(waited < Duration::from_secs(182), "{waited:?}");
+    let one_try_and_a_short_wait = Duration::from_secs(180)..Duration::from_secs(182);
+    assert!(one_try_and_a_short_wait.contains(&waited), "{waited:?}");
 }
 
 #[tokio::test(start_paused = true)]

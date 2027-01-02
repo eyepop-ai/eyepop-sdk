@@ -77,6 +77,7 @@ impl Http {
 fn retry_after_seconds_of(headers: &HeaderMap) -> u32 {
     let header = headers.get(RETRY_AFTER);
     let text = header.and_then(|value| value.to_str().ok());
+    // EyePop sends whole seconds. A value it does not send must not hide the refusal itself.
     let seconds = text.and_then(|written| written.parse().ok());
     seconds.unwrap_or_default()
 }
