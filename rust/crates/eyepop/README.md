@@ -94,7 +94,7 @@ async fn two_photos(eyepop: &Client) -> Result<(), eyepop::Error> {
 }
 ```
 
-A pipeline has the same `run`, with its Pop already set. Dropping it stops every run of the pipeline.
+A pipeline has the same `run`, with its Pop already set. Dropping it stops every run of the pipeline. A run cut short this way ends with reason `Stopped`, and awaiting it fails with `ErrorCode::Stopped`. To keep the results of the photos of a list that had finished, read the run as a stream.
 
 ## Errors
 
