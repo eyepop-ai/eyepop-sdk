@@ -35,7 +35,7 @@ pub(crate) struct TokenStore {
 #[derive(Deserialize)]
 struct ExchangeAnswer {
     access_token: String,
-    expires_in: u64,
+    expires_in: u32,
 }
 
 impl TokenStore {
@@ -144,7 +144,7 @@ async fn exchange_credential(http: &Http, settings: &Settings) -> Result<Token, 
         let no_token = Error::own(ErrorCode::UnexpectedAnswer);
         return Err(no_token);
     }
-    let lifetime = Duration::from_secs(answer.expires_in);
+    let lifetime = Duration::from_secs(answer.expires_in.into());
     let renew_at = Instant::now() + lifetime.saturating_sub(RENEW_EARLY);
     Ok(Token {
         value: answer.access_token,

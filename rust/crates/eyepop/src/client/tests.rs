@@ -399,6 +399,17 @@ async fn a_token_is_renewed_60_seconds_before_it_expires() {
 }
 
 #[tokio::test]
+async fn a_token_that_never_expires_is_an_unexpected_answer() {
+    let endless = json!({ "access_token": "token", "expires_in": u64::MAX });
+    let eyepop = FakeEyePop::answering([(200, endless)]);
+    let config = with_key();
+
+    let failure = run_cat_with(&eyepop, config).await.unwrap_err();
+
+    assert_eq!(failure.code, ErrorCode::UnexpectedAnswer);
+}
+
+#[tokio::test]
 async fn a_refused_token_is_renewed_once_and_the_photo_sent_again() {
     let answers = [
         exchanged_for("first"),
